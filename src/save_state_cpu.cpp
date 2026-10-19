@@ -43,6 +43,7 @@ void SaveStateCpuCodec::read(save_state_format::Reader& reader, Cpu& cpu) {
     cpu.ime_enable_delay_ = reader.u32();
     cpu.step_cycles_ = reader.u32();
     cpu.total_cycles_ = reader.u64();
+    cpu.dma_wait_cycles_ = 0;
     cpu.stat_acknowledgment_ = false; // Versions 1-40 have no acknowledgment phase.
 }
 

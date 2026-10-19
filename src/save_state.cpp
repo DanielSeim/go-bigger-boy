@@ -39,6 +39,10 @@ public:
         payload.u32(emulator.cpu_.speed_switch_cycles_);
         payload.boolean(emulator.cpu_.speed_switch_resume_);
         payload.u64(emulator.bus_.normalized_clocks_);
+        payload.u8(emulator.bus_.gdma_phase_);
+        payload.u8(emulator.bus_.gdma_ticks_);
+        payload.u8(emulator.bus_.gdma_byte_);
+        payload.u8(emulator.bus_.gdma_latch_);
         return save_state_container::encode(emulator.rom_fingerprint(),
                                             payload.data());
     }
@@ -88,6 +92,28 @@ public:
             emulator.cpu_.speed_switch_cycles_ = remaining;
             emulator.cpu_.speed_switch_resume_ = resume;
             emulator.bus_.normalized_clocks_ = payload.u64();
+        }
+        auto& bus = emulator.bus_;
+        bus.gdma_phase_ = bus.gdma_ticks_ = bus.gdma_byte_ = bus.gdma_latch_ = 0;
+        if (decoded.version >= 45) {
+            bus.gdma_phase_ = payload.u8();
+            bus.gdma_ticks_ = payload.u8();
+            bus.gdma_byte_ = payload.u8();
+            bus.gdma_latch_ = payload.u8();
+            const auto phase = bus.gdma_phase_;
+            const bool invalid_phase = phase > 3 ||
+                (phase == 0 && (bus.gdma_ticks_ || bus.gdma_byte_ || bus.gdma_latch_)) ||
+                (phase != 0 && (!bus.cgb_mode_ || bus.hdma_active_ ||
+                    bus.gdma_ticks_ == 0 || bus.gdma_ticks_ > 4 ||
+                    (!bus.double_speed_ && (bus.gdma_ticks_ & 1)))) ||
+                ((phase == 1 || phase == 2) && bus.hdma_blocks_remaining_ == 0) ||
+                (phase == 1 && (bus.gdma_byte_ || bus.gdma_latch_)) ||
+                (phase == 3 && (bus.double_speed_ || bus.hdma_blocks_remaining_ ||
+                               bus.gdma_byte_ || bus.gdma_latch_));
+            if (invalid_phase || bus.gdma_byte_ > 15 || bus.hdma_blocks_remaining_ > 128 ||
+                (bus.hdma_source_ & 15) != bus.gdma_byte_ ||
+                (bus.hdma_destination_ & 15) != bus.gdma_byte_)
+                throw SaveStateError("Invalid general VRAM DMA transfer state");
         }
         payload.finish();
         if (emulator.splash_enabled_) {

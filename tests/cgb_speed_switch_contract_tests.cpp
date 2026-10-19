@@ -162,17 +162,17 @@ void test_legacy_and_invalid_states() {
     const auto saved = emulator.save_state();
     for (unsigned mutation = 0; mutation < 3; ++mutation) {
         auto bad = saved;
-        const auto tail = bad.size() - 13;
+        const auto tail = bad.size() - 17;
         if (mutation == 0) bad[tail] = 1; // Non-machine-cycle countdown.
         if (mutation == 1) bad[tail + 2] = 3; // Out of bounds.
         if (mutation == 2) bad[tail + 4] = 0; // Countdown without resumption.
-        repair_container(bad, 44);
+        repair_container(bad, 45);
         bool rejected = false;
         try { emulator.load_state(bad); } catch (const gameboy::SaveStateError&) { rejected = true; }
         require(rejected && emulator.save_state() == saved, "invalid transition rejects transactionally");
     }
     auto old = saved;
-    old.resize(old.size() - 13);
+    old.resize(old.size() - 17);
     repair_container(old, 43);
     emulator.load_state(old);
     require(!emulator.cpu().debug_speed_switch_cycles_remaining() &&

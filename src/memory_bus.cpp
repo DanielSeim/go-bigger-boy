@@ -191,6 +191,7 @@ void MemoryBus::initialize_dmg_power_on() {
     hdma_destination_ = 0x8000;
     hdma_blocks_remaining_ = 0;
     hdma_active_ = false;
+    gdma_phase_ = gdma_ticks_ = gdma_byte_ = gdma_latch_ = 0;
     double_speed_ = false;
     speed_switch_requested_ = false;
     last_ppu_requests_ = 0;
@@ -282,6 +283,8 @@ std::uint8_t MemoryBus::read8(const std::uint16_t address) const noexcept {
                          : 0xFF;
     case 0xFF55:
         if (!cgb_mode_) return 0xFF;
+        if (gdma_phase_ != 0 && hdma_blocks_remaining_ != 0)
+            return static_cast<std::uint8_t>(hdma_blocks_remaining_ - 1);
         return hdma_active_
                    ? static_cast<std::uint8_t>(hdma_blocks_remaining_ - 1)
                    : static_cast<std::uint8_t>(
@@ -476,6 +479,12 @@ void MemoryBus::write8(const std::uint16_t address, const std::uint8_t value) no
 }
 
 void MemoryBus::tick(const unsigned cycles) noexcept {
+    // Preserve per-byte visibility and peripheral/source ordering during GDMA.
+    // The ordinary path retains its existing batching when no DMA is active.
+    if (gdma_phase_ != 0 && cycles > 1) {
+        for (unsigned cycle = 0; cycle < cycles; ++cycle) tick(1);
+        return;
+    }
     debug_bus_cycles_ += cycles;
     // Preserve the half-dot phase when a double-speed bus cycle is split
     // (notably the 3+1 CPU clocks used to read IF). Rounding each call down
@@ -566,6 +575,7 @@ void MemoryBus::tick(const unsigned cycles) noexcept {
     if ((ppu_requests & 0x10) != 0 && (interrupt_enable_ & 0x02) != 0) {
         request_interrupt(1);
     }
+    if (gdma_phase_ != 0 && cycles != 0) tick_gdma(double_speed_ ? 1 : 2);
 }
 
 void MemoryBus::tick_without_timer(const unsigned cycles) noexcept {
@@ -580,7 +590,7 @@ void MemoryBus::tick_without_timer(const unsigned cycles) noexcept {
 
 void MemoryBus::write_hdma_register(const std::uint16_t address,
                                     const std::uint8_t value) noexcept {
-    if (!cgb_mode_) return;
+    if (!cgb_mode_ || gdma_phase_ != 0) return;
     switch (address) {
     case 0xFF51:
         hdma_source_ = static_cast<std::uint16_t>((value << 8) |
@@ -613,11 +623,40 @@ void MemoryBus::write_hdma_register(const std::uint16_t address,
             if (ppu_.hblank_dma_available()) transfer_hdma_block();
         } else {
             hdma_active_ = false;
-            while (hdma_blocks_remaining_ != 0) transfer_hdma_block();
+            gdma_phase_ = 1;
+            gdma_ticks_ = 4;
+            gdma_byte_ = gdma_latch_ = 0;
         }
         break;
     default: break;
     }
+}
+
+void MemoryBus::tick_gdma(const unsigned clocks_8mhz) noexcept {
+    gdma_ticks_ = static_cast<std::uint8_t>(gdma_ticks_ - clocks_8mhz);
+    if (gdma_ticks_ != 0) return;
+    if (gdma_phase_ == 3) {
+        gdma_phase_ = 0;
+        return;
+    }
+    if (gdma_phase_ == 2) {
+        ppu_.dma_write_vram(hdma_destination_, gdma_latch_);
+        hdma_source_ = static_cast<std::uint16_t>(hdma_source_ + 1);
+        hdma_destination_ = static_cast<std::uint16_t>(
+            0x8000 | ((hdma_destination_ + 1) & 0x1FFF));
+        gdma_byte_ = static_cast<std::uint8_t>((gdma_byte_ + 1) & 15);
+        if (gdma_byte_ == 0 && --hdma_blocks_remaining_ == 0) {
+            gdma_latch_ = 0;
+            gdma_phase_ = double_speed_ ? 0 : 3;
+            gdma_ticks_ = double_speed_ ? 0 : 4;
+            return;
+        }
+    }
+    // Two 4-MHz dots per byte at either CPU speed. Setup takes four
+    // normalized ticks; normal speed also has a four-tick final alignment.
+    gdma_latch_ = read8(hdma_source_);
+    gdma_phase_ = 2;
+    gdma_ticks_ = 4;
 }
 
 void MemoryBus::transfer_hdma_block() noexcept {

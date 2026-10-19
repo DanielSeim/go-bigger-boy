@@ -1820,5 +1820,18 @@
     },
     "paired_rows_identical": true,
     "cases": 20
-  }
+  },
+  "runtime_source_sha256": {
+    "scripts/gbb_elapsed_capture.cpp": "2401b96b382fa0790ae88c6355115b597c89d61a9ce1c6e274cd9c07d578624e",
+    "scripts/cgb_elapsed_anchor_probe.py": "4c7605fa042379bc2dbc082b90e7266defc7332a13a87f82c200a82d02ba92bd",
+    "scripts/sameboy_elapsed_capture.c": "daf976f40bd54c8b0314ce405c37912c5a859dc7f0d25da38a417616a7792013",
+    "scripts/cgb_frame_anchor_probe.py": "64ebef18d72fe32b55c9dcebfb6a9279459a5584123d7b3872cd2e62c41fd39c",
+    "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
+    "src/emulator.cpp": "2b61b6e4dd0b7f49e9e797fa2d7dfcc84d36cb2410b69f96d2bb7feb63d74227",
+    "src/ppu.cpp": "7fb6431ce0df1c7649ed1194293958a1ef1dc449df7999670408177ea5175176",
+    "include/gameboy/ppu.hpp": "568fd97483e6aadba26c98562f5c1534c1d081ff1c48b43c4b76d2234f4977d9",
+    "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645"
+  },
+  "runtime_source_scope": "GDMA correction: original non-DMA observations and source hashes above remain historical; current live controls use this source profile. No expected image values were changed.",
+  "historical_source_commit": "98afae387e544a797c7a7e9b36d0b8b1b08c2b7b"
 }

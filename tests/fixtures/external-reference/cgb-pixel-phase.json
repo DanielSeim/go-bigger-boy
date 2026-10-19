@@ -34862,5 +34862,21 @@
       "release_qualified": false
     }
   },
-  "core_base_revision": "60e52efa3aaddda1ebdc8eddaf17f06d0017eb4f"
+  "core_base_revision": "60e52efa3aaddda1ebdc8eddaf17f06d0017eb4f",
+  "runtime_source_sha256": {
+    "scripts/cgb_pixel_phase_probe.py": "fafe8fd228f273ea58ed7bc7e65a42d39c8c3aa0b3a37b18b3fb941e41edf039",
+    "scripts/cgb_pixel_access_probe.py": "4676435064837395199a7a537ffee493c0f6fce139bbadff197e517d62bc5d0c",
+    "scripts/cgb_frame_anchor_probe.py": "64ebef18d72fe32b55c9dcebfb6a9279459a5584123d7b3872cd2e62c41fd39c",
+    "scripts/gbb_pixel_access_trace.cpp": "d514b2b74267ca746c7505b966b43b4852810fc28e22269f8ae3c55db434819e",
+    "scripts/sameboy_pixel_access_trace.c": "cc50bc656066d84f8acf1d71f8253023c070067abac5faf01ab943c42ae9dda9",
+    "scripts/pixel_access_trace.h": "e679b44c1507ca7e3429f5310ae685a41aac35a20b2fe1fde97200500a33181d",
+    "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
+    "src/memory_bus.cpp": "cb5fed2fab15e570a679aabb70c809799489f98775ada2c17169a94edac2e0b9",
+    "src/ppu.cpp": "7fb6431ce0df1c7649ed1194293958a1ef1dc449df7999670408177ea5175176",
+    "src/ppu_timing.cpp": "6ab768b3d875a1236a6c42a00f8b9bfe09f3833c8272bff4d9ca30ebea91c500",
+    "include/gameboy/ppu.hpp": "568fd97483e6aadba26c98562f5c1534c1d081ff1c48b43c4b76d2234f4977d9",
+    "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645"
+  },
+  "runtime_source_scope": "GDMA correction: original non-DMA observations and source hashes above remain historical; current live controls use this source profile. No expected image values were changed.",
+  "historical_source_commit": "98afae387e544a797c7a7e9b36d0b8b1b08c2b7b"
 }

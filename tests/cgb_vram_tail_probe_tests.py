@@ -64,7 +64,7 @@ class VramTailContracts(unittest.TestCase):
         self.assertFalse(evidence['qualification'])
         self.assertEqual(evidence['reference']['revision'], '208ba4afabffab9edde416f2dbb8ae459e34adb8')
         self.assertEqual(evidence['boot_sha256'], hashlib.sha256(probe.objects.phase.access.anchor.owned_boot()).hexdigest())
-        for path, sha in evidence['source_sha256'].items():
+        for path, sha in evidence.get('runtime_source_sha256', evidence['source_sha256']).items():
             self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), sha, path)
         cases = {c['name']: c for c in probe.scenarios()}
         rows = evidence['rows']

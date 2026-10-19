@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Clock general-purpose CGB VRAM DMA over time while suspending CPU execution.
+  Preserve in-flight transfers in version 45 save states and retain older state
+  compatibility; add timing, data, interrupt and restoration contracts.
+
 - Preserve source and rejected-patch bytes during Windows checkouts so pinned
   reference provenance checks remain valid with automatic CRLF conversion.
 

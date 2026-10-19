@@ -75,6 +75,7 @@ private:
     [[nodiscard]] unsigned service_interrupt(MemoryBus& bus,
                                              bool from_halt, bool opcode_fetched = false) noexcept;
     [[nodiscard]] bool condition(unsigned index) const noexcept;
+    void wait_for_gdma(MemoryBus& bus) noexcept;
     void idle(MemoryBus& bus, unsigned cycles) noexcept;
     void idle_without_timer(MemoryBus& bus, unsigned cycles) noexcept;
     [[nodiscard]] std::uint8_t read8(MemoryBus& bus,
@@ -116,6 +117,10 @@ private:
     bool halt_bug_{};
     unsigned ime_enable_delay_{};
     unsigned step_cycles_{};
+    // Transient waits inside a multi-access instruction; excluded from its
+    // nominal timing check, included in elapsed CPU time. No host boundary
+    // occurs inside an instruction, so this accumulator is not serialized.
+    unsigned dma_wait_cycles_{};
     // Standalone DMG STAT reset remains effective until the first vector fetch.
     bool stat_acknowledgment_{};
     std::uint64_t total_cycles_{};

@@ -1,0 +1,132 @@
+{
+  "schema": "gbb-cgb-gdma-elapsed-v1",
+  "qualification": false,
+  "baseline_modified": false,
+  "before_source_commit": "98afae387e544a797c7a7e9b36d0b8b1b08c2b7b",
+  "sameboy_commit": "208ba4afabffab9edde416f2dbb8ae459e34adb8",
+  "boot_sha256": "c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0",
+  "source_sha256": {
+    "include/gameboy/cpu.hpp": "22839d4dba08f6a4c1040854be5985433fdd786eebcdfe029c1adcaf1baa177f",
+    "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645",
+    "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
+    "src/memory_bus.cpp": "cb5fed2fab15e570a679aabb70c809799489f98775ada2c17169a94edac2e0b9",
+    "src/save_state.cpp": "07e1d8eae12be23464668b399be6e5f3b40dec9b78f764f66ba96aecd045ede5",
+    "src/save_state_bus_read.cpp": "177ae13d5acecb320752b67a9ca05dc47ae99979aa7df0f298f7e3fe32594392",
+    "src/save_state_container.hpp": "fb7fce50be166235054ad79c5afa69d41ce932e653868aed7b5e3036cc30a62a"
+  },
+  "scope": "Authored LCD-off general DMA timing, 1/2/128 blocks at both speeds; data, partial restore, pending IRQ, and six native model profiles also have direct contracts. HBlank DMA stalls and unusual bus conflicts are not qualified.",
+  "before": [
+    {
+      "blocks": 1,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 72
+      },
+      "match": false
+    },
+    {
+      "blocks": 2,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 136
+      },
+      "match": false
+    },
+    {
+      "blocks": 128,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 8200
+      },
+      "match": false
+    },
+    {
+      "blocks": 1,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 68
+      },
+      "match": false
+    },
+    {
+      "blocks": 2,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 132
+      },
+      "match": false
+    },
+    {
+      "blocks": 128,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 8196
+      },
+      "match": false
+    }
+  ],
+  "after": [
+    {
+      "blocks": 1,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 72,
+        "sameboy": 72
+      },
+      "match": true
+    },
+    {
+      "blocks": 2,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 136,
+        "sameboy": 136
+      },
+      "match": true
+    },
+    {
+      "blocks": 128,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 8200,
+        "sameboy": 8200
+      },
+      "match": true
+    },
+    {
+      "blocks": 1,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 68,
+        "sameboy": 68
+      },
+      "match": true
+    },
+    {
+      "blocks": 2,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 132,
+        "sameboy": 132
+      },
+      "match": true
+    },
+    {
+      "blocks": 128,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 8196,
+        "sameboy": 8196
+      },
+      "match": true
+    }
+  ],
+  "repeatable": true,
+  "observer_equivalent": true
+}

@@ -692,6 +692,7 @@ void test_cgb_memory_and_rendering() {
     bus.write8(0xFF53, 0x01);
     bus.write8(0xFF54, 0x00);
     bus.write8(0xFF55, 0x00);
+    bus.tick(36); // Setup, one timed block and normal-speed final alignment.
     check(bus.read8(0x8100) == 0x40 && bus.read8(0x810F) == 0x4F &&
               bus.read8(0xFF55) == 0xFF,
           "CGB general-purpose VRAM DMA copies complete 16-byte blocks");

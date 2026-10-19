@@ -1433,6 +1433,11 @@ if(GAMEBOY_BUILD_TESTS)
     add_test(NAME gameboy_save_state_contract
              COMMAND gameboy_save_state_contract_tests)
 
+    add_executable(gameboy_gdma_contract_tests tests/gdma_contract_tests.cpp)
+    target_include_directories(gameboy_gdma_contract_tests PRIVATE src)
+    target_link_libraries(gameboy_gdma_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_gdma_contract COMMAND gameboy_gdma_contract_tests)
+
     add_executable(gameboy_cgb_contract_tests
         tests/cgb_contract_tests.cpp)
     target_link_libraries(gameboy_cgb_contract_tests PRIVATE gameboy_core)

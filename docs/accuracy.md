@@ -1740,3 +1740,79 @@ python3 scripts/cgb_lcd_event_probe.py --gbb-capture build/gbb_lcd_event_capture
 The pinned reference revision is `208ba4afabffab9edde416f2dbb8ae459e34adb8`.
 Private event traces and memory/image artifacts remain outside the repository;
 no proprietary ROM, boot firmware or approved baseline hashes are added here.
+
+### General-purpose CGB VRAM DMA timing correction
+
+The confirmed GDMA defect above is now corrected. Writing FF55 with bit 7
+clear starts a timed transfer instead of immediately copying all blocks.
+The engine samples and commits a byte every two PPU dots, independently of
+CPU speed. It includes four normalized setup ticks and four final alignment
+ticks in normal speed. A single block therefore costs 72 normalized ticks in
+normal speed and 68 in double speed; 128 blocks cost 8200/8196. All six
+independently authored DMA/control pairs now match the pinned reference in
+elapsed time, with repeatable captures and observer-disabled equivalence.
+The original failing observations remain in `cgb-lcd-event-probe.json`;
+`cgb-gdma.json` records the correction separately. The six DMA assertions are
+ordinary passing tests; the separate native LY=153 witness remains an explicit
+expected failure. Neither fixture qualifies general PPU or hardware parity.
+
+The CPU waits in four-T-cycle steps without fetching instructions, advancing
+IME delays or servicing pending interrupts. Timers, PPU, APU, serial and OAM
+DMA continue running. A transfer armed by the first write of `LD [FF55],SP`
+also waits before the second access, with wait time charged separately from
+the instruction's nominal cycle budget. Save-state version 45 appends four
+bytes for the DMA phase, remaining byte ticks, block offset and sampled data.
+Partial transfers restore their exact byte/peripheral continuation; malformed
+phases reject transactionally. Versions 1..44 remain readable, and migration
+contracts retain their intended field mutations with the new tail layout.
+The replacement-boot reset clears the pending engine. Existing CPU-only
+post-boot reset semantics are not redefined by this correction.
+
+Direct contracts exercise 1/2/128 blocks, both CPU speeds, six native model
+profiles, selected VRAM bank, byte visibility and latching, pending timer
+interrupts, timer/PPU progress, partial restore, legacy v44 migration,
+transactional rejection and a transfer armed during an instruction. They also
+pass under ASan/UBSan. This work does not qualify HBlank-DMA suspension,
+DMA/OAM collisions, rendering-period corruption, or unusual instruction
+prefetch interactions with code running from VRAM. Those require separate
+witnesses; no image-specific clock or palette adjustment is applied.
+
+All fourteen native private targets were repeated twice with event observation
+and once without, at the same elapsed targets and controlled startup memory
+used in the preceding investigation. Ten images now match exactly. Conker's
+two residual images and Mario Deluxe's scanline mismatch disappear. Bionic's
+two-frame deficit disappears: its 600 image matches, and its 900 image retains
+two adjacent pixels at x=83..84, LY=111, at identical actual reference clocks.
+That remaining pixel frontier is not fitted away. Shantae retains 371/178
+pixels and Dragon Warrior Monsters 2 retains 325. Their graphics-state causes
+remain open, as does the separate native LY=153 discrepancy.
+
+The original-start 100-ROM regression still produces all 300 captures.
+Only five captures change from the pre-correction core: Mario Deluxe 600,
+Conker 600/900 and Bionic 600/900. The other 295 remain byte-identical.
+The unchanged approved baseline rejects 44 snapshots across 26 ROMs, down
+from 45. Fresh original-start reference runs at the corrected actual clock
+targets repeat twice: Bionic 600/900 differ by one/zero pixels, respectively;
+Conker 600/900 retain 3278/2687 and Mario Deluxe 600 retains 1907 under the
+unmatched original startup conditions. Exact controlled-start images do not
+approve these original-start snapshots or eliminate their startup dependency.
+No private baseline is modified and release validation remains unsuccessful.
+
+The existing non-DMA research fixtures retain their original recorded images,
+reference hashes and historical source fingerprints. Their additional
+`runtime_source_sha256` profiles identify the corrected core used by the live
+controls, rather than relabeling old observations as new measurements.
+
+The broader local validation executes 304 registered checks, including private
+ROM/audio checks that are conditionally registered when these local images are
+present. After correcting the splash migration fixture's version-tail offsets
+and rerunning it, 294 checks pass and three network checks skip in this
+sandbox. Seven private audio-pin checks still fail: the two whole-host title
+checks, isolated APU title playback, and four native replay timing profiles.
+These expected PCM values are not changed or approved. The shared SGB1
+whole-host failure is reproduced on committed `98afae3` using the same private
+inputs: before and after WAV bytes are identical, with 3,214,261 samples,
+5,483 GB frames and identical processor/input/SOUND counters over 60 million
+host steps. This establishes that particular mismatch predates GDMA; it does
+not independently validate the old audio pins or resolve the other diagnostic
+profiles. Their reference audit remains separate outstanding work.

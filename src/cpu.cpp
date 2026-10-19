@@ -66,6 +66,7 @@ void Cpu::reset(const HardwareModel model) noexcept {
     halt_bug_ = false;
     ime_enable_delay_ = 0;
     step_cycles_ = 0;
+    dma_wait_cycles_ = 0;
     stat_acknowledgment_ = false;
     total_cycles_ = 0;
 }
@@ -80,6 +81,7 @@ void Cpu::reset_boot() noexcept {
     halt_bug_ = false;
     ime_enable_delay_ = 0;
     step_cycles_ = 0;
+    dma_wait_cycles_ = 0;
     stat_acknowledgment_ = false;
     total_cycles_ = 0;
 }
@@ -91,6 +93,15 @@ void Cpu::load_registers(CpuRegisters registers) noexcept {
 
 unsigned Cpu::step(MemoryBus& bus) {
     step_cycles_ = 0;
+    dma_wait_cycles_ = 0;
+    if (bus.gdma_phase_ != 0) {
+        // No fetch, instruction observer, interrupt entry or IME delay during
+        // a transfer. Keep host/save-state boundaries at one machine cycle.
+        bus.tick(4);
+        step_cycles_ = 4;
+        total_cycles_ += 4;
+        return 4;
+    }
     // A speed transition advances peripherals while fetching no instructions.
     // Keep each step bounded so VBlanks, host capture and save/load remain
     // observable throughout the measured CGB-E settling interval.
@@ -134,8 +145,8 @@ unsigned Cpu::step(MemoryBus& bus) {
     if (ime_ && pending != 0) {
         const auto cycles = service_interrupt(bus, was_halted) + resume_cycles;
         if (step_cycles_ < cycles) idle(bus, cycles - step_cycles_);
-        total_cycles_ += cycles;
-        return cycles;
+        total_cycles_ += cycles + dma_wait_cycles_;
+        return cycles + dma_wait_cycles_;
     }
 
     const auto cycles = execute_instruction(bus) + resume_cycles;
@@ -146,8 +157,8 @@ unsigned Cpu::step(MemoryBus& bus) {
     if (ime_enable_delay_ != 0 && --ime_enable_delay_ == 0) {
         ime_ = true;
     }
-    total_cycles_ += cycles;
-    return cycles;
+    total_cycles_ += cycles + dma_wait_cycles_;
+    return cycles + dma_wait_cycles_;
 }
 
 unsigned Cpu::execute_instruction(MemoryBus& bus) {
@@ -697,12 +708,23 @@ bool Cpu::condition(const unsigned index) const noexcept {
     }
 }
 
+void Cpu::wait_for_gdma(MemoryBus& bus) noexcept {
+    // A two-write instruction (e.g. LD [a16],SP starting at FF55) can arm
+    // GDMA before its final bus cycle. Finish the wait before that access.
+    while (bus.gdma_phase_ != 0) {
+        bus.tick(4);
+        dma_wait_cycles_ += 4;
+    }
+}
+
 void Cpu::idle(MemoryBus& bus, const unsigned cycles) noexcept {
+    wait_for_gdma(bus);
     bus.tick(cycles);
     step_cycles_ += cycles;
 }
 
 void Cpu::idle_without_timer(MemoryBus& bus, const unsigned cycles) noexcept {
+    wait_for_gdma(bus);
     bus.tick_without_timer(cycles);
     step_cycles_ += cycles;
 }

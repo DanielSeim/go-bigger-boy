@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Authored witnesses: memory control, passive tracing, and known DMA debt.
+"""Authored witnesses: memory control, DMA timing, and the native LY gap.
 
-The expected failures assert the reference transfer time and LY readback,
-not GBB's known current behavior. A future correction becomes an unexpected success and requires review.
-The public comparison tool itself returns failure while this gap exists.
+DMA tests assert the independently recorded transfer time at both speeds.
+The remaining expected failure records native LY readback; correcting it must
+be reviewed explicitly. The original pre-correction evidence is preserved.
 """
 import hashlib
 import json
@@ -105,6 +105,21 @@ class LcdEvents(unittest.TestCase):
         self.assertTrue(all(x['repeatable'] and x['observer_equivalent']
                             for x in self.evidence['measurements'].values()))
 
+    def test_gdma_correction_evidence_preserves_previous_failure(self):
+        evidence = json.loads((ROOT / 'tests/fixtures/external-reference/cgb-gdma.json').read_text())
+        self.assertFalse(evidence['qualification'])
+        self.assertFalse(evidence['baseline_modified'])
+        self.assertTrue(evidence['repeatable'] and evidence['observer_equivalent'])
+        self.assertEqual(len(evidence['after']), 6)
+        self.assertTrue(all(not row['match'] for row in evidence['before']))
+        self.assertTrue(all(row['match'] for row in evidence['after']))
+        for name, digest in evidence['source_sha256'].items():
+            self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
+        for row in evidence['after']:
+            blocks, speed = row['blocks'], row['double_speed']
+            measured = self.durations['gdma', blocks, speed] - self.durations['control', blocks, speed]
+            self.assertEqual(measured, row['delay_8mhz']['sameboy'])
+
     def test_exclusive_trace_output(self):
         existing = self.output / 'keep.jsonl'
         existing.write_bytes(b'keep')
@@ -119,18 +134,17 @@ class LcdEvents(unittest.TestCase):
 
 
 def dma_test(blocks, speed):
-    @unittest.expectedFailure
     def test(self):
         expected = next(row['delay_8mhz']['sameboy'] for row in self.evidence['dma']
                         if row['blocks'] == blocks and row['double_speed'] == speed)
         actual = self.durations['gdma', blocks, speed] - self.durations['control', blocks, speed]
-        self.assertEqual(actual, expected, 'Known missing GDMA CPU stall; do not approve parity')
+        self.assertEqual(actual, expected, 'GDMA must suspend CPU execution for the independently recorded interval')
     return test
 
 
 for double_speed in (False, True):
     for blocks in (1, 2, 128):
-        setattr(LcdEvents, f'test_known_gdma_stall_{blocks}_{"double" if double_speed else "normal"}',
+        setattr(LcdEvents, f'test_gdma_stall_{blocks}_{"double" if double_speed else "normal"}',
                 dma_test(blocks, double_speed))
 
 if __name__ == '__main__':

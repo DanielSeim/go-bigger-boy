@@ -91,7 +91,7 @@ class ElapsedCaptureTests(unittest.TestCase):
     def test_recorded_owned_evidence_keeps_disagreements_explicit(self):
         evidence = json.loads((ROOT / 'tests/fixtures/external-reference/cgb-elapsed-anchor.json').read_text())
         self.assertFalse(evidence['qualification'])
-        for path, digest in evidence['source_sha256'].items():
+        for path, digest in evidence.get('runtime_source_sha256', evidence['source_sha256']).items():
             self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), digest)
         self.assertEqual(evidence['boot_sha256'], hashlib.sha256(probe.anchor.owned_boot()).hexdigest())
         rows = evidence['rows']

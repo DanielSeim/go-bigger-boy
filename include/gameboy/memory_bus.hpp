@@ -187,6 +187,7 @@ private:
     void tick_oam_dma(unsigned cycles) noexcept;
     void write_hdma_register(std::uint16_t address, std::uint8_t value) noexcept;
     void transfer_hdma_block() noexcept;
+    void tick_gdma(unsigned clocks_8mhz) noexcept;
     [[nodiscard]] bool try_speed_switch() noexcept;
     static void serial_transfer_complete(void*, std::uint8_t,
                                          std::uint8_t) noexcept;
@@ -228,6 +229,12 @@ private:
     std::uint16_t hdma_destination_{0x8000};
     std::uint8_t hdma_blocks_remaining_{};
     bool hdma_active_{};
+    // General DMA suspends CPU execution while ordinary peripherals advance.
+    // 0=idle, 1=setup, 2=byte in flight, 3=normal-speed final alignment.
+    std::uint8_t gdma_phase_{};
+    std::uint8_t gdma_ticks_{}; // Remaining normalized 8-MHz ticks (1..4).
+    std::uint8_t gdma_byte_{};  // Offset within the current 16-byte block.
+    std::uint8_t gdma_latch_{};
     bool double_speed_{};
     bool staged_speed_switch_{}; // Derived hardware profile; not serialized.
     std::uint64_t normalized_clocks_{};

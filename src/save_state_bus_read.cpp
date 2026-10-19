@@ -116,8 +116,8 @@ void SaveStateBusCodec::read(save_state_format::Reader& reader,
             (bus.ppu_.object_palette_index_ & 0x40) != 0 ||
             bus.hdma_destination_ < 0x8000 ||
             bus.hdma_destination_ > 0x9FFF ||
-            (bus.hdma_destination_ & 0x000F) != 0 ||
-            (bus.hdma_source_ & 0x000F) != 0 ||
+            (version < 45 && ((bus.hdma_destination_ & 0x000F) != 0 ||
+                              (bus.hdma_source_ & 0x000F) != 0)) ||
             (bus.hdma_active_ && bus.hdma_blocks_remaining_ == 0) ||
             (!bus.cgb_mode_ &&
              (bus.double_speed_ || bus.speed_switch_requested_))) {
