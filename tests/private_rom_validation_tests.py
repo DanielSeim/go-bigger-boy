@@ -354,6 +354,62 @@ class NasTests(unittest.TestCase):
             self.execute()
         self.assertEqual(len(self.events), 2)
 
+    def test_every_hash_mismatch_is_reported_before_failure(self):
+        # All 45 changed captures must be visible even though validation fails.
+        for case in self.report['results'][:15]:
+            case['frame_sha256_by_interval'] = {str(n): 'changed' for n in (300, 600, 900)}
+        approved = Path('baseline.json').read_bytes()
+        with self.assertRaisesRegex(RuntimeError, '45 discrepancies'):
+            self.execute()
+        summary = Path('regression-summary.md').read_text()
+        details = json.loads(Path('regression-mismatches.json').read_text())
+        self.assertEqual(len(details['violations']), 45)
+        self.assertFalse(details['baseline_matches'])
+        self.assertEqual(details['identity']['commit'], SHA)
+        self.assertEqual(summary.count('hash mismatch'), 45)
+        self.assertIn('14 / 900', summary)
+        self.assertEqual(Path('baseline.json').read_bytes(), approved)
+        self.assertFalse(Path('candidate-baseline.json').exists())
+        self.assertEqual(json.loads((self.root / '1-1.json').read_text())['status'], 'failed')
+        self.assertFalse((self.root / 'active.json').exists())
+
+    def test_invalid_reports_produce_diagnostics_and_fail_closed(self):
+        original = json.dumps(self.report)
+        def change_count(report):
+            report['total'] = True
+        def duplicate(report):
+            report['results'][-1] = report['results'][0]
+        def missing(report):
+            report['results'].pop()
+        def configuration(report):
+            report['results'][0]['model'] = 'dmg'
+            report['results'][0]['frames'] = 600
+        def intervals(report):
+            report['results'][0]['frame_sha256_by_interval'] = {'300': '300'}
+        def malformed(report):
+            report['results'][0] = None
+        for index, mutate in enumerate((change_count, duplicate, missing, configuration,
+                                        intervals, malformed)):
+            with self.subTest(mutate=mutate.__name__):
+                self.report = json.loads(original)
+                mutate(self.report)
+                with self.assertRaises(RuntimeError):
+                    self.execute(f'1-{index}')
+                self.assertFalse(json.loads(Path('regression-mismatches.json').read_text())['baseline_matches'])
+                self.assertIn('Discrepancies:', Path('regression-summary.md').read_text())
+                self.assertFalse((self.root / 'active.json').exists())
+
+    def test_corrupted_cached_report_cannot_reuse_success(self):
+        self.execute()
+        report_file = self.root / '1-1-report.json'
+        report = json.loads(report_file.read_text())
+        report['results'][0]['ok'] = False
+        report_file.write_text(json.dumps(report))
+        with self.assertRaises(RuntimeError):
+            self.execute()
+        self.assertFalse(json.loads(Path('regression-mismatches.json').read_text())['baseline_matches'])
+        self.assertEqual(len(self.events), 2)
+
     def test_wrong_commit_or_changed_baseline_cannot_reuse_success(self):
         self.execute()
         with self.assertRaises(RuntimeError):
@@ -368,6 +424,8 @@ class WorkflowTests(unittest.TestCase):
         private = (ROOT / 'docs/private-rom-validation/gbb-validation.yml').read_text()
         release = (ROOT / '.github/workflows/release.yml').read_text()
         pushes = (ROOT / '.github/workflows/private-rom-tests.yml').read_text()
+        self.assertIn('regression-mismatches.json', private)
+        self.assertEqual(private.count('if: always()'), 2)
         self.assertIn('queue: max', private)
         self.assertIn('queue: max', release)
         self.assertNotIn('\nconcurrency:', pushes)

@@ -1612,3 +1612,131 @@ pinned SameBoy 1.0.3 CGB-E observations, not independent hardware validation.
 Next model and validate this address collision and the double-speed gate
 across broader transfer phases and models before changing cancellation.
 Saved-state layout, private baselines and the release hold remain unchanged.
+
+### Private capture event investigation (2026-10-19)
+
+The fifteen unqualified release snapshots remain unapproved. The following
+experiments do not replace their original-boot results, change an expected hash,
+or qualify a release. Production CPU, PPU and memory behavior is unchanged.
+
+The separate `gbb_lcd_event_capture` and optional pinned SameBoy adapter
+`scripts/sameboy_lcd_event_capture.c` observe LCDC writes, visible LY changes,
+VBlank entry and frame-counter notifications. `--events PATH` creates an
+exclusive JSONL file, limited to 262,144 events and 200,000,000 normalized 8-MHz
+clocks. Frame callbacks are not treated as proof of an identical PPU phase.
+Instruction/idle polling and reference callbacks carry containing clock
+intervals; they are not mislabeled as exact physical edge timestamps.
+`compare_lcd_event_traces.py` reports the first differing event in each category,
+without fitted offsets, frame shifts, or tolerant image comparisons. A
+non-overlapping observation interval identifies a discrepancy to investigate,
+not automatically its cause. A missed short LY pulse can also change the
+observed event sequence.
+
+Both cores use CGB-E, the identical owned 256-byte boot, no input or battery
+file, disabled color correction, and the same elapsed-clock targets after boot
+unmap at PC=0100. Handoff PC/AF/BC/DE/HL/SP and visible DIV/LCDC/LY match.
+`--gbb-power-on-memory` explicitly controls the reference's cold WRAM, HRAM,
+VRAM, OAM, palettes and ordinary cartridge SRAM before executing the boot.
+This is an experiment using GBB's documented defaults, not a claim about a
+hardware SRAM power-on pattern or complete hidden peripheral/RTC equivalence.
+The option is restricted to CGB-E and excludes MBC7's different erased EEPROM.
+Separate experiments change SRAM or HRAM alone. Every full-control target has
+two repeatable observed takes and an unobserved take with identical final
+pixels and CPU/PPU metadata. LY is synchronized before reading reference
+pixels. Instruction-end overshoot remains explicit.
+
+Confirmed startup causes and timing defects:
+
+- **Cartridge SRAM initialization differs.** GBB starts ordinary SRAM at 00;
+  the pinned reference loads a new cartridge's SRAM as FF. Conker's first
+  divergent data read sees these values at A000 near 500,560 elapsed clocks.
+  Changing only reference SRAM to 00 removes its five-frame deficit. The small
+  residual phase/image disagreement remains. Wario Land 3's first differing
+  data read is likewise in SRAM; SRAM-only control removes both unresolved
+  images and the one-line capture disagreement. Its full-control frame counts
+  and VBlank notification intervals agree through frame 427.
+- **Pokémon Puzzle Challenge also depends on SRAM startup.** The original
+  approved 600/900 hashes do equal the original-start reference. With only
+  reference SRAM initialized to 00, both new GBB images match exactly in the
+  same-owned-boot experiment. HRAM-only control does not resolve them; its
+  earlier divergent HRAM read is not sufficient evidence of the image cause.
+  This demonstrates why the original hash match alone does not establish
+  equivalent initial conditions. It does not isolate the production
+  baseline-to-new-code change or authorize either expected image.
+- **Robopon's residual owned-boot disagreement depends on HRAM startup.**
+  Its first differing read is FF86 near 221,784 clocks. HRAM-only control
+  removes the final image disagreement. No hardware-default change follows
+  from this observation.
+- **General-purpose VRAM DMA copies without CPU stall time in GBB.** In
+  Bionic Commando, the first large clock separation occurs across its first
+  128-block transfer, near 2,247,292 GBB clocks. Reference execution charges
+  transfer time while GBB copies synchronously without ticking. The next
+  LCD enable occurs at 2,520,700 in GBB versus the reference callback interval
+  2,583,368..2,583,380. The next VBlank/frame notification is at
+  2,652,004..2,652,020 versus 2,714,684..2,714,700. This identifies a concrete
+  runtime defect before the final two-frame gap; it does not claim that one
+  correction has already made the commercial captures match.
+- **Native CGB LY=153 readback differs.** The reference returns visible LY=0
+  while still in VBlank on the physical last line; GBB retains 153 until the
+  frame wraps. The authored witness reproduces this independently of the
+  commercial ROMs. It is separate from DMA time and from SRAM-dependent
+  execution paths. The exact model/speed boundary needs focused qualification
+  before changing production behavior.
+
+The public `cgb_lcd_event_probe.py` authors independent SRAM/HRAM branch
+witnesses and six DMA/control pairs (1, 2 and 128 blocks, both CPU speeds).
+Normal-speed reference delays are 72/136/8200 normalized clocks; double-speed
+ones are 68/132/8196. GBB's measured additional delay is zero in all six.
+These include the pinned reference's setup/alignment behavior, not just the
+nominal byte-copy time. [Pan Docs](https://gbdev.io/pandocs/CGB_Registers.html#transfer-timings)
+independently documents CPU suspension and the speed-independent transfer
+rate. All authored cases repeat, including passive-observer controls.
+The public fixture contains only authored-ROM evidence. Seven explicit expected
+failures assert the reference DMA time and early LY=0 behavior, rather than
+asserting GBB's known incorrect result. A corrected case becomes an unexpected
+success requiring review. The live comparison tool exits 1 while the six DMA
+pairs differ; passing the surrounding contracts does not qualify parity.
+
+Remaining full-memory-control image observations:
+
+| ROM | Capture interval(s) | Result / remaining question |
+| --- | --- | --- |
+| Conker's Pocket Tales | 600, 900 | Frame counts agree; 139/83 differing pixels, confined to rows 47..49. Captured VRAM, OAM and palettes agree. First disjoint VBlank/frame interval occurs at notification index 159, around 30.7 million clocks. Residual runtime phase cause remains open. |
+| Bionic Commando: Elite Forces | 600, 900 | Two-frame deficit persists in the reference; confirmed missing GBB DMA stalls must be addressed and rerun. |
+| Super Mario Bros. Deluxe | 600 | LY and frame count agree; 160 differing pixels are exactly row 35. All captured VRAM/OAM/palette bytes agree. GBB is late in that line while the reference is in mode 3 near its beginning: matching LY alone did not establish capture-phase equality. First disjoint VBlank interval is notification index 2. The precise source of the residual phase drift remains open. |
+| Wario Land 3 | 300, 900 | Exact images with SRAM-only control; original-start snapshots remain unqualified. |
+| Pokémon Puzzle Challenge | 600, 900 | Exact images with SRAM-only control; original-start snapshots remain unqualified. |
+| Shantae | 300, 600 | 371/178 differing pixels. VRAM bank 0 and palettes agree, but 211 attribute bytes in bank 1 and 27 OAM bytes differ. Identify the first differing write/DMA or interrupt event; matching LY/frame count does not establish equivalent game state. |
+| Dragon Warrior Monsters 2 | 900 | 325 differing pixels. VRAM and palettes agree; 28 OAM bytes differ. LY differs by one under this control, despite agreeing in the original-start comparison. Sprite-update/interrupt phase remains a hypothesis. |
+| Robopon | 900 | Exact image with HRAM-only control; original-start snapshot remains unqualified. |
+| Tetris DX | 600 | Exact image and equal frame count with full cold-memory control. Its specific minimal startup dependency still needs isolation. |
+
+Six of fourteen CGB images match under full memory control. These are different
+initial conditions, so the release still has fifteen unqualified original-start
+captures. The separate SGB Donkey Kong image is not covered by a native-CGB
+memory control. A same-owned-SGB-boot attempt does not meet the equivalent
+handoff prerequisite: registers and visible DIV/LCDC/LY match, but GBB reaches
+handoff at 3,911,840 normalized clocks versus 18,799,328 in the reference. At
+the 600 target GBB counts 536 frames versus 529, rather than the original-start
+537 versus 529. Reference SRAM-only control still gives 529. SGB host/JOYP
+bootstrap timing must be isolated before interpreting this as a renderer
+regression; these unmatched-start results do not qualify a comparison. No single
+palette conversion, capture flush, or global timing adjustment is established
+as the cause of the remaining images.
+
+Reproduce the authored checks with the headless tests build:
+
+```sh
+cmake -S . -B build -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF
+cmake --build build --target gameboy_lcd_event_capture
+python3 tests/cgb_lcd_event_probe_tests.py build/gbb_lcd_event_capture
+# Optional, user-supplied clean SameBoy 1.0.3 checkout and built static library:
+cc -O2 -I/path/to/SameBoy scripts/sameboy_lcd_event_capture.c \
+  /path/to/SameBoy/build/lib/libsameboy.a -lm -ldl -o /tmp/sameboy-lcd-events
+python3 scripts/cgb_lcd_event_probe.py --gbb-capture build/gbb_lcd_event_capture \
+  --sameboy-capture /tmp/sameboy-lcd-events --output /tmp/new-lcd-event-evidence
+```
+
+The pinned reference revision is `208ba4afabffab9edde416f2dbb8ae459e34adb8`.
+Private event traces and memory/image artifacts remain outside the repository;
+no proprietary ROM, boot firmware or approved baseline hashes are added here.

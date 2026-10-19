@@ -659,6 +659,9 @@ if(GAMEBOY_BUILD_TESTS)
     add_executable(gameboy_pixel_access_trace scripts/gbb_pixel_access_trace.cpp)
     target_link_libraries(gameboy_pixel_access_trace PRIVATE gameboy_core)
     set_target_properties(gameboy_pixel_access_trace PROPERTIES OUTPUT_NAME gbb_pixel_access_trace)
+    add_executable(gameboy_lcd_event_capture scripts/gbb_lcd_event_capture.cpp)
+    target_link_libraries(gameboy_lcd_event_capture PRIVATE gameboy_core)
+    set_target_properties(gameboy_lcd_event_capture PROPERTIES OUTPUT_NAME gbb_lcd_event_capture)
     add_executable(gameboy_elapsed_capture scripts/gbb_elapsed_capture.cpp)
     target_link_libraries(gameboy_elapsed_capture PRIVATE gameboy_core)
     set_target_properties(gameboy_elapsed_capture PROPERTIES OUTPUT_NAME gbb_elapsed_capture)
@@ -807,6 +810,11 @@ if(GAMEBOY_BUILD_TESTS)
         add_test(NAME gameboy_cgb_lcd_bus_phase_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_lcd_bus_phase_probe_tests.py)
+        add_test(NAME gameboy_cgb_lcd_event_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_lcd_event_probe_tests.py
+                         $<TARGET_FILE:gameboy_lcd_event_capture>)
+        set_tests_properties(gameboy_cgb_lcd_event_probe_contract PROPERTIES TIMEOUT 120)
         add_test(NAME gameboy_cgb_elapsed_anchor_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_elapsed_anchor_probe_tests.py
@@ -840,8 +848,9 @@ if(GAMEBOY_BUILD_TESTS)
         if(GAMEBOY_ENABLE_THREAD_SANITIZER)
             # These execute bounded ROMs and compare complete serialized states
             # across many fresh processes. TSan instrumentation makes that work
-            # exceed the native 60/90-second limits; retain every live control.
+            # exceed the native 60/90/120-second limits; retain every live control.
             set_tests_properties(
+                gameboy_cgb_lcd_event_probe_contract
                 gameboy_cgb_pixel_access_probe_contract
                 gameboy_cgb_pixel_phase_probe_contract
                 gameboy_cgb_object_access_probe_contract

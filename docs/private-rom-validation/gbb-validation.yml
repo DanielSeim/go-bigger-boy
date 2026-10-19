@@ -83,6 +83,7 @@ jobs:
           path: |
             rom-report.json
             regression-summary.md
+            regression-mismatches.json
             candidate-baseline.json
           if-no-files-found: ignore
           retention-days: 14

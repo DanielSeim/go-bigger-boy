@@ -32,20 +32,92 @@ def post(url, token, payload, timeout):
         return json.load(response)
 
 
-def strict_report(report, baseline):
+def report_violations(report, baseline):
+    """Collect every discrepancy; a malformed report is never validation success."""
+    violations = []
+    if not isinstance(baseline, dict) or len(baseline) != 100:
+        return ['Approved baseline must contain exactly 100 cases']
+    if not isinstance(report, dict) or not isinstance(report.get('results'), list):
+        return ['Regression report must contain a results list']
     results = report['results']
-    cases = {case['id']: case for case in results}
-    if (len(cases) != len(results) or report['total'] != 100 or report['passed'] != 100
-            or set(cases) != set(baseline)):
-        raise RuntimeError('Private regression case set or totals differ from approved baseline')
+    cases = {}
+    for index, case in enumerate(results):
+        if not isinstance(case, dict) or not isinstance(case.get('id'), str):
+            violations.append(f'Result {index}: invalid case ID or object')
+            continue
+        name = case['id']
+        if name in cases:
+            violations.append(f'{name}: duplicate case ID')
+        cases[name] = case
+    for field in ('total', 'passed'):
+        if type(report.get(field)) is not int or report[field] != 100:
+            violations.append(f'{field}: expected 100, got {report.get(field)!r}')
+    if len(results) != 100:
+        violations.append(f'Result count: expected 100, got {len(results)}')
+    for name in sorted(set(baseline) - set(cases)):
+        violations.append(f'{name}: missing case')
+    for name in sorted(set(cases) - set(baseline)):
+        violations.append(f'{name}: unexpected case')
     for name, expected in baseline.items():
+        if not isinstance(expected, dict):
+            violations.append(f'{name}: invalid approved baseline case')
+            continue
+        approved = expected.get('frame_sha256_by_interval')
+        if not isinstance(approved, dict) or set(approved) != {'300', '600', '900'}:
+            violations.append(f'{name}: invalid approved capture intervals')
+            continue
+        if name not in cases:
+            continue
         case = cases[name]
-        hashes = case.get('frame_sha256_by_interval', {})
-        if (case.get('ok') is not True or case.get('model') != expected['model']
-                or case.get('frames') != expected['frames']
-                or set(hashes) != {'300', '600', '900'}
-                or hashes != expected['frame_sha256_by_interval']):
-            raise RuntimeError('Private regression differs from approved baseline')
+        if case.get('ok') is not True:
+            violations.append(f'{name}: execution did not succeed')
+        for field in ('model', 'frames'):
+            if (field not in expected or type(case.get(field)) is not type(expected[field])
+                    or case.get(field) != expected[field]):
+                violations.append(f'{name}: {field} differs from approved baseline')
+        hashes = case.get('frame_sha256_by_interval')
+        if not isinstance(hashes, dict):
+            violations.append(f'{name}: missing or invalid capture hashes')
+            continue
+        for interval in sorted(set(approved) | set(hashes)):
+            if interval not in approved:
+                violations.append(f'{name} / {interval}: unexpected capture interval')
+            elif interval not in hashes:
+                violations.append(f'{name} / {interval}: missing capture interval')
+            elif hashes[interval] != approved[interval]:
+                violations.append(f'{name} / {interval}: hash mismatch '
+                                  f'(expected {approved[interval]}, actual {hashes[interval]})')
+    return violations
+
+
+def strict_report(report, baseline):
+    violations = report_violations(report, baseline)
+    if violations:
+        raise RuntimeError(f'Private regression differs from approved baseline: '
+                           f'{len(violations)} discrepancies; see regression-summary.md')
+
+
+def summarize_report(report, baseline, identity):
+    """Persist private diagnostics before strict validation can raise.
+
+    This writes neither approved nor candidate baselines. The identity is the
+    same immutable source/binary/baseline identity used by the NAS ledger.
+    """
+    violations = report_violations(report, baseline)
+    write_json(Path('regression-mismatches.json'),
+               {'identity': identity, 'baseline_matches': not violations, 'violations': violations})
+    # JSON-quote arbitrary report text and escape Markdown/HTML metacharacters.
+    def safe(text):
+        return (json.dumps(text, ensure_ascii=True)[1:-1].replace('&', '&amp;')
+                .replace('<', '&lt;').replace('>', '&gt;').replace('`', '&#96;')
+                .replace('|', '&#124;'))
+    lines = ['# Private ROM regression', '', f"Commit: {identity['commit']}",
+             f"Correlation: {identity['correlation']}", '',
+             f'Discrepancies: {len(violations)}', '']
+    lines.extend('- ' + safe(item) for item in violations)
+    if not violations:
+        lines.append('All 100 cases and 300 approved capture hashes match.')
+    Path('regression-summary.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def transact(root, commit, correlation, binary, baseline_path, *, http=post, compare=None):
@@ -70,6 +142,10 @@ def transact(root, commit, correlation, binary, baseline_path, *, http=post, com
             if saved.get('identity') != identity or saved.get('status') != 'success':
                 raise RuntimeError('Request already recorded with different identity or unsuccessful outcome')
             shutil.copyfile(report_file, 'rom-report.json')
+            cached = json.loads(report_file.read_text())
+            baseline = json.loads(baseline_path.read_text())
+            summarize_report(cached, baseline, identity)
+            strict_report(cached, baseline)
             if compare:
                 compare()
             return
@@ -91,7 +167,9 @@ def transact(root, commit, correlation, binary, baseline_path, *, http=post, com
             idle = True
             write_json(report_file, report)
             shutil.copyfile(report_file, 'rom-report.json')
-            strict_report(report, json.loads(baseline_path.read_text()))
+            baseline = json.loads(baseline_path.read_text())
+            summarize_report(report, baseline, identity)
+            strict_report(report, baseline)
             if compare:
                 compare()
             write_json(record, {'identity': identity, 'status': 'success'})

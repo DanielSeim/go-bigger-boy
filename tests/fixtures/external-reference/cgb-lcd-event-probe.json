@@ -1,0 +1,1392 @@
+{
+  "schema": "gbb-cgb-lcd-event-probe-v1",
+  "qualification": false,
+  "baseline_modified": false,
+  "boot_sha256": "c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0",
+  "memory_controls": {
+    "hram": {
+      "native_duration_8mhz": 229496,
+      "controlled_duration_8mhz": 104,
+      "gbb_duration_8mhz": 104
+    },
+    "cart": {
+      "native_duration_8mhz": 229552,
+      "controlled_duration_8mhz": 160,
+      "gbb_duration_8mhz": 160
+    }
+  },
+  "dma": [
+    {
+      "blocks": 1,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 72
+      },
+      "match": false
+    },
+    {
+      "blocks": 2,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 136
+      },
+      "match": false
+    },
+    {
+      "blocks": 128,
+      "double_speed": false,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 8200
+      },
+      "match": false
+    },
+    {
+      "blocks": 1,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 68
+      },
+      "match": false
+    },
+    {
+      "blocks": 2,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 132
+      },
+      "match": false
+    },
+    {
+      "blocks": 128,
+      "double_speed": true,
+      "delay_8mhz": {
+        "gbb": 0,
+        "sameboy": 8196
+      },
+      "match": false
+    }
+  ],
+  "measurements": {
+    "hram-1-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 104,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 268,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140624,
+        "end_8mhz": 140648,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "hram-1-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 104,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139712,
+        "end_8mhz": 139736,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "hram-1-normal-sameboy-False": {
+      "lcd_off_duration_8mhz": 229496,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "sameboy-seed-0"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 6,
+        "artificial_callbacks": 2,
+        "pc": 362,
+        "ly": 140,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 369104,
+        "end_8mhz": 369128,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "cart-1-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 160,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200016,
+        "completed_frames": 8,
+        "pc": 368,
+        "ly": 83,
+        "dot": 244,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140680,
+        "end_8mhz": 140704,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "cart-1-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 160,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200016,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 368,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139768,
+        "end_8mhz": 139792,
+        "pc": 368,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "cart-1-normal-sameboy-False": {
+      "lcd_off_duration_8mhz": 229552,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "sameboy-seed-0"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200016,
+        "completed_frames": 6,
+        "artificial_callbacks": 2,
+        "pc": 368,
+        "ly": 140,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 369160,
+        "end_8mhz": 369184,
+        "pc": 368,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-1-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 220,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140720,
+        "end_8mhz": 140744,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-1-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139808,
+        "end_8mhz": 139832,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-1-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 220,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140720,
+        "end_8mhz": 140744,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-1-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 272,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139880,
+        "end_8mhz": 139904,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-2-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 220,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140720,
+        "end_8mhz": 140744,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-2-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139808,
+        "end_8mhz": 139832,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-2-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 220,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140720,
+        "end_8mhz": 140744,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-2-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 336,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139944,
+        "end_8mhz": 139968,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-128-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 220,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140720,
+        "end_8mhz": 140744,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-128-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 83,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 139808,
+        "end_8mhz": 139832,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-128-normal-gbb-False": {
+      "lcd_off_duration_8mhz": 200,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 8,
+        "pc": 362,
+        "ly": 83,
+        "dot": 220,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 140720,
+        "end_8mhz": 140744,
+        "pc": 362,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-128-normal-sameboy-True": {
+      "lcd_off_duration_8mhz": 8400,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 8,
+        "artificial_callbacks": 0,
+        "pc": 362,
+        "ly": 74,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 148008,
+        "end_8mhz": 148032,
+        "pc": 362,
+        "old_ly": 152,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-1-double-gbb-False": {
+      "lcd_off_duration_8mhz": 131236,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200004,
+        "completed_frames": 7,
+        "pc": 368,
+        "ly": 93,
+        "dot": 364,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 271768,
+        "end_8mhz": 271780,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-1-double-sameboy-True": {
+      "lcd_off_duration_8mhz": 131232,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 7,
+        "artificial_callbacks": 1,
+        "pc": 368,
+        "ly": 93,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 270852,
+        "end_8mhz": 270864,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-1-double-gbb-False": {
+      "lcd_off_duration_8mhz": 131236,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200004,
+        "completed_frames": 7,
+        "pc": 368,
+        "ly": 93,
+        "dot": 364,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 271768,
+        "end_8mhz": 271780,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-1-double-sameboy-True": {
+      "lcd_off_duration_8mhz": 131300,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200008,
+        "completed_frames": 7,
+        "artificial_callbacks": 1,
+        "pc": 368,
+        "ly": 93,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 270920,
+        "end_8mhz": 270932,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-2-double-gbb-False": {
+      "lcd_off_duration_8mhz": 131236,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200004,
+        "completed_frames": 7,
+        "pc": 368,
+        "ly": 93,
+        "dot": 364,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 271768,
+        "end_8mhz": 271780,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-2-double-sameboy-True": {
+      "lcd_off_duration_8mhz": 131232,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 7,
+        "artificial_callbacks": 1,
+        "pc": 368,
+        "ly": 93,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 270852,
+        "end_8mhz": 270864,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-2-double-gbb-False": {
+      "lcd_off_duration_8mhz": 131236,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200004,
+        "completed_frames": 7,
+        "pc": 368,
+        "ly": 93,
+        "dot": 364,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 271768,
+        "end_8mhz": 271780,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-2-double-sameboy-True": {
+      "lcd_off_duration_8mhz": 131364,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 7,
+        "artificial_callbacks": 1,
+        "pc": 368,
+        "ly": 93,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 270984,
+        "end_8mhz": 270996,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-128-double-gbb-False": {
+      "lcd_off_duration_8mhz": 131236,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200004,
+        "completed_frames": 7,
+        "pc": 368,
+        "ly": 93,
+        "dot": 364,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 271768,
+        "end_8mhz": 271780,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "control-128-double-sameboy-True": {
+      "lcd_off_duration_8mhz": 131232,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 7,
+        "artificial_callbacks": 1,
+        "pc": 368,
+        "ly": 93,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 270852,
+        "end_8mhz": 270864,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-128-double-gbb-False": {
+      "lcd_off_duration_8mhz": 131236,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_mode": "owned",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200004,
+        "completed_frames": 7,
+        "pc": 368,
+        "ly": 93,
+        "dot": 364,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 271768,
+        "end_8mhz": 271780,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 2
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    },
+    "gdma-128-double-sameboy-True": {
+      "lcd_off_duration_8mhz": 139428,
+      "metadata": {
+        "event": "handoff",
+        "model": "cgb-e",
+        "boot_clocks_8mhz": 8923360,
+        "pc": 256,
+        "af": 4480,
+        "bc": 0,
+        "de": 65366,
+        "hl": 13,
+        "sp": 65534,
+        "div": 20,
+        "lcdc": 145,
+        "ly": 0,
+        "memory_profile": "gbb-cold-memory-v1"
+      },
+      "capture": {
+        "event": "capture",
+        "schema": "gbb-sameboy-elapsed-capture-v1",
+        "qualification": false,
+        "anchor": "elapsed_8mhz_after_boot_unmap_pc_0100",
+        "ppu_synchronized": true,
+        "target_8mhz": 1200000,
+        "clocks_8mhz": 1200000,
+        "completed_frames": 7,
+        "artificial_callbacks": 1,
+        "pc": 368,
+        "ly": 84,
+        "lcdc": 145
+      },
+      "first_visible_ly_zero": {
+        "event": "ppu_transition",
+        "begin_8mhz": 279048,
+        "end_8mhz": 279060,
+        "pc": 368,
+        "old_ly": 153,
+        "ly": 0,
+        "old_mode": 1,
+        "mode": 1
+      },
+      "repeatable": true,
+      "observer_equivalent": true
+    }
+  },
+  "sameboy_commit": "208ba4afabffab9edde416f2dbb8ae459e34adb8",
+  "scope": "Authored ROMs only. Known GDMA and native LY153 readback failures; no parity qualification.",
+  "sources": {
+    "scripts/cgb_lcd_event_probe.py": "e8e6128931378dcfd809a5558b859d489ccce90f6f8538190b9ec5e7a71d07ce",
+    "scripts/compare_lcd_event_traces.py": "e60f032856fc5a6550ff31721c894764cf510d33e7102fd24fd91cbc9b912729",
+    "scripts/gbb_lcd_event_capture.cpp": "befe9b081f89078a5647164f97e41f1ac93ebca05794f1698f3816a4013db965",
+    "scripts/sameboy_lcd_event_capture.c": "efa0be4e7f361dff11d2f5ce8ce706c983a071232ca893bb250e56e9dd3fb26a",
+    "scripts/lcd_event_trace.h": "34c56afe170db9104df18016a1df6cc8cafb2e91b3ad3274d75e2026d69d2365",
+    "scripts/sameboy_power_on_memory.h": "6513740d806dfaaeb64805fbbc3c87d427a37e5dd8f288601c7f5110404af3db"
+  }
+}

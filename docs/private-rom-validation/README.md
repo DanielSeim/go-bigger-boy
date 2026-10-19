@@ -8,8 +8,8 @@ unchanged by this correction. Nothing here dispatches a release during setup.
 ## Required private repository installation
 
 These are **complete replacement files**, deliberately outside the public
-`.github/workflows` directory. The private repository was not accessed or changed
-for this correction. Install both files in `DanielSeim/gbb-private-tests` on `main`:
+`.github/workflows` directory. These files must be installed separately; editing this public checkout does
+not install them in the private repository. Install both files in `DanielSeim/gbb-private-tests` on `main`:
 
 | Supplied file | Private repository destination |
 | --- | --- |
@@ -25,6 +25,26 @@ Install the private changes **before enabling the updated public gate**. Its new
 run title includes the correlation and exact commit; its sole job must be named
 `Private ROM deployment and regression`. An old private workflow fails the gate.
 Do not mix the old title/protocol with the new public client.
+
+## Complete mismatch reporting
+
+Install both replacement files above for the reporting fix. The transaction
+writes `rom-report.json`, `regression-summary.md`, and
+`regression-mismatches.json` **before** strict baseline validation can raise.
+Every changed case/interval, missing/extra case, execution failure and changed
+configuration is included, rather than stopping at the first hash mismatch.
+The JSON artifact includes the transaction's exact commit, correlation,
+executable hash and approved-baseline hash. `baseline_matches` describes only
+those checks; workflow success still requires the complete transaction.
+
+The existing `always()` summary and artifact steps run after a failed
+transaction. The replacement YAML adds the JSON mismatch report to the upload.
+A baseline mismatch still records a failed transaction and exits nonzero; no
+approved baseline or candidate baseline is written by this reporting path.
+The existing comparer remains an additional check on successful strict reports.
+A replayed successful request also rechecks its cached report and regenerates
+diagnostics, without redeploying. Unknown NAS outcomes retain their quarantine.
+
 
 ## Queue, runner and Synology requirements
 
