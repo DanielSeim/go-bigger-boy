@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Correct native CGB last-line LY readback, VBlank LYC comparisons and settled
+  LYC writes together, preserving physical scanline and frame timing.
+- Preserve zero in the CGB SVBK register while mapping WRAM bank one. Save-state
+  version 46 retains the raw latch and continues loading older states.
+
 - Clock general-purpose CGB VRAM DMA over time while suspending CPU execution.
   Preserve in-flight transfers in version 45 save states and retain older state
   compatibility; add timing, data, interrupt and restoration contracts.

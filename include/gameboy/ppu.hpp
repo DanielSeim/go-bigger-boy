@@ -52,7 +52,10 @@ public:
     [[nodiscard]] std::uint8_t debug_mode() const noexcept { return mode_; }
     // Internal scanline 153 remains in VBlank after the CPU-visible LY wraps.
     [[nodiscard]] std::uint8_t visible_ly() const noexcept {
-        return !cgb_hardware_ && ly_ == 153 && dot_ >= 4 ? 0 : ly_;
+        // Native readback changes after the dot-4 boundary in this PPU's
+        // counter convention. The comparator samples zero separately at 9.
+        return ly_ == 153 && ((!cgb_hardware_ && dot_ >= 4) ||
+                             (cgb_mode_ && dot_ >= 5)) ? 0 : ly_;
     }
     // HBlank DMA may begin immediately only while the LCD is off or the
     // visible PPU is already in mode 0. LCD startup is deliberately excluded.

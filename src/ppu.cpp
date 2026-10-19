@@ -566,6 +566,8 @@ bool Ppu::write_register(const std::uint16_t address,
             if (!cgb_hardware_ && ly_ == 153) {
                 coincidence_ = dot_ >= 12 ? lyc_ == 0
                     : (dot_ >= 4 && dot_ < 8 && lyc_ == 153);
+            } else if (cgb_mode_ && ly_ == 153 && dot_ >= 9) {
+                coincidence_ = lyc_ == 0;
             } else coincidence_ = ly_ == lyc_;
         }
         break;

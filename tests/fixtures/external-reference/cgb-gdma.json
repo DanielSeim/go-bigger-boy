@@ -128,5 +128,16 @@
     }
   ],
   "repeatable": true,
-  "observer_equivalent": true
+  "observer_equivalent": true,
+  "runtime_source_sha256": {
+    "include/gameboy/cpu.hpp": "22839d4dba08f6a4c1040854be5985433fdd786eebcdfe029c1adcaf1baa177f",
+    "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645",
+    "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
+    "src/memory_bus.cpp": "2c7657ff3d5ddd76582c70a383b71468e30fd71b52306c14750f728ccddf743a",
+    "src/save_state.cpp": "07e1d8eae12be23464668b399be6e5f3b40dec9b78f764f66ba96aecd045ede5",
+    "src/save_state_bus_read.cpp": "5d8340e53edd01659333793e8b4f407b3dcfd54c7539b05134d459edce3ff07b",
+    "src/save_state_container.hpp": "a897bac85a24d125dbae7151cb0f6236ec549daf0561d93b52bcafbca0af3591"
+  },
+  "runtime_source_scope": "Live controls after the combined native LY/VBlank coincidence and SVBK latch corrections; historical measurements and source pins remain unchanged.",
+  "historical_source_commit": "6cc410a"
 }

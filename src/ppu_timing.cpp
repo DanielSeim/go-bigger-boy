@@ -56,6 +56,11 @@ std::uint8_t Ppu::tick(const unsigned cycles, const std::uint64_t clock_base) no
             // these edges. Keep ly_ as the internal scanline, not visible LY.
             if (!cgb_hardware_ && ly_ == 153 && dot_ < 12)
                 end = dot_ < 4 ? 3U : (dot_ < 8 ? 7U : 11U);
+            // Native CGB VBlank comparison is clocked too. Preserve the
+            // previous comparison at dot zero, then sample the new line.
+            if (cgb_mode_ && ly_ >= 145 && dot_ < 1) end = 0;
+            if (cgb_mode_ && ly_ == 153 && dot_ < 9)
+                end = dot_ < 1 ? 0U : 8U;
             if (cgb_hardware_ && ly_ == screen_height - 1 && dot_ < 452) end = 451;
             if (dot_ < end) {
                 const auto span = std::min(cycles - cycle, end - dot_);
@@ -73,6 +78,14 @@ std::uint8_t Ppu::tick(const unsigned cycles, const std::uint64_t clock_base) no
             (dot_ == 4 || dot_ == 8 || dot_ == 12)) {
             coincidence_ = dot_ == 4 ? lyc_ == 153
                 : (dot_ == 12 && lyc_ == 0);
+            if (update_stat_line()) requests |= 0x02;
+        }
+        if (cgb_mode_ && ly_ >= 145 &&
+            (dot_ == 1 || (ly_ == 153 && dot_ == 9))) {
+            // The last-line comparator wraps independently of readable LY
+            // and the physical scanline. Do not shorten VBlank or publish
+            // another completed frame when comparison changes to zero.
+            coincidence_ = (ly_ == 153 && dot_ >= 9 ? 0 : ly_) == lyc_;
             if (update_stat_line()) requests |= 0x02;
         }
         if (ly_ < screen_height) {

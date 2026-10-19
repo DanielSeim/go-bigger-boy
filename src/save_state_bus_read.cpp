@@ -110,7 +110,9 @@ void SaveStateBusCodec::read(save_state_format::Reader& reader,
         bus.hdma_active_ = reader.boolean();
         bus.double_speed_ = reader.boolean();
         bus.speed_switch_requested_ = reader.boolean();
-        if (bus.wram_bank_ < 1 || bus.wram_bank_ > 7 ||
+        // Version 46 retains the raw SVBK latch. Zero still maps bank one;
+        // older writers normalized zero to one and never encoded zero here.
+        if ((version < 46 && bus.wram_bank_ == 0) || bus.wram_bank_ > 7 ||
             bus.ppu_.vram_bank_ > 1 ||
             (bus.ppu_.bg_palette_index_ & 0x40) != 0 ||
             (bus.ppu_.object_palette_index_ & 0x40) != 0 ||

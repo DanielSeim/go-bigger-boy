@@ -633,7 +633,7 @@ void test_cgb_memory_and_rendering() {
     bus.write8(0xFF70, 2);
     bus.write8(0xD000, 0x22);
     bus.write8(0xFF70, 0);
-    check(bus.read8(0xFF70) == 0xF9 && bus.read8(0xD000) == 0x11,
+    check(bus.read8(0xFF70) == 0xF8 && bus.read8(0xD000) == 0x11,
           "SVBK zero aliases bank one and preserves switched WRAM banks");
     bus.write8(0xFF70, 2);
     check(bus.read8(0xD000) == 0x22 && bus.read8(0xF000) == 0x22,

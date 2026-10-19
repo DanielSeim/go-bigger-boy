@@ -656,6 +656,13 @@ if(GAMEBOY_BUILD_SDL)
 endif()
 
 if(GAMEBOY_BUILD_TESTS)
+    add_executable(gameboy_ly153_capture scripts/gbb_ly153_capture.cpp)
+    target_link_libraries(gameboy_ly153_capture PRIVATE gameboy_core)
+    set_target_properties(gameboy_ly153_capture PROPERTIES OUTPUT_NAME gbb_ly153_capture)
+    add_executable(gameboy_cgb_vblank_contract_tests tests/cgb_vblank_contract_tests.cpp)
+    target_include_directories(gameboy_cgb_vblank_contract_tests PRIVATE src)
+    target_link_libraries(gameboy_cgb_vblank_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_cgb_vblank_contract COMMAND gameboy_cgb_vblank_contract_tests)
     add_executable(gameboy_pixel_access_trace scripts/gbb_pixel_access_trace.cpp)
     target_link_libraries(gameboy_pixel_access_trace PRIVATE gameboy_core)
     set_target_properties(gameboy_pixel_access_trace PROPERTIES OUTPUT_NAME gbb_pixel_access_trace)
@@ -677,6 +684,11 @@ if(GAMEBOY_BUILD_TESTS)
     set_target_properties(gameboy_stat_irq_probe PROPERTIES OUTPUT_NAME gbb_stat_irq_probe)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME gameboy_cgb_vblank_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_vblank_probe_tests.py
+                         $<TARGET_FILE:gameboy_ly153_capture>)
+        set_tests_properties(gameboy_cgb_vblank_probe_contract PROPERTIES TIMEOUT 120)
         add_test(NAME gameboy_source_checkout_contract
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/source_checkout_tests.py)
         add_test(NAME gameboy_private_rom_validation_contract
@@ -850,6 +862,7 @@ if(GAMEBOY_BUILD_TESTS)
             # across many fresh processes. TSan instrumentation makes that work
             # exceed the native 60/90/120-second limits; retain every live control.
             set_tests_properties(
+                gameboy_cgb_vblank_probe_contract
                 gameboy_cgb_lcd_event_probe_contract
                 gameboy_cgb_pixel_access_probe_contract
                 gameboy_cgb_pixel_phase_probe_contract

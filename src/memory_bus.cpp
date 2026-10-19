@@ -453,7 +453,6 @@ void MemoryBus::write8(const std::uint16_t address, const std::uint8_t value) no
     } else if (address == 0xFF70) {
         if (cgb_mode_) {
             wram_bank_ = static_cast<std::uint8_t>(value & 0x07);
-            if (wram_bank_ == 0) wram_bank_ = 1;
         }
     } else if (cgb_hardware_ &&
                (address == 0xFF72 || address == 0xFF73)) {
@@ -812,7 +811,7 @@ std::vector<MemoryBus::IoTraceEvent> MemoryBus::debug_take_io_trace() noexcept {
 
 std::uint8_t MemoryBus::read_wram(std::uint16_t address) const noexcept {
     if (address >= 0xE000) address = static_cast<std::uint16_t>(address - 0x2000);
-    if (address < 0xD000 || !cgb_mode_ || wram_bank_ == 1) {
+    if (address < 0xD000 || !cgb_mode_ || wram_bank_ <= 1) {
         return wram_[address - 0xC000];
     }
     const auto offset = static_cast<std::size_t>(wram_bank_ - 2) * 0x1000 +
@@ -823,7 +822,7 @@ std::uint8_t MemoryBus::read_wram(std::uint16_t address) const noexcept {
 void MemoryBus::write_wram(std::uint16_t address,
                            const std::uint8_t value) noexcept {
     if (address >= 0xE000) address = static_cast<std::uint16_t>(address - 0x2000);
-    if (address < 0xD000 || !cgb_mode_ || wram_bank_ == 1) {
+    if (address < 0xD000 || !cgb_mode_ || wram_bank_ <= 1) {
         wram_[address - 0xC000] = value;
         return;
     }

@@ -2,8 +2,8 @@
 """Authored witnesses: memory control, DMA timing, and the native LY gap.
 
 DMA tests assert the independently recorded transfer time at both speeds.
-The remaining expected failure records native LY readback; correcting it must
-be reviewed explicitly. The original pre-correction evidence is preserved.
+Native early LY readback is an ordinary reference assertion after its focused
+correction. The original pre-correction evidence is preserved.
 """
 import hashlib
 import json
@@ -63,13 +63,12 @@ class LcdEvents(unittest.TestCase):
             self.assertEqual(self.durations[kind, 1, False], row['controlled_duration_8mhz'])
             self.assertNotEqual(row['native_duration_8mhz'], row['controlled_duration_8mhz'])
 
-    @unittest.expectedFailure
-    def test_known_ly153_early_zero_during_vblank(self):
+    def test_ly153_early_zero_during_vblank(self):
         reference = self.evidence['measurements']['hram-1-normal-sameboy-True']['first_visible_ly_zero']
         actual = next(row for row in self.hram_observed if row['event'] == 'ppu_transition'
                       and row['ly'] == 0 and row['old_ly'] != 0)
         self.assertEqual(actual['mode'], reference['mode'],
-                         'Known native CGB LY=153 readback gap; no parity qualification')
+                         'LY wraps while the physical last line remains in VBlank')
 
     def test_exact_capture_anchor_and_bounded_trace(self):
         self.assertLessEqual(len(self.hram_observed), 262144)
@@ -113,7 +112,7 @@ class LcdEvents(unittest.TestCase):
         self.assertEqual(len(evidence['after']), 6)
         self.assertTrue(all(not row['match'] for row in evidence['before']))
         self.assertTrue(all(row['match'] for row in evidence['after']))
-        for name, digest in evidence['source_sha256'].items():
+        for name, digest in evidence.get('runtime_source_sha256', evidence['source_sha256']).items():
             self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
         for row in evidence['after']:
             blocks, speed = row['blocks'], row['double_speed']

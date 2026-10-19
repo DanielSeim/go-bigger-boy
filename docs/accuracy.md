@@ -1816,3 +1816,331 @@ inputs: before and after WAV bytes are identical, with 3,214,261 samples,
 host steps. This establishes that particular mismatch predates GDMA; it does
 not independently validate the old audio pins or resolve the other diagnostic
 profiles. Their reference audit remains separate outstanding work.
+
+### Native CGB follow-up: audio audit, LY153 and SVBK (2026-10-19)
+
+This follow-up starts from committed GDMA correction `6cc410a`; its immediate
+pre-GDMA control is `98afae3`. New changes are uncommitted. All experiments use
+local, bytes-only ROM loading, without importing adjacent battery files. No
+approved screenshot or PCM pin is changed, and no NAS deployment, remote test
+transaction, release or publication is performed.
+
+#### Classification of the seven private audio failures
+
+All seven unmodified Python tests were invoked against both builds, using the
+same test scripts, private images, input script, arguments and 60,000,000-step
+bounds. The control was built from an isolated `git archive 98afae3` source tree.
+Tests, subprocess output, WAVs and JSON were retained under the ignored local
+`build-cgb-followup-evidence/audio/` directory. Its `spec.json` contains the
+original CTest commands; each `result.json` records every actual invocation,
+exit code and failing assertion. `classification.json` joins the two runs.
+Timing benchmark fields are not compared as emulated state.
+
+| Test (`gameboy_` prefix) | Before GDMA | After GDMA | Classification |
+| --- | --- | --- | --- |
+| `sgb_host_local_titles` | SGB1 native pin rejects A | Same assertion; byte-identical A | Pre-existing |
+| `sgb_host_combined_local_titles` | Native SNES pin rejects A | Same assertion; byte-identical A | Pre-existing |
+| `snes_apu_audio_engine_local_titles` | Both scheduler paths agree on A; pin rejects it | Same assertion; both WAVs byte-identical to control | Pre-existing |
+| `sgb_local_native_frame_replay` | Native PCM pin rejects B | Same assertion; byte-identical B | Pre-existing |
+| `sgb_local_native_ppu_dma_replay` | Native PCM pin rejects C | Same assertion; byte-identical C | Pre-existing |
+| `sgb_local_native_host_bus_replay` | Native PCM pin rejects D | Same assertion; byte-identical D | Pre-existing |
+| `sgb_local_native_reference_clock_replay` | Native PCM pin rejects E | Same assertion; byte-identical E | Pre-existing |
+
+The measured before/after WAV fingerprints are observations, **not approved
+replacement expectations**:
+
+| ID | Bytes | SHA-256, identical before and after |
+| --- | --- | --- |
+| A | 12,857,088 | `78b5c10c242e51fbcc0619ba0e6c56da4a99a27ef564bf6d7dbe5f486866e8f0` |
+| B | 11,067,804 | `782fbd7ebe2a04b9bf0c6d40ed36ba81ed0a98d3f190ff57a6383a04f5f23432` |
+| C | 12,859,484 | `4b11ffaf054fbdab08ce42b7ea3bdde181c343a693043b42a3b6fc32fcf18725` |
+| D | 12,850,704 | `1f663035b0e98032886ed63abf9a75572d343c088cf7b2ddf70ead2421b25f34` |
+| E | 12,866,812 | `05da712c9933ddec0e1ed243d6bc6f1f46f6288399a9a95538b0b95c235b9d0f` |
+
+Each of the four native replay profiles also produces byte-identical boot
+JSON and APU-bus JSON before/after. Their input, ready-read, cold-boot and
+applicable upload/SOUND assertions pass before reaching the PCM rejection.
+The whole-host SGB1 run retains its previously recorded 3,214,261 samples and
+5,483 GB frames. The isolated APU engine and established fractional scheduler
+agree with each other, including before GDMA. This excludes GDMA as the cause
+of these seven observed failures; it does not identify the historical offending
+commit or establish that the pins are wrong. Shared GB/LCD/host input and SOUND
+scheduling remains a candidate subsystem. An isolated DSP or APU defect is not
+established by this audit.
+
+The tests stop at their first rejected pin. Later model, combined-output,
+restoration and scalar branches that are not reached are not being declared
+validated. No test assertion is weakened or removed, and none of these seven
+failures is skipped or approved.
+
+#### Confirmed native last-line defects and combined correction
+
+The previous implementation never updated LYC coincidence on ordinary native
+CGB VBlank lines 145..153. It also retained readable LY=153 for the entire
+physical last line. These are distinct from the internal scanline counter and
+from frame completion, which occurs at VBlank entry on line 144.
+
+`scripts/cgb_ly153_probe.py` authors two bounded, logo-free ROMs with 288 primary
+CPU reads: LY, full STAT and IF; LYC=0/152/153; both CPU speeds; common NOP
+schedules around the last-line boundary. Samples are written by the emulated
+CPU into WRAM and consumed only at terminal PC=7000. Neither adapter polls PPU
+registers between instructions. Thus a host diagnostic read cannot move or
+flush the sampled CPU observation. Both cores execute identical owned boot and
+ROM bytes, with no input or battery file. Every run repeats independently.
+An additional two ROMs check 24 STAT/IF observations after settled last-line
+LYC rewrites. Normalized terminal clocks are retained, including the existing
+four-tick double-speed terminal difference in the rewrite witness; no per-core
+offset is fitted. These are instruction-phase experiments, not an assertion
+that every hidden startup state or global clock epoch is identical.
+
+The retained correction does the following in GBB's existing dot convention:
+
+- Native readable LY changes to zero after the dot-4 boundary (counter 5),
+  while internal scanline 153 and VBlank remain active. The monochrome and
+  CGB compatibility paths are not redefined by this native-only correction.
+- Native VBlank comparison samples the new line at counter 1. On physical
+  line 153 it samples zero separately at counter 9. Blank-dot batching stops
+  before these events, so scalar and batched stepping request the same IRQ.
+- Settled LYC writes after that zero-comparison transition use zero as the
+  comparator value. Rewriting an already matching LYC does not invent an
+  interrupt edge; writing 153 cannot spuriously compare equal to visible zero.
+- The shared STAT line retains mode-one blocking and edge-triggered behavior.
+  CPU/interrupt handling is unchanged. An IRQ raised during GDMA remains pending
+  until the transfer releases the CPU. Last-line readback/comparison neither
+  increments frame count nor starts another visible scanline.
+
+The combined software-visible correction raises the authored comparison from
+159/288 to **288/288 exact CPU values**, with all 24 settled-write observations
+matching the pinned SameBoy `208ba4afabffab9edde416f2dbb8ae459e34adb8` reference.
+The original early-LY assertion becomes an ordinary passing test. The original
+failing evidence remains intact; `cgb-vblank-followup.json` records new results
+separately. Reference implementation code is not imported into GBB.
+
+The components must be validated together. A discarded coincidence-only
+experiment left LY reads at 153 while requesting the zero-comparison IRQ.
+Its controlled Shantae captures worsened from 371/178 to 5,872/5,868 differing
+pixels. Restoring early LY readback in the combined experiment returns them to
+371/178. This rejects the incomplete change; it does not establish that the
+remaining Shantae discrepancy is a renderer bug.
+
+Independent hardware qualification remains limited. The public Gambatte ly0
+fixtures named for CGB-CPU-04C improve from 19/63 to **52/63**, with no previously
+passing case lost. A separate SameBoy CGB-C run obtains 56/63, retaining seven
+hardware-expectation disagreements. GBB's run uses post-boot initialization;
+the reference run uses the owned boot. These are not equivalent startup paths,
+so their residual difference is not automatically a reference-emulator defect.
+All eleven remaining GBB disagreements and all seven reference disagreements
+are retained in local `ly0-final.json` and `ref-ly0.json` reports.
+
+[The Cycle-Accurate Game Boy Docs, sections 8.9.3–8.9.4](https://raw.githubusercontent.com/AntonioND/giibiiadvance/master/docs/TCAGBD.pdf)
+distinguish visible LY, comparison state and physical VBlank, with tables at
+CPU-clock sampling granularity. They support separating these states; they do
+not independently qualify every single-dot boundary in GBB's counter convention.
+Host reference polling and CPU instruction sampling also have different phase
+semantics. Exact physical-edge qualification, LYC writes overlapping the
+transition, CGB compatibility mode, native mode changes at frame wrap and
+IF-write/late-retrigger races remain open. There is no general LY/STAT hardware
+parity claim.
+
+#### Confirmed SVBK readback defect
+
+The first controlled Dragon Warrior Monsters 2 register disagreement occurs
+at PC=03A8, reading FF70: GBB returns F9 while the reference returns F8. An
+independent authored witness writes SVBK=0/1/2/7/FF/F8, checks register readback,
+reads both D000 and its F000 echo, then writes through the bank-one alias.
+All nineteen observations repeat and now match the reference exactly.
+
+[Pan Docs' SVBK specification](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md)
+distinguishes the writable three-bit register from the mapped bank: zero maps
+bank one. GBB had normalized the register itself to one. It now retains the
+raw three-bit latch and applies the zero-to-one alias only when accessing WRAM.
+Upper write bits remain ignored, and selected-bank data and echo mapping remain
+unchanged. No cold-register initialization policy is changed: an exploratory
+pre-write read under the owned boot differed between the cores, and that
+undefined-start observation is not treated as a hardware-default measurement.
+
+Version 46 changes the valid range of the existing serialized bank field to
+include raw zero; no payload bytes are added. Versions 1..45 remain loadable.
+A version-45 bank-one state keeps its historical F9 readback; the lost distinction
+between old zero/one writes cannot be reconstructed. Zero in a version-45
+payload and out-of-range banks remain invalid and reject transactionally.
+Version-46 zero states round-trip the latch, data and bank-one alias exactly.
+
+#### Remaining commercial synchronization leads
+
+Bounded instruction comparisons retain a short tail around the first observed
+disagreement rather than writing complete instruction traces. With controlled
+memory and the same owned boot, the first clock difference in Shantae is at
+STOP, PC=7DAC: 132,816 normalized clocks in GBB versus 132,824 in the reference.
+Architectural registers still agree there. The first instruction-stream
+separation is later at VBlank recognition: GBB has executed the handler's first
+instruction while the reference executes foreground PC=0B32. Instruction-end
+observations bracket interrupt recognition; they are not physical edge stamps.
+A phase difference across speed switching or interrupt recognition is a
+hypothesis requiring an authored LCD-on speed-switch witness, not a correction
+justified by a final screenshot.
+
+After the SVBK correction, Dragon Warrior Monsters 2's first register difference
+moves from FF70 to a STAT read at PC=120A: mode 2 versus mode 3. A first-VBlank
+interrupt clock difference of eight normalized ticks precedes that read. This
+confirms that the earlier SVBK mismatch has been removed; it does not prove that
+SVBK caused the 325-pixel OAM-dependent image disagreement.
+
+Pokémon Puzzle Challenge's original approved images still agree with an
+original-start reference, while SRAM-controlled, owned-boot comparisons agree
+with the current images. That remains evidence of an initial-state dependency,
+not permission to choose or replace a baseline. Its bounded instruction trace
+also first separates in clock time at STOP, PC=09C2, then in a VBlank polling
+loop. A transient instruction-phase difference is not sufficient to explain a
+final capture that agrees after explicit memory control. Original-start SRAM,
+HRAM and boot prerequisites remain separate from renderer qualification.
+
+The final repeated controlled capture run still matches **10/14 images**:
+Conker 600/900, Mario Deluxe 600, Bionic 600, Wario 300/900, Puzzle Challenge
+600/900, Robopon 900 and Tetris DX 600. Bionic 900 retains two adjacent differing
+pixels; Shantae 300/600 retains 371/178, and Dragon Warrior Monsters 2 900 retains
+325. Frame counts agree in all fourteen cases. Two observed takes and an
+unobserved take produce identical GBB images and metadata at the original
+normalized-clock targets. No frame offset or tolerant pixel comparison is used.
+
+Fresh read-only graphics-memory dumps also reproduce the prior distinction:
+Shantae has 211 differing VRAM-bank-one bytes and 27 OAM bytes at both targets,
+while bank zero and both palettes agree. Dragon Warrior Monsters 2 has 28
+OAM differences with identical VRAM and palettes. Puzzle Challenge has identical
+VRAM, OAM and palettes at both controlled targets; its freshly repeated reference
+memory dumps also agree with each other. These are differing game/graphics
+states before final pixel comparison. They do not isolate a pure renderer defect
+or exclude an additional rendering issue.
+
+All 100 original-start ROMs again complete their 300 captures. **All 300 images
+are byte-identical to the committed GDMA implementation.** Consequently the
+same strict approved hashes reject 44 captures across 26 ROMs. This is a local
+reproduction with the existing catalog association, not a deployed private-gate
+run or new commit-identity qualification. The gate, baseline, serialization and
+release hold remain unchanged. Local evidence is retained under the ignored
+`build-cgb-followup-evidence/graphics/` directory. Interrupted and discarded
+coincidence-only experiments have separate names and are not final evidence.
+
+#### Reproduction and validation scope
+
+The headless release build uses tests on, SDL off and release IPO off for the
+new local build. The isolated pre-GDMA control uses the same compiler and
+Release configuration with IPO off; the original `6cc410a` audio runner used
+IPO on. Exact audio equality and identical failures are established across
+those optimization settings, not assumed. The final broader suite runs the
+new IPO-off binaries. The two original audio binary paths and all exact private
+input arguments are retained in the local audit manifests.
+
+```sh
+cmake -S . -B build-cgb-followup -DCMAKE_BUILD_TYPE=Release \
+  -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF \
+  -DGAMEBOY_ENABLE_RELEASE_IPO=OFF
+cmake --build build-cgb-followup --parallel 4
+ctest --test-dir build-cgb-followup \
+  -LE 'private|sgb-firmware-extended|performance' --output-on-failure --parallel 4
+
+# New focused contracts plus the existing GDMA/save-state/STAT/PPU contracts:
+ctest --test-dir build-cgb-followup \
+  -R '^gameboy_(cgb_vblank_contract|cgb_vblank_probe_contract|gdma_contract|save_state_contract|stat_irq_contract|ppu_timing_contract|cgb_lcd_event_probe_contract)$' \
+  --output-on-failure --parallel 2
+
+# Optional user-supplied pinned reference, built independently:
+cc -O2 -I/path/to/SameBoy scripts/sameboy_ly153_capture.c \
+  /path/to/SameBoy/build/lib/libsameboy.a -lm -ldl -o /tmp/sameboy-ly153
+python3 scripts/cgb_ly153_probe.py --gbb build-cgb-followup/gbb_ly153_capture \
+  --sameboy /tmp/sameboy-ly153 --output /tmp/new-ly153-evidence
+python3 scripts/cgb_svbk_probe.py --gbb build-cgb-followup/gbb_ly153_capture \
+  --sameboy /tmp/sameboy-ly153 --output /tmp/new-svbk-evidence
+
+# Hardware-tagged local public fixtures; still exits 1 for the eleven failures:
+python3 scripts/validate_stat_irq.py --probe build-cgb-followup/gbb_stat_irq_probe \
+  --rom-directory /path/to/gambatte/ly0 --model cgb-c --output /tmp/new-ly0.json
+
+cmake -S . -B build-cgb-followup-asan -DCMAKE_BUILD_TYPE=Debug \
+  -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF \
+  -DGAMEBOY_ENABLE_RELEASE_IPO=OFF -DGAMEBOY_ENABLE_SANITIZERS=ON
+cmake --build build-cgb-followup-asan --parallel 3 --target \
+  gameboy_cgb_vblank_contract_tests gameboy_gdma_contract_tests \
+  gameboy_save_state_contract_tests gameboy_ppu_timing_contract_tests \
+  gameboy_stat_irq_contract_tests
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-cgb-followup-asan \
+  -R '^gameboy_(cgb_vblank_contract|gdma_contract|save_state_contract|ppu_timing_contract|stat_irq_contract)$' \
+  --output-on-failure --parallel 2
+```
+
+The new direct contract covers scalar/batched VBlank comparisons, shared STAT
+blocking, physical frame wrap, LCD disable/restart, subphase save/load, deferred
+GDMA IRQ dispatch, every SVBK write byte on four model profiles, zero-latch
+save/load, legacy version-45 acceptance/rejection and partial GDMA reading the
+bank-one alias. The live Python contract compares every CPU phase and settled
+LYC write strictly with recorded independent reference values. No known
+incorrect result is substituted for a reference assertion. Existing research
+fixtures retain their historical measurements and source fingerprints; only
+explicit live-runtime source profiles advance.
+
+ASan/UBSan pass all five selected contracts, including the new native VBlank
+and SVBK checks. Leak detection is disabled for this run. The final alias/DMA
+integration case is also rerun in release and under ASan/UBSan after being added.
+The 63-case hardware sweep still exits 1 and does not count as a passing suite.
+The original release hold is not cleared by a passing authored probe.
+
+During evidence collection `/tmp` filled, interrupting a build and capture run.
+All new evidence was moved into the ignored workspace directory, with a `/tmp`
+symlink retained for exact command paths. A complete rebuild and fresh capture
+run replace those interrupted results. No partial output is counted as a pass.
+
+Additional public graphics/timing checks use the supplied local test-ROM bundle
+without importing it into the repository. CGB Acid2 at sixteen PPU frames is
+pixel-identical before/after, matches the independent owned-boot reference and
+matches its distributed PNG exactly. Eight native AGE LY/LCD-alignment/STAT
+cases were repeated with the same post-boot runner settings on both commits:
+`ly-cgbE` changes from failure to pass; the other seven remain failures, and
+no passing case is lost. In particular, CGB-C LY, the two LCD-alignment cases
+and the four STAT-mode cases remain unqualified. This gives independent
+revision-specific support for the CGB-E LY readback correction without claiming
+that broader LCD alignment or mode transitions are fixed.
+
+A further startup sensitivity control explicitly sets reference SVBK=1 before
+the owned boot, matching GBB's existing cold latch, in addition to the WRAM,
+SRAM, HRAM, OAM, VRAM and palette controls. Two reference takes at each of the
+five remaining Shantae, Dragon Warrior Monsters 2 and Puzzle Challenge targets
+are byte-identical to the earlier reference images. This newly identified cold
+register difference does not explain these controlled capture disagreements.
+It does not establish every unobservable startup latch as equivalent, and it
+does not change either emulator's production reset defaults.
+
+The final broad headless run selects **306 registered tests: 296 pass, three
+network checks skip, and the same seven classified private audio tests fail**.
+There are no additional failures or timeouts. CTest correctly exits 8. The
+skipped checks are LAN discovery, end-to-end TCP link and real TCP link harness
+in this sandbox. All six existing CGB access/frontier research controls, the
+4,928-case model matrix, GDMA timing/partial-transfer/save-state contracts and
+PPU/STAT contracts pass. The direct VBlank/SVBK contract and the live authored
+probe contract pass. The final added bank-zero/partial-GDMA case also passes
+its separate release and ASan/UBSan reruns. Broad output and its complete
+machine-readable status list are retained in `ctest-broad.log` and
+`validation-summary.json` under the ignored evidence directory.
+
+This is the same selection scope as the preceding broad investigation, plus
+the two new contracts. Long `sgb-firmware-extended` matrices, performance gates,
+GUI/platform builds and ThreadSanitizer are not rerun here. The private audio
+failures, eleven Gambatte failures and seven selected AGE failures remain
+explicit failed results. No aggregation changes their status to success.
+
+Changed production files are `include/gameboy/ppu.hpp`, `src/ppu.cpp`,
+`src/ppu_timing.cpp`, `src/memory_bus.cpp`, `src/save_state_bus_read.cpp` and
+`src/save_state_container.hpp`. `CMakeLists.txt` registers the new contracts and
+probe. Four new research scripts/adapters, two new test files and the new
+`cgb-vblank-followup.json` hold authored evidence. The existing CGB and LCD-event
+contracts strengthen SVBK/early-LY expectations; seven existing research JSONs
+advance only explicitly labeled live source profiles. `CHANGELOG.md` and this
+document describe the changes. Everything in this follow-up remains uncommitted.
+
+Next isolate LCD-on speed-switch and VBlank interrupt-recognition phases with
+an authored bounded witness, retaining the matched memory and SVBK startup
+controls. Independently qualify CGB-C/early-model LCD alignment, transition-time
+LYC writes and IF-write races before broadening hardware claims. The historical
+SGB PCM-pin divergence needs its own reference-backed input/SOUND/APU timeline
+audit; these unchanged outputs must not be approved as new expectations merely
+because their failures predate GDMA. Baseline review and release approval remain
+separate outstanding work.

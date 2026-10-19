@@ -60008,12 +60008,12 @@
     "scripts/sameboy_pixel_access_trace.c": "cc50bc656066d84f8acf1d71f8253023c070067abac5faf01ab943c42ae9dda9",
     "scripts/cgb_frame_anchor_probe.py": "64ebef18d72fe32b55c9dcebfb6a9279459a5584123d7b3872cd2e62c41fd39c",
     "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
-    "src/ppu.cpp": "7fb6431ce0df1c7649ed1194293958a1ef1dc449df7999670408177ea5175176",
-    "src/ppu_timing.cpp": "6ab768b3d875a1236a6c42a00f8b9bfe09f3833c8272bff4d9ca30ebea91c500",
-    "src/memory_bus.cpp": "cb5fed2fab15e570a679aabb70c809799489f98775ada2c17169a94edac2e0b9",
-    "include/gameboy/ppu.hpp": "568fd97483e6aadba26c98562f5c1534c1d081ff1c48b43c4b76d2234f4977d9",
+    "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3",
+    "src/ppu_timing.cpp": "fc0317b0a3d05e37682779d5a7ec19b7281ce5f9e59684419a2b8ad91cdfe7fe",
+    "src/memory_bus.cpp": "2c7657ff3d5ddd76582c70a383b71468e30fd71b52306c14750f728ccddf743a",
+    "include/gameboy/ppu.hpp": "4f5e2c9521b2486889a198ed3cb2f27f230fcc2f48a6379893206304db6e4526",
     "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645"
   },
-  "runtime_source_scope": "GDMA correction: original non-DMA observations and source hashes above remain historical; current live controls use this source profile. No expected image values were changed.",
+  "runtime_source_scope": "Live controls after the combined native LY/VBlank coincidence and SVBK latch corrections; historical measurements and source pins remain unchanged.",
   "historical_source_commit": "98afae387e544a797c7a7e9b36d0b8b1b08c2b7b"
 }
