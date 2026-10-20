@@ -3,6 +3,7 @@
 // the peripherals and byte engine advance. No commercial input is required.
 #include "gameboy/emulator.hpp"
 #include "save_state_container.hpp"
+#include "save_state_dma_test_helpers.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -37,7 +38,7 @@ void prepare(gameboy::MemoryBus& b, unsigned blocks, unsigned bank = 1) {
 void count(void* p, std::uint16_t, std::uint8_t) noexcept { ++*static_cast<unsigned*>(p); }
 unsigned dma_phase(const gameboy::Emulator& e) {
     const auto state = e.save_state();
-    return state[state.size() - 4];
+    return state[dma_test::phase_offset(state)];
 }
 void one_block_cpu_wait() {
     for (auto model : {gameboy::HardwareModel::cgb_c, gameboy::HardwareModel::cgb_e})
@@ -82,10 +83,10 @@ void bytes_and_partial_replay() {
             require(e.step() == replay.step() && e.save_state() == replay.save_state(),
                     "restored byte/peripheral/CPU continuation is identical");
         }
-        auto old = saved; old[8] = 46;
+        auto old = dma_test::legacy(saved, e.rom_fingerprint(), 46);
         // Legacy states can describe waiting/finished blocks, but could not
         // describe this new in-flight HDMA+byte-engine combination.
-        if (saved[saved.size() - 4] != 0 && b.read8(0xff55) == 0) {
+        if (saved[dma_test::phase_offset(saved)] != 0 && b.read8(0xff55) == 0) {
             const auto before = replay.save_state(); bool rejected = false;
             try { replay.load_state(old); } catch (const gameboy::SaveStateError&) { rejected = true; }
             require(rejected && replay.save_state() == before,
@@ -114,12 +115,12 @@ void hblank_clock_and_legacy_state() {
     for (bool fast : {false, true}) {
         auto e = make(fast, model); auto& b = e.bus(); const unsigned scale = fast ? 2 : 1;
         b.write8(0xff40, 0x91); b.tick(120 * scale); prepare(b, 2);
-        const auto waiting = e.save_state(); auto old = waiting; old[8] = 46;
+        const auto waiting = e.save_state(); auto old = dma_test::legacy(waiting, e.rom_fingerprint(), 46);
         auto replay = make(fast, model); replay.load_state(old);
         require(replay.save_state() == waiting, "legacy waiting HBlank transfers remain readable");
         while (b.debug_ppu_mode() != 0) { b.tick(1); replay.bus().tick(1); }
         const auto partial = e.save_state();
-        require(partial[partial.size() - 4] != 0 && b.debug_read_vram(1, 0x1000) == 0,
+        require(partial[dma_test::phase_offset(partial)] != 0 && b.debug_read_vram(1, 0x1000) == 0,
                 "real HBlank entry starts the byte engine without publishing a whole block");
         for (unsigned i = 0; i < 900 * scale; ++i) { b.tick(1); replay.bus().tick(1); }
         require(e.save_state() == replay.save_state() && b.read8(0xff55) == 0xff &&
@@ -186,14 +187,8 @@ void legacy_versions_and_committed_blocks() {
         b.write8(0xc000, 0xee); // A legacy committed byte must never be copied again.
         b.write8(0xff40, 0x91);
         const auto saved = e.save_state();
-        for (unsigned version : {44U, 45U, 46U}) {
-            auto legacy = saved;
-            if (version < 45) {
-                auto payload = gameboy::save_state_container::decode(saved, e.rom_fingerprint()).payload;
-                payload.resize(payload.size() - 4); // v45 introduced the byte-engine tail.
-                legacy = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
-            }
-            legacy[8] = static_cast<std::uint8_t>(version);
+        for (unsigned version : {44U, 45U, 46U, 47U}) {
+            auto legacy = dma_test::legacy(saved, e.rom_fingerprint(), version);
             auto a = make(fast, model), c = make(fast, model);
             a.load_state(legacy); c.load_state(saved);
             require(a.save_state() == c.save_state(),
@@ -251,12 +246,12 @@ void legacy_general_dma_phases() {
         b.write8(0xff51, 0xc0); b.write8(0xff52, 0);
         b.write8(0xff53, 0x10); b.write8(0xff54, 0); b.write8(0xff55, 1);
         b.tick(elapsed); const auto saved = e.save_state();
-        for (unsigned version : {45U, 46U}) {
-            auto old = saved; old[8] = static_cast<std::uint8_t>(version);
+        for (unsigned version : {45U, 46U, 47U}) {
+            auto old = dma_test::legacy(saved, e.rom_fingerprint(), version);
             auto replay = make(fast, model), current = make(fast, model);
             replay.load_state(old); current.load_state(saved);
             require(replay.save_state() == saved,
-                    "v45/v46 general DMA byte phases keep their established meaning in v47");
+                    "v45/v46 general DMA byte phases keep their established meaning in the current format");
             for (unsigned step = 0; step < 40; ++step) {
                 require(replay.step() == current.step(), "legacy general DMA preserves CPU hold clocks");
                 if (step % 10 == 9)

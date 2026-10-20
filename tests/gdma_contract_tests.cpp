@@ -1,5 +1,6 @@
 #include "gameboy/emulator.hpp"
 #include "save_state_container.hpp"
+#include "save_state_dma_test_helpers.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -111,7 +112,7 @@ void test_save_restore_and_atomic_rejection() {
         // The tail is phase, remaining byte ticks, byte offset and sampled data.
         for (const auto bad : {std::array<unsigned,2>{0,4}, {1,0}, {1,5}, {2,16}}) {
             auto payload = gameboy::save_state_container::decode(saved, e.rom_fingerprint()).payload;
-            payload[payload.size()-4+bad[0]] = static_cast<std::uint8_t>(bad[1]);
+            payload[dma_test::phase_offset(saved)-gameboy::save_state_container::header_size+bad[0]] = static_cast<std::uint8_t>(bad[1]);
             const auto invalid = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
             const auto before = replay.save_state();
             bool rejected = false;
@@ -121,10 +122,7 @@ void test_save_restore_and_atomic_rejection() {
     }
     auto e = emulator(false);
     auto state = e.save_state();
-    auto payload = gameboy::save_state_container::decode(state,e.rom_fingerprint()).payload;
-    payload.resize(payload.size()-4);
-    auto legacy = gameboy::save_state_container::encode(e.rom_fingerprint(),payload);
-    legacy[8] = 44;
+    auto legacy = dma_test::legacy(state, e.rom_fingerprint(), 44);
     e.load_state(legacy);
     const auto pc = e.cpu().registers().pc;
     check(e.step() == 4 && e.cpu().registers().pc == pc+1,

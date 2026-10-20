@@ -138,6 +138,7 @@ unsigned Cpu::step(MemoryBus& bus) {
             total_cycles_ += 4 + dma_wait_cycles_;
             return 4 + dma_wait_cycles_;
         }
+        if (halted_) bus.wake_hblank_dma();
         halted_ = false;
         stopped_ = false;
     }
@@ -164,6 +165,11 @@ unsigned Cpu::step(MemoryBus& bus) {
 unsigned Cpu::execute_instruction(MemoryBus& bus) {
     const auto opcode_address = registers_.pc;
     const auto opcode = fetch8(bus);
+    // A HALT-deferred HBlank request may seize the bus after the resumed
+    // fetch, before that opcode executes. Interrupt entry retains its normal
+    // clocks and stack accesses; its handler fetch reaches this same point.
+    bus.resume_hblank_dma();
+    wait_for_gdma(bus);
     // This core samples memory at the end of the fetch cycle. Native CGB
     // requests arriving during that cycle discard the prefetched opcode;
     // its cycle forms the first four clocks of interrupt entry, not an
@@ -433,6 +439,7 @@ unsigned Cpu::execute_instruction(MemoryBus& bus) {
             halt_bug_ = true;
         } else {
             halted_ = true;
+            bus.halt_hblank_dma();
         }
         return 4;
     case 0xC3:

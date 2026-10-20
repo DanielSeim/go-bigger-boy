@@ -3,6 +3,7 @@
 // Pan Docs CGB registers and Mealybug hdma_during_halt-C hardware observations.
 #include "gameboy/emulator.hpp"
 #include "save_state_container.hpp"
+#include "save_state_dma_test_helpers.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -122,17 +123,11 @@ void legacy_suspension(bool fast, gameboy::HardwareModel model, unsigned kind) {
     b.write8(0xff40, 0x91);
     while (b.debug_ppu_scanline() != 1 || b.debug_ppu_dot() < 8) b.tick(1);
     arm(b, true); const auto saved = e.save_state();
-    for (unsigned version : {44U, 45U, 46U}) {
-        auto old = saved;
-        if (version == 44) {
-            auto payload = gameboy::save_state_container::decode(saved, e.rom_fingerprint()).payload;
-            payload.resize(payload.size() - 4);
-            old = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
-        }
-        old[8] = static_cast<std::uint8_t>(version);
+    for (unsigned version : {44U, 45U, 46U, 47U}) {
+        auto old = dma_test::legacy(saved, e.rom_fingerprint(), version);
         auto replay = make(fast, model), current = make(fast, model);
         replay.load_state(old); current.load_state(saved);
-        check(replay.save_state() == saved, "legacy suspension and waiting DMA retain their v47 representation");
+        check(replay.save_state() == saved, "legacy suspension and waiting DMA retain their current representation");
         for (unsigned i = 0; i < 150; ++i) {
             check(replay.step() == current.step(), "legacy HALT/STOP/switch accounting replays exactly");
             if (i % 50 == 49) check(replay.save_state() == current.save_state(),
@@ -168,7 +163,7 @@ void active_dma_suspension_replay(bool fast, gameboy::HardwareModel model, unsig
     const auto pc = e.cpu().registers().pc;
     const auto remaining = e.cpu().debug_speed_switch_cycles_remaining();
     unsigned fetches = 0, steps = 0; e.debug_set_cpu_instruction_observer(fetch, &fetches);
-    const auto active = [&] { const auto state = e.save_state(); return state[state.size() - 4] != 0; };
+    const auto active = [&] { const auto state = e.save_state(); return state[dma_test::phase_offset(state)] != 0; };
     while (active()) {
         const auto total = e.cpu().total_cycles(), clock = b.debug_normalized_clocks();
         const auto div = b.debug_divider_counter();

@@ -43,6 +43,7 @@ public:
         payload.u8(emulator.bus_.gdma_ticks_);
         payload.u8(emulator.bus_.gdma_byte_);
         payload.u8(emulator.bus_.gdma_latch_);
+        payload.boolean(emulator.bus_.hdma_resume_pending_);
         return save_state_container::encode(emulator.rom_fingerprint(),
                                             payload.data());
     }
@@ -115,6 +116,13 @@ public:
                 (bus.hdma_destination_ & 15) != bus.gdma_byte_)
                 throw SaveStateError("Invalid general VRAM DMA transfer state");
         }
+        // Earlier formats do not record whether HALT began inside HBlank.
+        // Never infer catch-up permission from current mode-zero readback:
+        // two otherwise identical legacy states can have different histories.
+        bus.hdma_resume_pending_ = decoded.version >= 48 ? payload.boolean() : false;
+        if (bus.hdma_resume_pending_ && (!bus.hdma_active_ || bus.gdma_phase_ != 0 ||
+            !bus.ppu_.lcd_enabled()))
+            throw SaveStateError("Invalid HBlank DMA HALT-resumption state");
         payload.finish();
         if (emulator.splash_enabled_) {
             if (!emulator.splash_pixels_)

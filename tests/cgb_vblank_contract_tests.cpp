@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gameboy/emulator.hpp"
 #include "save_state_container.hpp"
+#include "save_state_dma_test_helpers.hpp"
 #include <algorithm>
 #include <iostream>
 #include <vector>
@@ -131,13 +132,13 @@ void test_svbk() {
         for (std::size_t i = 0; i < zero.size(); ++i) if (zero[i] != one[i]) differences.push_back(i);
         check(differences.size() == 1, "SVBK raw latch has one persistent authoritative field");
         if (differences.size() != 1) continue;
-        auto legacy = gameboy::save_state_container::encode(e.rom_fingerprint(), one); legacy[8] = 45;
+        auto legacy = dma_test::legacy(gameboy::save_state_container::encode(e.rom_fingerprint(), one), e.rom_fingerprint(), 45);
         e.load_state(legacy); check(b.read8(0xff70) == 0xf9 && b.read8(0xd000) == 0x5a,
                                  "version 45 retains its normalized bank-one value");
         for (unsigned bad : {0U, 8U}) {
             auto payload = one; payload[differences.front()] = static_cast<std::uint8_t>(bad);
             auto invalid = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
-            if (bad == 0) invalid[8] = 45;
+            if (bad == 0) invalid = dma_test::legacy(invalid, e.rom_fingerprint(), 45);
             const auto before = e.save_state(); bool rejected = false;
             try { e.load_state(invalid); } catch (const gameboy::SaveStateError&) { rejected = true; }
             check(rejected && e.save_state() == before, "invalid or historically invalid SVBK rolls back atomically");

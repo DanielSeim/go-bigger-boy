@@ -248,8 +248,11 @@ bool Ppu::lcd_enabled() const noexcept { return (lcdc_ & 0x80) != 0; }
 
 bool Ppu::hblank_dma_available() const noexcept {
     // Native line 144 briefly retains mode-zero readback before VBlank's
-    // CPU-visible edge. This is not an HDMA-eligible visible-line HBlank.
-    return !lcd_enabled() || (!lcd_startup_ && ly_ < screen_height && mode_ == 0);
+    // CPU-visible edge. Visible lines likewise retain mode-zero readback
+    // at dot zero after their physical HBlank ended (stat_mode_ is mode 2).
+    // Neither transient is an HDMA-eligible HBlank.
+    return !lcd_enabled() || (!lcd_startup_ && ly_ < screen_height &&
+                              mode_ == 0 && stat_mode_ == 0);
 }
 
 bool Ppu::stat_condition() const noexcept {

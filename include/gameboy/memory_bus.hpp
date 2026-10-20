@@ -187,6 +187,9 @@ private:
     void tick_oam_dma(unsigned cycles) noexcept;
     void write_hdma_register(std::uint16_t address, std::uint8_t value) noexcept;
     void transfer_hdma_block() noexcept;
+    void resume_hblank_dma() noexcept;
+    void halt_hblank_dma() noexcept;
+    void wake_hblank_dma() noexcept;
     void tick_gdma(unsigned clocks_8mhz) noexcept;
     // HALT inhibits new HBlank requests; already active byte transfers and
     // all ordinary peripheral clocks retain their normal progression.
@@ -232,6 +235,10 @@ private:
     std::uint16_t hdma_destination_{0x8000};
     std::uint8_t hdma_blocks_remaining_{};
     bool hdma_active_{};
+    // HALT entered outside HBlank may resume a waiting transfer once.
+    // Wake-up qualifies a grant before the resumed fetch; entry during
+    // HBlank has already consumed that trigger (hardware tests).
+    bool hdma_resume_pending_{};
     // General DMA suspends CPU execution while ordinary peripherals advance.
     // 0=idle, 1=setup, 2=byte in flight, 3=normal-speed final alignment.
     std::uint8_t gdma_phase_{};

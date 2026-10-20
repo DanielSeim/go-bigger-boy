@@ -193,6 +193,7 @@ void MemoryBus::initialize_dmg_power_on() {
     hdma_destination_ = 0x8000;
     hdma_blocks_remaining_ = 0;
     hdma_active_ = false;
+    hdma_resume_pending_ = false;
     gdma_phase_ = gdma_ticks_ = gdma_byte_ = gdma_latch_ = 0;
     double_speed_ = false;
     speed_switch_requested_ = false;
@@ -473,6 +474,7 @@ void MemoryBus::write8(const std::uint16_t address, const std::uint8_t value) no
         if (ppu_.write_register(address, value, debug_bus_cycles_)) {
             request_interrupt(1);
         }
+        if (!ppu_.lcd_enabled()) hdma_resume_pending_ = false;
     } else if (address <= 0xFF7F) {
         // Writes to unmapped hardware I/O are ignored.
     } else if (address <= 0xFFFE) {
@@ -618,6 +620,7 @@ void MemoryBus::write_hdma_register(const std::uint16_t address,
             (hdma_destination_ & 0xFF00) | (value & 0xF0));
         break;
     case 0xFF55:
+        hdma_resume_pending_ = false;
         if (hdma_active_ && (value & 0x80) == 0) {
             hdma_active_ = false;
             // The hardware exposes a stable zero-length status after an
@@ -681,9 +684,33 @@ void MemoryBus::transfer_hdma_block() noexcept {
     // HBlank chooses when a block starts, not an instantaneous copy. Reuse
     // the timed VRAM bus engine and release the CPU between complete blocks.
     if (gdma_phase_ != 0) return;
+    hdma_resume_pending_ = false;
     gdma_phase_ = 1;
     gdma_ticks_ = 4;
     gdma_byte_ = gdma_latch_ = 0;
+}
+
+void MemoryBus::halt_hblank_dma() noexcept {
+    // Starting HALT during an already active HBlank must not arm catch-up
+    // for a later missed HBlank. The adjacent Gambatte m0halt inputs qualify
+    // this separately from entry during mode 1/2/3.
+    hdma_resume_pending_ = hdma_active_ && ppu_.lcd_enabled() && !ppu_.hblank_dma_available();
+}
+
+void MemoryBus::wake_hblank_dma() noexcept {
+    // Permission is sampled at HALT exit, before the resumed fetch or IRQ
+    // entry can cross the physical HBlank boundary (Gambatte m0unhalt_2).
+    hdma_resume_pending_ = hdma_resume_pending_ && hdma_active_ &&
+        ppu_.lcd_enabled() && ppu_.hblank_dma_available();
+}
+
+void MemoryBus::resume_hblank_dma() noexcept {
+    const bool pending = hdma_resume_pending_;
+    hdma_resume_pending_ = false;
+    // A granted request survives the fetch/IRQ-entry boundary; it is not a
+    // reusable notification for a later line. Cancellation/LCD-off clear it.
+    if (pending && hdma_active_ && ppu_.lcd_enabled())
+        transfer_hdma_block();
 }
 
 void MemoryBus::tick_oam_dma(const unsigned cycles) noexcept {

@@ -3,6 +3,7 @@
 // hardware tables qualify the normal-speed C/E split; the double-speed
 // controls deliberately retain the existing LY153 schedule.
 #include "gameboy/emulator.hpp"
+#include "save_state_dma_test_helpers.hpp"
 #include <iostream>
 #include <vector>
 
@@ -57,7 +58,7 @@ void ly_readback() {
               b.debug_ppu_dot() == 3, "all profiles retain readable 153 before dot four");
         const auto state = e.save_state(); auto restored = make(model, fast); restored.load_state(state);
         // Version 45 has the same PPU layout and a normalized SVBK=1 latch.
-        auto legacy = state; legacy[8] = 45; auto old = make(model, fast); old.load_state(legacy);
+        auto legacy = dma_test::legacy(state, e.rom_fingerprint(), 45); auto old = make(model, fast); old.load_state(legacy);
         for (unsigned dot = 4; dot <= 10; ++dot) {
             b.tick(scale); restored.bus().tick(scale); old.bus().tick(scale);
             const auto expected = dot >= 5 || (model == gameboy::HardwareModel::cgb_c && !fast) ? 0 : 153;
