@@ -212,11 +212,67 @@ void legacy_versions_and_committed_blocks() {
         }
     }
 }
+void wait_step_clock_accounting() {
+    for (auto model : {gameboy::HardwareModel::cgb_c, gameboy::HardwareModel::cgb_e})
+    for (bool fast : {false, true}) for (bool switching : {false, true}) {
+        auto e = make(fast, model); auto& b = e.bus(); auto r = e.cpu().registers();
+        if (switching) {
+            r.pc = 0x100; e.set_cpu_registers(r); b.write8(0xff4d, 1); (void)e.step();
+        } else {
+            b.write8(0xff80, 0x76); r.pc = 0xff80; e.set_cpu_registers(r); (void)e.step();
+        }
+        const bool suspended_switch = e.cpu().debug_speed_switch_cycles_remaining() != 0;
+        b.write8(0xff40, 0x91); b.tick(b.double_speed() ? 240 : 120); prepare(b, 3);
+        auto replay = make(fast, model); replay.load_state(e.save_state());
+        unsigned fetches = 0; e.debug_set_cpu_instruction_observer(count, &fetches);
+        for (unsigned i = 0; i < 100; ++i) {
+            const auto clock = b.debug_normalized_clocks(), total = e.cpu().total_cycles();
+            const auto scale = b.double_speed() ? 1U : 2U;
+            const auto elapsed = e.step();
+            require(b.debug_normalized_clocks() - clock == elapsed * scale &&
+                    e.cpu().total_cycles() - total == elapsed,
+                    "wait steps report every elapsed DMA clock without changing peripheral timing");
+            require(replay.step() == elapsed, "restored wait step preserves elapsed clock accounting");
+            if (i < 8 || i % 25 == 24)
+                require(e.save_state() == replay.save_state(),
+                        "HALT/switch wait state and DMA continuation replay deterministically");
+        }
+        require((switching && !suspended_switch) || fetches == 0,
+                "clock accounting does not fetch during HALT or a staged switch suspension");
+        // This asserts accounting for whichever bus clocks the current model
+        // advances, not that hardware must permit HDMA while halted/switching.
+    }
+}
+void legacy_general_dma_phases() {
+    for (auto model : {gameboy::HardwareModel::cgb_c, gameboy::HardwareModel::cgb_e})
+    for (bool fast : {false, true}) for (unsigned elapsed : {0U, 1U, 17U, 67U}) {
+        auto e = make(fast, model); auto& b = e.bus();
+        for (unsigned i = 0; i < 32; ++i) b.write8(0xc000 + i, 0x40 + i);
+        b.write8(0xff51, 0xc0); b.write8(0xff52, 0);
+        b.write8(0xff53, 0x10); b.write8(0xff54, 0); b.write8(0xff55, 1);
+        b.tick(elapsed); const auto saved = e.save_state();
+        for (unsigned version : {45U, 46U}) {
+            auto old = saved; old[8] = static_cast<std::uint8_t>(version);
+            auto replay = make(fast, model), current = make(fast, model);
+            replay.load_state(old); current.load_state(saved);
+            require(replay.save_state() == saved,
+                    "v45/v46 general DMA byte phases keep their established meaning in v47");
+            for (unsigned step = 0; step < 40; ++step) {
+                require(replay.step() == current.step(), "legacy general DMA preserves CPU hold clocks");
+                if (step % 10 == 9)
+                    require(replay.save_state() == current.save_state(),
+                            "legacy general DMA source latch, byte commits and tail replay exactly");
+            }
+        }
+    }
+}
 }
 int main() {
     try {
         one_block_cpu_wait(); bytes_and_partial_replay(); pending_interrupt(); hblank_clock_and_legacy_state();
         cancellation_restart_and_peripheral_clocks(); legacy_versions_and_committed_blocks();
+        wait_step_clock_accounting();
+        legacy_general_dma_phases();
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

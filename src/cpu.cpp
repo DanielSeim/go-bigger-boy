@@ -112,8 +112,8 @@ unsigned Cpu::step(MemoryBus& bus) {
         if (bus.double_speed() && speed_switch_cycles_ <= 12) idle_without_timer(bus, 4);
         else idle(bus, 4);
         speed_switch_cycles_ -= 4;
-        total_cycles_ += 4;
-        return 4;
+        total_cycles_ += 4 + dma_wait_cycles_;
+        return 4 + dma_wait_cycles_;
     }
     const unsigned resume_cycles = speed_switch_resume_ ? 4 : 0;
     speed_switch_resume_ = false;
@@ -123,8 +123,8 @@ unsigned Cpu::step(MemoryBus& bus) {
     if (halted_ || stopped_) {
         if (pending == 0) {
             if (halted_) idle(bus, 4);
-            total_cycles_ += 4;
-            return 4;
+            total_cycles_ += 4 + dma_wait_cycles_;
+            return 4 + dma_wait_cycles_;
         }
         if (halted_ && (pending & 0x02) != 0 &&
             (bus.last_ppu_requests_ & 0x20) != 0) {
@@ -135,8 +135,8 @@ unsigned Cpu::step(MemoryBus& bus) {
             // retain the ordinary request timing.
             bus.last_ppu_requests_ &= static_cast<std::uint8_t>(~0x20U);
             idle(bus, 4);
-            total_cycles_ += 4;
-            return 4;
+            total_cycles_ += 4 + dma_wait_cycles_;
+            return 4 + dma_wait_cycles_;
         }
         halted_ = false;
         stopped_ = false;
