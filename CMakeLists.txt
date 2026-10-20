@@ -704,6 +704,11 @@ if(GAMEBOY_BUILD_TESTS)
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_dma_halt_probe_tests.py
                          $<TARGET_FILE:gameboy_cgb_phase_trace>)
         set_tests_properties(gameboy_cgb_dma_halt_probe_contract PROPERTIES TIMEOUT 120)
+        add_test(NAME gameboy_cgb_hdma_eligibility_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_hdma_eligibility_probe_tests.py
+                         $<TARGET_FILE:gameboy_cgb_phase_trace>)
+        set_tests_properties(gameboy_cgb_hdma_eligibility_probe_contract PROPERTIES TIMEOUT 180)
         add_test(NAME gameboy_cgb_hdma_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_hdma_probe_tests.py
@@ -1410,6 +1415,13 @@ if(GAMEBOY_BUILD_TESTS)
     target_link_libraries(gameboy_timer_contract_tests PRIVATE gameboy_core)
     add_test(NAME gameboy_timer_contract
              COMMAND gameboy_timer_contract_tests)
+
+    add_executable(gameboy_timer_halt_hdma_contract_tests
+        tests/timer_halt_hdma_contract_tests.cpp)
+    target_include_directories(gameboy_timer_halt_hdma_contract_tests PRIVATE src)
+    target_link_libraries(gameboy_timer_halt_hdma_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_timer_halt_hdma_contract
+             COMMAND gameboy_timer_halt_hdma_contract_tests)
 
     add_executable(gameboy_ppu_timing_contract_tests
         tests/ppu_timing_contract_tests.cpp)

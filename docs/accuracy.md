@@ -3637,3 +3637,467 @@ changes in `docs/accuracy.md`, `scripts/cgb_phase_probe.py`,
 `tests/cgb_phase_probe_tests.py`, `scripts/cgb_three_switch_probe.py`, plus the
 existing `scripts/cgb_pixel_output_witness.py`. No unresolved timing experiment
 is staged as a production correction.
+
+### HALT-entry-aware HBlank DMA resumption (2026-10-20)
+
+Checkpoint: `78d19dfa683b911c91261f7a8195e05ae35882fa`. This investigation
+preserves the ten initial worktree files in
+`build-cgb-eligibility-evidence/starting-files.tar.gz`, with SHA256 inventory and
+complete initial diff alongside it. Nothing is staged, committed or pushed.
+The previous section remains a record of the *previous* no-production-change
+investigation; this section supersedes its proposed blanket catch-up experiment.
+The six unrelated research inputs and the existing timer-ROM generator remain
+byte-identical to the starting inventory. The existing 128-case timer/HALT
+contract is extended only for the new save-state schema and explicit legacy
+conversion policy. Approved baselines and private infrastructure are untouched.
+
+#### Confirmed mechanism and narrower correction
+
+HALT correctly suppresses new PPU HBlank transfer notifications, but the old
+scheduler permanently lost an opportunity even when HALT ended within that
+HBlank. The timer event, IF visibility and first resumed opcode fetch already
+agreed with the reference. They are not moved by this correction. In normalized
+8.388608-MHz half-dot ticks relative to the DIV-reset instruction, the
+normal-speed IME-off owned witness gives:
+
+| Event | Checkpoint | Corrected GBB | SameBoy 1.0.3 |
+| --- | --- | --- | --- |
+| Timer IF becomes visible | +632 | +632 | +632 |
+| First resumed opcode bus read | +640 | +640 | +640 |
+| First DMA source latch/read | absent in this HBlank | +644 | +644 |
+| First FF55 sample | +736: `01` | +808: `00` | +808: `00` |
+
+The GBB latch coordinate is observed in our isolated byte-engine trace; the
+reference coordinate comes from its memory-read observer. Internal raw PPU
+coordinates and scheduler flags are retained separately and are not treated as
+hardware registers. The CPU total-cycle accumulator commits at step return; normalized event time
+is authoritative within a step. CPU instruction observers run after waits in this core, so
+an instruction-observer timestamp must not be mislabeled as its bus fetch.
+Read-only hooks live in ignored isolated objects, not the production scheduler.
+All sixteen rich single/repeated-wake combinations have repeat/plain guards,
+and GBB's split-clock trace agrees with an uninstrumented-core continuation.
+
+A universal "remember every suppressed HBlank" latch is **not** supported.
+The 73 public Gambatte HDMA/HALT inputs distinguish HALT entered during Mode 0
+from HALT entered outside it. The first latch design regressed
+`hdma_late_m0halt_1`, `hdma_late_m0halt_ds_1`, and
+`hdma_late_m0halt_lcdoffset3_1` (all `cgb04c_out00`). An illustrative trace enters
+HALT at physical line 1, dot 452 after the first block was already consumed,
+then wakes in line 2 HBlank: blindly remembering the latter notification copies
+an additional block contrary to the published result. That design is rejected.
+
+The retained narrow model records **HALT-entry context and a once-qualified
+wake grant**, not a queue of old line notifications:
+
+1. Real HALT entry arms resumption only with waiting HDMA, LCD on, and entry
+   outside an eligible HBlank. HALT-bug entry does not arm it.
+2. While HALT remains active, new blocks remain suppressed. Existing timed DMA
+   and peripheral progression are unchanged.
+3. At actual HALT exit, the context is qualified against the **current physical
+   HBlank**. A wake after expiry cannot obtain the previous line's grant.
+4. A grant obtained before expiry survives the resumed fetch or interrupt
+   entry even if that short sequence crosses the scanline boundary. The first
+   resumed/handler fetch consumes it once and starts the timed engine before
+   executing the fetched opcode. Cancellation or LCD disable can revoke it.
+5. Starting any block clears the bit before activating the timed engine.
+   A second HALT entered inside that HBlank cannot rearm it. Normal PPU
+   notifications remain the mechanism for subsequent eligible lines.
+6. No ungranted old HBlank identity survives. If HALT spans multiple lines,
+   only the currently eligible line at wake can be considered. Once granted,
+   transfer progress is distinct from eligibility; its first source byte and
+   completion may legitimately follow the physical boundary.
+7. FF55 start/cancel, LCD disable and reset clear stale context. Existing
+   explicit FF55-start/cancellation behavior is otherwise retained. Software
+   explicitly restarting DMA during Mode 0 is outside the repeated-HALT
+   one-block invariant; Pan Docs warns that starting HDMA then is unsafe.
+
+CPU-readable Mode 0 alone cannot define expiry: the PPU deliberately retains
+Mode-0 readback briefly at a new physical scanline's dot zero. The availability
+predicate also requires its internal timing mode to remain Mode 0. Removing
+that physical guard loses the hardware passes
+`hdma_late_m0halt_2_cgb04c_outFF` and its double-speed counterpart.
+
+A second intermediate model checked expiry at the later fetch, improving
+44/73 to 54/73 without regressions. The adjacent hardware inputs
+`hdma_late_m0unhalt_2_cgb04c_outFF` and its double-speed counterpart falsify
+that later sampling point: they expect the already-granted block to proceed.
+An isolated variant sampling physical availability at HALT exit passes both,
+retains all 54 prior passes and leaves all 44 original passes intact. This
+variant is the final correction, reaching 56/73. No arbitrary offset or general
+interrupt-dispatch change is introduced. In the owned late normal-speed
+IME-off input, wake occurs at +792, physical line 1 dot 452; the fetch ends at
++800 after physical wrap. Permission is already reserved at wake, so the first
+source read at +804 belongs to the granted block, not a new line's opportunity.
+
+#### Hardware evidence, repeated wakes, and remaining arbitration questions
+
+The public test source inventory is pinned to Gambatte-Speedrun commit
+`efa674a9327ce598bd24585d38d85f744436b7c6`, under `test/hwtests/dma/`.
+Only hardware-test assembly, expected filename bytes and ROMs are examined;
+no reference-emulator implementation is copied or consulted. Each of the 73
+inputs reaches its `.text@7000` result routine; source and ROM hashes accompany
+`qualified-hardware.json`. The table describes `cgb04c` hardware. Running the same
+inputs on GBB's CGB-E profile is an additional model control, not independent
+CGB-E hardware qualification.
+
+| HDMA/HALT hardware selection | Before | Corrected | Previously passing regressions |
+| --- | --- | --- | --- |
+| 73 cases, CGB-C | 44/73 | 56/73 | 0 |
+| Same inputs, CGB-E model control | 44/73 | 56/73 | 0 |
+
+Newly correct published cases are the normal/double-speed `late_m0halt_2` and `late_m0unhalt_2`,
+`late_m3halt_m0unhalt_scx1_{1,2,3}`, `late_m3halt_m0unhalt_scx2_{1,2}`,
+`m1halt_m0unhalt_hdma5`, `m2halt_m0unhalt_hdma5`, and
+`m3halt_m0unhalt_ly_2`. FF55 cases now return `FF` instead of `00`; the latter
+LY case returns 3 instead of 2. The 17 remaining failures are listed with
+expected/observed bytes in `qualified-hardware.json`; they remain failures.
+
+The owned ROM regression covers single and repeated wakes for C/E, both speeds
+and both IME states. All 16 assertions fail against the frozen checkpoint;
+the naive catch-up core fails all eight repeated-wake subcases, whereas the
+correction passes all sixteen. The repeated generator clears the first IF
+before rearming TIMA; earlier exploratory output without this clear is
+superseded. With HDMA, the first and second FF55 samples both remain `00`.
+For example, the normal-speed IME-off input wakes at +408 and +632; it starts
+one block after the first fetch, samples FF55 at +504 and +656, and does not
+start a second block on the second wake.
+
+The 96-case original reference matrix improves from 74/96 to **96/96**
+matching CPU-readable result vectors. The intermediate after-fetch qualification
+model reached 94/96: C/E double-speed, IME-on late wake still differed. Sampling
+the grant at HALT exit resolves both without moving TIMA, HALT wake or general
+interrupt entry. Eight additional rich late-boundary traces repeat observed,
+repeat and plain and agree with the uninstrumented core's same-core state hash.
+This is independent-reference agreement, not a direct measurement of every
+subcycle on physical hardware; the published byte tables establish the
+adjacent boundary ordering, not a complete analog bus trace.
+
+The additional 144-case research matrix intentionally probes repeated wakes,
+late-fetch expiry, SCX=7, window/sprite penalties and real IRQ stack writes to
+FF55/LCDC. It is **not a hardware oracle**: **132/144** CPU-readable vectors
+agree with SameBoy. The intermediate after-fetch variant reached 102/144;
+qualifying at wake resolves all 30 of its late-expiry disagreements, including
+the window/sprite cases. The remaining twelve comprise eight stack-alias cases
+and four inactive IME-off repeated-wake controls. All twelve disagreeing result
+vectors are byte-identical against the checkpoint under the identical new
+inputs; details are in `initialized-research-classification.json`. The inactive
+controls expose a pre-existing HALT/interrupt observation question rather than
+a DMA-block count. These disagreements remain visible, not converted into an
+all-pass reference assertion.
+
+The inactive-control follow-up identifies a concrete pre-existing bus-address
+divergence around the second HALT. With normalized normal-speed timing, both
+cores overflow TIMA at +528 and expose timer IF at +536 after the rearm write
+at +520. GBB leaves HALT and reads FF55 at +560. The reference takes its HALT-bug
+path: its F0 opcode is reused as the LDH immediate, reads **FFF0** at +552, and
+then executes byte 55 as an opcode. Thus the old second result was not an FF55
+sample and depended on uninitialized HRAM (different observer binaries returned
+different data). The repeated witness now initializes FFF0 to **A6** by CPU
+software while LCD is off. Four guarded rich traces then produce stable
+`[FF,FF,01]` in GBB versus `[FF,A6,01]` in the reference, with the different
+actual read addresses recorded. This isolates HALT-entry/recognition at the
+TIMA-reload boundary from DMA and from initial-memory contents; it does **not**
+establish which HALT behavior is hardware-correct. No general HALT change is
+made. The updated witness is rerun against the frozen checkpoint, naive
+catch-up, current core and sanitizer adapter; the initial 96 inputs and all
+seven pre-existing research files remain byte-identical.
+
+IRQ arbitration remains deliberately separate: the existing dispatcher performs
+its stack writes before the handler fetch, where the deferred DMA check runs.
+Its high/low write coordinates differ from the reference, and the reference
+has a discarded fetch absent from GBB's old entry sequence. An interrupt stack
+write to FF55 yields GBB `80` versus reference `FF`; a stack write disabling
+LCDC yields `[01,00,01]` versus `[00,5A,01]`. Cancellation and LCD-off policy are
+not changed to imitate these observations. The unit-level cleanup controls are
+explicitly host-constructed; they do not pretend software can write registers
+while its CPU remains halted. Real stack-write ROMs provide the separate CPU
+traffic observations. The unresolved speed-switch constants are unchanged;
+this investigation does not hardware-qualify speed-switch/expiry overlap.
+
+#### Save-state version 48: necessary history, not an inferred flag
+
+The new bit is genuinely persistent. Two deterministic histories have identical
+PC, current PPU line/dot/mode, CPU totals, DIV/timer/interrupt state, DMA
+source/destination/count and complete VRAM contents. Every byte of their old
+serialized payload is identical. One history already consumed its block and
+entered HALT in Mode 0; the other entered HALT before HBlank and must resume
+one block. At the next wake, the correct FF55 values differ (`00` versus `FF`).
+The native contract constructs these aliases with explicitly initialized WRAM
+and VRAM on both models and speeds. A frozen genuine v47 writer independently
+produces four identical-history snapshots. Current state therefore cannot
+reconstruct this fact safely from existing fields.
+
+Version **48** appends one strict boolean after the unchanged four timed-DMA
+bytes. All pre-v48 payload bytes retain their positions. Native saves restore
+both histories exactly, including the context surviving IRQ dispatch before
+the handler fetch. Invalid booleans, context without waiting HDMA, context
+while DMA is active, and context with LCD off are rejected atomically by the
+loader; normal fixture coverage exercises existing rejection paths too.
+Versions 1–47 remain loadable, with the missing context explicitly defaulted
+to false. This preserves the old current-HBlank behavior instead of inventing
+history; subsequent ordinary HBlank transfers still proceed. An older reader
+cannot load v48. This compatibility limitation is intentional and documented.
+
+All sixteen genuine v46 snapshots preserve their original payload bytes,
+load into v48 with an inactive added bit, and replay 800 steps deterministically
+without repeating committed blocks. The four genuine v47 alias snapshots also
+preserve every payload byte and replay with the conservative legacy decision.
+The serialized CPU HALT state already distinguishes an unqualified waiting
+context from a grant preserved after HALT exit/IRQ entry; no second added bit
+is needed. Current/legacy tests cover applicable v44–47 waiting, canceled and active states;
+active timed HDMA remains illegal before v47. Legacy fixture constructors now
+remove the added byte explicitly instead of merely changing a version header.
+The graphics-state research decoder accepts v48's unchanged PPU prefix.
+No format-version reduction, blanket acceptance of malformed states or
+assertion relaxation is used.
+
+#### Reproduction and review boundaries
+
+```sh
+cmake -S . -B build-cgb-followup-evidence/build \
+  -DCMAKE_BUILD_TYPE=Release -DGAMEBOY_BUILD_TESTS=ON \
+  -DGAMEBOY_BUILD_SDL=OFF -DGAMEBOY_ENABLE_RELEASE_IPO=OFF
+cmake --build build-cgb-followup-evidence/build --parallel 2
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_(hdma_eligibility_contract|cgb_hdma_eligibility_probe_contract|timer_halt_hdma_contract)$' \
+  --output-on-failure --parallel 1
+python3 scripts/cgb_hdma_eligibility_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy build-cgb-three-switch-evidence/sameboy-phase-bus \
+  --output /tmp/new-hdma-eligibility-research
+python3 scripts/cgb_timer_halt_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy build-cgb-three-switch-evidence/sameboy-phase-bus \
+  --output /tmp/new-original-timer-halt-research
+python3 scripts/validate_stat_irq.py \
+  --probe build-cgb-followup-evidence/build/gbb_stat_irq_probe \
+  --rom-directory /tmp/gbb-release-test-roms/gambatte/ly0 \
+  --model cgb-c --output /tmp/new-gambatte-ly0.json
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_(cgb.*|dma_cpu_state_contract|gdma_contract|hdma.*|ppu.*|stat_irq.*|timer.*|cpu.*|save_state.*|hardware_model.*|boot_splash|cartridge_extra_contract)$' \
+  --output-on-failure --parallel 1
+ctest --test-dir build-cgb-followup-evidence/build \
+  -LE 'private|sgb-firmware-extended|performance' \
+  --output-on-failure --parallel 2
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-cgb-followup-evidence/asan \
+  -R '^gameboy_(cgb_vblank_entry_contract|cgb_vblank_contract|cgb_revision_boundary_contract|cgb_speed_switch_contract|cgb_contract|cgb_graphics_probe_contract|cgb_dma_halt_probe_contract|cgb_hdma_eligibility_probe_contract|dma_cpu_state_contract|gdma_contract|hdma_contract|hdma_eligibility_contract|timer_halt_hdma_contract|save_state_contract|stat_irq_contract|ppu_timing_contract|timer_contract)$' \
+  --output-on-failure --parallel 1
+```
+
+New output directories must not already exist. Research comparison exit status
+only establishes a valid bounded run and observation guards, not hardware
+qualification or release approval. SameBoy remains pinned to
+`208ba4afabffab9edde416f2dbb8ae459e34adb8` (1.0.3), owned boot SHA256
+`c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0`.
+The isolated checkpoint executable uses its frozen original headers/library;
+new `MemoryBus` layout must never be combined with an old static library.
+
+Reviewable implementation is limited to private DMA methods/state in
+`memory_bus.hpp`/`memory_bus.cpp`, the resumed-fetch and real-HALT hooks in
+`cpu.cpp`, physical HBlank availability in `ppu_timing.cpp`, and the v48
+codec/container. Supporting changes are two new eligibility contracts, their
+bounded ROM generator, CMake registration, the shared legacy fixture conversion
+helper, existing tests' schema-tail adjustments, and the graphics research
+reader's accepted version. Nine public reference profiles update **only** their
+runtime-source SHA256 maps; historical reference pins, expected results and
+asset hashes are unchanged. No expected image, ROM baseline or audio result is
+updated. Seven pre-existing research files are byte-identical to the initial
+inventory. The existing documentation prefix is preserved verbatim.
+
+The next hardware work should investigate the remaining 17 transition/IRQ
+failures and independently repeat the adjacent `m0halt_2`/`m0unhalt_2` inputs on
+identified C/E hardware before making a broader revision-specific claim.
+Treat stack-alias cancellation/LCD-disable and the now-bounded inactive
+repeated-HALT recognition case as separate CPU/timer questions. The unresolved AGE three-switch and
+Bionic internal framebuffer-frontier questions remain unchanged. Physical
+hardware, TSan and desktop/mobile platform builds are not exercised here.
+
+#### Final-scheduler validation receipts
+
+The intermediate runs are retained alongside the final `qualified-*` reports,
+not substituted for them. Early compatibility runs exposed legacy test fixtures
+that changed a version header without removing the new byte; those fixtures
+and exact tail offsets were corrected, retaining their original hardware and
+malformed-state assertions. The initial after-fetch expiry hypothesis in the
+new witness was replaced by two distinct hardware-supported checks: wake just
+before physical expiry obtains a grant; wake just afterward does not. This is
+not a relaxation of a pre-existing hardware expectation. The final native
+witness has 72 combinations and explicitly saves/replays after IRQ entry,
+before a granted handler fetch, including a grant crossing physical line wrap.
+
+| Check | Starting result | Final scheduler |
+| --- | --- | --- |
+| Expanded focused CTest selection | earlier focused selection 59 passing | 67/67 passing |
+| Timer/HALT and eligibility native controls | 128 prior controls | 128 + 72 passing |
+| Owned single/repeated-wake assertions | 16 fail at checkpoint; naive catch-up fails 8 repeated cases | 16/16 pass |
+| Published Gambatte HDMA/HALT inputs | 44/73 | 56/73, no lost passes (C/E model runs) |
+| Original 96-case timer/HALT reference vectors | 74/96 | 96/96 |
+| Additional boundary/repeated/stack vectors | research selection | 132/144; remaining 12 unchanged against checkpoint |
+| Mealybug HALT/HDMA | 40/40 | 40/40 on each model |
+| Mealybug separate timing table | 41/48 | 41/48 on each model, unchanged failures |
+| Live timed HDMA / GDMA | 16/16 and 6/6 | 16/16 and 6/6 |
+| LY153 / LYC-write observations | 288/288 and 24/24 | 288/288 and 24/24 |
+| Original Gambatte LY / selected VBlank | 53/63 and 20/22 | 53/63 and 20/22 |
+| AGE original / expanded | 2/8 and 5/18 | 2/8 and 5/18; all 18 expanded verdicts unchanged |
+| CGB Acid2 | exact | exact distributed reference PNG |
+| Controlled commercial reference captures | 13/14 | 13/14; all 42 observed/repeated/plain images byte-identical to prior checkpoint captures |
+| Genuine legacy snapshots | 16 v46 | 16 v46 + 4 genuine v47 aliases preserve payload and replay deterministically |
+| ASan + UBSan selection | 14/14 | 17/17; updated initialized-ROM contract also rerun successfully |
+| Broad selected suite | 305 pass, 3 skip, 7 historical failures | 308 pass, 3 network skips, the same 7 historical failures (318 total) |
+
+The focused selection is expanded, so 67 versus 59 is not eight new hardware
+passes. The broad selection adds three registrations, including the preserved
+previously uncommitted 128-case contract. Commercial comparison uses a freshly
+rebuilt adapter pinned by hash throughout the run (`final-controlled/`);
+intermediate adapter runs are not used as final validation. Bionic Commando
+still differs only at the same two pixels; Shantae remains exact. Independent
+reference agreement does not authorize approved-baseline replacement. The
+approved private baseline/gate is not rerun or changed by these receipts.
+
+The seven historical broad-suite failures remain classified as pre-existing:
+
+```text
+gameboy_sgb_host_local_titles
+gameboy_sgb_host_combined_local_titles
+gameboy_snes_apu_audio_engine_local_titles
+gameboy_sgb_local_native_frame_replay
+gameboy_sgb_local_native_ppu_dma_replay
+gameboy_sgb_local_native_host_bus_replay
+gameboy_sgb_local_native_reference_clock_replay
+```
+
+Their SGB/audio implementation and expectations are not investigated or modified.
+The three unavailable network contracts are LAN discovery, end-to-end TCP link,
+and the real-link TCP harness. Full test output, skips and nonzero exit codes
+remain in the raw CTest logs; no assertion, baseline or gate is relaxed.
+
+Changed-file inventory at this checkpoint (40 paths, including initial work):
+
+- Production: `include/gameboy/memory_bus.hpp`, `src/cpu.cpp`,
+  `src/memory_bus.cpp`, `src/ppu_timing.cpp`, `src/save_state.cpp`,
+  `src/save_state_container.hpp`.
+- Build/documentation: `CMakeLists.txt`, `docs/accuracy.md`.
+- New coverage/tools: `scripts/cgb_hdma_eligibility_probe.py`,
+  `tests/cgb_hdma_eligibility_probe_tests.py`,
+  `tests/hdma_eligibility_contract_tests.cpp`,
+  `tests/save_state_dma_test_helpers.hpp`.
+- Existing compatibility coverage: `tests/boot_splash_tests.cpp`,
+  `tests/cartridge_extra_contract_tests.cpp`,
+  `tests/cgb_revision_boundary_contract_tests.cpp`,
+  `tests/cgb_speed_switch_contract_tests.cpp`,
+  `tests/cgb_vblank_contract_tests.cpp`, `tests/dma_cpu_state_contract_tests.cpp`,
+  `tests/gdma_contract_tests.cpp`, `tests/hdma_contract_tests.cpp`,
+  `tests/save_state_contract_tests.cpp`, `tests/stat_irq_contract_tests.cpp`,
+  and the initial `tests/timer_halt_hdma_contract_tests.cpp`.
+- Graphics codec reader: `scripts/cgb_graphics_probe.py`.
+- Runtime-only fingerprints under `tests/fixtures/external-reference/`:
+  `cgb-elapsed-anchor.json`, `cgb-gdma.json`, `cgb-object-access.json`,
+  `cgb-pixel-access.json`, `cgb-pixel-frontier.json`, `cgb-pixel-phase.json`,
+  `cgb-vblank-entry.json`, `cgb-vblank-followup.json`, `cgb-vram-tail.json`.
+- Seven byte-identical initial research inputs: `scripts/cgb_phase_probe.py`,
+  `scripts/gbb_cgb_phase_trace.cpp`, `scripts/sameboy_cgb_phase_trace.c`,
+  `tests/cgb_phase_probe_tests.py`, `scripts/cgb_three_switch_probe.py`,
+  `scripts/cgb_pixel_output_witness.py`, `scripts/cgb_timer_halt_probe.py`.
+
+The initial documentation prefix is byte-identical. Generated ROMs, traces,
+private screenshots, frozen libraries and snapshots stay in ignored evidence
+directories. HEAD remains `78d19df`; the index is empty and all 40 worktree paths
+remain uncommitted (32 tracked modifications and eight untracked files).
+
+Final validation: the clean final-scheduler ASan/UBSan selection passes all
+17 contracts; its raw CTest transcript and the initialized-witness sanitizer
+rerun contain no sanitizer findings (LeakSanitizer disabled as in prior runs).
+The final full selected native run reports 308 passed, three network skips,
+and exactly the seven listed historical SGB/audio failures; CTest retains its
+nonzero exit status. There are no newly failing contracts or new timeouts.
+`final-audit.json` checks all 318 outcomes, all 67 focused and 17 sanitized
+outcomes, the additional initialized-witness reruns, immutable starting work,
+all source fingerprints and the empty index. Python syntax, CMake configure,
+headless native/sanitizer builds and `git diff --check` pass. Native and
+sanitizer repeated-wake regressions remain 16/16 after HRAM initialization;
+the same updated input still fails 16 subcases at the checkpoint and eight
+repeated-wake subcases in the naive implementation. No experimental timing
+constant, renderer correction, approved baseline or private CI change is made.
+
+### HDMA/v48 checkpoint review and TIMA/HALT boundary follow-up (2026-10-20)
+
+#### Checkpoint review scope
+
+The incoming HEAD is `78d19df`. The complete 40-path starting worktree is
+preserved in `build-cgb-halt-reload-review/starting-files.tar.gz`, with its
+SHA256 inventory and diff. Review covers the six production files, codec
+reader, compatibility fixtures, new native eligibility contract, ROM-backed
+wake contract, 128-case timer/HALT contract and their CMake registrations.
+No new production correction is required by this review.
+
+HALT-entry context is recorded only for real HALT with waiting HDMA, LCD on,
+and entry outside physical HBlank. Wake qualifies the context against physical
+HBlank before IRQ entry; a granted request is consumed exactly once after the
+resumed/handler fetch, before opcode execution. Starting a block, cancellation,
+FF55 restart, LCD disable and reset clear the bit. Repeated entry within the
+same HBlank cannot arm another grant. Physical expiry and the retained
+CPU-readable mode-zero edge remain distinct. A granted or already active block
+may finish across physical line wrap. GDMA and the existing byte engine are
+unchanged. CPU returned cycles, totals, normalized clocks and DIV are checked
+for exactly-once wait accounting on both speeds and C/E profiles.
+
+The new native negative controls cover canceled, LCD-off and active-byte-engine
+states on each model and speed: twelve otherwise valid snapshots with an
+impossible grant must reject atomically. The existing malformed-boolean and
+identical-v47-payload history tests remain intact. Version 48 is necessary:
+present PPU/DMA state alone cannot distinguish consumed from unconsumed history.
+Its one bit is sufficient together with the existing CPU HALT state. Legacy
+v44-v47 conversions and genuine v46/v47 snapshots conservatively restore no
+missing grant. This guarantees supported loading and deterministic continuation
+under the current runtime, not exact historical execution where the old format
+never recorded the required history. Earlier supported formats retain their
+existing compatibility tests.
+
+Save/replay observations are at public CPU-step or host-controlled peripheral
+boundaries. They include HALT, timer reload, a qualified grant after IRQ entry,
+active DMA, consumption and expiry. Saving inside a synchronous C++ execution
+callback does not serialize the host call stack and is not claimed as a new
+supported mid-instruction restore facility.
+
+Nine public-reference JSON diffs update only runtime source SHA256 pins;
+historical measurements, expectations and source provenance are identical.
+The accidental formatting-only rewrite of `cgb-vblank-followup.json` was reduced
+to its three intended runtime-pin replacements without changing JSON meaning.
+No approved private baseline is edited. The prospective core commit was also
+built from a clean HEAD archive with only its explicit 29 paths, independently
+of the six unrelated research/adapter changes left outside the checkpoint.
+
+The fresh receipt is `build-cgb-halt-reload-review/checkpoint-audit.json`.
+All 67 focused contracts pass within the selected broad run: 308 passed,
+three network skips and exactly the seven historical SGB/audio failures
+listed above, with CTest exit 8 retained. All 17 ASan/UBSan contracts pass;
+the complete raw transcript has no sanitizer findings (LeakSanitizer remains
+disabled as in the established selection). No timeout, assertion or baseline
+is changed. There are no newly failing cases. Local checkpoint hashes are
+recorded below; unresolved TIMA/HALT research is kept outside those commits.
+
+Fresh independent validation reproduces 96/96 original timer/HALT vectors,
+132/144 expanded vectors, 56/73 published HDMA/HALT bytes per model, 40/40
+Mealybug HALT/HDMA observations per model, 16/16 HDMA timing cases, 6/6 GDMA
+cases, 288/288 LY153 and 24/24 LYC observations. All 18 AGE verdicts and the
+original/VBlank Gambatte results remain 5/18 and 53/63, 20/22 respectively;
+the original AGE subset remains 2/8. Acid2 is exact against the distributed PNG.
+The 14 controlled commercial captures retain 13 exact SameBoy matches and the
+two-pixel Bionic Commando difference; all 42 observed/repeated/plain images
+are unchanged from the incoming implementation. No private-baseline decision
+is inferred from reference agreement.
+
+The clean prospective core snapshot passes 12/12 selected contracts. Adding
+only the separate supporting tools and registrations, while keeping HEAD's
+phase adapters and helper, passes both the 16-case ROM regression and the
+128-case timer/HALT contract. Thus neither proposed commit depends on the
+unrelated uncommitted three-switch or pixel-output research. Fresh frozen-core
+controls fail 16/16 owned assertions at `78d19df`, and the naive catch-up binary
+fails the eight repeated-wake assertions. The retained implementation passes
+these guards without adjusting any timing constant.
+
+Local core checkpoint: `492e275cc17597e785fd4bc1afe3dec0905d78be` — HALT-aware resumption,
+v48 history, 72 native eligibility/replay controls plus twelve invalid-context
+controls, compatibility fixture migration and unchanged historical provenance.
+The separate supporting checkpoint contains only the owned wake probes,
+the 128-case contract, ROM-backed regression and this associated evidence.
