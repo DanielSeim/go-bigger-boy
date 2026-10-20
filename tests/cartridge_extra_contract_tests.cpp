@@ -416,7 +416,7 @@ void test_persistence_and_legacy_states() {
     for(unsigned type : {1U,5U,0x10U,0x1BU}) {
         gameboy::Emulator e{gameboy::Cartridge{rom(type,8,type==5 ? 0 : 3)}};
         const auto saved=e.save_state(); auto decoded=gameboy::save_state_container::decode(saved,e.rom_fingerprint());
-        decoded.payload.resize(decoded.payload.size() - 18); // v48 HALT context, v45 GDMA, v44 CPU transition and bus clock.
+        decoded.payload.resize(decoded.payload.size() - 19); // v49 recognition, v48 HALT context, v45 GDMA, v44 CPU transition and bus clock.
         check(decoded.payload.back()==0,"Legacy mapper has only a false extension marker"); decoded.payload.pop_back();
         auto legacy=gameboy::save_state_container::encode(e.rom_fingerprint(),decoded.payload); legacy[8]=42;
         e.load_state(legacy); check(e.save_state()==saved,"Version 42 states still load for MBC1/2/3/5");
@@ -426,7 +426,7 @@ void test_persistence_and_legacy_states() {
     auto old=gameboy::save_state_container::encode(e.rom_fingerprint(),decoded.payload); old[8]=42;
     try {e.load_state(old);check(false,"Old states must reject formerly unsupported controllers");}catch(const gameboy::SaveStateError&){}
     check(e.save_state()==saved,"Rejected legacy rare-mapper state rolls back atomically");
-    decoded.payload[decoded.payload.size() - 19]=2; // Final mapper boolean precedes the v44/v45/v48 tails.
+    decoded.payload[decoded.payload.size() - 20]=2; // Final mapper boolean precedes the v44/v45/v48/v49 tails.
     try {e.load_state(gameboy::save_state_container::encode(e.rom_fingerprint(),decoded.payload));check(false,"Invalid mapper state must reject");}catch(const gameboy::SaveStateError&){}
     check(e.save_state()==saved,"Invalid extension rolls back atomically");
     try {gameboy::Cartridge unsupported{rom(0x20,64)};check(false,"Unknown mapper must not silently fall back");}catch(const std::invalid_argument&){}

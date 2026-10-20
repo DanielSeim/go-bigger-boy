@@ -146,8 +146,8 @@ void invalid_contexts(bool fast, gameboy::HardwareModel model) {
         }
         const auto saved = e.save_state();
         auto payload = gameboy::save_state_container::decode(saved, e.rom_fingerprint()).payload;
-        check(payload.back() == 0, "fixture starts without a grant");
-        payload.back() = 1;
+        check(payload[payload.size() - 2] == 0, "fixture starts without a grant");
+        payload[payload.size() - 2] = 1;
         const auto invalid = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
         bool rejected = false;
         try { e.load_state(invalid); } catch (const gameboy::SaveStateError&) { rejected = true; }
@@ -163,6 +163,7 @@ void histories_and_legacy(bool fast, gameboy::HardwareModel model) {
     const auto a = consumed.save_state(), b = missed.save_state();
     auto pa = gameboy::save_state_container::decode(a, consumed.rom_fingerprint()).payload;
     auto pb = gameboy::save_state_container::decode(b, missed.rom_fingerprint()).payload;
+    pa.pop_back(); pb.pop_back(); // Strip v49 CPU recognition before inspecting the v48 DMA history.
     check(pa.back() == 0 && pb.back() == 1, "the two histories have consumed and unconsumed opportunities");
     pa.pop_back(); pb.pop_back();
     if(pa!=pb){ unsigned count=0; for(unsigned i=0;i<pa.size();++i)if(pa[i]!=pb[i] && count++<20) std::cerr << "payload diff " << i << ": " << +pa[i] << "/" << +pb[i] << "\n"; std::cerr << "A total=" << consumed.cpu().total_cycles() << " dot=" << consumed.bus().debug_ppu_dot() << " B total=" << missed.cpu().total_cycles() << " dot=" << missed.bus().debug_ppu_dot() << "\n"; }
@@ -170,12 +171,15 @@ void histories_and_legacy(bool fast, gameboy::HardwareModel model) {
     timer(consumed); timer(missed); resume(consumed, false, false); resume(missed, false, true);
     check(consumed.bus().read8(0xff55) == 0 && missed.bus().read8(0xff55) == 0xff,
           "native save state must retain history that PPU mode and remaining count cannot reconstruct");
-    auto restored = make(fast, false, model); const auto old = dma_test::legacy(a, restored.rom_fingerprint(), 47);
+    auto restored = make(fast, false, model);
+    auto legacy_control = gameboy::save_state_container::decode(a, restored.rom_fingerprint()).payload;
+    legacy_control.back() = 0; // V47 cannot represent v49's fresh-HALT recognition phase.
+    const auto old = dma_test::legacy(gameboy::save_state_container::encode(restored.rom_fingerprint(), legacy_control), restored.rom_fingerprint(), 47);
     restored.load_state(old); timer(restored); resume(restored, false, false);
     check(restored.bus().read8(0xff55) == 0, "v47 load conservatively invents no current-HBlank opportunity");
     auto waiting = make(fast, false, model); waiting.load_state(b); replay(waiting, model);
     auto malformed = gameboy::save_state_container::decode(a, waiting.rom_fingerprint()).payload;
-    malformed.back() = 2; const auto bad = gameboy::save_state_container::encode(waiting.rom_fingerprint(), malformed);
+    malformed[malformed.size() - 2] = 2; const auto bad = gameboy::save_state_container::encode(waiting.rom_fingerprint(), malformed);
     const auto before = waiting.save_state(); bool rejected = false;
     try { waiting.load_state(bad); } catch (const gameboy::SaveStateError&) { rejected = true; }
     check(rejected && waiting.save_state() == before, "malformed eligibility fails atomically");

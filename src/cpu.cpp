@@ -60,6 +60,7 @@ void Cpu::reset(const HardwareModel model) noexcept {
     }
     ime_ = false;
     halted_ = false;
+    halt_entry_pending_ = false;
     stopped_ = false;
     speed_switch_cycles_ = 0;
     speed_switch_resume_ = false;
@@ -75,6 +76,7 @@ void Cpu::reset_boot() noexcept {
     registers_ = {};
     ime_ = false;
     halted_ = false;
+    halt_entry_pending_ = false;
     stopped_ = false;
     speed_switch_cycles_ = 0;
     speed_switch_resume_ = false;
@@ -118,9 +120,10 @@ unsigned Cpu::step(MemoryBus& bus) {
     const unsigned resume_cycles = speed_switch_resume_ ? 4 : 0;
     speed_switch_resume_ = false;
     if (resume_cycles) idle_without_timer(bus, resume_cycles);
+    const bool halt_entry = halted_ && halt_entry_pending_ && bus.cgb_mode_;
     const auto pending = pending_interrupts(bus);
     const auto was_halted = halted_;
-    if (halted_ || stopped_) {
+    if (!halt_entry && (halted_ || stopped_)) {
         if (pending == 0) {
             if (halted_) idle(bus, 4);
             total_cycles_ += 4 + dma_wait_cycles_;
@@ -143,7 +146,7 @@ unsigned Cpu::step(MemoryBus& bus) {
         stopped_ = false;
     }
 
-    if (ime_ && pending != 0) {
+    if (!halt_entry && ime_ && pending != 0) {
         const auto cycles = service_interrupt(bus, was_halted) + resume_cycles;
         if (step_cycles_ < cycles) idle(bus, cycles - step_cycles_);
         total_cycles_ += cycles + dma_wait_cycles_;
@@ -164,7 +167,27 @@ unsigned Cpu::step(MemoryBus& bus) {
 
 unsigned Cpu::execute_instruction(MemoryBus& bus) {
     const auto opcode_address = registers_.pc;
-    const auto opcode = fetch8(bus);
+    const bool halt_entry = halted_ && halt_entry_pending_ && bus.cgb_mode_;
+    halt_entry_pending_ = false;
+    // A native CGB HALT has not retired at its opcode read. Resolve it at the
+    // next fetch boundary, keeping HDMA gated while that cycle runs. If no
+    // request arrives, the speculative read is discarded and PC stays put.
+    // The physical V2 P1/P2/P3 operand and pushed-PC observations distinguish
+    // this boundary from an ordinary wake after HALT has already retired.
+    const auto opcode = halt_entry ? read8(bus, registers_.pc) : fetch8(bus);
+    if (halt_entry) {
+        if (pending_interrupts(bus) == 0) return 4;
+        bus.wake_hblank_dma();
+        halted_ = false;
+        if (ime_) {
+            // The look-ahead fetch was not an executed instruction. Preserve
+            // its clocks, but push the HALT address, not its successor.
+            --registers_.pc;
+            return 4 + service_interrupt(bus, true);
+        }
+        // IME=0: the fetched opcode executes without advancing PC. Its
+        // immediate fetch therefore repeats that byte (the HALT bug).
+    }
     // A HALT-deferred HBlank request may seize the bus after the resumed
     // fetch, before that opcode executes. Interrupt entry retains its normal
     // clocks and stack accesses; its handler fetch reaches this same point.
@@ -439,6 +462,7 @@ unsigned Cpu::execute_instruction(MemoryBus& bus) {
             halt_bug_ = true;
         } else {
             halted_ = true;
+            halt_entry_pending_ = bus.cgb_mode_;
             bus.halt_hblank_dma();
         }
         return 4;
@@ -654,6 +678,7 @@ unsigned Cpu::service_interrupt(MemoryBus& bus,
     ime_enable_delay_ = 0;
     halted_ = false;
     stopped_ = false;
+    halt_entry_pending_ = false;
     speed_switch_cycles_ = 0;
     speed_switch_resume_ = false;
     halt_bug_ = false;

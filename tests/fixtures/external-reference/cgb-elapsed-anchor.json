@@ -1826,7 +1826,7 @@
     "scripts/cgb_elapsed_anchor_probe.py": "4c7605fa042379bc2dbc082b90e7266defc7332a13a87f82c200a82d02ba92bd",
     "scripts/sameboy_elapsed_capture.c": "daf976f40bd54c8b0314ce405c37912c5a859dc7f0d25da38a417616a7792013",
     "scripts/cgb_frame_anchor_probe.py": "64ebef18d72fe32b55c9dcebfb6a9279459a5584123d7b3872cd2e62c41fd39c",
-    "src/cpu.cpp": "2bcd2d2b5620495cfd25be998d91e34b34edc085dca06cbafe69da751562e943",
+    "src/cpu.cpp": "9fcb9df4590ba2e40161c2f6e542a3da0b79ff9c714f34ec2c10b370b9efd56c",
     "src/emulator.cpp": "2b61b6e4dd0b7f49e9e797fa2d7dfcc84d36cb2410b69f96d2bb7feb63d74227",
     "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3",
     "include/gameboy/ppu.hpp": "68edf2a665eeb18a25ef1b15948cce2cd1e221156ae3de5d6722d5546e20c56e",

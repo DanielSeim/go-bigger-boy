@@ -22,17 +22,22 @@ gameboy::Emulator make(gameboy::HardwareModel model) {
 void replay(gameboy::Emulator& e, gameboy::HardwareModel model, bool legacy) {
     const auto saved = e.save_state();
     legacy = legacy && saved[dma_test::phase_offset(saved)] == 0;
-    for (unsigned version : {48U, 47U, 46U, 45U, 44U}) {
+    for (unsigned version : {49U, 48U, 47U, 46U, 45U, 44U}) {
         if (!legacy && version < 47) continue;
         auto control = saved;
+        if (version < 49) {
+            auto payload = gameboy::save_state_container::decode(control, e.rom_fingerprint()).payload;
+            payload.back() = 0; // Explicit already-entered-HALT legacy control.
+            control = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
+        }
         if (version < 48) {
             // V47 and older never stored this history. Their explicit control
             // has no pending opportunity, even if mode-zero readback agrees.
-            auto payload = gameboy::save_state_container::decode(saved, e.rom_fingerprint()).payload;
-            payload.back() = 0;
+            auto payload = gameboy::save_state_container::decode(control, e.rom_fingerprint()).payload;
+            payload[payload.size() - 2] = 0;
             control = gameboy::save_state_container::encode(e.rom_fingerprint(), payload);
         }
-        const auto state = version == 48 ? saved : dma_test::legacy(control, e.rom_fingerprint(), version);
+        const auto state = version == 49 ? saved : dma_test::legacy(control, e.rom_fingerprint(), version);
         auto a = make(model), b = make(model); a.load_state(control); b.load_state(state);
         check(a.save_state() == b.save_state(), "timer/HALT legacy state retains its native representation");
         for (unsigned i = 0; i < 64; ++i)
@@ -134,6 +139,6 @@ int main() {
         for (bool fast : {false, true}) for (bool ime : {false, true})
         for (bool active : {false, true}) for (bool masked : {false, true})
         for (unsigned phase : {0U, 1U, 2U, 3U}) run(model, fast, ime, active, masked, phase);
-        std::cout << "128 timer/HALT/HDMA cases; native v48 and applicable v44-v47 replay pass\n";
+        std::cout << "128 timer/HALT/HDMA cases; native v49 and applicable v44-v48 replay pass\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

@@ -35,12 +35,12 @@ def pixel_differences(a, b):
 
 
 def gbb_pipeline(memory, state, pixels):
-    """Inspect our own v46–48 codec, without changing or loading its state.
+    """Inspect our own v46–49 codec, without changing or loading its state.
 
     Locate the unique full PPU base block and validate the known memory/image
     contents. Reference serialized fields are deliberately not decoded here.
     """
-    if len(memory) != MEMORY_SIZE or len(state) < 28 or struct.unpack_from('<I', state, 8)[0] not in (46, 47, 48):
+    if len(memory) != MEMORY_SIZE or len(state) < 28 or struct.unpack_from('<I', state, 8)[0] not in (46, 47, 48, 49):
         raise ValueError('unsupported GBB state snapshot')
     framebuffer = b''.join(bytes((pixels[n+2], pixels[n+1], pixels[n], 255))
                            for n in range(0, len(pixels), 3))

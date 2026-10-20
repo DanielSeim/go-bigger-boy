@@ -1,0 +1,126 @@
+{
+  "schema": "gbb-tima-original-measurements-v1",
+  "purpose": "Owned pre-header-repair instruction/PC preservation fixture; not a hardware-result oracle",
+  "rows": [
+    {
+      "name": "normal-operand-p1",
+      "fast": false,
+      "stack": false,
+      "padding": 1,
+      "marker_pc": 395,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e04eaffffafe004e0063effe0053e05e0070076f05522f00f22f0052240",
+      "handler_hex": "d9",
+      "original_rom_sha256": "31edd890d4fbe4d2670da1ec517416b2666abac5235d0ae8477a3a567f626376"
+    },
+    {
+      "name": "normal-operand-p2",
+      "fast": false,
+      "stack": false,
+      "padding": 2,
+      "marker_pc": 396,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e04eaffffafe004e0063effe0053e05e007000076f05522f00f22f0052240",
+      "handler_hex": "d9",
+      "original_rom_sha256": "cd69431711fb5574e4cc60df5310680e908d746fe69a136a9ac1026985fec8b3"
+    },
+    {
+      "name": "normal-operand-p3",
+      "fast": false,
+      "stack": false,
+      "padding": 3,
+      "marker_pc": 397,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e04eaffffafe004e0063effe0053e05e00700000076f05522f00f22f0052240",
+      "handler_hex": "d9",
+      "original_rom_sha256": "cfca188d1d85d9d59b70d683a93dde6358fd26815a77ad4d188c1913beb9f2d1"
+    },
+    {
+      "name": "normal-stack-p1",
+      "fast": false,
+      "stack": true,
+      "padding": 1,
+      "marker_pc": 397,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e04eafffffb00afe004e0063effe0053e05e0070076f05522f00f22f0052240",
+      "handler_hex": "f8007eea00c0237eea01c0c38d01",
+      "original_rom_sha256": "9d0d862bbe7e8f08655762bc47fa207a33c4859f84bb898079f9baad787c985c"
+    },
+    {
+      "name": "normal-stack-p2",
+      "fast": false,
+      "stack": true,
+      "padding": 2,
+      "marker_pc": 398,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e04eafffffb00afe004e0063effe0053e05e007000076f05522f00f22f0052240",
+      "handler_hex": "f8007eea00c0237eea01c0c38e01",
+      "original_rom_sha256": "205554c2bc5d9d9132b78f33a4287168cf7adabf0e0dd0ff0af66b1046c09a52"
+    },
+    {
+      "name": "normal-stack-p3",
+      "fast": false,
+      "stack": true,
+      "padding": 3,
+      "marker_pc": 399,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e04eafffffb00afe004e0063effe0053e05e00700000076f05522f00f22f0052240",
+      "handler_hex": "f8007eea00c0237eea01c0c38f01",
+      "original_rom_sha256": "3f3cb636a36dde2cde0daf524a1ec2a227d8d3dd7437696ff78d96c2bc65528f"
+    },
+    {
+      "name": "double-operand-p1",
+      "fast": true,
+      "stack": false,
+      "padding": 1,
+      "marker_pc": 402,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e01e04d1000003e04eaffffafe004e0063effe0053e05e0070076f05522f00f22f0052240",
+      "handler_hex": "d9",
+      "original_rom_sha256": "3a0f4d46aaecb1917b38a27afa3121d9787c35049098f2f99d6d25620554efc0"
+    },
+    {
+      "name": "double-operand-p2",
+      "fast": true,
+      "stack": false,
+      "padding": 2,
+      "marker_pc": 403,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e01e04d1000003e04eaffffafe004e0063effe0053e05e007000076f05522f00f22f0052240",
+      "handler_hex": "d9",
+      "original_rom_sha256": "a6d6f93302a5a67bebbe77ff1b59058b9e4e000bf621d0a6d2544f3f9f9ec7cd"
+    },
+    {
+      "name": "double-operand-p3",
+      "fast": true,
+      "stack": false,
+      "padding": 3,
+      "marker_pc": 404,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e01e04d1000003e04eaffffafe004e0063effe0053e05e00700000076f05522f00f22f0052240",
+      "handler_hex": "d9",
+      "original_rom_sha256": "18f6210319f88cc877758f2a4bd0b95d7b705996d8fb8769d7b0fd855be55a18"
+    },
+    {
+      "name": "double-stack-p1",
+      "fast": true,
+      "stack": true,
+      "padding": 1,
+      "marker_pc": 404,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e01e04d1000003e04eafffffb00afe004e0063effe0053e05e0070076f05522f00f22f0052240",
+      "handler_hex": "f8007eea00c0237eea01c0c39401",
+      "original_rom_sha256": "b18571104ad6b4ea24b371bb77ba6893210ae92ef4be92f7f78713f475c74542"
+    },
+    {
+      "name": "double-stack-p2",
+      "fast": true,
+      "stack": true,
+      "padding": 2,
+      "marker_pc": 405,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e01e04d1000003e04eafffffb00afe004e0063effe0053e05e007000076f05522f00f22f0052240",
+      "handler_hex": "f8007eea00c0237eea01c0c39501",
+      "original_rom_sha256": "3c7e1bff085143542d046add885b1ebefdcb64feb8ff828cf4a2cccc67cd215f"
+    },
+    {
+      "name": "double-stack-p3",
+      "fast": true,
+      "stack": true,
+      "padding": 3,
+      "marker_pc": 406,
+      "measurement_hex": "f331feffafe040e026e007eaffffe00f3ea6e0f02100c0af2222222100c03e01e04d1000003e04eafffffb00afe004e0063effe0053e05e00700000076f05522f00f22f0052240",
+      "handler_hex": "f8007eea00c0237eea01c0c39601",
+      "original_rom_sha256": "c9a1597352c5d6c6bf693c497828f845b95982e84219387ef0592bc3c52ec168"
+    }
+  ]
+}

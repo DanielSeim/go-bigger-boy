@@ -12,9 +12,10 @@ namespace gameboy::save_state_container {
 // fields.
 constexpr std::size_t header_size = 28;
 constexpr std::size_t maximum_state_size = 2 * 1024 * 1024;
-// Version 48 appends the HALT-entry context needed for HBlank DMA resumption.
+// Version 49 appends the native CGB HALT recognition phase. Version 48 appends
+// the HALT-entry context needed for HBlank DMA resumption.
 // Version 47 introduced timed HDMA in the existing VRAM-DMA phase fields.
-constexpr std::uint32_t current_version = 48;
+constexpr std::uint32_t current_version = 49;
 constexpr std::uint32_t oldest_supported_version = 1;
 
 struct DecodedState {

@@ -162,7 +162,7 @@ void test_legacy_and_invalid_states() {
     const auto saved = emulator.save_state();
     for (unsigned mutation = 0; mutation < 3; ++mutation) {
         auto bad = saved;
-        bad.pop_back(); // v45 fixture has no v48 HALT-resumption byte.
+        bad.resize(bad.size() - 2); // v45 has neither v48 resumption nor v49 recognition.
         const auto tail = bad.size() - 17;
         if (mutation == 0) bad[tail] = 1; // Non-machine-cycle countdown.
         if (mutation == 1) bad[tail + 2] = 3; // Out of bounds.
@@ -173,7 +173,7 @@ void test_legacy_and_invalid_states() {
         require(rejected && emulator.save_state() == saved, "invalid transition rejects transactionally");
     }
     auto old = saved;
-    old.resize(old.size() - 18); // v48 HALT context plus v44/v45 timing tails.
+    old.resize(old.size() - 19); // v49 recognition, v48 HALT context plus v44/v45 timing tails.
     repair_container(old, 43);
     emulator.load_state(old);
     require(!emulator.cpu().debug_speed_switch_cycles_remaining() &&

@@ -98,6 +98,7 @@ void recognition() {
         if (halted) {
             auto r = e.cpu().registers(); r.pc = 0x120; e.set_cpu_registers(r); (void)e.step();
             require(e.cpu().halted(), "HALT is entered without a pending request");
+            require(e.step() == 4 && e.cpu().halted(), "HALT recognition retires before peripheral-only VBlank positioning");
         }
         start(b); b.tick((144 * 456 - 4) * scale); e.consume_frame(); b.write8(0xffff, 1);
         const auto pc = e.cpu().registers().pc;

@@ -12,3 +12,6 @@ tests/fixtures/sgb/titles/*.sha256 text eol=lf
 *.h text eol=lf
 *.hpp text eol=lf
 *.patch text eol=lf
+
+# The original physical transcription has a pinned whole-file SHA-256.
+tests/fixtures/hardware/*.json text eol=lf

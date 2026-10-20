@@ -111,6 +111,9 @@ private:
     CpuRegisters registers_{};
     bool ime_{};
     bool halted_{};
+    // Native CGB resolves a new HALT during the following fetch cycle. A
+    // request in that cycle differs from waking an already sleeping CPU.
+    bool halt_entry_pending_{};
     bool stopped_{};
     unsigned speed_switch_cycles_{};
     bool speed_switch_resume_{};

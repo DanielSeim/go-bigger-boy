@@ -76,7 +76,7 @@ void test_save_and_reset() {
     // Version 42 appends flags and three u64 startup-presentation fields
     // after the version-41 acknowledgment boolean. Mutate that boolean,
     // not the last byte of the presentation audio cursor.
-    constexpr std::size_t appended_bytes = 1 + 3 * sizeof(std::uint64_t) + 1 + 13 + 4 + 1; // v43 mapper, v44 transition/clock, v45 GDMA, v48 HALT context
+    constexpr std::size_t appended_bytes = 1 + 3 * sizeof(std::uint64_t) + 1 + 13 + 4 + 1 + 1; // v43 mapper, v44 transition/clock, v45 GDMA, v48 HALT context, v49 recognition
     decoded.payload[decoded.payload.size() - appended_bytes - 1] = 2;
     const auto malformed = gameboy::save_state_container::encode(
         emulator.rom_fingerprint(), decoded.payload);
@@ -100,8 +100,8 @@ void test_save_and_reset() {
         completed, emulator.rom_fingerprint()).payload;
     // Version 41 has no normalized-clock epoch. Compare hardware continuation
     // while allowing the version-44 diagnostic clock to restart at load.
-    std::fill(restored_legacy.end() - 13, restored_legacy.end() - 5, 0);
-    std::fill(expected_legacy.end() - 13, expected_legacy.end() - 5, 0);
+    std::fill(restored_legacy.end() - 14, restored_legacy.end() - 6, 0);
+    std::fill(expected_legacy.end() - 14, expected_legacy.end() - 6, 0);
     check(restored_legacy == expected_legacy && emulator.bus().debug_normalized_clocks() == 2 * legacy_step_cycles,
           "version-41 state retains acknowledgment and restarts its diagnostic clock epoch");
 

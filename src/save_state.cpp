@@ -44,6 +44,7 @@ public:
         payload.u8(emulator.bus_.gdma_byte_);
         payload.u8(emulator.bus_.gdma_latch_);
         payload.boolean(emulator.bus_.hdma_resume_pending_);
+        payload.boolean(emulator.cpu_.halt_entry_pending_);
         return save_state_container::encode(emulator.rom_fingerprint(),
                                             payload.data());
     }
@@ -123,6 +124,14 @@ public:
         if (bus.hdma_resume_pending_ && (!bus.hdma_active_ || bus.gdma_phase_ != 0 ||
             !bus.ppu_.lcd_enabled()))
             throw SaveStateError("Invalid HBlank DMA HALT-resumption state");
+        // Older states retain their historical, already-entered HALT meaning.
+        // Do not infer this phase from PC or a live timer: they do not encode
+        // whether the first HALT recognition cycle has already elapsed.
+        emulator.cpu_.halt_entry_pending_ = decoded.version >= 49 ? payload.boolean() : false;
+        if (emulator.cpu_.halt_entry_pending_ && (!bus.cgb_mode_ ||
+            !emulator.cpu_.halted_ || emulator.cpu_.stopped_ || emulator.cpu_.halt_bug_ ||
+            emulator.cpu_.speed_switch_cycles_ || emulator.cpu_.speed_switch_resume_))
+            throw SaveStateError("Invalid CGB HALT recognition phase");
         payload.finish();
         if (emulator.splash_enabled_) {
             if (!emulator.splash_pixels_)

@@ -38,6 +38,7 @@ void SaveStateCpuCodec::read(save_state_format::Reader& reader, Cpu& cpu) {
     cpu.registers_.pc = reader.u16();
     cpu.ime_ = reader.boolean();
     cpu.halted_ = reader.boolean();
+    cpu.halt_entry_pending_ = false; // Versions 1-48 cannot identify fresh HALT.
     cpu.stopped_ = reader.boolean();
     cpu.halt_bug_ = reader.boolean();
     cpu.ime_enable_delay_ = reader.u32();

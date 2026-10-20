@@ -120,10 +120,11 @@ void legacy_suspension(bool fast, gameboy::HardwareModel model, unsigned kind) {
     auto r = e.cpu().registers(); r.pc = kind == 0 ? 0x200 : 0x100; e.set_cpu_registers(r);
     if (kind == 2) b.write8(0xff4d, 1);
     (void)e.step();
+    if (kind == 0) check(e.step() == 4 && e.cpu().halted(), "legacy HALT suspension is past the new recognition cycle");
     b.write8(0xff40, 0x91);
     while (b.debug_ppu_scanline() != 1 || b.debug_ppu_dot() < 8) b.tick(1);
     arm(b, true); const auto saved = e.save_state();
-    for (unsigned version : {44U, 45U, 46U, 47U}) {
+    for (unsigned version : {44U, 45U, 46U, 47U, 48U}) {
         auto old = dma_test::legacy(saved, e.rom_fingerprint(), version);
         auto replay = make(fast, model), current = make(fast, model);
         replay.load_state(old); current.load_state(saved);

@@ -691,6 +691,13 @@ if(GAMEBOY_BUILD_TESTS)
     target_link_libraries(gameboy_stat_clock_trace PRIVATE gameboy_core)
     set_target_properties(gameboy_stat_clock_trace PROPERTIES OUTPUT_NAME gbb_stat_clock_trace)
     enable_testing()
+    add_executable(gameboy_cgb_halt_entry_contract_tests tests/cgb_halt_entry_contract_tests.cpp)
+    target_include_directories(gameboy_cgb_halt_entry_contract_tests PRIVATE src tests)
+    target_link_libraries(gameboy_cgb_halt_entry_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_cgb_halt_entry_contract COMMAND gameboy_cgb_halt_entry_contract_tests)
+    add_executable(gameboy_cgb_hardware_boot scripts/gbb_cgb_hardware_boot.cpp)
+    target_link_libraries(gameboy_cgb_hardware_boot PRIVATE gameboy_core)
+    set_target_properties(gameboy_cgb_hardware_boot PROPERTIES OUTPUT_NAME gbb_cgb_hardware_boot)
     add_executable(gameboy_dmg_boot_probe tests/dmg_boot_probe.cpp)
     target_link_libraries(gameboy_dmg_boot_probe PRIVATE gameboy_core)
     set_target_properties(gameboy_dmg_boot_probe PROPERTIES OUTPUT_NAME gbb_dmg_boot_probe)
@@ -699,6 +706,16 @@ if(GAMEBOY_BUILD_TESTS)
     set_target_properties(gameboy_stat_irq_probe PROPERTIES OUTPUT_NAME gbb_stat_irq_probe)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME gameboy_cgb_physical_halt_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_physical_halt_tests.py
+                         $<TARGET_FILE:gameboy_cgb_hardware_boot>)
+        set_tests_properties(gameboy_cgb_physical_halt_contract PROPERTIES TIMEOUT 180)
+        add_test(NAME gameboy_cgb_hardware_rom_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_hardware_rom_tests.py
+                         $<TARGET_FILE:gameboy_cgb_hardware_boot>)
+        set_tests_properties(gameboy_cgb_hardware_rom_contract PROPERTIES TIMEOUT 180)
         add_test(NAME gameboy_cgb_dma_halt_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_dma_halt_probe_tests.py
