@@ -667,6 +667,9 @@ if(GAMEBOY_BUILD_TESTS)
     target_link_libraries(gameboy_cgb_revision_boundary_contract_tests PRIVATE gameboy_core)
     add_test(NAME gameboy_cgb_revision_boundary_contract COMMAND gameboy_cgb_revision_boundary_contract_tests)
     set_tests_properties(gameboy_cgb_revision_boundary_contract PROPERTIES TIMEOUT 60)
+    add_executable(gameboy_cgb_phase_trace scripts/gbb_cgb_phase_trace.cpp)
+    target_link_libraries(gameboy_cgb_phase_trace PRIVATE gameboy_core)
+    set_target_properties(gameboy_cgb_phase_trace PROPERTIES OUTPUT_NAME gbb_cgb_phase_trace)
     add_executable(gameboy_cgb_vblank_contract_tests tests/cgb_vblank_contract_tests.cpp)
     target_include_directories(gameboy_cgb_vblank_contract_tests PRIVATE src)
     target_link_libraries(gameboy_cgb_vblank_contract_tests PRIVATE gameboy_core)
@@ -692,6 +695,11 @@ if(GAMEBOY_BUILD_TESTS)
     set_target_properties(gameboy_stat_irq_probe PROPERTIES OUTPUT_NAME gbb_stat_irq_probe)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME gameboy_cgb_phase_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_phase_probe_tests.py
+                         $<TARGET_FILE:gameboy_cgb_phase_trace>)
+        set_tests_properties(gameboy_cgb_phase_probe_contract PROPERTIES TIMEOUT 120)
         add_test(NAME gameboy_cgb_switch_vblank_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_switch_vblank_probe_tests.py

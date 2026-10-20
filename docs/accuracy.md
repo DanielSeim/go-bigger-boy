@@ -2144,3 +2144,800 @@ SGB PCM-pin divergence needs its own reference-backed input/SOUND/APU timeline
 audit; these unchanged outputs must not be approved as new expectations merely
 because their failures predate GDMA. Baseline review and release approval remain
 separate outstanding work.
+
+### LCD-on speed switching and first-VBlank recognition (2026-10-19)
+
+This investigation starts from `e774b00`, with the preceding GDMA, LY153 and
+SVBK work already committed. Changes in this section remain uncommitted. No
+approved image/PCM baseline, private workflow, NAS deployment, transaction lock,
+or release gate is changed. Historical SGB/audio failures are outside the
+investigation; their existing classification above remains in force.
+
+#### Confirmed defect: native first-VBlank mode/request phase
+
+The native PPU published LY=144, mode 1, its LYC comparison and the VBlank
+request together at physical line counter 144/dot 0. Those observations need
+separate phases. An independently authored CPU witness reproduces the error
+with **no LCD-on speed switch**, so this defect is not attributable to the STOP
+pause constant. Disabling IME isolates readable IF from CPU interrupt dispatch.
+
+`scripts/cgb_switch_vblank_probe.py` supplies 32 VBlank-entry ROMs: LY, STAT,
+IF and an interrupt's stacked return PC; four NOP phases at both speeds. All
+observations are written by emulated CPU instructions into WRAM. Identical ROM
+and owned-boot bytes execute on both cores; no host PPU polling is involved in
+these assertions, and every capture repeats. A double-speed setup switches with
+the LCD **off**, then disables/re-enables it before the measured first VBlank.
+Thus STOP's old endpoint clock difference cannot be confused with a measured
+LCD-on transition. The reference is the same pinned SameBoy 1.0.3 commit used
+above. It is an independent software observation, not a hardware oracle.
+
+At phase zero, the old implementation's IF sample 15 (zero-based) is E1,
+against E0 in the reference; the corresponding STAT sample is 81 against 80.
+LY samples agree. At each speed the old interrupt witness stacks 104B while
+the reference stacks 104C: one foreground NOP is suppressed too soon. The
+normal-speed old witness ends eight normalized ticks before the reference.
+After correction the CPU values and stacked PCs agree in all 32 cases; no
+post-hoc clock offset, screenshot tolerance, or fitted frame count is used.
+
+The correction retains physical LY and the display-frame completion/capture
+boundary, but performs native mode-1 entry, VBlank IF generation and the new
+line's coincidence sample on the next PPU counter dot. Blank batching explicitly
+stops before that dot. The old HBlank/shared STAT source remains held until
+handoff, so an already asserted shared wire does not invent another STAT edge.
+IF still requests independently of IE/IME. CPU prefetch, EI delay, HALT,
+interrupt arbitration and dispatch logic are **unchanged**: correcting the PPU
+source phase corrects the witnessed interrupt return address without adding a
+CPU delay. The counter convention is an implementation coordinate; this does
+not establish single-dot physical hardware timing across every clock alignment.
+
+Independent support comes from the local Gambatte hardware-tagged CGB-CPU-04C
+fixtures. All eight `enable_display/frame{0,1}_m1stat{,_ds}_{1,2}` observations
+now pass, up from four. The four early-edge cases now read hardware-expected
+80 instead of 81. Four additional `lcd_offset` mode/read/request checks also
+become correct. Across the selected 22 first-VBlank checks, agreement improves
+from **12/22 to 20/22**, with no passing observation lost. Two LCD-offset cases
+remain wrong (C4 against C0); they are not accepted or hidden. The last-line
+63-case suite discussed below is a different selection and does not improve.
+
+[AGE's hardware-tested STAT schedules](https://github.com/c-sp/age-test-roms/blob/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/stat-mode/stat-mode.inc)
+and [TCAGBD section 8.10](https://raw.githubusercontent.com/AntonioND/giibiiadvance/master/docs/TCAGBD.pdf)
+separate LY, mode and request observations; TCAGBD's double-speed line-144 table
+also retains mode zero for the earliest sample. Its coarser tables do not
+qualify every dot or alignment. No emulator implementation code is copied.
+
+Keeping a readable mode-zero interval on physical line 144 also requires
+excluding it from immediate HBlank DMA eligibility. Eligibility now requires a
+visible physical line as well as mode zero, retaining LCD-off behavior. A
+focused test starts HDMA in that exact interval, verifies that it waits through
+VBlank, restores its state, and verifies transfer at the next visible HBlank.
+This preserves [the documented exclusion of VBlank from HBlank DMA](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md#bit-7--1--hblank-dma).
+
+No state fields or version are added: existing physical line, dot and mode
+encode the pending edge. New boundary states round-trip exactly. An old state
+already reporting mode 1 at line 144/dot 0 must not request VBlank again; the
+edge checks the retained mode before generating the request. Existing legacy
+save-state, partial-GDMA and SVBK migration contracts remain required.
+
+#### Speed-switch observations and remaining qualification limits
+
+Twenty additional authored ROMs compare STOP with NOP, both directions, LCD
+off and LCD on at three fixed instruction delays or after polling LY=144. Delay
+labels (`pad0`, `pad30`, `pad70`) describe the instruction schedule, not an
+assumption that all profiles/speeds are in the same PPU mode. LYC=FF avoids
+conflating the unrelated startup coincidence observation with STOP. JOYP,
+IE/IF, LCD, timer settings and sampled WRAM are explicit. CPU samples KEY1,
+DIV, TIMA, LY, STAT, IF and execution counters after resumption.
+
+All twenty sampled-value vectors agree with the reference. In particular,
+KEY1 changes speed and clears its preparation latch, the resumed INC C executes
+once, and the slow timer advances by 128 increments during the long transition.
+The LCD-on results do **not** identify a separate long pause or show that the
+PPU should stop: LY advances and VBlank requests accumulate while foreground
+fetch is suspended. Direct integration tests also enable IME, retain a real
+VBlank through the transition, and dispatch only after suspension ends. Save/load
+at the final settling step produces exactly the uninterrupted resumed state.
+
+The unadjusted endpoint clocks retain the old discrepancy: normal-to-double
+GBB endpoints are four 8-MHz ticks later, including with the LCD off. For a
+setup switch followed by a double-to-normal switch the final net difference is
+two ticks, versus four after the setup-only NOP control. These are API/instruction
+endpoint measurements, not physical STOP fetch timestamps. No additional
+constant, conditional game workaround, or change to DIV/TIMA gating is made.
+The previously measured 131,072-new-speed-clock interval is retained.
+
+The public documentation is not completely consistent here. The current
+[Pan Docs KEY1 section](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md#ff4d--key1spd-cgb-mode-only-prepare-speed-switch)
+states a shorter pause and divider gating; AGE's
+[hardware-verified TIMA test](https://github.com/c-sp/age-test-roms/blob/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/speed-switch/spsw-tima.inc)
+explicitly tests a running timer during the transition and expects 80 at 4 kHz.
+Its CGB-B/C and CGB-E edge schedules differ. The programming manual linked by
+[AGE's speed-switch warning](https://github.com/c-sp/age-test-roms/blob/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/speed-switch/caution/WARNING.md)
+also motivates the oscillator-stabilization pause. These are reasons to preserve
+the measured distinctions and obtain stronger edge witnesses, not substitute a
+new global pause from one conflicting source. LCD-on VRAM/OAM lock freezing,
+serial/OAM-DMA gating during settling, unusual IE/JOYP combinations and the
+cautionary early-interrupt-exit cases are not hardware-qualified by these CPU
+register observations. They remain outside the implemented correction.
+
+In bounded diagnostic instruction-step traces, the normal-speed corrected GBB
+run reaches physical LY=144/mode 0 at clock 9,055,016, samples the pending IRQ
+at 9,055,024 during the discarded fetch at 104C, and reaches vector 0040 at
+9,055,056. The reference API enters that dispatch step at 9,055,016 and also
+ends it at 9,055,056 with stacked PC=104C. Its lazily updated internal PPU
+snapshots and before-opcode callbacks are different observation coordinates.
+They must not be used as equal physical edge stamps. The CPU-authored read
+sweep and hardware result bytes, rather than a forced overlap of those internal
+snapshots, justify the correction. Double-speed terminal clocks still retain
+the four-tick LCD-off setup difference. Full electrical edge timing remains
+unqualified.
+
+#### Residual Gambatte classification: all eleven still fail
+
+The original 63-case CGB-C ly0 selection remains **52/63**, before and after.
+It is repeated twice with the same owned boot on both cores, as well as with
+GBB's original post-boot path. All GBB result bytes are unchanged by the boot
+choice or correction. SameBoy still obtains **56/63** under that matched boot.
+Thus the earlier unequal boot paths do not account for these result-byte
+failures. This does not prove all hidden hardware startup state equal.
+
+The table omits the common `lycint152_` prefix and `.gbc` suffix. Expected values
+come from the hardware-tagged filenames, not from accepting reference output.
+Read locations are the failing test's final relevant CPU observation, measured
+on the post-boot GBB run. They are **not claimed to be the first underlying
+hardware divergence**: no hardware waveform is available. Their full clocks,
+ROM hashes and model identities are retained in
+`tests/fixtures/external-reference/cgb-speed-vblank-failures.json`.
+
+| Case | Hardware expected | GBB before/after | SameBoy | Observed PC; physical LY:dot | Classification / unresolved mechanism |
+| --- | --- | --- | --- | --- | --- |
+| `ly0stat_ds_2_cgb04c_outC1` | C1 | C0 / C0 | C1 | 11BD; 0:0 | Native frame-wrap mode readback, not first VBlank; exact source phase unresolved |
+| `ly153_3_dmg08_cgb04c_out00` | 00 | 99 / 99 | 00 | 1068; 153:4 | CGB-C early LY readback; revision boundary differs from current CGB-E schedule |
+| `lyc0flag_ds_3_cgb04c_outC4` | C4 | C0 / C0 | C4 | 12A0; 1:0 | Visible-line coincidence release, separate from LY153 zero sample |
+| `lyc0irq_late_retrigger_2_dmg08_cgb04c_outE0` | E0 | E2 / E2 | E0 | 1003; 153:56 | STAT acknowledgment/source retrigger timing; exact first erroneous edge unresolved |
+| `lyc0irq_late_retrigger_ds_2_cgb04c_outE0` | E0 | E2 / E2 | E0 | 1003; 153:34 | Same category, double speed; shared root cause not yet demonstrated |
+| `lyc153flag_3_dmg08_cgb04c_outC1` | C1 | C5 / C5 | C1 | 1068; 153:8 | Last-line comparator-release phase |
+| `lyc153irq_late_retrigger_2_dmg08_cgb04c_outE0` | E0 | E2 / E2 | E2 | 1003; 153:48 | Both cores disagree with hardware; not a reference-derived expected replacement |
+| `lyc153irq_late_retrigger_ds_2_cgb04c_outE0` | E0 | E2 / E2 | E0 | 1003; 153:26 | STAT acknowledgment/source timing; unresolved |
+| `m0irq_1_dmg08_cgb04c_outE0` | E0 | E2 / E2 | E0 | 1116; 0:252 | First visible-line HBlank source/read timing |
+| `m2irq_1_dmg08_cgb04c_outE0` | E0 | E2 / E2 | E0 | 10D7; 0:0 | Frame-wrap mode-two source timing |
+| `m2irq_ds_1_cgb04c_outE0` | E0 | E2 / E2 | E0 | 11BB; 0:0 | Frame-wrap source, double speed; not automatically the same defect as normal speed |
+
+Seven reference failures remain explicitly recorded, including six cases GBB
+passes. Matching the reference wholesale would lose hardware agreement on some
+IF-write/retrigger cases. None of these eleven failures is skipped, re-pinned,
+or merged into a presumed speed-switch root cause. Several normal-speed cases
+execute no STOP at all. CGB-C readback at 153:4 is independently corroborated by
+the AGE test below; a revision-specific follow-up is still needed rather than
+moving the already-qualified CGB-E threshold globally.
+
+#### Residual AGE classification: all seven selected failures reproduced
+
+Public AGE source expectations were inspected at commit
+`1f5bc10e2cb60b86c19f8d0287ff78f410c4f639`. The table records the first differing
+CPU read against each ROM's hardware-verified expected array. Indices are
+zero-based. Clocks delimit that GBB instruction in normalized 8-MHz units since
+post-boot initialization; they are not fitted to a reference epoch. Test result
+arrays are checked as well as the final Fibonacci-register protocol. Each
+source-derived expected array is also located byte-for-byte in its supplied
+compiled ROM; the recorded offset prevents silently comparing a different
+source revision to the local fixture.
+
+| Test / model | First expected → actual | First read evidence | Finding | After |
+| --- | --- | --- | --- | --- |
+| `ly-dmgC-cgbBC` / C | 00 → 99, index 21 of 72 | PC 17F4, FF44; [824664,824680], physical 153:4, no STOP | One CGB-C LY153 readback discrepancy, corroborating Gambatte; early-revision qualification remains open | Fail |
+| `lcd-align-ly-cgbBC` / C | 00 → 99, index 21 of 360 | PC 178A, FF44; [824664,824680], 153:4, no STOP | Starts with that same readback discrepancy; **321** mismatching reads total also include the unsupported CGB-C staged transition/alignment behavior | Fail |
+| `lcd-align-ly-cgbE` / E | 00 → 01, index 129 of 360 | PC 1944, FF44; [9273100,9273108], physical 1:0; 27 prior STOPs overall, three since this LCD enable | **46** differing reads; LCD-on multi-switch alignment and model-specific boundary/glitch behavior remain unresolved | Fail |
+| `stat-mode-cgbE` / E | 80 → 83, index 48 of 480 | PC 144C, FF41; [1230536,1230560], physical 0:252, no STOP | First-line mode-3/HBlank read phase (SCX=4), independent of speed switching; five differing reads total | Fail |
+| `stat-mode-dmgC-cgbBC` / C | 80 → 83, index 48 of 480 | PC 144C, FF41; [1230536,1230560], physical 0:252, no STOP | Same first observable error, three differences total; revision-specific remaining mode behavior prevents equating the entire tests | Fail |
+| `stat-mode-ds-cgbBCE` / C | 83 → 80, index 85 of 864 | PC 16F1, FF41; [2047156,2047168], physical 1:254, one prior STOP | SCX-dependent mode-3/HBlank boundary at double speed; 37 differences; LCD was enabled **after** switching, so this is not an LCD-on STOP effect | Fail |
+| `stat-mode-ds-cgbBCE` / E | 83 → 80, index 85 of 864 | PC 16F1, FF41; [2187596,2187608], physical 1:254, one prior STOP | Same first observed error and 37 differing reads; full causal equivalence not established | Fail |
+
+The selected `ly-cgbE` remains passing (72/72 expected reads). Overall the
+original eight-case AGE selection remains **1/8**. The new VBlank correction
+fixes none of those seven complete ROM verdicts; some test arrays contain
+multiple independent errors. Final screenshots or a single aggregate failure
+must not be used to infer a common defect.
+
+Ten additional native speed-switch cases are run on their named supported
+CGB-C/E profiles. DIV passes on both. STOP-prefetch passes on E and fails on C.
+Mode-zero alignment fails on both. Revision-specific TIMA and channel-two
+length-counter delay cases fail on both. The combined eighteen-case selection
+therefore remains **4 pass / 14 fail**, before and after. These extra failures
+are reported, not silently added to the passing-contract count. CGB-C retains
+its existing atomic transition implementation: extending the E-only staged
+model to C without qualifying its timer and interrupt edges is not justified.
+
+Both emulators are also checked with the same owned boot. SameBoy passes
+`ly-cgbE`, the CGB-C LY case, both DIV cases, both STOP-prefetch cases, both
+mode-zero speed-switch cases, native E STAT mode and both double-speed STAT
+mode cases. It fails both LCD-alignment variants, native C STAT mode, both
+revision-specific TIMA cases and both channel-length cases: **11/18**. GBB's
+protocol results remain 4/18 under that boot. In particular the hardware TIMA
+and LCD-alignment assertions must not be replaced by SameBoy results. The
+reference comparison strengthens several leads, but does not resolve the
+hardware-model discrepancies by itself.
+
+#### Reproduction, validation and retained evidence
+
+The new direct contract covers both CGB-C and CGB-E at both speeds,
+scalar/batched PPU stepping, the line-144/dot-0 state and next-dot edge, shared
+STAT blocking, IF clearing, LCD disable, HDMA eligibility/waiting, GDMA and HALT
+interrupt deferral, and pending VBlank after both speed-switch directions.
+It includes exact state equality after boundary and transition restoration,
+plus a legacy base-codec state whose mode-one edge has already fired at dot
+zero; advancing it must not request VBlank again.
+The new Python contract strictly compares all 52 authored CPU-value vectors
+against independently measured reference values and repeats every execution.
+The combined authored matrix improves from **40/52 to 52/52**. Clock differences
+remain recorded separately, never accepted as precise hardware timing pins.
+
+All six live one/two/128-block GDMA/control comparisons repeat and still
+match the reference exactly (72/136/8200 normalized ticks normally and
+68/132/8196 at double speed). Observer-disabled takes retain identical capture
+state/output. The old 288 LY153 reads and 24 settled LYC-write observations remain strict
+passing reference assertions. Historical reference measurements and original
+source hashes are retained. Existing research fixtures advance only their
+explicit `runtime_source_sha256` profile; the prior LY153 fixture now separates
+that current-runtime profile from its historical measurement provenance too.
+No approved private baseline or expected audio output is updated.
+
+All local evidence is under the ignored `build-cgb-switch-evidence/` directory:
+`authored-before-final/`, `authored-final-hdma/`, `gambatte-final.json`,
+`gambatte-owned-reference.json`, `age-final-hdma/report.json`,
+`age-first-differences.json`, `age-reference.json`, `gambatte-tails/`,
+`hardware-reads/`, bounded `trace-*.txt`, and the trace-adapter sources used for
+the diagnostic observations. These temporary traces contain bounded hardware
+test observations; no full commercial instruction trace is written. The tracked
+`cgb-vblank-entry.json` and `cgb-speed-vblank-failures.json` retain the authored
+before/after comparisons and residual-case matrix without copying external ROMs.
+
+```sh
+cmake -S . -B build-cgb-followup-evidence/build \
+  -DCMAKE_BUILD_TYPE=Release -DGAMEBOY_BUILD_TESTS=ON \
+  -DGAMEBOY_BUILD_SDL=OFF -DGAMEBOY_ENABLE_RELEASE_IPO=OFF
+cmake --build build-cgb-followup-evidence/build --parallel 4
+ctest --test-dir build-cgb-followup-evidence/build \
+  -LE 'private|sgb-firmware-extended|performance' --output-on-failure --parallel 4
+
+# Optional pinned reference built independently; reuse existing read-only adapters.
+python3 scripts/cgb_switch_vblank_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_ly153_capture \
+  --sameboy /path/to/independently-built-sameboy-ly153 \
+  --output /tmp/new-switch-vblank-evidence
+
+# Still exits 1: all eleven residual disagreements remain reported.
+python3 scripts/validate_stat_irq.py \
+  --probe build-cgb-followup-evidence/build/gbb_stat_irq_probe \
+  --rom-directory /path/to/gambatte/ly0 --model cgb-c \
+  --output /tmp/new-cgb-c-ly0-report.json
+
+cmake -S . -B build-cgb-followup-evidence/asan \
+  -DCMAKE_BUILD_TYPE=Debug -DGAMEBOY_BUILD_TESTS=ON \
+  -DGAMEBOY_BUILD_SDL=OFF -DGAMEBOY_ENABLE_RELEASE_IPO=OFF \
+  -DGAMEBOY_ENABLE_SANITIZERS=ON
+cmake --build build-cgb-followup-evidence/asan --parallel 3 --target \
+  gameboy_cgb_vblank_entry_contract_tests gameboy_cgb_vblank_contract_tests \
+  gameboy_cgb_speed_switch_contract_tests gameboy_gdma_contract_tests \
+  gameboy_save_state_contract_tests gameboy_stat_irq_contract_tests \
+  gameboy_ppu_timing_contract_tests gameboy_timer_contract_tests
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-cgb-followup-evidence/asan \
+  -R '^gameboy_(cgb_vblank_entry_contract|cgb_vblank_contract|cgb_speed_switch_contract|gdma_contract|save_state_contract|stat_irq_contract|ppu_timing_contract|timer_contract)$' \
+  --output-on-failure --parallel 2
+```
+
+ASan/UBSan pass **8/8** selected contracts, including the final HDMA entry
+regression. The subsequently added legacy already-fired PPU edge subcase also
+passes its separate Release and ASan/UBSan reruns. Leak detection is disabled. The headless Release build completes.
+Python compilation, evidence JSON parsing and `git diff --check` pass. One
+partial broad run was deliberately interrupted before rebuilding the HDMA
+eligibility integration correction; it is not a final validation result.
+
+CGB Acid2 at sixteen PPU frames is byte/pixel-identical to the pre-investigation
+capture, the independently rerun SameBoy capture and the distributed reference
+PNG. The fourteen controlled commercial targets repeat with identical GBB
+images and metadata in two observed and one unobserved take. Their pixel
+results remain 10/14 exact: Bionic 900 has two adjacent differences, Shantae
+300/600 has 371/178, and Dragon Warrior Monsters 2 900 has 325. Frame counts
+agree with the reference in all fourteen. This is a regression control, not a
+new root-cause claim for those graphics discrepancies. The complete 300-image
+private catalog and remote gate are not rerun here; 44 rejected captures across
+26 ROMs remains the preceding strict-baseline result, not a fresh gate pass.
+
+The long extended SGB firmware matrices, performance gates, ThreadSanitizer,
+GUI/platform builds and hardware-device execution are not repeated in this
+headless timing investigation. Network checks retain the sandbox limitations
+reported above. The seven historical private SGB/audio failures retain their
+existing failing assertions and historical classification; their PCM pins and
+audio implementation are not investigated or modified in this task.
+
+The next timing work should separate three independently observable problems:
+qualify CGB-C LY153/comparator/frame-wrap boundaries with revision-specific
+CPU schedules; isolate SCX-dependent first-line and double-speed mode-3 tails;
+and build a minimal three-switch LCD-on witness for AGE's alignment/glitch
+sequence. Resolve STOP fetch/hold/resumption phase against hardware before
+changing the pause model or extending the E-only staged transition to C.
+A bounded commercial instruction comparison is also repeated with the earlier
+controlled adapters. Shantae and Puzzle Challenge still first separate in clock
+accounting at STOP. Dragon Warrior Monsters 2 no longer has the earlier
+first-VBlank eight-tick instruction-stream separation: the compared instruction
+clocks/registers agree until step 709,623 (35,030,008 normalized ticks), where
+its STAT read at 07F1 returns 84 against 85. That points at a later mode-zero
+versus mode-one observation with visible LY=0, rather than establishing a pure
+renderer defect. This bounded host-observer comparison is a lead; it neither
+qualifies a physical frame-wrap edge nor changes the unchanged 325-pixel result.
+
+STAT acknowledgment/IF-write/retrigger races need independent source and CPU
+sampling witnesses; the remaining cases cannot be justified as one generic
+VBlank-recognition delay. The existing release hold and baseline review remain
+separate work.
+
+The final broad run selects **308 tests: 298 pass, three network checks skip,
+and the same seven historical private SGB/audio checks fail; no new failure or
+timeout is introduced**. CTest correctly exits 8 after 806.65 seconds. Compared
+with the preceding 306-test run, the two new contracts account for the increase
+from 296 to 298 passes. The skipped tests are LAN discovery, end-to-end TCP link
+and real TCP link harness. The known failures are
+`sgb_host_local_titles`, `sgb_host_combined_local_titles`,
+`snes_apu_audio_engine_local_titles`, `sgb_local_native_frame_replay`,
+`sgb_local_native_ppu_dma_replay`, `sgb_local_native_host_bus_replay` and
+`sgb_local_native_reference_clock_replay` (all have the `gameboy_` prefix).
+They reject their existing PCM assertions; none is waived or reclassified.
+The complete per-test status list and output are retained in
+`build-cgb-switch-evidence/validation-summary.json` and
+`ctest-broad-final.log`. The 4,928-case hardware-model matrix, existing GDMA,
+partial-transfer/save-state, CPU/interrupt, timer, PPU/STAT and all existing
+live CGB research contracts pass. The external hardware disagreements remain
+explicit failed research results separately from that CTest contract count.
+
+Changed production code is confined to `src/ppu_timing.cpp`. The additional
+files are `CMakeLists.txt`, `CHANGELOG.md`, this document,
+`scripts/cgb_switch_vblank_probe.py`, the new direct/Python contracts,
+`cgb-vblank-entry.json`, `cgb-speed-vblank-failures.json`, and runtime-only
+provenance profiles for five existing pixel/access fixtures and the prior
+LY153 fixture/test. There are sixteen modified/new files. Existing public APIs,
+state version 46, CPU speed-switch constants and audio code are unchanged.
+All changes remain uncommitted; nothing is pushed, published or approved as a
+private baseline.
+
+### Three-switch and revision-specific PPU follow-up (2026-10-19)
+
+The initial checkpoint is HEAD `e774b00` plus the sixteen pending files from
+this preceding investigation. GDMA is committed in `6cc410a`; LY153 and SVBK
+are committed in `e774b00`. Only first-VBlank entry/HDMA eligibility is pending
+production code at this checkpoint. All sixteen changed/new files, their
+SHA-256 hashes, a binary diff, an archive and baseline binaries are preserved
+locally in ignored `build-cgb-phase-evidence/checkpoint/`. Semantic review
+confirms that six historical reference JSON files change only explicit runtime
+provenance, retaining all historical measurements. No unrelated/generated
+file, approved baseline or private infrastructure change is present.
+
+#### Three-switch result before further PPU corrections
+
+The unmodified AGE `lcd-align-ly-cgbE` ROM is traced on CGB-E using the same
+owned boot on both cores. Bounded optional trace adapters record STOP entry,
+its step end, settling-countdown completion, first-resumed-instruction boundaries,
+LCD enable and CPU reads. Register observations include KEY1, DIV's full
+counter, TIMA, IF, IE, STAT, physical and visible LY, the PPU counter coordinate,
+PC and the result-array destination. CGB CPU T-cycles and normalized 8-MHz
+clocks remain distinct. SameBoy's internal `cycles_for_line` is a different
+coordinate from GBB's dot; those numbers are retained without treating them
+as identical hardware timestamps. Callback and public `GB_run` boundaries
+are labeled separately. Both observed/plain terminal state hashes, registers,
+1024 WRAM bytes and endpoint clocks agree independently within each core.
+Only the copied reference save-state buffer's unused host RTC timestamp is
+masked, as in the earlier pinned observer. No emulated state is patched.
+
+The first failing block has three switches since its LCD enable (overall
+switches 25..27, LCD epoch 18, result destination C080). In normalized ticks:
+
+| Switch | Direction | GBB entry / first resumed instruction end | SameBoy entry / first resumed instruction end | Window difference |
+| --- | --- | --- | --- | --- |
+| 25 | normal to double | 17,624,732 / 17,755,836 | 17,624,708 / 17,755,808 | +4 |
+| 26 | double to normal | 17,755,868 / 18,018,040 | 17,755,840 / 18,018,014 | -2 |
+| 27 | normal to double | 18,018,104 / 18,149,216 | 18,018,078 / 18,149,186 | +4 |
+
+GBB's entry physical LY:dot coordinates are 0:40, 143:404 and 123:194;
+settling ends at 143:382, 123:150 and 113:76. KEY1 is prepared before each
+STOP and selects the opposite speed; DIV resets at STOP and advances during
+the established long interval, with the existing held edge cycles. TIMA is
+zero and disabled in this AGE sequence. IE is zero, so the pending VBlank
+request (IF=E1 here) cannot cause a CPU dispatch. The PPU advances throughout
+CPU suspension. Consequently an interrupt-recognition delay does not explain
+this particular first failing block.
+
+The three complete windows accumulate +6 normalized ticks against the
+reference; prior epochs already have clock differences, so raw absolute
+endpoint differences must not be mistaken for this block's drift. First
+hardware-expectation divergence remains the read at PC=1944, array index 129:
+GBB reads LY=1 at physical line 1/dot 0 instead of expected 0. SameBoy reads
+zero at this sample, but fails subsequent samples in the same block. AGE's
+hardware table explicitly expects an alignment-dependent `LY & (LY+1)` glitch.
+It is therefore not evidence for adjusting a global STOP constant until one
+final LY byte matches. No per-switch hardware waveform identifies an exact
+first electrical transition; CPU-read expectations and independent software
+window durations are different evidence. The cause of the missing glitch,
+its CPU/PPU alignment relation and the residual STOP boundary accounting remain
+unresolved. No speed-switch constant or CPU timer gating is changed.
+
+The trace sources and controls are retained for reproducibility. Early local
+v1/v2 timestamp experiments are discarded: timestamps outside `GB_run` must
+not add its retained `cycles_since_run` a second time. The final read-only
+observer reproduces the v3 STOP durations above, with separate inside/outside
+clock handling. Intermediate attempts to force PPU synchronization with public
+register reads changed deferred serialized PPU state on other test cases and
+were rejected. The final observer reads raw, potentially deferred reference
+PPU fields; actual executed CPU reads are its synchronized witnesses. It passes
+observed/plain controls on all selected LY/STAT/three-switch cases. Reference
+`cpu_t=0` means unavailable; only normalized 8-MHz clocks are compared across
+cores. These diagnostic corrections do not change either emulator.
+
+#### Confirmed revision boundaries and corrections
+
+The checkpoint broad run reproduces **298 passed, three network skips and the
+same seven historical SGB/audio failures** (308 selected, 646.35 s, CTest exit
+8). No correction was made before that reproduction completed. The pending
+VBlank/HDMA diff and all previously committed GDMA/LY153/SVBK work are retained.
+
+Two bus-visible defects are independently qualified by AGE's pinned,
+hardware-derived schedules. AGE source is pinned at
+`1f5bc10e2cb60b86c19f8d0287ff78f410c4f639`; the expected arrays are also
+verified to occur verbatim in the unchanged local test ROMs. SameBoy is pinned
+at `208ba4afabffab9edde416f2dbb8ae459e34adb8` (1.0.3, observer ABI 15).
+
+1. **CGB-C normal-speed LY153 readback.**
+   [AGE's LY schedule](https://github.com/c-sp/age-test-roms/blob/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/ly/ly.inc)
+   and its CGB-B/C hardware wrapper expect zero at the read ending at GBB's
+   physical 153:4 (PC 17F4, result index 21). GBB instead returned 99. The
+   Gambatte `lycint152_ly153_3_dmg08_cgb04c_out00` case independently reports
+   the same error at PC 1068. CGB-E correctly returns 99 at that phase. An
+   authored 288-read sweep per revision also shows that CGB-C's double-speed
+   LY reads already agree with the reference. The correction therefore changes
+   **only CGB-C normal-speed LY bus readback**, to the counter-dot-4 boundary;
+   double-speed C, E/alias, CGB0 and AGB retain their existing boundary. Physical
+   LY remains 153, the mode remains VBlank, and the comparator is unchanged.
+   This qualifies the observable bus schedule, not a universal model of early
+   CGB silicon or its unsupported staged speed transition.
+2. **CGB-E frame-wrap mode readback.**
+   [AGE's STAT schedule](https://github.com/c-sp/age-test-roms/blob/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/stat-mode/stat-mode.inc)
+   explicitly distinguishes CGB-E's retained mode 1 from CGB-B/C's intervening
+   mode 0 in normal speed. GBB incorrectly returned mode 0 on E at physical
+   0:0. Two normal-speed reads (indices 381/417, PC 167E) and two double-speed
+   reads (729/765, PC 1A27) now return the hardware-expected mode 1. Internal
+   STAT mode-2 source timing, physical wrap, next-dot mode 2, VBlank IF and
+   frame-ready timing are unchanged. The correction applies to E and its
+   existing `cgb` alias. CGB-C, CGB0, AGB and monochrome compatibility do not
+   inherit an unqualified revision change. In particular, C's double-speed
+   frame-wrap disagreement remains open.
+
+The exact C/E profiles are derived during both post-boot and power-on bus
+initialization. They are not new serialized machine state. The existing
+no-argument PPU LY API remains available; bus reads supply the current CPU
+speed to its additional overload. Save-state version 46 and its binary layout
+are unchanged. I/O trace records also use the owning bus speed so their LY fields
+cannot contradict CPU readback at the revised boundary. The new revision
+contract covers both speeds, literal/batched
+peripheral clocks, an executed LDH read, physical LY/mode/frame invariants,
+owned-boot configuration and both version-46 and version-45 state loads.
+The isolated checkpoint build fails the new readback assertions; the corrected
+build passes. No CPU instruction duration or speed-switch constant changes.
+
+The normal-speed C/E STAT HBlank mismatch previously described as SCX=4 was
+mislabelled: index 48 belongs to **SCX=1**. The other startup differences are
+SCX=5 and SCX=9 (fine scroll 1). The observed bytes, PCs and counters in the
+preceding evidence were correct; the SCX interpretation is corrected here.
+
+#### STAT source versus acknowledgment: bounded first differences
+
+Four unchanged Gambatte late-retrigger ROMs now have bounded traces after the
+first PC=1000, retaining CPU IF reads, LYC/IF writes, vector-step boundaries
+and intervals over which IF changes. `--stat-window` uses existing debug
+interfaces. Intervals bracket an event within a CPU step; they are not falsely
+presented as its exact electrical edge. Both cores pass repeated observed/plain
+serialized-state, register, WRAM and clock checks for all four cases.
+
+For normal-speed `lyc0irq_late_retrigger_2`, both cores write LYC=0 at normalized
+clock **9,061,856**, explicitly set IF at **9,062,536**, and finish the next
+STAT entry at **9,062,592**. IF has been cleared at that boundary in both.
+GBB then raises STAT during the vector JP in **(9,062,592, 9,062,624]**; the
+reference retains IF clear. At PC 1003 / 9,062,688, GBB reads E2 versus the
+hardware-expected/reference E0. At entry completion GBB's comparator flag is
+still clear at physical 153:8, whereas the reference's materialized raw state
+already retains coincidence. Thus this normal-speed divergence occurs after
+identical CPU-entry clocks; a generic interrupt-recognition delay is not the
+explanation. Comparator/source phase versus acknowledgment overlap remains
+unresolved without a qualifying hardware edge witness.
+
+For normal-speed `lyc153irq_late_retrigger_2`, entry also completes at the same
+clock in both (9,062,576). Both subsequently read **E2**, but hardware expects
+**E0**. This reference disagreement is preserved. The two double-speed cases
+retain a four-normalized-tick prior alignment difference, so equal absolute
+clocks must not be fitted by subtracting an offset. Existing CGB-C coincidence
+readback differences remain separately observable: LYC=152 at physical 153:0
+in normal speed; LYC=153 at 153:8; and LYC=152/153 at 153:2 in double speed.
+The authored C sweep improves from 280/288 to 283/288 only because three LY
+reads are corrected; its five comparator/IF disagreements remain. E remains
+288/288. A bus IF read can lag an already-pending internal request; bit readback,
+source level, acknowledgment and CPU recognition must not be conflated.
+
+No STAT suppression window, shared-line equation or coincidence phase is
+changed on this evidence. Existing settled-LYC-write, IF-clear/shared-source,
+GDMA-deferred interrupt and save/load contracts remain strict.
+
+#### SCX-dependent HBlank: paired bus observations
+
+`scripts/cgb_hblank_phase_probe.py` authors a scroll-only grid: SCX 0..7,
+startup/next line, both speeds, no window/objects, IE=0, LYC=FF and the same
+owned boot. STAT and VRAM are sampled in separate, otherwise equivalent
+instruction schedules. There are **1,216 paired schedules** across C/E, each
+repeated with and without observation. A contract verifies that executed CPU
+samples reach the declared physical line/dot schedule. The dot-independent
+[Pan Docs rendering description](https://gbdev.io/pandocs/Rendering.html)
+provides context, not exact revision-specific edge expectations.
+
+Sixteen paired schedules differ from SameBoy; they form these groups, on both
+revisions:
+
+| CPU schedule | SCX / GBB counter dot | STAT mode GBB / reference | VRAM GBB / reference | Interpretation |
+| --- | --- | --- | --- | --- |
+| Startup, normal | 1:252, 5:256 | 3 / 0 | FF / 00 | First-line fine-scroll handoff; both mode and access differ |
+| Next line, normal | 3:256, 7:260 | 0 / 0 | 5A / 00 | Transfer-tail bus data/address conflict, distinct from mode readback |
+| Next line, double | 1:254, 3:256, 5:258, 7:260 | 0 / 3 | 5A / FF | Odd fine-scroll boundary; both mode and access differ |
+
+The normal-mode startup and double-speed mode differences also occur in AGE's
+hardware-derived tables. The reference-only transfer-tail returned data is
+not promoted to hardware truth. These observations narrow the problem beyond
+STAT alone, but do not establish whether fetcher/output-tail timing, CPU bus
+sampling or PPU clock alignment is the root cause. No fine-scroll-specific
+constant, pixel FIFO change or HDMA offset is introduced. Window and object
+interactions still require qualification; the existing broader pixel/access
+contracts and Acid2 are retained as independent regression controls.
+
+#### Before/after external and commercial evidence
+
+| Selection | Checkpoint | Corrected | Classification |
+| --- | --- | --- | --- |
+| Gambatte original CGB-C LY0 | 52/63 | **53/63** | LY153 normal-speed case corrected; other ten failures unchanged |
+| Gambatte first-VBlank | 20/22 | **20/22** | Two prior LCD-alignment failures remain |
+| AGE original native C/E | 1/8 | **2/8** | CGB-C LY now passes; six failures remain |
+| AGE expanded native C/E | 4/18 | **5/18** | Same new pass; thirteen failures remain |
+| AGE C/E normal STAT, differing bytes | 3 / 5 | **3 / 3** | E frame-wrap reads corrected; SCX startup discrepancies remain |
+| AGE C/E double STAT, differing bytes | 37 / 37 | **37 / 35** | E frame-wrap reads corrected; C wrap and odd-SCX tails remain |
+| AGE E LCD-aligned LY, differing bytes | 46 | **46** | Three-switch alignment/glitch unresolved; SameBoy also differs at nine samples |
+| Authored E LY153 / settled LYC writes | 288/288; 24/24 | **288/288; 24/24** | Preserved |
+| Authored C LY153 | 280/288 | **283/288** | Five comparator/IF observations unresolved |
+| Authored E VBlank/STOP CPU windows | 52/52 | **52/52** | Preserved; clock differences remain separate |
+| Live GDMA timing | 6/6 | **6/6** | Normal 72/136/8200, double 68/132/8196 normalized ticks preserved |
+| Acid2 | Exact | **Exact** | Zero differing pixels against checkpoint, SameBoy and suite PNG |
+| Controlled commercial captures | 10/14 exact | **11/14 exact** | DWM2 900 corrected; three pre-existing capture discrepancies remain |
+
+AGE's remaining expanded failures are both LCD-alignment cases, both normal
+STAT cases, both double-speed STAT cases, both speed-switch mode-0 cases,
+C STOP-prefetch, C/E TIMA, and C/E channel-2 length timing. E LY, C LY, both
+DIV tests and E STOP-prefetch pass. None is newly failing. The channel-2 cases
+are recorded as part of the existing selection; no audio implementation is
+investigated or modified. The remaining ten Gambatte identifiers are the
+preceding eleven-case table minus `ly153_3`; their expected bytes remain intact.
+SameBoy still fails the normal CGB-C wrap expectations that distinguish C/E,
+and the normal LYC153 late-retrigger hardware expectation.
+
+All fourteen commercial captures repeat twice with events and once without;
+state/capture metadata and image bytes agree within each current take. Dragon
+Warrior Monsters 2 at 900 intervals improves from 325 differing pixels to
+**zero**. A fresh SameBoy capture is repeated twice at the original unchanged
+126,403,224-tick target and is byte-identical to GBB. Remaining differences are
+Bionic Commando 900 (two pixels), Shantae 300 (371), Shantae 600 (178).
+Super Mario Bros. Deluxe and Pokémon Puzzle Challenge retain exact images,
+although polling PC and some instruction-boundary overshoot/dot values shift.
+Those raw changes are retained, not hidden by a changed capture target. No
+other controlled image worsens. The full 300-capture catalogue and strict
+private gate are **not** rerun or approved here; the last established strict
+baseline result remains 44 rejected captures across 26 ROMs.
+
+The CGB-C LCD-alignment ROM is independently retraced with the same owned
+boot. Its differing read count changes **321 to 320**. After the fixed sample
+at index 21, the first mismatch is now index **40**, PC **186D**: GBB reads
+LY=0A at physical 10:140 / normalized clock 10,425,736; hardware expects 00,
+and the reference reads 00 at 10,556,820. This is after its first speed switch.
+The 131,084-tick difference exposes GBB's existing unstaged CGB-C transition;
+it does not qualify an E-like pause constant for C. SameBoy itself still has
+12 mismatching C hardware-table samples. No C staged-transition implementation
+is inferred from matching a final LY byte.
+
+There is also an earlier software-boundary witness in the E test: the very
+first STOP begins at 10,416,424 on both implementations. The first resumed
+instruction ends at 10,547,536 in GBB and 10,547,532 in SameBoy (+4 normalized
+ticks). STOP-step ends differ too, but those endpoints represent different
+prefetch/pipeline partitions and are not electrical speed-change timestamps.
+This earlier difference precedes the three-switch failing block. Hardware's
+CPU-read glitch expectations, rather than matching software step partitions,
+remain the qualification target.
+
+The bounded DWM2 instruction comparison is repeated after the mode correction:
+**947,950 executed-instruction register observations agree** through the
+unchanged 50,000,000-normalized-tick target, covering the previous first
+register disagreement at observation 709,623 / PC 07F1 (STAT 84 versus 85).
+The two endpoint images also agree. The bounded driver does not report its
+clock-only accumulator on successful completion, so this is register/image
+agreement, not a claim that every instruction timestamp has been validated.
+No complete CPU trace is written to disk.
+
+#### Final validation, reproducibility and review boundaries
+
+The headless Release build uses `GAMEBOY_BUILD_TESTS=ON`,
+`GAMEBOY_BUILD_SDL=OFF`. The full 310-test audit initially gives **298 passes,
+three network skips, and nine failures** in 832.57 s. Seven are exactly the
+checkpoint's historical SGB/audio failures. The other two are strict source
+fingerprint checks in the GDMA and elapsed-capture research fixtures; all their
+live behavioral checks pass. Their explicit **runtime** fingerprints are
+updated to the current bus/header, preserving the original source fingerprints
+and every historical observation. Both contracts then pass their strict rerun
+(2/2, 8.28 s). No expected CPU value, image, audio result, tolerance or failure
+classification is changed.
+
+After the final I/O-trace consistency correction, the complete relevant native
+CGB/PPU/CPU/timer/STAT/GDMA/save-state selection passes **54/54** in 48.13 s.
+This includes the 4,928-case hardware-model matrix, partial GDMA replay, both
+new contracts and all existing live CGB research contracts. ASan/UBSan pass
+**9/9** after rebuilding every selected target (76.64 s), including the new
+revision contract and its trace/legacy-state cases. Leak detection is disabled.
+Across the broad audit and corrected strict reruns, the final result is
+**300 passing checks, three skips and only the seven established SGB/audio
+failures**. This is a cumulative result, not a claim that the initial broad
+invocation exited successfully; its exit status remains 8. A follow-up broad
+name-based timing filter also selected the historical native SGB PPU/DMA audio
+replay; it still fails its existing PCM assertion. The final exact CGB selection
+above has no suppressed failure or skip.
+
+The unchanged historical failures are:
+
+- `gameboy_sgb_host_local_titles`
+- `gameboy_sgb_host_combined_local_titles`
+- `gameboy_snes_apu_audio_engine_local_titles`
+- `gameboy_sgb_local_native_frame_replay`
+- `gameboy_sgb_local_native_ppu_dma_replay`
+- `gameboy_sgb_local_native_host_bus_replay`
+- `gameboy_sgb_local_native_reference_clock_replay`
+
+They retain the earlier pre-existing classification against `98afae3` and
+`6cc410a`; those old-commit audio investigations are not repeated here. No
+SGB/audio implementation is modified. Skips remain LAN discovery, end-to-end
+TCP link and real TCP link harness. No newly introduced behavioral regression
+or final test timeout is found. Extended SGB/private matrices, TSan, GUI/platform
+builds, physical hardware and a new 300-capture private gate are not run in this
+focused investigation.
+
+Exact commands (replace external checkout/input paths as appropriate):
+
+```sh
+cmake -S . -B build-cgb-followup-evidence/build \
+  -DCMAKE_BUILD_TYPE=Release -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF \
+  -DGAMEBOY_ENABLE_RELEASE_IPO=OFF
+cmake --build build-cgb-followup-evidence/build --parallel 4
+ctest --test-dir build-cgb-followup-evidence/build \
+  -LE 'private|sgb-firmware-extended|performance' --output-on-failure --parallel 4
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_(cgb.*|gdma_contract|ppu.*|stat_irq.*|timer_contract|cpu_contract|save_state.*|hardware_model.*)$' \
+  --output-on-failure --parallel 4
+
+# Optional pinned SameBoy 1.0.3 observer; reads headers/ABI, not core source.
+cc -O2 -DGB_INTERNAL -I/path/to/SameBoy scripts/sameboy_cgb_phase_trace.c \
+  /path/to/SameBoy/build/lib/libsameboy.a -lm -ldl -o /tmp/sameboy-cgb-phase
+python3 scripts/cgb_phase_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy /tmp/sameboy-cgb-phase --model cgb-e \
+  --rom /path/to/age-test-roms/lcd-align-ly/lcd-align-ly-cgbE.gb \
+  --output /tmp/new-cgb-three-switch-research
+# Repeat with cgb-c and lcd-align-ly-cgbBC.gb for the early revision.
+python3 scripts/cgb_phase_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy /tmp/sameboy-cgb-phase --model cgb-c --stat-window \
+  --rom /path/to/gambatte/ly0/lycint152_lyc0irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc \
+  --output /tmp/new-cgb-stat-research
+python3 scripts/cgb_hblank_phase_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy /tmp/sameboy-cgb-phase --output /tmp/new-cgb-hblank-research
+python3 scripts/validate_stat_irq.py \
+  --probe build-cgb-followup-evidence/build/gbb_stat_irq_probe \
+  --rom-directory /path/to/gambatte/ly0 --model cgb-c \
+  --output /tmp/new-cgb-c-ly0-report.json
+
+cmake -S . -B build-cgb-followup-evidence/asan -DCMAKE_BUILD_TYPE=Debug \
+  -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF \
+  -DGAMEBOY_ENABLE_RELEASE_IPO=OFF -DGAMEBOY_ENABLE_SANITIZERS=ON
+cmake --build build-cgb-followup-evidence/asan --parallel 3 --target \
+  gameboy_cgb_vblank_entry_contract_tests gameboy_cgb_vblank_contract_tests \
+  gameboy_cgb_revision_boundary_contract_tests gameboy_cgb_speed_switch_contract_tests \
+  gameboy_gdma_contract_tests gameboy_save_state_contract_tests \
+  gameboy_stat_irq_contract_tests gameboy_ppu_timing_contract_tests gameboy_timer_contract_tests
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-cgb-followup-evidence/asan \
+  -R '^gameboy_(cgb_vblank_entry_contract|cgb_vblank_contract|cgb_revision_boundary_contract|cgb_speed_switch_contract|gdma_contract|save_state_contract|stat_irq_contract|ppu_timing_contract|timer_contract)$' \
+  --output-on-failure --parallel 2
+```
+
+The exact 18-case AGE selection can be reproduced with the existing external
+suite API (expected failures remain failures):
+
+```python
+from pathlib import Path
+import sys
+sys.path.insert(0, 'tests')
+import run_external_suites as suites
+rom_root = Path('/path/to/age-test-roms')
+out = Path('/tmp/new-age-cgb-selection'); out.mkdir(exist_ok=False)
+runner = Path('build-cgb-followup-evidence/build/gbb_test_runner').resolve()
+cases = suites.age_cases(rom_root, dict(max_cycles=50000000, gate='research'))
+cases = [c for c in cases if c.rom.parts[-2] in
+         ('ly', 'lcd-align-ly', 'stat-mode', 'speed-switch')
+         and c.model in ('cgb-c', 'cgb-e') and not c.compatibility_colors]
+for case in cases:
+    result = suites.run_case(case, runner, out)
+    print(result.case_id, result.status)
+```
+
+All locally retained commands/results are under ignored
+`build-cgb-phase-evidence/`: checkpoint archive, `ctest-final.log`,
+`provenance-recheck.log`, `cgb-contracts-final.log`, `asan-review-tests.log`,
+`age-final/`, `gambatte-final.json`, `gambatte-vblank-final.json`,
+`three-switch-review-final/`, `stat-windows-final/`, `cgb-c-align/`,
+`ly-models-traced-after/`, `hblank-grid-qualified-observer/`, `gdma-final/`,
+`acid2/`, `controlled/`, `dwm2-live/` and `instructions/`. Public test ROMs and
+private screenshots remain local, never bundled into the source changes.
+Python compilation, C/C++ builds, JSON parsing and diff whitespace checks pass.
+Semantic review verifies that all eight changed tracked research JSONs and
+both initial untracked research evidence bodies retain their original
+measurements and source fingerprints, apart from explicit runtime metadata.
+
+The final working tree has **27 modified/new files**, grouped for review:
+
+- Production: `include/gameboy/ppu.hpp`, `src/memory_bus.cpp`, `src/ppu_timing.cpp`.
+- Build/documentation: `CMakeLists.txt`, `CHANGELOG.md`, `docs/accuracy.md`.
+- Diagnostic sources: `scripts/cgb_switch_vblank_probe.py`,
+  `scripts/cgb_phase_probe.py`, `scripts/cgb_hblank_phase_probe.py`,
+  `scripts/cgb_phase_trace.h`, `scripts/gbb_cgb_phase_trace.cpp`,
+  `scripts/sameboy_cgb_phase_trace.c`.
+- Contracts: `tests/cgb_vblank_probe_tests.py`,
+  `tests/cgb_vblank_entry_contract_tests.cpp`,
+  `tests/cgb_switch_vblank_probe_tests.py`,
+  `tests/cgb_revision_boundary_contract_tests.cpp`, `tests/cgb_phase_probe_tests.py`.
+- Historical runtime metadata in `tests/fixtures/external-reference/`:
+  `cgb-elapsed-anchor.json`, `cgb-gdma.json`, `cgb-object-access.json`,
+  `cgb-pixel-access.json`, `cgb-pixel-frontier.json`, `cgb-pixel-phase.json`,
+  `cgb-vblank-followup.json`, `cgb-vram-tail.json`.
+- Initial pending research evidence in that same directory:
+  `cgb-speed-vblank-failures.json`, `cgb-vblank-entry.json`.
+
+Suggested independently reviewable commit boundaries, **not executed**:
+
+1. The prior native VBlank/line-144 HDMA correction, its authored entry/STOP
+   evidence and contracts. GDMA and earlier LY153/SVBK changes already have
+   commits and should not be duplicated.
+2. The new qualified CGB-C LY bus and CGB-E wrap-mode corrections, derived
+   profiles, I/O trace consistency and direct current/legacy-state contract.
+3. The bounded STOP/STAT/revision/HBlank research tools, their controls and
+   this follow-up evidence. Runtime fingerprints and relevant documentation
+   should accompany each split and be regenerated against each commit's own
+   source state so every intermediate commit remains testable.
+
+The next evidence target is a hardware-derived reduced three-switch witness
+that separates STOP fetch, divider hold, PPU alignment and resumed-instruction
+phases, including C/E differences and AGE's LY-glitch samples. Independently
+qualify the C STAT-source/acknowledgment overlap and the paired odd-SCX access
+boundary before changing comparator, CPU acknowledgment, pixel tail or HDMA
+scheduling. Full private-baseline review remains separate. No commit, push,
+publication, private infrastructure operation or approved-baseline update is
+performed.
+
+### Local validated checkpoint (2026-10-20)
+
+The preceding proposed checkpoint is now preserved locally. GDMA and the
+original LY153/SVBK correction were already committed as `6cc410a` and
+`e774b00`. The remaining PPU corrections, direct contracts, authored VBlank
+probe and historical runtime provenance form one coherent implementation
+checkpoint: their shared source fingerprints make an artificial per-hunk
+split less useful. Bounded STOP/STAT/HBlank research adapters and the preceding
+investigation notes form a separate diagnostics/documentation checkpoint.
+All 27 files were checked byte-for-byte against the retained review inventory;
+no generated ROM, capture, temporary build or unrelated file is included.
+The unchanged working implementation repeats all **54/54** focused contracts
+(49.11 s) before checkpointing. These are local commits only. New three-switch
+research remains outside this checkpoint and will remain uncommitted.
