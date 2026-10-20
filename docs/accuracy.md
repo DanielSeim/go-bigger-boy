@@ -3361,3 +3361,279 @@ to the reference or fixed by this change. Bionic's partial-scanout frontier
 needs a hardware-derived CPU/pixel-output witness before changing fetcher
 timing. Physical hardware, extended private/SGB matrices, TSan and platform/GUI
 builds were not exercised here. Existing approved baselines remain unchanged.
+
+### CPU suspension clock accounting and HALT/VRAM-DMA gating (2026-10-20)
+
+The sixteen starting files matched the preceding audit's SHA256 inventory.
+They were archived before editing under `build-cgb-dma-gating-evidence/`.
+All six earlier research/documentation inputs are preserved; the earlier
+pixel-frontier experiment remains outside these corrections. The accounting
+checkpoint is `7e04c2183d6896d37dba9876c6529b16ad9ac30e`; the HALT checkpoint is
+`fb9f69490b1b6301183bd062e2714d88ef270364`. These are local commits only. No baseline approval,
+remote operation, deployment, lock, release procedure or SGB audio change is
+part of this investigation.
+
+#### Clock domains and the confirmed accounting correction
+
+`Cpu::step()` returns its CPU T-clock budget, and `total_cycles()` accumulates
+that same budget. For running instructions, interrupt entry, HALT and staged
+speed-switch waits, the budget includes elapsed DMA holds. It is not a count
+of executed instruction clocks alone. `step_cycles_` records the nominal
+instruction/access clocks; `dma_wait_cycles_` records additional hold clocks.
+Only their sum belongs in the returned value and total. Neither accumulator
+is another request to tick peripherals.
+
+Bus time has separate coordinates:
+
+- `debug_bus_cycles()` measures CPU-domain clocks actually passed to the bus
+  within the current diagnostic lifetime; it is not a serialized clock epoch.
+- `debug_normalized_clocks()` uses 8.388608-MHz half-dot ticks, named `8mhz`
+  in the research schemas. One normal-speed CPU T-clock contributes two;
+  one double-speed T-clock contributes one. A PPU dot is two such ticks.
+  This normalized epoch is serialized by the current format.
+- PPU/cartridge clocks retain the double-speed half-dot phase. APU clocking
+  and its retained phase follow the existing peripheral conversion; timer/DIV
+  clocks follow CPU T-clocks except explicit timer holds and DIV resets.
+- A STOP instruction that changes speed uses the old speed for its fetch.
+  Conversions across a switch must sum the individual clock segments; using
+  only the final KEY1 speed is invalid.
+- **Ordinary, unprepared STOP is an existing exception:** a stopped poll with
+  no enabled pending interrupt returns/adds 4 budget clocks but performs no
+  bus tick. Twenty polls credit 80 while normalized clocks, DIV, APU and
+  waiting HDMA remain unchanged. This bounds host polling; it does not mean
+  the stopped oscillator ran for 80 T-clocks. CPU-budget capture and maximum
+  cycle limits retain that convention. The controlled reference captures use
+  normalized bus time, separately from production CPU-budget captures.
+
+Three early-return branches omitted `dma_wait_cycles_`: HALT idle, the shared
+late-STAT HALT sample, and staged speed-switch idle. The correction changes
+only return values and total accounting. Ordinary instruction/IRQ paths
+already included the extra clocks; a step beginning with an active byte
+transfer already returns its one elapsed four-clock slice. No second bus tick,
+new wait, countdown change, STOP constant or peripheral adjustment is added.
+
+The current regression linked to the isolated real `adfa3ec` library fails;
+it passes with the accounting checkpoint. Eight C/E, initial-speed and
+HALT/requested-switch controls reproduce six accounting failures before and
+zero after. CGB-C's requested switches resume immediately in the current
+profile, so those two controls are not mislabelled staged-switch failures.
+The before/after payload comparison again agrees in every byte except the
+CPU total-counter field (payload offsets 24..31, masked only in diagnostic
+copies). The two already-correct controls remain identical. Normal-speed HALT
+previously reported 4 while advancing 40 CPU T-clocks / 80 normalized ticks;
+double-speed HALT reported 4 while advancing 72 / 72. Their corrected reports
+are 40 and 72. This isolates the accounting fix from the separate gating fix.
+`Emulator::step()` and the core's frame-budget caller do not independently tick
+the bus/APU, so correcting the reported budget cannot double-advance them.
+
+#### Confirmed HALT gating defect and independent witnesses
+
+[Pan Docs' HBlank DMA description](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md)
+identifies HALT as suspending pending HBlank transfers. The hardware-verified
+[Mealybug `hdma_during_halt-C` test](https://github.com/mattcurrie/mealybug-tearoom-tests/blob/70e88fb90b59d19dfbb9c3ac36c64105202bb1f4/src/dma/hdma_during_halt-C.asm)
+provides CPU-readable LY, STAT, FF55 and VRAM observations, including IME-off
+and IME-on wake-up. This evidence qualifies the pause rule without making
+SameBoy the hardware oracle.
+
+GBB previously scheduled a new block on every eligible PPU HBlank notification
+without considering HALT. Its byte engine then correctly stalled an already
+halted CPU, copying data that should still be pending. The first divergent
+operation is that new block request, before the later screenshot or FF55 read.
+The correction passes a per-call eligibility argument from the CPU's actual
+HALT state into a private bus ticking helper. PPU notifications/interrupts and
+ordinary peripheral clocks are unchanged. Public `MemoryBus::tick(unsigned)`
+retains its API and independent-bus behavior. There is no persistent gating
+flag, exception cleanup requirement, new serialized field or state-version bump.
+
+The independently authored `scripts/cgb_dma_halt_probe.py` input starts two
+blocks in line 1 Mode 2, enters HALT, wakes on line-3 coincidence, then samples
+FF55 and VRAM before and after two further HBlanks. A first draft starting in
+LCD startup allowed a block before HALT even in the reference, so it was not
+used as an oracle. The final witness deliberately avoids that startup edge.
+Eight combinations (C/E, normal/double speed, IME off/on) give:
+
+| CPU-readable observation | Accounting-only GBB | Corrected GBB | SameBoy 1.0.3 |
+| --- | --- | --- | --- |
+| FF55 immediately after wake | FF (both blocks copied) | 01 (both pending) | 01 |
+| First destination byte after wake | 5A | 00 | 00 |
+| FF55 after two subsequent HBlanks | FF | FF | FF |
+| First destination byte afterward | 5A | 5A | 5A |
+
+Every case repeats twice observed and once plain, with equal full state and
+result hashes within each core. ROM/boot/adapter identities are retained;
+the ROM is independently written and contains no proprietary boot assets.
+The untouched prebuilt Mealybug input improves **20/40 -> 40/40** hardware-table
+bytes on both CGB-C and CGB-E. Its published table, not a screenshot comparison,
+is the expected result. Rebuilding the upstream source with installed RGBDS
+was blocked by its old assembler syntax; the existing distributed binary was
+executed instead, and its SHA256 is recorded. No upstream test source is edited.
+The separate Mealybug `hdma_timing-C` remains **41/48** on both models before
+and after, including its double-speed and DIV observations.
+
+A bounded native observer records PC, suspension flags, returned and total CPU
+clocks, actual bus clocks, normalized ticks, physical/readable LY, dot/mode,
+STAT, DIV/TIMA, KEY1, IF/IE/IME and serialized DMA phase/ticks/byte index.
+It produces 98 event records per build, not a full instruction trace. In the
+normal-speed HALT control, step 61 crosses the line-1 HBlank boundary: the old
+step ends at dot 292, returns 40 and decrements FF55 to 00; the corrected step
+ends at dot 256, returns 4 and leaves FF55=01. In double speed the corresponding
+step 122 ends at dot 288/254, returns 72/4 and decrements/preserves FF55. The
+observation brackets the scheduling divergence inside a CPU step; it does not
+claim an independently measured sub-T-clock hardware edge.
+
+#### HALT/STOP interactions and save-state scope
+
+The new native contract covers:
+
+- Eight real HALT controls: no opcode fetch across multiple HBlanks, pending
+  blocks/data preserved, and divider/APU/PPU progression equal to a no-DMA
+  clock control. IME-off wake retains IF; IME-on wake services it once.
+- The HALT bug remains running execution and therefore permits HBlank DMA.
+  General DMA blocks fetching the HALT opcode until its whole request finishes.
+- Thirty-two active partial-byte combinations across C/E, both starting speeds,
+  running/HALT/STOP/requested-switch states and GDMA/HDMA. They preserve PC,
+  pending IRQ, suspension countdown, returned/total/actual clocks and full
+  save/load continuation. HDMA releases after one block; GDMA completes all
+  requested blocks. Host-injected active-DMA/STOP combinations test legal state
+  interpretation; they are not a physical way for a stopped CPU to write FF55.
+- Thirty-six v44/v45/v46 waiting-DMA suspension combinations round-trip and
+  continue identically under v47. CGB-C requested-switch controls are again
+  resumed execution rather than a fabricated staged hold.
+- The accounting checkpoint also adds 32 v45/v46 partial GDMA combinations.
+  All sixteen genuine v46 snapshots from the independent old writer still
+  preserve payload length/data and replay deterministically. Existing byte
+  visibility, partial HDMA/tail, cancellation/restart and IRQ contracts pass.
+
+Version **47 is retained**. HALT, STOP, pending DMA and staged suspension were
+already represented. Eligibility derives from the restored CPU flag on each
+step, rather than requiring a new serialized latch. Earlier v47 semantic
+extensions for active timed HDMA remain necessary; no old state is relabelled
+or silently rejected. Older supported formats continue through the existing
+save-state suite; the new suspension matrix specifically covers v44–46, not
+every possible combination of all 47 format versions.
+
+Several boundaries remain unqualified and are deliberately unchanged:
+
+1. A timer-wake variant resumes in HBlank. GBB's first FF55/VRAM reads are
+   `[01,00]`; SameBoy gives `[00,5A]`, apparently starting one block in the
+   current HBlank. All eight combinations reproduce this bus-visible
+   difference; both later finish. A further variant records STAT and LY
+   through CPU instructions before FF55. Six combinations read mode 0, LY=1
+   in both cores; the two normal-speed IME-on reference runs instead read
+   mode 2, LY=2 while GBB still reads mode 0, LY=1. For those two cases the
+   first measured CPU-visible disagreement is already STAT/LY. Interrupt
+   entry and transfer scheduling therefore need separate edge controls;
+   equal host-side dot coordinates are not assumed. The published hardware test wakes in Mode 2
+   and does not settle this resumption edge. No catch-up transfer is invented
+   merely to match the reference. Qualifying this CPU-readable witness on
+   physical CGB-C/E is the next DMA investigation.
+2. Ordinary STOP wake remains simplified; the eight before/after controls are byte-identical against `adfa3ec`. With P1=10 and an A-button falling
+   edge, IF requests joypad; GBB stays stopped with IE=0 and wakes with IE=10.
+   This observation is repeated on both models and speeds. The hardware
+   [STOP documentation](https://github.com/gbdev/pandocs/blob/master/src/Reducing_Power_Consumption.md)
+   describes input-line wake-up; GBB's IE-filtered implementation therefore
+   needs a separate STOP entry/wake witness. Its entry cases, oscillator
+   restart latency and speed-switch interaction are not resolved here. No
+   blanket STOP timing or interrupt-rule replacement is inferred.
+3. Overlapping timed DMA and staged speed-switch waits are deterministic in
+   the current scheduler, but their physical overlap/countdown and DIV-hold
+   rules are not hardware-qualified by these tests. The unresolved AGE
+   three-switch constants and LY observation at PC 1944 remain unchanged.
+4. Cancellation/LCD transitions retain the already validated running-CPU
+   contracts. Host bus writes while halted/stopped do not constitute evidence
+   that hardware software can change LCDC or cancel a transfer in that state.
+
+#### Validation and reproduction
+
+| Selection | Starting checkpoint | Final result |
+| --- | --- | --- |
+| Focused contracts | 57 pass | 59 pass, 114.43 s (two additional contracts) |
+| Selected ASan/UBSan | 12/12 | 14/14, 405.11 s; unchanged assertions/timeouts |
+| Live HDMA / GDMA | 16/16; 6/6 | 16/16; 6/6 |
+| LY153 / LYC writes | 288/288; 24/24 | 288/288; 24/24 |
+| Gambatte original / VBlank | 53/63; 20/22 | 53/63; 20/22; identical values/cycles |
+| AGE original / expanded | 2/8; 5/18 | 2/8; 5/18; identical 18 verdicts |
+| CGB Acid2 | Pixel-exact | Pixel-exact to checkpoint and distributed PNG |
+| Controlled commercial captures | 13/14 exact | 13/14; all 14 metadata rows and 42 GBB images unchanged |
+| Bionic interval 900 | Two pixels | Same two pixels; rendering unchanged |
+| Shantae intervals 300/600 | Exact | Exact |
+| Cached approved baseline, six bounded original-condition captures | 3/6 | 3/6; all six hashes unchanged |
+| Broad headless selection | 303 pass, 3 skip, 7 historical failures | 305 pass, 3 network skips, 7 unchanged historical failures; 1052.82 s |
+
+The first concurrent sanitizer run passed 13 contracts but timed out the new
+eight-case ROM probe at its existing 120-second limit. The unchanged probe
+passed alone in 94.15 seconds; the full fourteen-contract sequential rerun
+passes in 405.11 seconds, including the probe in 70.34 seconds. No assertion,
+case selection or timeout is relaxed.
+
+The two additional passing contracts are the native suspension/DMA matrix and
+its independently authored bus-readable ROM/observer checks. There is no new
+hardware-derived AGE or Gambatte pass. Bionic's internal framebuffer boundary
+is still not a physical pixel-output oracle. The full 300-capture private gate
+is not rerun; reference agreement is not approved-baseline agreement.
+
+The broad selection deliberately remains nonzero for these same historical
+SGB/audio failures, without investigating or modifying their implementation:
+`gameboy_sgb_host_local_titles`, `gameboy_sgb_host_combined_local_titles`,
+`gameboy_snes_apu_audio_engine_local_titles`,
+`gameboy_sgb_local_native_frame_replay`,
+`gameboy_sgb_local_native_ppu_dma_replay`,
+`gameboy_sgb_local_native_host_bus_replay`, and
+`gameboy_sgb_local_native_reference_clock_replay`.
+The three network checks retain their environment-driven skips.
+
+Reproduce the standalone accounting red/green check by linking the current
+`tests/hdma_contract_tests.cpp` separately to an isolated `adfa3ec` library and
+the accounting checkpoint. For HALT gating, the new native contract and the
+four-byte ROM result both fail against the accounting-only checkpoint; the
+ROM's old results are `[FF,5A,FF,5A]` in all eight cases. Current commands:
+
+```sh
+cmake -S . -B build-cgb-followup-evidence/build \
+  -DCMAKE_BUILD_TYPE=Release -DGAMEBOY_BUILD_TESTS=ON \
+  -DGAMEBOY_BUILD_SDL=OFF -DGAMEBOY_ENABLE_RELEASE_IPO=OFF
+cmake --build build-cgb-followup-evidence/build --parallel 4
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_(cgb.*|dma_cpu_state_contract|gdma_contract|hdma_contract|ppu.*|stat_irq.*|timer_contract|cpu_contract|save_state.*|hardware_model.*)$' \
+  --output-on-failure --parallel 3
+python3 scripts/cgb_dma_halt_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy build-cgb-three-switch-evidence/sameboy-phase-bus \
+  --output /tmp/new-halt-dma-comparison
+python3 scripts/cgb_hdma_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy build-cgb-three-switch-evidence/sameboy-phase-bus \
+  --output /tmp/new-hdma-comparison
+ctest --test-dir build-cgb-followup-evidence/build \
+  -LE 'private|sgb-firmware-extended|performance' \
+  --output-on-failure --parallel 4
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-cgb-followup-evidence/asan \
+  -R '^gameboy_(cgb_vblank_entry_contract|cgb_vblank_contract|cgb_revision_boundary_contract|cgb_speed_switch_contract|cgb_contract|cgb_graphics_probe_contract|cgb_dma_halt_probe_contract|dma_cpu_state_contract|gdma_contract|hdma_contract|save_state_contract|stat_irq_contract|ppu_timing_contract|timer_contract)$' \
+  --output-on-failure --parallel 1
+```
+
+The ignored evidence root contains starting archives, isolated before/after
+accounting payloads, native gating traces, all eight paired observed/plain
+HALT captures, the untouched hardware-table comparison, timer-wake and STOP
+input witnesses, genuine-v46 replay, live GDMA/HDMA/LY153/SVBK reports, commercial
+and bounded approved-baseline comparisons, AGE/Gambatte/Acid2 output, build,
+focused/broad/sanitizer logs and provenance-only JSON reviews. Historical
+reference source pins and measurements remain unchanged; eight runtime source
+profiles alone gain the current CPU/bus/helper fingerprints. No test expected
+image or audio output is changed. TSan, GUI/platform builds and physical
+hardware are not exercised. The only production changes in these checkpoints
+are CPU returned-clock accounting and HALT eligibility for new HBlank blocks.
+
+Checkpoint inventory: the accounting commit contains `src/cpu.cpp`, the extended
+`tests/hdma_contract_tests.cpp`, and seven runtime provenance profiles. The HALT
+commit contains `src/cpu.cpp`, `src/memory_bus.cpp`,
+`include/gameboy/memory_bus.hpp`, CMake registration,
+`scripts/cgb_dma_halt_probe.py`, `tests/dma_cpu_state_contract_tests.cpp`,
+`tests/cgb_dma_halt_probe_tests.py`, and eight runtime provenance profiles.
+The documentation checkpoint includes only this new investigation section.
+The remaining worktree is intentionally the earlier research/documentation
+changes in `docs/accuracy.md`, `scripts/cgb_phase_probe.py`,
+`scripts/gbb_cgb_phase_trace.cpp`, `scripts/sameboy_cgb_phase_trace.c`,
+`tests/cgb_phase_probe_tests.py`, `scripts/cgb_three_switch_probe.py`, plus the
+existing `scripts/cgb_pixel_output_witness.py`. No unresolved timing experiment
+is staged as a production correction.
