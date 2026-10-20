@@ -1,0 +1,348 @@
+{
+  "schema": "gbb-cgb-hdma-evidence-v1",
+  "qualification": false,
+  "baseline_modified": false,
+  "sameboy_commit": "208ba4afabffab9edde416f2dbb8ae459e34adb8",
+  "boot_sha256": "c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0",
+  "scope": "Fixed-work CPU delay for independently authored HBlank DMA/control pairs; no commercial expected image is changed.",
+  "before": [
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 1,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 2,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 80,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 128,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 1,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 2,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 80,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 128,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 1,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 2,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 80,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 128,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 1,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 2,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 80,
+      "delay_8mhz": 0
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 128,
+      "delay_8mhz": 0
+    }
+  ],
+  "after": [
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 1,
+      "delay_8mhz": {
+        "gbb": 72,
+        "sameboy": 72
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "c7c87e298e1eb63d407be7aeffaa58a5d6c0d4adaeb68a03b3102f18ff4b7c15",
+        "True": "628e739f3139c03c28bee9330b73a22aef809244de1b22f3d8e59939c6fd5487"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 2,
+      "delay_8mhz": {
+        "gbb": 144,
+        "sameboy": 144
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "74301825d4dd36e342a78ebd671eb187d4c69c8cfc52f9928f55ff1c46af2d89",
+        "True": "965add6f003568483d2967577fae1d53382286153417f4b63b5b577766b9d772"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 80,
+      "delay_8mhz": {
+        "gbb": 5760,
+        "sameboy": 5760
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "d9de08f0b8314bdbdcbd52de6a1a0626d72ebcbc16632f60dfad0400a698dd55",
+        "True": "6e9235dc8f3b2aafb03f28e02b2a6d67d96e34a98f622d2bf00a618348b017c7"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": false,
+      "blocks": 128,
+      "delay_8mhz": {
+        "gbb": 9216,
+        "sameboy": 9216
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "25c48c6dd1b08331dfcf8f89da9cea3a8873e21b01063ce31324b0f33c47a498",
+        "True": "8ba98a23e808d738a7b386eb5ecda4922374f5b52521b7f918604822cb50f45e"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 1,
+      "delay_8mhz": {
+        "gbb": 68,
+        "sameboy": 68
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "b249b6b0fcf4368107b8b4a44f6b9acc2c298b53cd945101867a10e1348d00ab",
+        "True": "4341678acd5d13a81d65776a946c43e61d509668afb56ff87381079b285471cb"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 2,
+      "delay_8mhz": {
+        "gbb": 136,
+        "sameboy": 136
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "854819f47d4ad22a45083092bfc985901fdec3e85cb669e86a6eebf0fa7ada27",
+        "True": "751e733f7920139f9c6406685c7a543e7b629cefda81f904768213db63a9c2b0"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 80,
+      "delay_8mhz": {
+        "gbb": 5440,
+        "sameboy": 5440
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "7fd6e16907523b3fe4491d31fb722b68362b34b3cfe88e38ccd47e7bf9304b03",
+        "True": "8a39152f34bc5533b86cc2b11d43fdeb2130bdf3b4b18c9c8d6d87bd10cadf3b"
+      }
+    },
+    {
+      "model": "cgb-c",
+      "double_speed": true,
+      "blocks": 128,
+      "delay_8mhz": {
+        "gbb": 8704,
+        "sameboy": 8704
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "db5a36f9e3942ffb94e534d791279ac3ce9557756da610d0bd565c4690dcd2b8",
+        "True": "243ea9d7f3a6e2dda30d6f7e1ad45d13a1cfc1857317721d1a3497a9b1cfc642"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 1,
+      "delay_8mhz": {
+        "gbb": 72,
+        "sameboy": 72
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "c7c87e298e1eb63d407be7aeffaa58a5d6c0d4adaeb68a03b3102f18ff4b7c15",
+        "True": "628e739f3139c03c28bee9330b73a22aef809244de1b22f3d8e59939c6fd5487"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 2,
+      "delay_8mhz": {
+        "gbb": 144,
+        "sameboy": 144
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "74301825d4dd36e342a78ebd671eb187d4c69c8cfc52f9928f55ff1c46af2d89",
+        "True": "965add6f003568483d2967577fae1d53382286153417f4b63b5b577766b9d772"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 80,
+      "delay_8mhz": {
+        "gbb": 5760,
+        "sameboy": 5760
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "d9de08f0b8314bdbdcbd52de6a1a0626d72ebcbc16632f60dfad0400a698dd55",
+        "True": "6e9235dc8f3b2aafb03f28e02b2a6d67d96e34a98f622d2bf00a618348b017c7"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": false,
+      "blocks": 128,
+      "delay_8mhz": {
+        "gbb": 9216,
+        "sameboy": 9216
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "25c48c6dd1b08331dfcf8f89da9cea3a8873e21b01063ce31324b0f33c47a498",
+        "True": "8ba98a23e808d738a7b386eb5ecda4922374f5b52521b7f918604822cb50f45e"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 1,
+      "delay_8mhz": {
+        "gbb": 68,
+        "sameboy": 68
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "b249b6b0fcf4368107b8b4a44f6b9acc2c298b53cd945101867a10e1348d00ab",
+        "True": "4341678acd5d13a81d65776a946c43e61d509668afb56ff87381079b285471cb"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 2,
+      "delay_8mhz": {
+        "gbb": 136,
+        "sameboy": 136
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "854819f47d4ad22a45083092bfc985901fdec3e85cb669e86a6eebf0fa7ada27",
+        "True": "751e733f7920139f9c6406685c7a543e7b629cefda81f904768213db63a9c2b0"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 80,
+      "delay_8mhz": {
+        "gbb": 5440,
+        "sameboy": 5440
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "7fd6e16907523b3fe4491d31fb722b68362b34b3cfe88e38ccd47e7bf9304b03",
+        "True": "8a39152f34bc5533b86cc2b11d43fdeb2130bdf3b4b18c9c8d6d87bd10cadf3b"
+      }
+    },
+    {
+      "model": "cgb-e",
+      "double_speed": true,
+      "blocks": 128,
+      "delay_8mhz": {
+        "gbb": 8704,
+        "sameboy": 8704
+      },
+      "observer_neutral": true,
+      "match": true,
+      "rom_sha256": {
+        "False": "db5a36f9e3942ffb94e534d791279ac3ce9557756da610d0bd565c4690dcd2b8",
+        "True": "243ea9d7f3a6e2dda30d6f7e1ad45d13a1cfc1857317721d1a3497a9b1cfc642"
+      }
+    }
+  ]
+}

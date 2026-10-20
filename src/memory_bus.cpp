@@ -483,9 +483,10 @@ void MemoryBus::write8(const std::uint16_t address, const std::uint8_t value) no
 }
 
 void MemoryBus::tick(const unsigned cycles) noexcept {
-    // Preserve per-byte visibility and peripheral/source ordering during GDMA.
+    // Preserve per-byte visibility and peripheral/source ordering for both
+    // general DMA and HBlank-scheduled VRAM DMA blocks.
     // The ordinary path retains its existing batching when no DMA is active.
-    if (gdma_phase_ != 0 && cycles > 1) {
+    if ((gdma_phase_ != 0 || hdma_active_) && cycles > 1) {
         for (unsigned cycle = 0; cycle < cycles; ++cycle) tick(1);
         return;
     }
@@ -649,11 +650,16 @@ void MemoryBus::tick_gdma(const unsigned clocks_8mhz) noexcept {
         hdma_destination_ = static_cast<std::uint16_t>(
             0x8000 | ((hdma_destination_ + 1) & 0x1FFF));
         gdma_byte_ = static_cast<std::uint8_t>((gdma_byte_ + 1) & 15);
-        if (gdma_byte_ == 0 && --hdma_blocks_remaining_ == 0) {
-            gdma_latch_ = 0;
-            gdma_phase_ = double_speed_ ? 0 : 3;
-            gdma_ticks_ = double_speed_ ? 0 : 4;
-            return;
+        if (gdma_byte_ == 0) {
+            --hdma_blocks_remaining_;
+            const bool hblank_block = hdma_active_;
+            if (hdma_blocks_remaining_ == 0) hdma_active_ = false;
+            if (hdma_blocks_remaining_ == 0 || hblank_block) {
+                gdma_latch_ = 0;
+                gdma_phase_ = double_speed_ ? 0 : 3;
+                gdma_ticks_ = double_speed_ ? 0 : 4;
+                return;
+            }
         }
     }
     // Two 4-MHz dots per byte at either CPU speed. Setup takes four
@@ -668,14 +674,12 @@ void MemoryBus::transfer_hdma_block() noexcept {
         hdma_active_ = false;
         return;
     }
-    for (unsigned byte = 0; byte < 0x10; ++byte) {
-        ppu_.dma_write_vram(hdma_destination_, read8(hdma_source_));
-        hdma_source_ = static_cast<std::uint16_t>(hdma_source_ + 1);
-        hdma_destination_ = static_cast<std::uint16_t>(
-            0x8000 | ((hdma_destination_ + 1) & 0x1FFF));
-    }
-    --hdma_blocks_remaining_;
-    if (hdma_blocks_remaining_ == 0) hdma_active_ = false;
+    // HBlank chooses when a block starts, not an instantaneous copy. Reuse
+    // the timed VRAM bus engine and release the CPU between complete blocks.
+    if (gdma_phase_ != 0) return;
+    gdma_phase_ = 1;
+    gdma_ticks_ = 4;
+    gdma_byte_ = gdma_latch_ = 0;
 }
 
 void MemoryBus::tick_oam_dma(const unsigned cycles) noexcept {

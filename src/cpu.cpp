@@ -719,13 +719,26 @@ void Cpu::wait_for_gdma(MemoryBus& bus) noexcept {
 
 void Cpu::idle(MemoryBus& bus, const unsigned cycles) noexcept {
     wait_for_gdma(bus);
-    bus.tick(cycles);
+    if (bus.hdma_active_) {
+        // An HBlank can seize the bus inside an instruction's idle/access
+        // cycle. Preserve the remaining CPU clocks instead of letting them
+        // overlap the DMA wait. Peripherals keep advancing during the wait.
+        for (unsigned cycle = 0; cycle < cycles; ++cycle) {
+            bus.tick(1);
+            wait_for_gdma(bus);
+        }
+    } else bus.tick(cycles);
     step_cycles_ += cycles;
 }
 
 void Cpu::idle_without_timer(MemoryBus& bus, const unsigned cycles) noexcept {
     wait_for_gdma(bus);
-    bus.tick_without_timer(cycles);
+    if (bus.hdma_active_) {
+        for (unsigned cycle = 0; cycle < cycles; ++cycle) {
+            bus.tick_without_timer(1);
+            wait_for_gdma(bus);
+        }
+    } else bus.tick_without_timer(cycles);
     step_cycles_ += cycles;
 }
 

@@ -103,12 +103,12 @@ public:
             const auto phase = bus.gdma_phase_;
             const bool invalid_phase = phase > 3 ||
                 (phase == 0 && (bus.gdma_ticks_ || bus.gdma_byte_ || bus.gdma_latch_)) ||
-                (phase != 0 && (!bus.cgb_mode_ || bus.hdma_active_ ||
+                (phase != 0 && (!bus.cgb_mode_ || (bus.hdma_active_ && decoded.version < 47) ||
                     bus.gdma_ticks_ == 0 || bus.gdma_ticks_ > 4 ||
                     (!bus.double_speed_ && (bus.gdma_ticks_ & 1)))) ||
                 ((phase == 1 || phase == 2) && bus.hdma_blocks_remaining_ == 0) ||
                 (phase == 1 && (bus.gdma_byte_ || bus.gdma_latch_)) ||
-                (phase == 3 && (bus.double_speed_ || bus.hdma_blocks_remaining_ ||
+                (phase == 3 && (bus.double_speed_ || (bus.hdma_blocks_remaining_ && !bus.hdma_active_) ||
                                bus.gdma_byte_ || bus.gdma_latch_));
             if (invalid_phase || bus.gdma_byte_ > 15 || bus.hdma_blocks_remaining_ > 128 ||
                 (bus.hdma_source_ & 15) != bus.gdma_byte_ ||

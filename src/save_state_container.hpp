@@ -12,7 +12,9 @@ namespace gameboy::save_state_container {
 // fields.
 constexpr std::size_t header_size = 28;
 constexpr std::size_t maximum_state_size = 2 * 1024 * 1024;
-constexpr std::uint32_t current_version = 46;
+// Version 47 permits the existing timed VRAM-DMA phase fields to describe
+// one in-flight HBlank block as well as a general transfer. Layout is stable.
+constexpr std::uint32_t current_version = 47;
 constexpr std::uint32_t oldest_supported_version = 1;
 
 struct DecodedState {

@@ -704,6 +704,9 @@ void test_cgb_memory_and_rendering() {
     bus.write8(0xFF40, 0x91);
     bus.write8(0xFF55, 0x81);
     bus.tick(254);
+    check(bus.read8(0x8120) == 0,
+          "HBlank entry arms a timed block rather than copying it instantly");
+    bus.tick(36);
     check(bus.read8(0xFF55) == 0x00 && bus.read8(0x8120) == 0x50,
           "CGB HBlank DMA transfers one block at each HBlank");
     bus.tick(456);
@@ -721,7 +724,7 @@ void test_cgb_memory_and_rendering() {
     batched_hdma.write8(0xFF54, 0x40);
     batched_hdma.write8(0xFF40, 0x91);
     batched_hdma.write8(0xFF55, 0x82); // Three HBlank blocks.
-    batched_hdma.tick(720); // Crosses two HBlanks in one bus batch.
+    batched_hdma.tick(756); // Cross two HBlanks and finish the second timed block.
     check(batched_hdma.read8(0x8140) == 0x70 &&
               batched_hdma.read8(0x8150) == 0x80 &&
               batched_hdma.read8(0xFF55) == 0x00,
@@ -737,6 +740,9 @@ void test_cgb_memory_and_rendering() {
     lcd_off_hdma.write8(0xFF53, 0x01);
     lcd_off_hdma.write8(0xFF54, 0x60);
     lcd_off_hdma.write8(0xFF55, 0x82); // Three blocks, HBlank mode.
+    check(lcd_off_hdma.read8(0x8160) == 0 && lcd_off_hdma.read8(0xFF55) == 2,
+          "LCD-off HBlank block also preserves its CPU suspension and byte timing");
+    lcd_off_hdma.tick(36);
     check(lcd_off_hdma.read8(0x8160) == 0x90 &&
               lcd_off_hdma.read8(0x816F) == 0x9F &&
               lcd_off_hdma.read8(0x8170) == 0x00 &&

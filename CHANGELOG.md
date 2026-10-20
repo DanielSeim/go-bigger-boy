@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Suspend the CGB CPU during each HBlank VRAM DMA block and preserve partial
+  transfers in save states, correcting Shantae's graphics-state drift.
+
 - Distinguish CGB-C normal-speed LY153 readback and CGB-E frame-wrap mode
   readback, retaining physical scanline, interrupt and save-state timing.
 
