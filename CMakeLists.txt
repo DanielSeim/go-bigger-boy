@@ -670,6 +670,9 @@ if(GAMEBOY_BUILD_TESTS)
     add_executable(gameboy_cgb_phase_trace scripts/gbb_cgb_phase_trace.cpp)
     target_link_libraries(gameboy_cgb_phase_trace PRIVATE gameboy_core)
     set_target_properties(gameboy_cgb_phase_trace PROPERTIES OUTPUT_NAME gbb_cgb_phase_trace)
+    add_executable(gameboy_graphics_capture scripts/gbb_graphics_capture.cpp)
+    target_link_libraries(gameboy_graphics_capture PRIVATE gameboy_core)
+    set_target_properties(gameboy_graphics_capture PROPERTIES OUTPUT_NAME gbb_graphics_capture)
     add_executable(gameboy_cgb_vblank_contract_tests tests/cgb_vblank_contract_tests.cpp)
     target_include_directories(gameboy_cgb_vblank_contract_tests PRIVATE src)
     target_link_libraries(gameboy_cgb_vblank_contract_tests PRIVATE gameboy_core)
@@ -700,6 +703,11 @@ if(GAMEBOY_BUILD_TESTS)
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_hdma_probe_tests.py
                          $<TARGET_FILE:gameboy_cgb_phase_trace>)
         set_tests_properties(gameboy_cgb_hdma_probe_contract PROPERTIES TIMEOUT 180)
+        add_test(NAME gameboy_cgb_graphics_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_graphics_probe_tests.py
+                         $<TARGET_FILE:gameboy_graphics_capture>)
+        set_tests_properties(gameboy_cgb_graphics_probe_contract PROPERTIES TIMEOUT 120)
         add_test(NAME gameboy_cgb_phase_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_phase_probe_tests.py
@@ -891,6 +899,7 @@ if(GAMEBOY_BUILD_TESTS)
                 gameboy_cgb_vblank_probe_contract
                 gameboy_cgb_switch_vblank_probe_contract
                 gameboy_cgb_hdma_probe_contract
+                gameboy_cgb_graphics_probe_contract
                 gameboy_cgb_lcd_event_probe_contract
                 gameboy_cgb_pixel_access_probe_contract
                 gameboy_cgb_pixel_phase_probe_contract

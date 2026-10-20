@@ -2941,3 +2941,423 @@ no generated ROM, capture, temporary build or unrelated file is included.
 The unchanged working implementation repeats all **54/54** focused contracts
 (49.11 s) before checkpointing. These are local commits only. New three-switch
 research remains outside this checkpoint and will remain uncommitted.
+
+### Controlled graphics discrepancies: HBlank DMA suspension (2026-10-20)
+
+This investigation begins at local checkpoint `f2082a3`, retaining `0b32beb`
+and the earlier GDMA/LY153/SVBK corrections. The six existing uncommitted
+three-switch files were archived and their SHA256 values verified before any
+edit. Their source bytes are preserved; this section is appended to the
+existing document. No commit, push, publication, NAS deployment, transaction,
+locking or release-gate operation is performed. The unresolved STOP constants
+and complete STOP implementation remain byte-identical to the checkpoint.
+
+#### Conditions and observation controls
+
+All controlled comparisons use the same private input bytes, native CGB-E,
+owned boot and elapsed 8-MHz targets after boot unmap at PC=0100. No adjacent
+battery file is read or written. The reference is pinned SameBoy 1.0.3 commit
+`208ba4afabffab9edde416f2dbb8ae459e34adb8`, internal ABI 15. Its undefined
+memory is initialized with the existing explicit `gbb-cold-memory-v1` control
+before any boot instruction; this is an experimental control, not a claim of
+measured hardware power-on RAM. Color correction is disabled. The boot SHA256
+remains `c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0`.
+
+The new bounded graphics adapters accept at most eight increasing targets,
+bounded by 200 million normalized ticks. They save RGB output, VRAM banks 0/1,
+OAM and both palette RAMs, plus a serialized state and selected registers.
+They support the controlled ROM-only/MBC5 native-CGB profile, excluding RTC and
+other controller startup assumptions. Exclusive file creation preserves prior
+evidence. No full CPU trace is written. Extra state/memory inspection is
+checked against an immediate second serialization, two observed executions,
+and a plain execution without the extra artifacts. Full state hashes, CPU and
+register observations, clocks and RGB output agree within each core. Repeated
+memory/state artifacts also agree byte-for-byte. Only the unused host RTC epoch
+is masked in the reference's diagnostic state copy; emulated state is not
+modified. The reference uses the ordinary capture-time LY synchronization,
+never extra per-instruction PPU synchronization for graphics inspection.
+
+Our own v46/47 PPU codec is inspected offline to expose FIFO contents, selected
+objects, fetch state and output position without adding public core APIs or
+loading/mutating the state. The reference exposes raw fields from its pinned
+headers. Reference dot/fetcher enums and our counters are not assumed to be
+identical hardware coordinates. `cpu_t=0` in reference records means unavailable;
+shared timestamps are normalized 8-MHz units. Public API declarations and
+headers, not reference-emulator implementation source, are used.
+
+#### Bionic Commando: two live-scanout pixels, unchanged renderer
+
+The exact 900-interval controlled target is **63,862,764** normalized ticks.
+Both implementations stop at that actual clock with **415 completed frames**,
+LY=111 and LCD mode 3. GBB's PC is 03DA, PPU dot counter 174; the reference's
+software PC is 03DB and its synchronized internal line counter is 182. These
+software coordinates are reported separately rather than fitted together.
+
+The only different pixels are **(83,111)** and **(84,111)**, zero based:
+
+| Pixels | GBB RGB | Reference RGB | RGB555 |
+| --- | --- | --- | --- |
+| (83,111), (84,111) | 189,189,189 | 214,214,214 | retained 5EF7 versus current 6B5A |
+
+Both have SCX=SCY=0, WX=A6, WY=8F, LCDC=E7, STAT=8B, VBK=FE,
+BGPI=OBPI=C0. All **16,672 graphics-memory bytes** agree: both complete VRAM
+banks, all OAM, and both complete palette RAMs. Our pipeline has no selected
+object on line 111 and is not using the window; WY=143 prevents window output
+there. These pixels are background, not an OBJ-priority/window/color-conversion
+failure. Their background map entry is **99AA**, tile **C3**, attribute **00**,
+VRAM bank **0**, tile row bytes at **8C3E/8C3F**, both **00**. The decoded color
+is background palette **0**, color **0**, whose current word is **6B5A**.
+
+Our actual output position is **83**, with five queued background pixels,
+fetch phase 1, tile C3/attribute 00. Thus pixels 83 and 84 have not yet been
+replaced in this scanout. The reference reports output position 85, three
+background FIFO entries and the same tile/attribute/zero bitplanes. Its fetcher
+enum 5 is not equated to our enum 1. Its pixel output has already replaced the
+two cells. The old gray remains in GBB's retained framebuffer at the current
+scanout frontier; it is not the result of mapping identical current palette
+words to different RGB values.
+
+Earlier/later bounded captures move the difference with the frontier:
+
+| Target | Different coordinates |
+| --- | --- |
+| 63862732 | x=67..68, y=111 |
+| 63862748 | x=75..82, y=111 |
+| 63862764 | x=83..84, y=111 |
+| 63862780 | x=91..98, y=111 |
+| 63862796 | x=99..100, y=111 |
+| 63862956 | none |
+| 63863020 | none |
+
+Instruction-boundary overshoot is retained in each capture record, so the
+varying width is not treated as a fixed pixel offset. At the last two targets,
+both are still on LY=111 with 415 completed frames and mode 0. GBB dots are
+270/302; the reference's raw counter is deferred to zero in HBlank. Fresh
+three-take state-neutral captures confirm both images and all graphics memory
+are exact after this scanline finishes. Capturing at the original target still
+has the original two differences before **and** after the HDMA correction.
+
+This establishes a partial-frame output/frontier discrepancy, not a completed
+background/OBJ composition defect. It does **not** qualify either emulator's
+individual pixel-emission edge against physical hardware. No fixed two-pixel
+shift, fetcher offset, color patch, completed-frame substitution or capture-target
+change is applied to make the original comparison pass. A CPU-synchronized
+hardware pixel-output witness is still needed to correct that edge defensibly.
+
+#### Shantae: real graphics-state drift, not identical-state rendering
+
+Both unchanged controlled targets reproduce on the checkpoint and improve with
+the correction:
+
+| Target / interval | Completed frames; LY | Checkpoint different pixels | Corrected different pixels | Region before correction |
+| --- | --- | --- | --- | --- |
+| 21068272 / 300 | 135; 18 | 371 | 0 | x=19..41, y=62..94 |
+| 42135468 / 600 | 285; 18 | 178 | 0 | x=94..116, y=61..94 |
+
+The regions follow the character's OBJ art rather than a stationary window or
+background boundary. At both endpoints SCX=SCY=0, WX=7, WY=144, LCDC=E7,
+STAT=C3, BGPI=OBPI=C0. The window does not cover the visible picture. Before
+correction GBB's VBK is FF, while the reference's actual bank selection reads
+FE. After correction both read FE. The reference's unused raw FF4F cache byte
+is not substituted for its actual bank latch in this comparison.
+
+At **both** original endpoints, VRAM differs in **211 bytes** and OAM in
+**27 bytes**, while BG and OBJ palette RAMs agree. At 300, for example, current
+OAM record 0 is `4A 2B 01 00` in GBB versus `49 24 01 08` in the reference:
+position and OBJ tile-bank selection differ. Corrected GBB has the reference
+record, and every other graphics byte agrees too. These endpoint OAM examples
+show application-state drift; they are not claimed to be the exact OAM record
+that generated a pixel retained from the preceding scanout.
+
+That distinction matters: current LY=18 is above the differing y=61..94
+regions. Those pixels retain the preceding picture. Earlier snapshots of its
+actual scanout explain the apparent palette contradiction:
+
+| Earlier 300-target checkpoint | LY | Image differences so far | VRAM / OAM / OBJ-palette byte differences |
+| --- | --- | --- | --- |
+| 20967000 | 61 | 0 | 211 / 20 / 10 |
+| 20980000 | 75 | 192 | 211 / 20 / 10 |
+| 20998000 | 95 | 371 | 211 / 20 / 10 |
+| 21068272 | 18, following scanout | 371 | 211 / 27 / 0 |
+
+BG palette RAM remains equal. At the earlier LY=75 checkpoint, OBJ palette 0
+color 2 is **580D** in GBB versus **540C** in the reference, decoding to
+**(107,0,181)** versus **(99,0,173)**. Palette 1 colors 1/2 are **7FEF/263F**
+versus **7BCE/221E**, decoding to **(123,255,255)/(255,140,74)** versus
+**(115,247,247)/(247,132,66)**. Palette 2 color 1 is **001F** versus **001E**,
+or **(255,0,0)** versus **(247,0,0)**. These are actual different palette words
+when the pixels are drawn, not a different 5-to-8-bit conversion of equal data.
+Later palette equality cannot retroactively repaint retained framebuffer rows.
+The alternating OBJ banks and positions also differ: earlier record 0 is
+`49 24 01 08` versus `49 23 01 00`. The 600 capture has mostly displaced
+colored/black edges with equal colors, consistent with its position/tile-state
+difference after the fade. There is no global color-conversion correction.
+
+Full per-pixel coordinates and RGB pairs are emitted by the reproducible
+research command to `report.json`; all 371 and 178 points are retained locally.
+They are not installed as commercial screenshot expectations. The earlier
+snapshots bracket production of the differences: no image difference before
+the character's rows, then 192, then all 371, retained unchanged at the original
+capture. Extra snapshot scheduling is checked against the standalone original
+endpoint image instead of assuming that reference synchronization is inert.
+
+#### Confirmed defect and minimal correction
+
+The checkpoint's `transfer_hdma_block()` copied sixteen bytes immediately and
+never suspended the CPU. Its HBlank notification schedule was present, but its
+CPU hold and byte transaction were missing. The first relevant Shantae command
+writes **CF** to FF55 at post-write PC **0A96**, normalized GBB clock
+**2,365,608**, during VBlank at physical 147:66. This requests **80 blocks**.
+It waits for visible HBlanks, then the CPU incorrectly continues alongside the
+instant copies. This is independent of the unresolved speed-switch constants.
+
+A bounded old/new instruction comparison finds the first corrected CPU-clock
+event at observation **317,539**, executed PC **0855** (CALL), beginning at
+**2,372,344**. The checkpoint ends it at **2,372,368**, the correction at
+**2,372,436**, exactly **68** normalized ticks later. PC/SP/AF/BC/DE/HL agree
+there; the delay begins in the first visible-line HBlank intersecting that
+instruction. Only a twelve-instruction tail is retained. This brackets the
+first missing CPU hold, not an invented electrical edge timestamp. Existing
+cross-core STOP/API boundary differences remain separate observations.
+
+Progressively earlier original-state snapshots have equal VRAM/OAM through
+2.6 million ticks; at 3 million ticks three VRAM bytes already differ, then
+211 VRAM/27 OAM bytes at both requested endpoints. The locator originally
+finds a later divergent interrupt/control-flow observation after the accumulated
+missing holds. It is supporting diagnostic evidence, not a hardware timestamp
+qualification or a reason to change global interrupt timing.
+
+Independently authored fixed-work/control ROMs reproduce the defect without
+Shantae. IE/STAT/TAC are disabled, source bytes are explicitly initialized in
+ROM, and FF55 is armed while the LCD runs. Each pair executes identical CPU
+work except for an inert control register versus FF55. Both normal/double
+speeds and native CGB-C/E are checked, repeated twice observed and once plain.
+All sixteen checkpoint delays are **zero**; the corrected sixteen delays all
+match the independent reference:
+
+| Blocks | Normal-speed additional 8-MHz ticks | Double-speed additional ticks |
+| --- | --- | --- |
+| 1 | 72 | 68 |
+| 2 | 144 | 136 |
+| 80 | 5760 | 5440 |
+| 128 | 9216 | 8704 |
+
+The missing **5,440** ticks for Shantae's double-speed 80-block request explain
+the large CPU/PPU progress discrepancy. This agrees with [Pan Docs' HBlank DMA
+CPU-suspension description](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md#bit-7--1--hblank-dma).
+No timing constant is fitted to a commercial screenshot. HBlank now arms the
+existing, independently measured general-VRAM-DMA byte engine for one block,
+then releases it until the next HBlank. Source sampling, byte commits and
+normal-speed final alignment use the existing engine. The CPU's remaining
+instruction clocks cannot overlap the hold: while HBlank DMA is armed, its
+access/internal clocks are advanced individually and a newly seized block is
+completed before the next CPU clock. Timers, PPU and other peripherals continue;
+no instruction observer, IME-delay update or interrupt dispatch executes inside
+the DMA wait. General DMA still continues across its full block count.
+
+The initial candidate, which only waited at the end of a whole CPU access,
+passed single-block and double-speed cases but undercounted later normal-speed
+holds (136 instead of 144 for two blocks). That candidate is not retained.
+Preserving the remaining CPU clocks, rather than adjusting a pause constant,
+fixes all sixteen fixed-work observations. Both corrected Shantae endpoints
+now have zero image differences and zero differences in all 16,672 graphics
+bytes against fresh repeated reference executions.
+
+Save-state version **47** keeps the existing byte layout, while allowing its
+byte-engine fields to represent an in-flight HBlank block. Older formats
+remain readable; a v46 waiting HBlank request continues identically. A forged
+v46 state carrying the newly meaningful simultaneous HBlank/byte-engine phase
+is rejected transactionally, preserving the older format's invariants. New
+normal-speed tail phases with pending future HBlank blocks are validated.
+Tests cover byte latching/visibility, current and legacy replay, both speeds
+and C/E, CPU fetch suppression, timer progression, IRQ deferral and resumption.
+The new regression fails against the preserved checkpoint library at the
+instant-copy assertion and passes against the correction.
+
+Existing CGB tests retain their data/bank/status/cancellation checks. They now
+explicitly assert that an armed block is initially pending and allow the timed
+block to complete before checking its full data. The batched-tick case still
+crosses and validates two separate HBlanks. These changes correct old
+instantaneous-copy assumptions; no assertion, expected color, image tolerance
+or private gate is relaxed. Historical research fixtures retain every recorded
+measurement and original source fingerprint; only eight explicit runtime
+source profiles change. A semantic JSON comparison verifies this separation.
+The new `cgb-hdma.json` contains authored CPU-delay evidence, not private ROM
+assets or approved snapshot hashes.
+
+#### Validation and baseline separation
+
+All four earlier Shantae scanout checkpoints were repeated with the correction:
+each now has **zero** differing pixels and **zero** differing graphics-memory
+bytes. Adding those intermediate snapshots leaves the original endpoint image
+byte-identical in both cores, before and after the correction. This rules out
+extra capture-time synchronization as the source of the improvement.
+
+| Validation | Validated checkpoint | This investigation |
+| --- | --- | --- |
+| Controlled commercial images against SameBoy | 11/14 exact | **13/14 exact**; Shantae 300/600 corrected, Bionic 900 still two pixels |
+| Shantae graphics memory, both original endpoints | 238 different bytes each | **0 each**, including both banks, OAM and both palette RAMs |
+| Authored HBlank DMA fixed-work/reference matrix | 0/16 matching holds | **16/16**, CGB-C/E, both speeds, 1/2/80/128 blocks |
+| Live authored GDMA comparisons | 6/6 | **6/6**, all measured delays unchanged |
+| Gambatte original / CGB-C | 53/63 | **53/63**, same ten failures and observation bytes |
+| Gambatte focused VBlank / CGB-C | 20/22 | **20/22**, same two failures and cycle counts |
+| AGE original / expanded CGB selections | 2/8; 5/18 | **2/8; 5/18**, identical case verdicts |
+| Focused contracts | 54 passing | **57 passing**, including three new contracts |
+| Selected ASan/UBSan contracts | 9/9 | **12/12**, no sanitizer failures |
+| Broad selected suite | 300 passed, 3 skipped, 7 historical failures | **303 passed, 3 skipped, the same 7 historical failures** |
+| CGB Acid2 | Pixel-exact | Pixel-exact to checkpoint and distributed reference PNG |
+
+The 55-contract run (including the native HBlank DMA contract) passed in
+66.09 seconds. The three new contracts together passed in 27.87 seconds;
+their overlap is one test, so the combined focused selection has 57 distinct
+passing contracts. The final 313-case broad run includes all of them and took
+781.74 seconds. The ASan/UBSan selection took 285.51 seconds with leak detection
+disabled. It adds the HBlank DMA, native CGB and graphics-probe contracts to the
+previous nine, including partial transfer replay. The large Python HBlank
+DMA/reference-fixture matrix was run natively, not under sanitizers.
+
+All 42 controlled GBB image artifacts (14 targets, two observed takes and one
+plain take) were compared byte-for-byte to the checkpoint. Only the six files
+for the two corrected Shantae targets changed; the other **36** are identical.
+There are no newly failing selected contracts, AGE/Gambatte cases, commercial
+captures or timeouts. Dragon Warrior Monsters 2 at 900 remains exact. Fresh
+SameBoy graphics/state captures were made for both affected titles and the
+bounded scanout grids. The other commercial references and SameBoy Acid2
+equality remain retained evidence, not a newly executed full reference suite.
+
+The broad run still explicitly fails these seven historical SGB/audio tests:
+
+```text
+gameboy_sgb_host_local_titles
+gameboy_sgb_host_combined_local_titles
+gameboy_snes_apu_audio_engine_local_titles
+gameboy_sgb_local_native_frame_replay
+gameboy_sgb_local_native_ppu_dma_replay
+gameboy_sgb_local_native_host_bus_replay
+gameboy_sgb_local_native_reference_clock_replay
+```
+
+Their historical classification comes from the earlier isolated old-commit
+audio audit; this task reruns them without investigating or modifying audio.
+The three skipped cases are LAN discovery, end-to-end TCP link and the real
+TCP link harness. The broad suite is therefore **not** reported as fully green.
+
+A separate bounded, read-only comparison used the locally cached approved
+private baseline and its original production capture conditions: automatic
+model, ordinary post-boot initialization, `--cycle-frame-capture`, one clean
+bytes-only cartridge load per interval. These are different conditions from
+the controlled owned-boot elapsed-time reference experiment above.
+
+| Approved private baseline, original production conditions | Before | After |
+| --- | --- | --- |
+| Shantae 300 / 600 / 900 | Reject / reject / match | Reject / reject / match |
+| Bionic Commando 300 / 600 / 900 | Match / reject / match | Match / reject / match |
+
+Thus **3/6** affected production captures match before and after. Controlled
+SameBoy agreement does not authorize the two Shantae baseline replacements.
+ROM identity was checked against the local manifest; case identity was joined
+using the existing capture audit's baseline hashes, not guessed by ordering.
+The approved baseline file's SHA256 is unchanged before/after the comparison.
+No full 300-capture private catalogue or private CI gate was rerun. The previous
+44 rejected images across 26 ROMs remain historical global results, not a new
+global count. No NAS deployment, transaction lock, ledger, release or baseline
+approval was performed.
+
+#### Reproduction, files and remaining limitations
+
+Use a new output directory for each invocation. The following commands assume
+the headless Release/ASan builds and pinned SameBoy library described above;
+the reference adapters only read its declarations/headers and link its library.
+Private ROM paths below must point to the unchanged locally owned cartridges.
+
+```sh
+cmake --build build-cgb-followup-evidence/build --parallel 4
+cc -O2 -I/path/to/SameBoy -Iscripts scripts/sameboy_graphics_capture.c \
+  /path/to/SameBoy/build/lib/libsameboy.a -lm -ldl -o /tmp/sameboy-graphics
+cc -O2 -DGB_INTERNAL -I/path/to/SameBoy scripts/sameboy_cgb_phase_trace.c \
+  /path/to/SameBoy/build/lib/libsameboy.a -lm -ldl -o /tmp/sameboy-cgb-phase
+
+python3 scripts/cgb_hdma_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy /tmp/sameboy-cgb-phase --output /tmp/new-hdma-reference
+python3 scripts/cgb_graphics_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_graphics_capture \
+  --sameboy /tmp/sameboy-graphics --boot build-cgb-switch-evidence/boot.bin \
+  --rom /path/to/Shantae.gbc --targets 21068272,42135468 \
+  --output /tmp/new-shantae-graphics
+python3 scripts/cgb_graphics_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_graphics_capture \
+  --sameboy /tmp/sameboy-graphics --boot build-cgb-switch-evidence/boot.bin \
+  --rom /path/to/Bionic-Commando-Elite-Forces.gbc \
+  --targets 63862764,63862956,63863020 --output /tmp/new-bionic-graphics
+# Repeat Shantae with 20967000,20980000,20998000,21068272 for prior scanout.
+# Repeat Bionic with 63862732,63862748,63862764,63862780,63862796 for the frontier.
+
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_(cgb.*|gdma_contract|hdma_contract|ppu.*|stat_irq.*|timer_contract|cpu_contract|save_state.*|hardware_model.*)$' \
+  --output-on-failure --parallel 3
+ctest --test-dir build-cgb-followup-evidence/build \
+  -LE 'private|sgb-firmware-extended|performance' --output-on-failure --parallel 4
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-cgb-followup-evidence/asan \
+  -R '^gameboy_(cgb_vblank_entry_contract|cgb_vblank_contract|cgb_revision_boundary_contract|cgb_speed_switch_contract|cgb_contract|cgb_graphics_probe_contract|gdma_contract|hdma_contract|save_state_contract|stat_irq_contract|ppu_timing_contract|timer_contract)$' \
+  --output-on-failure --parallel 2
+```
+
+Gambatte's original 63-case and AGE's exact 18-case reproduction recipes remain
+in the preceding sections. This run uses the same inventories, models and
+50-million-cycle AGE bound. The focused VBlank inventory is exactly the 22
+filenames retained in `gambatte-vblank.json`; each is run as
+`gbb_stat_irq_probe ROM cgb-c`, with expected bytes taken from its filename.
+Their results **and** reported cycles agree with the checkpoint's raw records.
+The fresh live GDMA comparison uses the earlier `cgb_lcd_event_probe.py` recipe.
+Acid2 uses the existing external-suite capture recipe and distributed PNG.
+The locally retained `controlled.py`, `run_age.py` and `private_baseline.py`
+record the exact catalogue/manifest joins and subprocess arguments; they are
+temporary evidence, not portable scripts or installed private test assets.
+
+Evidence is retained under ignored `build-cgb-graphics-evidence/`, notably
+`starting-files.tar.gz`, `starting-inventory.json`, `starting-pixels.json`,
+`graphics-{15,20}-{before,after}/`, `bionic-phase/`, `bionic-settled-final/`,
+`shantae-prior-scanout{,-after}/`, `first-hdma-clock-divergence.json`,
+`hdma-checkpoint/`, `hdma-reference-final/`, `controlled/`, `gdma-live/`,
+`private-baseline{,-before}/`, `age/`, `acid2/`, `gambatte*.json`,
+`historical-fixture-review.json`, `selection-verdict-review.json`,
+`final-preservation-review.json`, `contracts.log`, `new-contracts.log`,
+`broad.log` and `asan.log`. Full CPU traces and commercial assets are not added
+to the repository.
+
+Changed-file inventory for this investigation:
+
+| Files | Purpose |
+| --- | --- |
+| `src/cpu.cpp`, `src/memory_bus.cpp` | Timed HBlank byte transaction and CPU suspension |
+| `src/save_state.cpp`, `src/save_state_container.hpp` | v47 validation, unchanged layout, legacy loading |
+| `tests/hdma_contract_tests.cpp`, `tests/cgb_hdma_probe_tests.py`, `tests/fixtures/external-reference/cgb-hdma.json` | Deterministic current/legacy byte/IRQ contracts and sixteen independent delay observations |
+| `scripts/cgb_hdma_probe.py` | Bounded authored fixed-work/control ROM comparison |
+| `scripts/graphics_capture.h`, `scripts/gbb_graphics_capture.cpp`, `scripts/sameboy_graphics_capture.c`, `scripts/cgb_graphics_probe.py`, `tests/cgb_graphics_probe_tests.py` | Read-only bounded graphics/state/FIFO research and observation guards |
+| `tests/cgb_contract_tests.cpp`, `CMakeLists.txt` | Preserve data checks with timed completion; build/register three new contracts |
+| Eight `tests/fixtures/external-reference/cgb-*.json` runtime profiles | Runtime-source hashes only: elapsed-anchor, gdma, object-access, pixel-access, pixel-frontier, pixel-phase, vblank-followup, vram-tail |
+| `docs/accuracy.md`, `CHANGELOG.md` | Evidence, limitations and confirmed behavior |
+
+The six pre-existing research/documentation files were preserved. The previous
+accuracy document is an exact prefix; the other five files are byte-identical
+to the starting archive. HEAD is still `f2082a3`; all this task's changes remain
+unstaged and uncommitted. The entire STOP opcode case is byte-identical to HEAD,
+including its unresolved speed-switch constants. Public emulator APIs and PPU
+rendering source are unchanged.
+
+Python/JSON parsing for every changed or untracked relevant source/fixture,
+C++17 syntax for both new native tools/contracts, C11 reference-adapter syntax,
+and diff whitespace checks pass. The reference's headers emit their existing
+multi-character-magic warnings; there are no adapter syntax errors.
+
+The sixteen exact delay comparisons are independent-emulator observations,
+not a new hardware qualification of every HDMA edge. HALT/STOP-specific DMA
+gating, OAM-DMA collisions and arbitrary HBlank eligibility edges need their
+own hardware witnesses; this task does not claim to resolve them. The ten
+Gambatte and thirteen expanded AGE failures remain open. The three-switch
+hardware observation at PC 1944 still reads LY=1 instead of 0; it is not tuned
+to the reference or fixed by this change. Bionic's partial-scanout frontier
+needs a hardware-derived CPU/pixel-output witness before changing fetcher
+timing. Physical hardware, extended private/SGB matrices, TSan and platform/GUI
+builds were not exercised here. Existing approved baselines remain unchanged.
