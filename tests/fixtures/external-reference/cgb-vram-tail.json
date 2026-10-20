@@ -16249,12 +16249,12 @@
     "scripts/gbb_pixel_access_trace.cpp": "d514b2b74267ca746c7505b966b43b4852810fc28e22269f8ae3c55db434819e",
     "scripts/sameboy_pixel_access_trace.c": "cc50bc656066d84f8acf1d71f8253023c070067abac5faf01ab943c42ae9dda9",
     "scripts/pixel_access_trace.h": "e679b44c1507ca7e3429f5310ae685a41aac35a20b2fe1fde97200500a33181d",
-    "src/cpu.cpp": "413d990069f57eafb0939d8418098339a1a16a9fbaed831a6f1dba77d2efdce1",
-    "src/memory_bus.cpp": "467362799d5e51f0d212b203b7990e91f95a016e7397952ccb52270d216cdb11",
+    "src/cpu.cpp": "bf568f4f4388eae3b72d0789e29ae6fbd85a09d58af7bf394d763b393cb601d0",
+    "src/memory_bus.cpp": "d9306034a7de8ea052b537ba45b267adc2318722891a030e82b9e8be59abc704",
     "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3",
     "src/ppu_timing.cpp": "68fdfd0aaf8042fd508dfa4093ce87b327a5f7ac63b976064a7d3170acf0343f",
     "include/gameboy/ppu.hpp": "68edf2a665eeb18a25ef1b15948cce2cd1e221156ae3de5d6722d5546e20c56e",
-    "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645"
+    "include/gameboy/memory_bus.hpp": "f9bb8693093e870c65426c9b56a07c3f32f9598eb1b01aeb05d3496213c1b46a"
   },
   "runtime_source_scope": "Live controls including native first-VBlank mode/IRQ entry and HDMA eligibility; historical measurements and source pins remain unchanged.",
   "historical_source_commit": "98afae387e544a797c7a7e9b36d0b8b1b08c2b7b"

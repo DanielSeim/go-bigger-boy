@@ -724,10 +724,10 @@ void Cpu::idle(MemoryBus& bus, const unsigned cycles) noexcept {
         // cycle. Preserve the remaining CPU clocks instead of letting them
         // overlap the DMA wait. Peripherals keep advancing during the wait.
         for (unsigned cycle = 0; cycle < cycles; ++cycle) {
-            bus.tick(1);
+            bus.tick_cpu_clocks(1, !halted_);
             wait_for_gdma(bus);
         }
-    } else bus.tick(cycles);
+    } else bus.tick_cpu_clocks(cycles, !halted_);
     step_cycles_ += cycles;
 }
 

@@ -188,6 +188,9 @@ private:
     void write_hdma_register(std::uint16_t address, std::uint8_t value) noexcept;
     void transfer_hdma_block() noexcept;
     void tick_gdma(unsigned clocks_8mhz) noexcept;
+    // HALT inhibits new HBlank requests; already active byte transfers and
+    // all ordinary peripheral clocks retain their normal progression.
+    void tick_cpu_clocks(unsigned cycles, bool permit_hblank_dma) noexcept;
     [[nodiscard]] bool try_speed_switch() noexcept;
     static void serial_transfer_complete(void*, std::uint8_t,
                                          std::uint8_t) noexcept;

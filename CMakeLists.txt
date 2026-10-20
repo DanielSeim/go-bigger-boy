@@ -698,6 +698,11 @@ if(GAMEBOY_BUILD_TESTS)
     set_target_properties(gameboy_stat_irq_probe PROPERTIES OUTPUT_NAME gbb_stat_irq_probe)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME gameboy_cgb_dma_halt_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_dma_halt_probe_tests.py
+                         $<TARGET_FILE:gameboy_cgb_phase_trace>)
+        set_tests_properties(gameboy_cgb_dma_halt_probe_contract PROPERTIES TIMEOUT 120)
         add_test(NAME gameboy_cgb_hdma_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_hdma_probe_tests.py
@@ -899,6 +904,7 @@ if(GAMEBOY_BUILD_TESTS)
                 gameboy_cgb_vblank_probe_contract
                 gameboy_cgb_switch_vblank_probe_contract
                 gameboy_cgb_hdma_probe_contract
+                gameboy_cgb_dma_halt_probe_contract
                 gameboy_cgb_graphics_probe_contract
                 gameboy_cgb_lcd_event_probe_contract
                 gameboy_cgb_pixel_access_probe_contract
@@ -1491,6 +1497,10 @@ if(GAMEBOY_BUILD_TESTS)
     target_include_directories(gameboy_hdma_contract_tests PRIVATE src)
     target_link_libraries(gameboy_hdma_contract_tests PRIVATE gameboy_core)
     add_test(NAME gameboy_hdma_contract COMMAND gameboy_hdma_contract_tests)
+    add_executable(gameboy_dma_cpu_state_contract_tests tests/dma_cpu_state_contract_tests.cpp)
+    target_include_directories(gameboy_dma_cpu_state_contract_tests PRIVATE src)
+    target_link_libraries(gameboy_dma_cpu_state_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_dma_cpu_state_contract COMMAND gameboy_dma_cpu_state_contract_tests)
 
     add_executable(gameboy_cgb_contract_tests
         tests/cgb_contract_tests.cpp)

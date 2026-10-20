@@ -131,9 +131,9 @@
   "observer_equivalent": true,
   "runtime_source_sha256": {
     "include/gameboy/cpu.hpp": "22839d4dba08f6a4c1040854be5985433fdd786eebcdfe029c1adcaf1baa177f",
-    "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645",
-    "src/cpu.cpp": "413d990069f57eafb0939d8418098339a1a16a9fbaed831a6f1dba77d2efdce1",
-    "src/memory_bus.cpp": "467362799d5e51f0d212b203b7990e91f95a016e7397952ccb52270d216cdb11",
+    "include/gameboy/memory_bus.hpp": "f9bb8693093e870c65426c9b56a07c3f32f9598eb1b01aeb05d3496213c1b46a",
+    "src/cpu.cpp": "bf568f4f4388eae3b72d0789e29ae6fbd85a09d58af7bf394d763b393cb601d0",
+    "src/memory_bus.cpp": "d9306034a7de8ea052b537ba45b267adc2318722891a030e82b9e8be59abc704",
     "src/save_state.cpp": "7900794428a97c44cb74c956c6f5f450b6db6ae5516ccb82855dc68ac32094d7",
     "src/save_state_bus_read.cpp": "5d8340e53edd01659333793e8b4f407b3dcfd54c7539b05134d459edce3ff07b",
     "src/save_state_container.hpp": "eac91da657c79e523c641c9b9d0cb7777ffaa8cda713dcf0da194056b833db32"

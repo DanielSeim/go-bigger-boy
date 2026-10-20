@@ -483,11 +483,15 @@ void MemoryBus::write8(const std::uint16_t address, const std::uint8_t value) no
 }
 
 void MemoryBus::tick(const unsigned cycles) noexcept {
+    tick_cpu_clocks(cycles, true);
+}
+
+void MemoryBus::tick_cpu_clocks(const unsigned cycles, const bool permit_hblank_dma) noexcept {
     // Preserve per-byte visibility and peripheral/source ordering for both
     // general DMA and HBlank-scheduled VRAM DMA blocks.
     // The ordinary path retains its existing batching when no DMA is active.
     if ((gdma_phase_ != 0 || hdma_active_) && cycles > 1) {
-        for (unsigned cycle = 0; cycle < cycles; ++cycle) tick(1);
+        for (unsigned cycle = 0; cycle < cycles; ++cycle) tick_cpu_clocks(1, permit_hblank_dma);
         return;
     }
     debug_bus_cycles_ += cycles;
@@ -561,7 +565,7 @@ void MemoryBus::tick(const unsigned cycles) noexcept {
     } else for (unsigned cycle = 0; cycle < peripheral_cycles; ++cycle) {
         const auto requests = ppu_.tick(1, debug_bus_cycles_ - cycles + cycle);
         ppu_requests = static_cast<std::uint8_t>(ppu_requests | requests);
-        if ((requests & 0x04) != 0 && hdma_active_) {
+        if ((requests & 0x04) != 0 && hdma_active_ && permit_hblank_dma) {
             transfer_hdma_block();
         }
     }
