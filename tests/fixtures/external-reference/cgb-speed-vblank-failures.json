@@ -1,0 +1,1667 @@
+{
+  "schema": "gbb-cgb-residual-timing-v1",
+  "qualification": false,
+  "baseline_modified": false,
+  "base_commit": "e774b00",
+  "sameboy_commit": "208ba4afabffab9edde416f2dbb8ae459e34adb8",
+  "age_test_source_commit": "1f5bc10e2cb60b86c19f8d0287ff78f410c4f639",
+  "gambatte": [
+    {
+      "test": "lycint152_ly0stat_ds_2_cgb04c_outC1.gbc",
+      "model": "cgb-c",
+      "expected": 193,
+      "before": 192,
+      "after": 192,
+      "sameboy": 193,
+      "group": "frame_wrap_mode",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4541,
+        "address": 65345,
+        "value": 192,
+        "end": 8784,
+        "ly": 0,
+        "dot": 0,
+        "switches": 1
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_ly153_3_dmg08_cgb04c_out00.gbc",
+      "model": "cgb-c",
+      "expected": 0,
+      "before": 153,
+      "after": 153,
+      "sameboy": 0,
+      "group": "ly153_readback",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4200,
+        "address": 65348,
+        "value": 153,
+        "end": 7880,
+        "ly": 153,
+        "dot": 4,
+        "switches": 0
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_lyc0flag_ds_3_cgb04c_outC4.gbc",
+      "model": "cgb-c",
+      "expected": 196,
+      "before": 192,
+      "after": 192,
+      "sameboy": 196,
+      "group": "comparison_release",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4768,
+        "address": 65345,
+        "value": 192,
+        "end": 9696,
+        "ly": 1,
+        "dot": 0,
+        "switches": 1
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_lyc0irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 224,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4099,
+        "address": 65295,
+        "value": 226,
+        "end": 7984,
+        "ly": 153,
+        "dot": 56,
+        "switches": 0
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_lyc0irq_late_retrigger_ds_2_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 224,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4099,
+        "address": 65295,
+        "value": 226,
+        "end": 7940,
+        "ly": 153,
+        "dot": 34,
+        "switches": 1
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_lyc153flag_3_dmg08_cgb04c_outC1.gbc",
+      "model": "cgb-c",
+      "expected": 193,
+      "before": 197,
+      "after": 197,
+      "sameboy": 193,
+      "group": "comparison_release",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4200,
+        "address": 65345,
+        "value": 197,
+        "end": 7888,
+        "ly": 153,
+        "dot": 8,
+        "switches": 0
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_lyc153irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 226,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4099,
+        "address": 65295,
+        "value": 226,
+        "end": 7968,
+        "ly": 153,
+        "dot": 48,
+        "switches": 0
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_lyc153irq_late_retrigger_ds_2_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 224,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4099,
+        "address": 65295,
+        "value": 226,
+        "end": 7924,
+        "ly": 153,
+        "dot": 26,
+        "switches": 1
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_m0irq_1_dmg08_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 224,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4374,
+        "address": 65295,
+        "value": 226,
+        "end": 9288,
+        "ly": 0,
+        "dot": 252,
+        "switches": 0
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_m2irq_1_dmg08_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 224,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4311,
+        "address": 65295,
+        "value": 226,
+        "end": 8784,
+        "ly": 0,
+        "dot": 0,
+        "switches": 0
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    },
+    {
+      "test": "lycint152_m2irq_ds_1_cgb04c_outE0.gbc",
+      "model": "cgb-c",
+      "expected": 224,
+      "before": 226,
+      "after": 226,
+      "sameboy": 224,
+      "group": "stat_acknowledgment_or_source_timing",
+      "root_cause_confirmed": false,
+      "first_underlying_divergent_event": null,
+      "last_asserted_read": {
+        "pc": 4539,
+        "address": 65295,
+        "value": 226,
+        "end": 8784,
+        "ly": 0,
+        "dot": 0,
+        "switches": 1
+      },
+      "read_clock_unit": "8mhz_since_gbb_post_boot_initialization",
+      "scope": "Measured failing CPU observation, not a measured first hardware edge. Owned and post-boot result bytes agree; both owned-boot runs repeat."
+    }
+  ],
+  "age": [
+    {
+      "case": "lcd-align-ly_lcd-align-ly-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "observations": 360,
+      "expected_count": 360,
+      "rom_expected_table_offset": 16262,
+      "mismatches": 321,
+      "first_difference": {
+        "index": 21,
+        "pc": 6026,
+        "address": 65348,
+        "actual": 153,
+        "begin": 824664,
+        "end": 824680,
+        "physical_ly": 153,
+        "dot": 4,
+        "switches": 0,
+        "expected": 0
+      }
+    },
+    {
+      "case": "lcd-align-ly_lcd-align-ly-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "observations": 360,
+      "expected_count": 360,
+      "rom_expected_table_offset": 16262,
+      "mismatches": 46,
+      "first_difference": {
+        "index": 129,
+        "pc": 6468,
+        "address": 65348,
+        "actual": 1,
+        "begin": 9273100,
+        "end": 9273108,
+        "physical_ly": 1,
+        "dot": 0,
+        "switches": 27,
+        "expected": 0
+      }
+    },
+    {
+      "case": "ly_ly-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "observations": 72,
+      "expected_count": 72,
+      "rom_expected_table_offset": 5228,
+      "mismatches": 0,
+      "first_difference": null
+    },
+    {
+      "case": "ly_ly-dmgC-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "observations": 72,
+      "expected_count": 72,
+      "rom_expected_table_offset": 5228,
+      "mismatches": 1,
+      "first_difference": {
+        "index": 21,
+        "pc": 6132,
+        "address": 65348,
+        "actual": 153,
+        "begin": 824664,
+        "end": 824680,
+        "physical_ly": 153,
+        "dot": 4,
+        "switches": 0,
+        "expected": 0
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "observations": 480,
+      "expected_count": 480,
+      "rom_expected_table_offset": 7035,
+      "mismatches": 5,
+      "first_difference": {
+        "index": 48,
+        "pc": 5196,
+        "address": 65345,
+        "actual": 131,
+        "begin": 1230536,
+        "end": 1230560,
+        "physical_ly": 0,
+        "dot": 252,
+        "switches": 0,
+        "expected": 128
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-dmgC-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "observations": 480,
+      "expected_count": 480,
+      "rom_expected_table_offset": 7035,
+      "mismatches": 3,
+      "first_difference": {
+        "index": 48,
+        "pc": 5196,
+        "address": 65345,
+        "actual": 131,
+        "begin": 1230536,
+        "end": 1230560,
+        "physical_ly": 0,
+        "dot": 252,
+        "switches": 0,
+        "expected": 128
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-ds-cgbBCE.gb-cgb-c",
+      "model": "cgb-c",
+      "observations": 864,
+      "expected_count": 864,
+      "rom_expected_table_offset": 7035,
+      "mismatches": 37,
+      "first_difference": {
+        "index": 85,
+        "pc": 5873,
+        "address": 65345,
+        "actual": 128,
+        "begin": 2047156,
+        "end": 2047168,
+        "physical_ly": 1,
+        "dot": 254,
+        "switches": 1,
+        "expected": 131
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-ds-cgbBCE.gb-cgb-e",
+      "model": "cgb-e",
+      "observations": 864,
+      "expected_count": 864,
+      "rom_expected_table_offset": 7035,
+      "mismatches": 37,
+      "first_difference": {
+        "index": 85,
+        "pc": 5873,
+        "address": 65345,
+        "actual": 128,
+        "begin": 2187596,
+        "end": 2187608,
+        "physical_ly": 1,
+        "dot": 254,
+        "switches": 1,
+        "expected": 131
+      }
+    }
+  ],
+  "age_owned_boot_protocol_results": [
+    {
+      "case": "lcd-align-ly_lcd-align-ly-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "lcd-align-ly_lcd-align-ly-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "ly_ly-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "ly_ly-dmgC-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-ch2-lc-delay-cgbBCE.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            0,
+            0,
+            86,
+            192,
+            71
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-ch2-lc-delay-cgbBCE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            0,
+            0,
+            86,
+            192,
+            71
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-div-cgbBCE.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-div-cgbBCE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-mode0-cgbBCE.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-mode0-cgbBCE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-stop-prefetch-cgbBCE.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-stop-prefetch-cgbBCE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-tima-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-tima-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-dmgC-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        }
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-ds-cgbBCE.gb-cgb-c",
+      "model": "cgb-c",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    },
+    {
+      "case": "stat-mode_stat-mode-ds-cgbBCE.gb-cgb-e",
+      "model": "cgb-e",
+      "owned_boot_results": {
+        "gbb": {
+          "registers": [
+            0,
+            107,
+            20,
+            6,
+            152,
+            16
+          ],
+          "pass_protocol": false
+        },
+        "sameboy": {
+          "registers": [
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "pass_protocol": true
+        }
+      }
+    }
+  ],
+  "gambatte_owned_boot_all_cases": [
+    {
+      "name": "lycint152_ly0stat_1_dmg08_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_ly0stat_2_dmg08_cgb04c_outC0.gbc",
+      "expected": 192,
+      "postboot_before": 192,
+      "owned_boot_results": {
+        "gbb-before": 192,
+        "gbb-after": 192,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_ly0stat_3_dmg08_cgb04c_outC2.gbc",
+      "expected": 194,
+      "postboot_before": 194,
+      "owned_boot_results": {
+        "gbb-before": 194,
+        "gbb-after": 194,
+        "sameboy": 194
+      }
+    },
+    {
+      "name": "lycint152_ly0stat_ds_1_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_ly0stat_ds_2_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 192,
+      "owned_boot_results": {
+        "gbb-before": 192,
+        "gbb-after": 192,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_ly0stat_ds_3_cgb04c_outC2.gbc",
+      "expected": 194,
+      "postboot_before": 194,
+      "owned_boot_results": {
+        "gbb-before": 194,
+        "gbb-after": 194,
+        "sameboy": 194
+      }
+    },
+    {
+      "name": "lycint152_ly153_1_dmg08_cgb04c_out98.gbc",
+      "expected": 152,
+      "postboot_before": 152,
+      "owned_boot_results": {
+        "gbb-before": 152,
+        "gbb-after": 152,
+        "sameboy": 152
+      }
+    },
+    {
+      "name": "lycint152_ly153_2_dmg08_cgb04c_out99.gbc",
+      "expected": 153,
+      "postboot_before": 153,
+      "owned_boot_results": {
+        "gbb-before": 153,
+        "gbb-after": 153,
+        "sameboy": 153
+      }
+    },
+    {
+      "name": "lycint152_ly153_3_dmg08_cgb04c_out00.gbc",
+      "expected": 0,
+      "postboot_before": 153,
+      "owned_boot_results": {
+        "gbb-before": 153,
+        "gbb-after": 153,
+        "sameboy": 0
+      }
+    },
+    {
+      "name": "lycint152_ly153_ds_1_cgb04c_out98.gbc",
+      "expected": 152,
+      "postboot_before": 152,
+      "owned_boot_results": {
+        "gbb-before": 152,
+        "gbb-after": 152,
+        "sameboy": 152
+      }
+    },
+    {
+      "name": "lycint152_ly153_ds_2_cgb04c_out99.gbc",
+      "expected": 153,
+      "postboot_before": 153,
+      "owned_boot_results": {
+        "gbb-before": 153,
+        "gbb-after": 153,
+        "sameboy": 153
+      }
+    },
+    {
+      "name": "lycint152_ly153_ds_3_cgb04c_out99.gbc",
+      "expected": 153,
+      "postboot_before": 153,
+      "owned_boot_results": {
+        "gbb-before": 153,
+        "gbb-after": 153,
+        "sameboy": 153
+      }
+    },
+    {
+      "name": "lycint152_ly153_ds_4_cgb04c_out99.gbc",
+      "expected": 153,
+      "postboot_before": 153,
+      "owned_boot_results": {
+        "gbb-before": 153,
+        "gbb-after": 153,
+        "sameboy": 153
+      }
+    },
+    {
+      "name": "lycint152_ly153_ds_5_cgb04c_out00.gbc",
+      "expected": 0,
+      "postboot_before": 0,
+      "owned_boot_results": {
+        "gbb-before": 0,
+        "gbb-after": 0,
+        "sameboy": 0
+      }
+    },
+    {
+      "name": "lycint152_ly1_m2irq_1_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_ly1_m2irq_2_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_1_dmg08_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_2_dmg08_cgb04c_outC5.gbc",
+      "expected": 197,
+      "postboot_before": 197,
+      "owned_boot_results": {
+        "gbb-before": 197,
+        "gbb-after": 197,
+        "sameboy": 197
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_3_dmg08_cgb04c_outC4.gbc",
+      "expected": 196,
+      "postboot_before": 196,
+      "owned_boot_results": {
+        "gbb-before": 196,
+        "gbb-after": 196,
+        "sameboy": 196
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_4_dmg08_cgb04c_outC0.gbc",
+      "expected": 192,
+      "postboot_before": 192,
+      "owned_boot_results": {
+        "gbb-before": 192,
+        "gbb-after": 192,
+        "sameboy": 192
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_ds_1_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_ds_2_cgb04c_outC5.gbc",
+      "expected": 197,
+      "postboot_before": 197,
+      "owned_boot_results": {
+        "gbb-before": 197,
+        "gbb-after": 197,
+        "sameboy": 197
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_ds_3_cgb04c_outC4.gbc",
+      "expected": 196,
+      "postboot_before": 192,
+      "owned_boot_results": {
+        "gbb-before": 192,
+        "gbb-after": 192,
+        "sameboy": 196
+      }
+    },
+    {
+      "name": "lycint152_lyc0flag_ds_4_cgb04c_outC2.gbc",
+      "expected": 194,
+      "postboot_before": 194,
+      "owned_boot_results": {
+        "gbb-before": 194,
+        "gbb-after": 194,
+        "sameboy": 194
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_1_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_2_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_ds_1_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_ds_2_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_ifw_1_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_ifw_2_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_ifw_ds_1_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_ifw_ds_2_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_late_retrigger_1_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_late_retrigger_ds_1_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc0irq_late_retrigger_ds_2_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_1_dmg08_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_2_dmg08_cgb04c_outC5.gbc",
+      "expected": 197,
+      "postboot_before": 197,
+      "owned_boot_results": {
+        "gbb-before": 197,
+        "gbb-after": 197,
+        "sameboy": 197
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_3_dmg08_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 197,
+      "owned_boot_results": {
+        "gbb-before": 197,
+        "gbb-after": 197,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_ds_1_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_ds_2_cgb04c_outC5.gbc",
+      "expected": 197,
+      "postboot_before": 197,
+      "owned_boot_results": {
+        "gbb-before": 197,
+        "gbb-after": 197,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_ds_3_cgb04c_outC5.gbc",
+      "expected": 197,
+      "postboot_before": 197,
+      "owned_boot_results": {
+        "gbb-before": 197,
+        "gbb-after": 197,
+        "sameboy": 197
+      }
+    },
+    {
+      "name": "lycint152_lyc153flag_ds_4_cgb04c_outC1.gbc",
+      "expected": 193,
+      "postboot_before": 193,
+      "owned_boot_results": {
+        "gbb-before": 193,
+        "gbb-after": 193,
+        "sameboy": 193
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_1_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_2_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_ds_1_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_ds_2_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_ifw_1_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_ifw_2_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_ifw_ds_1_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_ifw_ds_2_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 224,
+      "owned_boot_results": {
+        "gbb-before": 224,
+        "gbb-after": 224,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_late_retrigger_1_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_late_retrigger_2_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_late_retrigger_ds_1_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_lyc153irq_late_retrigger_ds_2_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_m0irq_1_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_m0irq_2_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_m2irq_1_dmg08_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_m2irq_2_dmg08_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_m2irq_ds_1_cgb04c_outE0.gbc",
+      "expected": 224,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 224
+      }
+    },
+    {
+      "name": "lycint152_m2irq_ds_2_cgb04c_outE2.gbc",
+      "expected": 226,
+      "postboot_before": 226,
+      "owned_boot_results": {
+        "gbb-before": 226,
+        "gbb-after": 226,
+        "sameboy": 226
+      }
+    },
+    {
+      "name": "lycint152_m2stat_1_dmg08_cgb04c_outC2.gbc",
+      "expected": 194,
+      "postboot_before": 194,
+      "owned_boot_results": {
+        "gbb-before": 194,
+        "gbb-after": 194,
+        "sameboy": 194
+      }
+    },
+    {
+      "name": "lycint152_m2stat_2_dmg08_cgb04c_outC3.gbc",
+      "expected": 195,
+      "postboot_before": 195,
+      "owned_boot_results": {
+        "gbb-before": 195,
+        "gbb-after": 195,
+        "sameboy": 195
+      }
+    }
+  ],
+  "additional_tima_observations": [
+    {
+      "case": "speed-switch_spsw-tima-cgbE.gb-cgb-e",
+      "model": "cgb-e",
+      "rom_expected_table_offset": 5194,
+      "results": {
+        "gbb": {
+          "mismatches": 17,
+          "first_difference": {
+            "index": 2,
+            "expected": 4,
+            "actual": 3
+          },
+          "observations": 64
+        },
+        "sameboy": {
+          "mismatches": 5,
+          "first_difference": {
+            "index": 2,
+            "expected": 4,
+            "actual": 3
+          },
+          "observations": 64
+        }
+      }
+    },
+    {
+      "case": "speed-switch_spsw-tima-cgbBC.gb-cgb-c",
+      "model": "cgb-c",
+      "rom_expected_table_offset": 5194,
+      "results": {
+        "gbb": {
+          "mismatches": 45,
+          "first_difference": {
+            "index": 0,
+            "expected": 128,
+            "actual": 0
+          },
+          "observations": 64
+        },
+        "sameboy": {
+          "mismatches": 13,
+          "first_difference": {
+            "index": 2,
+            "expected": 4,
+            "actual": 3
+          },
+          "observations": 64
+        }
+      }
+    }
+  ],
+  "age_results_after_final_build": [
+    {
+      "case": "lcd-align-ly_lcd-align-ly-cgbBC.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "lcd-align-ly_lcd-align-ly-cgbE.gb-cgb-e",
+      "status": "fail"
+    },
+    {
+      "case": "ly_ly-cgbE.gb-cgb-e",
+      "status": "pass"
+    },
+    {
+      "case": "ly_ly-dmgC-cgbBC.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-ch2-lc-delay-cgbBCE.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-ch2-lc-delay-cgbBCE.gb-cgb-e",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-div-cgbBCE.gb-cgb-c",
+      "status": "pass"
+    },
+    {
+      "case": "speed-switch_spsw-div-cgbBCE.gb-cgb-e",
+      "status": "pass"
+    },
+    {
+      "case": "speed-switch_spsw-mode0-cgbBCE.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-mode0-cgbBCE.gb-cgb-e",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-stop-prefetch-cgbBCE.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-stop-prefetch-cgbBCE.gb-cgb-e",
+      "status": "pass"
+    },
+    {
+      "case": "speed-switch_spsw-tima-cgbBC.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "speed-switch_spsw-tima-cgbE.gb-cgb-e",
+      "status": "fail"
+    },
+    {
+      "case": "stat-mode_stat-mode-cgbE.gb-cgb-e",
+      "status": "fail"
+    },
+    {
+      "case": "stat-mode_stat-mode-dmgC-cgbBC.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "stat-mode_stat-mode-ds-cgbBCE.gb-cgb-c",
+      "status": "fail"
+    },
+    {
+      "case": "stat-mode_stat-mode-ds-cgbBCE.gb-cgb-e",
+      "status": "fail"
+    }
+  ]
+}

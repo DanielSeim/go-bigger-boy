@@ -58,7 +58,7 @@ std::uint8_t Ppu::tick(const unsigned cycles, const std::uint64_t clock_base) no
                 end = dot_ < 4 ? 3U : (dot_ < 8 ? 7U : 11U);
             // Native CGB VBlank comparison is clocked too. Preserve the
             // previous comparison at dot zero, then sample the new line.
-            if (cgb_mode_ && ly_ >= 145 && dot_ < 1) end = 0;
+            if (cgb_mode_ && ly_ >= 144 && dot_ < 1) end = 0;
             if (cgb_mode_ && ly_ == 153 && dot_ < 9)
                 end = dot_ < 1 ? 0U : 8U;
             if (cgb_hardware_ && ly_ == screen_height - 1 && dot_ < 452) end = 451;
@@ -80,11 +80,18 @@ std::uint8_t Ppu::tick(const unsigned cycles, const std::uint64_t clock_base) no
                 : (dot_ == 12 && lyc_ == 0);
             if (update_stat_line()) requests |= 0x02;
         }
-        if (cgb_mode_ && ly_ >= 145 &&
+        if (cgb_mode_ && ly_ >= 144 &&
             (dot_ == 1 || (ly_ == 153 && dot_ == 9))) {
             // The last-line comparator wraps independently of readable LY
             // and the physical scanline. Do not shorten VBlank or publish
             // another completed frame when comparison changes to zero.
+            if (ly_ == screen_height && mode_ != 1) {
+                // Native VBlank's mode/IRQ edge follows the physical line
+                // increment. LY is already 144 at dot zero; mode 0 and its
+                // shared STAT source remain held until this first dot.
+                mode_ = stat_mode_ = 1;
+                requests |= 0x01;
+            }
             coincidence_ = (ly_ == 153 && dot_ >= 9 ? 0 : ly_) == lyc_;
             if (update_stat_line()) requests |= 0x02;
         }
@@ -182,9 +189,13 @@ std::uint8_t Ppu::tick(const unsigned cycles, const std::uint64_t clock_base) no
             ++ly_;
             lcd_startup_ = false;
             if (ly_ == screen_height) {
-                coincidence_ = ly_ == lyc_;
-                mode_ = 1;
-                stat_mode_ = 1;
+                if (!cgb_mode_) {
+                    coincidence_ = ly_ == lyc_;
+                    mode_ = stat_mode_ = 1;
+                    requests |= 0x01;
+                }
+                // Preserve the display-frame/capture boundary. Native CPU
+                // mode readback and IRQ generation have their own next-dot edge.
                 frame_ready_ = true;
                 if (sgb_lcd_frozen_ && ++sgb_lcd_restart_frames_ >= 2) {
                     sgb_lcd_frozen_ = false;
@@ -193,11 +204,13 @@ std::uint8_t Ppu::tick(const unsigned cycles, const std::uint64_t clock_base) no
                     *sgb_last_complete_viewport_ = *framebuffer_;
                 }
                 complete_sgb_transfer();
-                requests |= 0x01;
             } else if (ly_ > 153) {
                 ly_ = 0;
                 coincidence_ = ly_ == lyc_;
-                mode_ = 0;
+                // AGE's hardware-tested normal-speed C/E schedules distinguish
+                // this readback from the shared STAT source, which enters
+                // mode 2 here on both. CGB-E has no intervening mode-0 read.
+                mode_ = cgb_mode_ && cgb_e_revision_ ? 1 : 0;
                 stat_mode_ = 2;
                 window_line_ = 0;
                 window_y_triggered_ = false;
@@ -234,7 +247,9 @@ void Ppu::consume_frame() noexcept { frame_ready_ = false; }
 bool Ppu::lcd_enabled() const noexcept { return (lcdc_ & 0x80) != 0; }
 
 bool Ppu::hblank_dma_available() const noexcept {
-    return !lcd_enabled() || (!lcd_startup_ && mode_ == 0);
+    // Native line 144 briefly retains mode-zero readback before VBlank's
+    // CPU-visible edge. This is not an HDMA-eligible visible-line HBlank.
+    return !lcd_enabled() || (!lcd_startup_ && ly_ < screen_height && mode_ == 0);
 }
 
 bool Ppu::stat_condition() const noexcept {

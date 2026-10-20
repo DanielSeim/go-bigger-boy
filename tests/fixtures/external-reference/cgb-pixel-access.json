@@ -60009,11 +60009,11 @@
     "scripts/cgb_frame_anchor_probe.py": "64ebef18d72fe32b55c9dcebfb6a9279459a5584123d7b3872cd2e62c41fd39c",
     "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
     "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3",
-    "src/ppu_timing.cpp": "fc0317b0a3d05e37682779d5a7ec19b7281ce5f9e59684419a2b8ad91cdfe7fe",
-    "src/memory_bus.cpp": "2c7657ff3d5ddd76582c70a383b71468e30fd71b52306c14750f728ccddf743a",
-    "include/gameboy/ppu.hpp": "4f5e2c9521b2486889a198ed3cb2f27f230fcc2f48a6379893206304db6e4526",
+    "src/ppu_timing.cpp": "68fdfd0aaf8042fd508dfa4093ce87b327a5f7ac63b976064a7d3170acf0343f",
+    "src/memory_bus.cpp": "61db8a4eee00ca79d6ac6a0687ef8e44e70fa75381d63d03ad70308e7128b771",
+    "include/gameboy/ppu.hpp": "68edf2a665eeb18a25ef1b15948cce2cd1e221156ae3de5d6722d5546e20c56e",
     "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645"
   },
-  "runtime_source_scope": "Live controls after the combined native LY/VBlank coincidence and SVBK latch corrections; historical measurements and source pins remain unchanged.",
+  "runtime_source_scope": "Live controls including native first-VBlank mode/IRQ entry and HDMA eligibility; historical measurements and source pins remain unchanged.",
   "historical_source_commit": "98afae387e544a797c7a7e9b36d0b8b1b08c2b7b"
 }

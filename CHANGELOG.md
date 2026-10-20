@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Distinguish CGB-C normal-speed LY153 readback and CGB-E frame-wrap mode
+  readback, retaining physical scanline, interrupt and save-state timing.
+
+- Separate native CGB VBlank mode and interrupt entry from the earlier LY
+  increment, preserving display-frame timing and pending IRQs across DMA and
+  speed switches.
+
 - Correct native CGB last-line LY readback, VBlank LYC comparisons and settled
   LYC writes together, preserving physical scanline and frame timing.
 - Preserve zero in the CGB SVBK register while mapping WRAM bank one. Save-state

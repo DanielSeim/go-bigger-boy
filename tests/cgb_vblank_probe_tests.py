@@ -94,7 +94,7 @@ class VBlankProbe(unittest.TestCase):
         self.assertEqual(sum(row['match'] for row in e['before']), 159)
         self.assertEqual(sum(row['match'] for row in e['after']), 288)
         self.assertTrue(all(row['match'] for row in e['after'] if row['register'] != 'ly'))
-        for name, digest in e['source_sha256'].items():
+        for name, digest in e.get('runtime_source_sha256', e['source_sha256']).items():
             self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest, name)
         self.assertEqual(hashlib.sha256(self.boot.read_bytes()).hexdigest(), e['boot_sha256'])
 

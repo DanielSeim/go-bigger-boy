@@ -1829,7 +1829,7 @@
     "src/cpu.cpp": "2dc1b5a368912405dbea9b6cff4038f0b7fd8bda9cda0d4e633c2eb3c4f7ae9e",
     "src/emulator.cpp": "2b61b6e4dd0b7f49e9e797fa2d7dfcc84d36cb2410b69f96d2bb7feb63d74227",
     "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3",
-    "include/gameboy/ppu.hpp": "4f5e2c9521b2486889a198ed3cb2f27f230fcc2f48a6379893206304db6e4526",
+    "include/gameboy/ppu.hpp": "68edf2a665eeb18a25ef1b15948cce2cd1e221156ae3de5d6722d5546e20c56e",
     "include/gameboy/memory_bus.hpp": "45d1ebc040e146789a336363c8764d72c8d2889ee4ba8fc1fde4c4d899821645"
   },
   "runtime_source_scope": "Live controls after the combined native LY/VBlank coincidence and SVBK latch corrections; historical measurements and source pins remain unchanged.",

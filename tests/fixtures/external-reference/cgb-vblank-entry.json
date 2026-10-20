@@ -1,0 +1,2076 @@
+{
+  "model": "cgb-e",
+  "schema": "gbb-cgb-vblank-entry-evidence-v1",
+  "qualification": false,
+  "baseline_modified": false,
+  "before_commit": "e774b00",
+  "sameboy_commit": "208ba4afabffab9edde416f2dbb8ae459e34adb8",
+  "boot_sha256": "c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0",
+  "scope": "CPU observations under identical owned boot, ROM and instruction schedule. Endpoint clocks are unadjusted implementation observations; residual STOP phase differences remain unqualified.",
+  "before": [
+    {
+      "case": "vblank-False-if-0",
+      "rom_sha256": "4c299ce2eabbccf7df15ca83852807986478d5ec82879286fc8ac9ffc36ddd97",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-if-1",
+      "rom_sha256": "46d4792a02c872a927821905c97211673bd052ea26886d6509dc96c5067bbddb",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-if-2",
+      "rom_sha256": "2a5d4bad5555c844228ce6858b95a2181cb3c614af31e5b1877a5f9962ef3df7",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-if-3",
+      "rom_sha256": "c86ca0bd169e4c6a442c843316e91397fef340486736b5d54ec0ecb57ffb46e9",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-0",
+      "rom_sha256": "69c02e78fb558d0d9edd0beb6a6893fe4471255db852ebe23a1d625f12951026",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-1",
+      "rom_sha256": "55e98cd37dd19237d7f5e16ff4dcc0fc8832080800ada046da9e74af21e5c417",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-2",
+      "rom_sha256": "866750b602d7150f6e03574d4c1997e0af23fd3c902ce3ab126e3b368c6cbc7b",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-3",
+      "rom_sha256": "c6dbe268bf139d23ace99560a5ba68134d21e890d922bec938b530fb59f2c986",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-0",
+      "rom_sha256": "6b5b0a3a0f0ceb1fffbb8d87f2b6180f54d51b075fab50f4e2475d4a0adec3fd",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-1",
+      "rom_sha256": "9e48d8063ab795dd1c8a1f407ae3db9ed4aa4045ff0e67be831f5f1a6de28ffd",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-2",
+      "rom_sha256": "d8efd5300af11338fd4af2761fe301acc4828bd7dc8aa15ca9d5aa4c6e72a6d9",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-3",
+      "rom_sha256": "48410e1ec6c45feacd02b3740eb4dc903b3a4271f5d3793438a3273dba97414a",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-irq-0",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055352,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": -8
+    },
+    {
+      "case": "vblank-False-irq-1",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055352,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": -8
+    },
+    {
+      "case": "vblank-False-irq-2",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055352,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": -8
+    },
+    {
+      "case": "vblank-False-irq-3",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055352,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": -8
+    },
+    {
+      "case": "switch-False-off-False",
+      "rom_sha256": "6ba217c7795ce57fef23eedf851d84f1e548af8256a87795f4453390a0677c9e",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924360,
+          "values": [126, 0, 48, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924360,
+          "values": [126, 0, 48, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-off-True",
+      "rom_sha256": "b0d6640f5fe7ecc4e13a1de70dc47920e72b677d37f167092aa935ce60f11f6b",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055216,
+          "values": [254, 0, 176, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055212,
+          "values": [254, 0, 176, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-pad0-False",
+      "rom_sha256": "8919372a369f3a13d3edd815e4e342efb17a147e0ac986be558c67d455aa1889",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924400,
+          "values": [126, 0, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924400,
+          "values": [126, 0, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-pad0-True",
+      "rom_sha256": "8c932f65af5eb8e4b7ef4c7c4d060e0646f22b97a2cadd8b2135be1dba94a3a1",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055256,
+          "values": [254, 0, 176, 143, 128, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055252,
+          "values": [254, 0, 176, 143, 128, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-pad30-False",
+      "rom_sha256": "19c33ed407513e1ebe560c78cba1821cb214dae2f0e2afdbcd39ca3e4859619f",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924640,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924640,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-pad30-True",
+      "rom_sha256": "950d2bc205989f2806f889c84f9b985143504385409c556b05f507b57cdbe191",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055496,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055492,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-pad70-False",
+      "rom_sha256": "8a353757c72eba71194f49068686b6c10defd2f9c832c91d3ac668278685c6f7",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924960,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924960,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-pad70-True",
+      "rom_sha256": "8f8e81883361377b2633503c0299e7a40faf42cc81d239dc61b4a91b13308f61",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055816,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055812,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-vblank-False",
+      "rom_sha256": "fff35ccbc5420c8544ae33e9a0e947b4aa9a85325a99aae432c5e34ff483cd60",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055784,
+          "values": [126, 1, 112, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055784,
+          "values": [126, 1, 112, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-vblank-True",
+      "rom_sha256": "4c35b589421129369ba65abf4533a33c93caf4bd2a34b9eefb0d4beecb3bc184",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186640,
+          "values": [254, 0, 240, 134, 130, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186636,
+          "values": [254, 0, 240, 134, 130, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-0",
+      "rom_sha256": "b5ffb731a047c490333571182d6725e2db45ad024c3b492ffe41d0bc5aa50c2f",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186428,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-1",
+      "rom_sha256": "a1afa5cdcb382be609ea8712850f0d6aa38d1c6e5297723cfab5729c0c483c5c",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-2",
+      "rom_sha256": "47dc31ffbaab89c52170ab5a01dafbd6d1fe06598aa26fa62cd584de66e2e2ac",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-3",
+      "rom_sha256": "691411af1c62f3f585db641188edfe7de64ef3bcf30c630f691a38234b21abea",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186444,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-0",
+      "rom_sha256": "82f84438c6314ce02bb398108dd440929bd5780b3fd816444559af2214128850",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186428,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-1",
+      "rom_sha256": "7ff27983b85e8dc6fa70504765d4ba554ee6123244a2d2d88a2c10c7c7ef247e",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-2",
+      "rom_sha256": "bf38afb536f3d71478f526763daa77ad9f78662a4692b9e420c24e4b24c72f18",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-3",
+      "rom_sha256": "bc0ce64292502e59dd4dc629e27fd9e67b5057783719f5478541ac4d6034eefe",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186444,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-0",
+      "rom_sha256": "e30e067fd42eb6725ba2629d54233c9b5448dc88ef5a1bae81b9f06612c91635",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186428,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-1",
+      "rom_sha256": "1d742f6c5d85c1d58f2a3802d4d50ec47392c8e9ea64767c730b5b69d3e8bf52",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-2",
+      "rom_sha256": "2c6772041c166a560e3c9915e3cc474009d8aff46ccc35e24159be378c21250b",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-3",
+      "rom_sha256": "a63fe348156792994a6e78c8887298d129052b2e8deb0fd2cb9fa6769ed9ce91",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186444,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-irq-0",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-True-irq-1",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-True-irq-2",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-True-irq-3",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 75, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": false,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-True-off-False",
+      "rom_sha256": "04513dba97a50e52248b36058a04e0ab9fa4d7b8e45a44afb4fec494d7240b46",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055140,
+          "values": [254, 0, 48, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055136,
+          "values": [254, 0, 48, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-off-True",
+      "rom_sha256": "c9bdca85570039962b5de31b9958e12c125cf8e5300a29ca6a4bf4bc5bc3f9b7",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317524,
+          "values": [126, 0, 176, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317522,
+          "values": [126, 0, 176, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-pad0-False",
+      "rom_sha256": "060ca6966cbde07ae31a415d36ceaf30c7ca663a70dd347fcc1ad030ad2a1b9d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055160,
+          "values": [254, 0, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055156,
+          "values": [254, 0, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-pad0-True",
+      "rom_sha256": "de45e76938d0d99c7ae9defd06b6b5867ca0435554b4b0fd37b89adb012d9c6f",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317544,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317542,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-pad30-False",
+      "rom_sha256": "27eb28c0f6586c1de58a6ad16fb3508185ec640a9a2d6f57e5c1b5bf90d5f107",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055280,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055276,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-pad30-True",
+      "rom_sha256": "454de3cfc1a9f29725561b3e1f1736828ebdc27d480c205a8449b73002f2a640",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317664,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317662,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-pad70-False",
+      "rom_sha256": "8e58ac6f80b74f583157c97006ad0203437273cb6ad8d7a13b73a07f87268117",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055440,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055436,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-pad70-True",
+      "rom_sha256": "c443756372f946469365f42db0f6ca0f046e3db03758fd20a0b800fc05041e0c",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317824,
+          "values": [126, 0, 176, 134, 130, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317822,
+          "values": [126, 0, 176, 134, 130, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-vblank-False",
+      "rom_sha256": "d11311a4ad2dfa8669d9be789ac31f916f26c69de72c07b7423984fb957aedd8",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186516,
+          "values": [254, 1, 176, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186512,
+          "values": [254, 1, 176, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-vblank-True",
+      "rom_sha256": "a890c0c94eaf24227d984dba55b2c43354c5e01d22ea3df802ac08525e7b09fd",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9448900,
+          "values": [126, 0, 48, 123, 128, 229, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9448898,
+          "values": [126, 0, 48, 123, 128, 229, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    }
+  ],
+  "after": [
+    {
+      "case": "vblank-False-if-0",
+      "rom_sha256": "4c299ce2eabbccf7df15ca83852807986478d5ec82879286fc8ac9ffc36ddd97",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-if-1",
+      "rom_sha256": "46d4792a02c872a927821905c97211673bd052ea26886d6509dc96c5067bbddb",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-if-2",
+      "rom_sha256": "2a5d4bad5555c844228ce6858b95a2181cb3c614af31e5b1877a5f9962ef3df7",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-if-3",
+      "rom_sha256": "c86ca0bd169e4c6a442c843316e91397fef340486736b5d54ec0ecb57ffb46e9",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-0",
+      "rom_sha256": "69c02e78fb558d0d9edd0beb6a6893fe4471255db852ebe23a1d625f12951026",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-1",
+      "rom_sha256": "55e98cd37dd19237d7f5e16ff4dcc0fc8832080800ada046da9e74af21e5c417",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-2",
+      "rom_sha256": "866750b602d7150f6e03574d4c1997e0af23fd3c902ce3ab126e3b368c6cbc7b",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-ly-3",
+      "rom_sha256": "c6dbe268bf139d23ace99560a5ba68134d21e890d922bec938b530fb59f2c986",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-0",
+      "rom_sha256": "6b5b0a3a0f0ceb1fffbb8d87f2b6180f54d51b075fab50f4e2475d4a0adec3fd",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055704,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-1",
+      "rom_sha256": "9e48d8063ab795dd1c8a1f407ae3db9ed4aa4045ff0e67be831f5f1a6de28ffd",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055712,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-2",
+      "rom_sha256": "d8efd5300af11338fd4af2761fe301acc4828bd7dc8aa15ca9d5aa4c6e72a6d9",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055720,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-stat-3",
+      "rom_sha256": "48410e1ec6c45feacd02b3740eb4dc903b3a4271f5d3793438a3273dba97414a",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055728,
+          "values": [131, 131, 131, 131, 131, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-irq-0",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-irq-1",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-irq-2",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "vblank-False-irq-3",
+      "rom_sha256": "19342c21489b6aca039404dc70aefdadc9ee6a93113adbc86a64c0c98a00617d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055360,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-off-False",
+      "rom_sha256": "6ba217c7795ce57fef23eedf851d84f1e548af8256a87795f4453390a0677c9e",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924360,
+          "values": [126, 0, 48, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924360,
+          "values": [126, 0, 48, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-off-True",
+      "rom_sha256": "b0d6640f5fe7ecc4e13a1de70dc47920e72b677d37f167092aa935ce60f11f6b",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055216,
+          "values": [254, 0, 176, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055212,
+          "values": [254, 0, 176, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-pad0-False",
+      "rom_sha256": "8919372a369f3a13d3edd815e4e342efb17a147e0ac986be558c67d455aa1889",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924400,
+          "values": [126, 0, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924400,
+          "values": [126, 0, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-pad0-True",
+      "rom_sha256": "8c932f65af5eb8e4b7ef4c7c4d060e0646f22b97a2cadd8b2135be1dba94a3a1",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055256,
+          "values": [254, 0, 176, 143, 128, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055252,
+          "values": [254, 0, 176, 143, 128, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-pad30-False",
+      "rom_sha256": "19c33ed407513e1ebe560c78cba1821cb214dae2f0e2afdbcd39ca3e4859619f",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924640,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924640,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-pad30-True",
+      "rom_sha256": "950d2bc205989f2806f889c84f9b985143504385409c556b05f507b57cdbe191",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055496,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055492,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-pad70-False",
+      "rom_sha256": "8a353757c72eba71194f49068686b6c10defd2f9c832c91d3ac668278685c6f7",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 8924960,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 8924960,
+          "values": [126, 1, 48, 0, 128, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-pad70-True",
+      "rom_sha256": "8f8e81883361377b2633503c0299e7a40faf42cc81d239dc61b4a91b13308f61",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055816,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055812,
+          "values": [254, 0, 176, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-False-vblank-False",
+      "rom_sha256": "fff35ccbc5420c8544ae33e9a0e947b4aa9a85325a99aae432c5e34ff483cd60",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055784,
+          "values": [126, 1, 112, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055784,
+          "values": [126, 1, 112, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 0
+    },
+    {
+      "case": "switch-False-vblank-True",
+      "rom_sha256": "4c35b589421129369ba65abf4533a33c93caf4bd2a34b9eefb0d4beecb3bc184",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186640,
+          "values": [254, 0, 240, 134, 130, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186636,
+          "values": [254, 0, 240, 134, 130, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-0",
+      "rom_sha256": "b5ffb731a047c490333571182d6725e2db45ad024c3b492ffe41d0bc5aa50c2f",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186428,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-1",
+      "rom_sha256": "a1afa5cdcb382be609ea8712850f0d6aa38d1c6e5297723cfab5729c0c483c5c",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-2",
+      "rom_sha256": "47dc31ffbaab89c52170ab5a01dafbd6d1fe06598aa26fa62cd584de66e2e2ac",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-if-3",
+      "rom_sha256": "691411af1c62f3f585db641188edfe7de64ef3bcf30c630f691a38234b21abea",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186444,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 224, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-0",
+      "rom_sha256": "82f84438c6314ce02bb398108dd440929bd5780b3fd816444559af2214128850",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186428,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-1",
+      "rom_sha256": "7ff27983b85e8dc6fa70504765d4ba554ee6123244a2d2d88a2c10c7c7ef247e",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-2",
+      "rom_sha256": "bf38afb536f3d71478f526763daa77ad9f78662a4692b9e420c24e4b24c72f18",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-ly-3",
+      "rom_sha256": "bc0ce64292502e59dd4dc629e27fd9e67b5057783719f5478541ac4d6034eefe",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186444,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-0",
+      "rom_sha256": "e30e067fd42eb6725ba2629d54233c9b5448dc88ef5a1bae81b9f06612c91635",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186428,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-1",
+      "rom_sha256": "1d742f6c5d85c1d58f2a3802d4d50ec47392c8e9ea64767c730b5b69d3e8bf52",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186432,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-2",
+      "rom_sha256": "2c6772041c166a560e3c9915e3cc474009d8aff46ccc35e24159be378c21250b",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186436,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-stat-3",
+      "rom_sha256": "a63fe348156792994a6e78c8887298d129052b2e8deb0fd2cb9fa6769ed9ce91",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186444,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186440,
+          "values": [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129, 129]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-irq-0",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186260,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-irq-1",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186260,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-irq-2",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186260,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "vblank-True-irq-3",
+      "rom_sha256": "f51224516a0517a12b1f0fa6fab596d73e019dd374ce7c1b16afea3e0bf968d6",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186260,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186256,
+          "values": [0, 0, 76, 16, 144, 129, 224]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-off-False",
+      "rom_sha256": "04513dba97a50e52248b36058a04e0ab9fa4d7b8e45a44afb4fec494d7240b46",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055140,
+          "values": [254, 0, 48, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055136,
+          "values": [254, 0, 48, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-off-True",
+      "rom_sha256": "c9bdca85570039962b5de31b9958e12c125cf8e5300a29ca6a4bf4bc5bc3f9b7",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317524,
+          "values": [126, 0, 176, 0, 132, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317522,
+          "values": [126, 0, 176, 0, 132, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-pad0-False",
+      "rom_sha256": "060ca6966cbde07ae31a415d36ceaf30c7ca663a70dd347fcc1ad030ad2a1b9d",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055160,
+          "values": [254, 0, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055156,
+          "values": [254, 0, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-pad0-True",
+      "rom_sha256": "de45e76938d0d99c7ae9defd06b6b5867ca0435554b4b0fd37b89adb012d9c6f",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317544,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317542,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-pad30-False",
+      "rom_sha256": "27eb28c0f6586c1de58a6ad16fb3508185ec640a9a2d6f57e5c1b5bf90d5f107",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055280,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055276,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-pad30-True",
+      "rom_sha256": "454de3cfc1a9f29725561b3e1f1736828ebdc27d480c205a8449b73002f2a640",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317664,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317662,
+          "values": [126, 0, 176, 133, 128, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-pad70-False",
+      "rom_sha256": "8e58ac6f80b74f583157c97006ad0203437273cb6ad8d7a13b73a07f87268117",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9055440,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9055436,
+          "values": [254, 1, 48, 0, 131, 224, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-pad70-True",
+      "rom_sha256": "c443756372f946469365f42db0f6ca0f046e3db03758fd20a0b800fc05041e0c",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9317824,
+          "values": [126, 0, 176, 134, 130, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9317822,
+          "values": [126, 0, 176, 134, 130, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    },
+    {
+      "case": "switch-True-vblank-False",
+      "rom_sha256": "d11311a4ad2dfa8669d9be789ac31f916f26c69de72c07b7423984fb957aedd8",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9186516,
+          "values": [254, 1, 176, 144, 129, 225, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9186512,
+          "values": [254, 1, 176, 144, 129, 225, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 4
+    },
+    {
+      "case": "switch-True-vblank-True",
+      "rom_sha256": "a890c0c94eaf24227d984dba55b2c43354c5e01d22ea3df802ac08525e7b09fd",
+      "captures": {
+        "gbb": {
+          "pc": 28672,
+          "clocks_8mhz": 9448900,
+          "values": [126, 0, 48, 123, 128, 229, 0, 1]
+        },
+        "sameboy": {
+          "pc": 28672,
+          "clocks_8mhz": 9448898,
+          "values": [126, 0, 48, 123, 128, 229, 0, 1]
+        }
+      },
+      "values_match": true,
+      "clock_difference_8mhz": 2
+    }
+  ],
+  "source_sha256": {
+    "scripts/cgb_switch_vblank_probe.py": "8d666fa7b3059bec57a3cb6a647d235bbf5f600ca8392e40772c2c0b8eeaddf0",
+    "scripts/gbb_ly153_capture.cpp": "a22bd493b802f5fee908f1c98183435fa7c010ccb33747d964270200032ede4f",
+    "scripts/sameboy_ly153_capture.c": "7cc49d5cb05329bf7d778757868a95cd6e145b414c9089822f85af3e2ce84b67",
+    "src/ppu_timing.cpp": "49bebb59ff9c74e7cf1b4d265850fbc5c4524f7db0dfb6e715188e6751e4a615"
+  },
+  "runtime_source_sha256": {
+    "scripts/cgb_switch_vblank_probe.py": "8d666fa7b3059bec57a3cb6a647d235bbf5f600ca8392e40772c2c0b8eeaddf0",
+    "scripts/gbb_ly153_capture.cpp": "a22bd493b802f5fee908f1c98183435fa7c010ccb33747d964270200032ede4f",
+    "scripts/sameboy_ly153_capture.c": "7cc49d5cb05329bf7d778757868a95cd6e145b414c9089822f85af3e2ce84b67",
+    "src/ppu_timing.cpp": "68fdfd0aaf8042fd508dfa4093ce87b327a5f7ac63b976064a7d3170acf0343f"
+  },
+  "hardware_vblank": [
+    {
+      "name": "frame0_m1stat_1_dmg08_cgb04c_out80.gbc",
+      "expected": 128,
+      "schema": 1,
+      "result": 129,
+      "cycles": 66048,
+      "after": 128
+    },
+    {
+      "name": "frame0_m1stat_2_dmg08_cgb04c_out81.gbc",
+      "expected": 129,
+      "schema": 1,
+      "result": 129,
+      "cycles": 66052,
+      "after": 129
+    },
+    {
+      "name": "frame0_m1stat_ds_1_cgb04c_out80.gbc",
+      "expected": 128,
+      "schema": 1,
+      "result": 129,
+      "cycles": 131908,
+      "after": 128
+    },
+    {
+      "name": "frame0_m1stat_ds_2_cgb04c_out81.gbc",
+      "expected": 129,
+      "schema": 1,
+      "result": 129,
+      "cycles": 131912,
+      "after": 129
+    },
+    {
+      "name": "frame1_m1stat_1_dmg08_cgb04c_out80.gbc",
+      "expected": 128,
+      "schema": 1,
+      "result": 129,
+      "cycles": 136272,
+      "after": 128
+    },
+    {
+      "name": "frame1_m1stat_2_dmg08_cgb04c_out81.gbc",
+      "expected": 129,
+      "schema": 1,
+      "result": 129,
+      "cycles": 136276,
+      "after": 129
+    },
+    {
+      "name": "frame1_m1stat_ds_1_cgb04c_out80.gbc",
+      "expected": 128,
+      "schema": 1,
+      "result": 129,
+      "cycles": 272356,
+      "after": 128
+    },
+    {
+      "name": "frame1_m1stat_ds_2_cgb04c_out81.gbc",
+      "expected": 129,
+      "schema": 1,
+      "result": 129,
+      "cycles": 272360,
+      "after": 129
+    },
+    {
+      "name": "offset1_lyc8fint_m1irq_ds_1_cgb04c_outE0.gbc",
+      "expected": 224,
+      "schema": 1,
+      "result": 227,
+      "cycles": 140040,
+      "after": 224
+    },
+    {
+      "name": "offset1_lyc8fint_m1irq_ds_2_cgb04c_outE3.gbc",
+      "expected": 227,
+      "schema": 1,
+      "result": 227,
+      "cycles": 140044,
+      "after": 227
+    },
+    {
+      "name": "offset1_lyc8fint_m1stat_1_cgb04c_outC4.gbc",
+      "expected": 196,
+      "schema": 1,
+      "result": 193,
+      "cycles": 70080,
+      "after": 196
+    },
+    {
+      "name": "offset1_lyc8fint_m1stat_2_cgb04c_outC1.gbc",
+      "expected": 193,
+      "schema": 1,
+      "result": 193,
+      "cycles": 70084,
+      "after": 193
+    },
+    {
+      "name": "offset1_lyc8fint_m1stat_ds_1_cgb04c_outC0.gbc",
+      "expected": 192,
+      "schema": 1,
+      "result": 193,
+      "cycles": 140040,
+      "after": 196
+    },
+    {
+      "name": "offset1_lyc8fint_m1stat_ds_2_cgb04c_outC1.gbc",
+      "expected": 193,
+      "schema": 1,
+      "result": 193,
+      "cycles": 140044,
+      "after": 193
+    },
+    {
+      "name": "offset2_lyc8fint_m1irq_1_cgb04c_outE0.gbc",
+      "expected": 224,
+      "schema": 1,
+      "result": 227,
+      "cycles": 70088,
+      "after": 224
+    },
+    {
+      "name": "offset2_lyc8fint_m1irq_2_cgb04c_outE3.gbc",
+      "expected": 227,
+      "schema": 1,
+      "result": 227,
+      "cycles": 70092,
+      "after": 227
+    },
+    {
+      "name": "offset2_lyc8fint_m1stat_1_cgb04c_outC4.gbc",
+      "expected": 196,
+      "schema": 1,
+      "result": 193,
+      "cycles": 70088,
+      "after": 196
+    },
+    {
+      "name": "offset2_lyc8fint_m1stat_2_cgb04c_outC1.gbc",
+      "expected": 193,
+      "schema": 1,
+      "result": 193,
+      "cycles": 70092,
+      "after": 193
+    },
+    {
+      "name": "offset3_lyc8fint_m1irq_1_cgb04c_outE0.gbc",
+      "expected": 224,
+      "schema": 1,
+      "result": 224,
+      "cycles": 70080,
+      "after": 224
+    },
+    {
+      "name": "offset3_lyc8fint_m1irq_2_cgb04c_outE3.gbc",
+      "expected": 227,
+      "schema": 1,
+      "result": 227,
+      "cycles": 70084,
+      "after": 227
+    },
+    {
+      "name": "offset3_lyc8fint_m1stat_1_cgb04c_outC0.gbc",
+      "expected": 192,
+      "schema": 1,
+      "result": 196,
+      "cycles": 70080,
+      "after": 196
+    },
+    {
+      "name": "offset3_lyc8fint_m1stat_2_cgb04c_outC1.gbc",
+      "expected": 193,
+      "schema": 1,
+      "result": 193,
+      "cycles": 70084,
+      "after": 193
+    }
+  ]
+}

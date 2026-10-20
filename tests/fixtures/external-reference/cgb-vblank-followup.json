@@ -17,6 +17,19 @@
     "include/gameboy/ppu.hpp": "4f5e2c9521b2486889a198ed3cb2f27f230fcc2f48a6379893206304db6e4526",
     "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3"
   },
+  "runtime_source_sha256": {
+    "src/ppu_timing.cpp": "68fdfd0aaf8042fd508dfa4093ce87b327a5f7ac63b976064a7d3170acf0343f",
+    "src/memory_bus.cpp": "61db8a4eee00ca79d6ac6a0687ef8e44e70fa75381d63d03ad70308e7128b771",
+    "src/save_state_bus_read.cpp": "5d8340e53edd01659333793e8b4f407b3dcfd54c7539b05134d459edce3ff07b",
+    "src/save_state_container.hpp": "a897bac85a24d125dbae7151cb0f6236ec549daf0561d93b52bcafbca0af3591",
+    "scripts/cgb_ly153_probe.py": "9bcac7a7e9d81a14d0e8baa1482afab25c2d08705cdd266c90f79e25e4ed7d58",
+    "scripts/cgb_svbk_probe.py": "6d34e7dd871b3b2d4a3e69dec70d7e160cc36b6be1e29fc9b5d84ffdf6ee0bc6",
+    "scripts/gbb_ly153_capture.cpp": "a22bd493b802f5fee908f1c98183435fa7c010ccb33747d964270200032ede4f",
+    "scripts/sameboy_ly153_capture.c": "7cc49d5cb05329bf7d778757868a95cd6e145b414c9089822f85af3e2ce84b67",
+    "include/gameboy/ppu.hpp": "68edf2a665eeb18a25ef1b15948cce2cd1e221156ae3de5d6722d5546e20c56e",
+    "src/ppu.cpp": "9aedd8d3c28eb4dbf2ce57f9dc52c0a8300897614eef0a58e33e8ca9681ef6e3"
+  },
+  "runtime_scope": "Native VBlank entry follow-up; historical measurements and source fingerprints retained.",
   "before": [
     {"double_speed": false,"register": "ly","lyc": 0,"phase": 15,"values": {"gbb": 152,"sameboy": 152},"match": true},
     {"double_speed": false,"register": "ly","lyc": 0,"phase": 16,"values": {"gbb": 152,"sameboy": 152},"match": true},

@@ -119,6 +119,8 @@ void MemoryBus::initialize_post_boot(const HardwareModel model) noexcept {
     ppu_.set_cgb_hardware(cgb_hardware_);
     ppu_.set_cgb_late_revision(model == HardwareModel::cgb ||
                                model == HardwareModel::cgb_e || is_agb_hardware(model));
+    ppu_.cgb_c_revision_ = model == HardwareModel::cgb_c;
+    ppu_.cgb_e_revision_ = model == HardwareModel::cgb || model == HardwareModel::cgb_e;
     timer_.initialize_post_boot(model, cgb_mode_);
     // The serial divider is reset-derived and is not synchronized when a
     // transfer starts. Preserve the phase at the boot-ROM handoff.
@@ -212,6 +214,8 @@ void MemoryBus::initialize_cgb_power_on(const HardwareModel model) {
     ppu_.set_cgb_mode(cgb_mode_);
     ppu_.set_cgb_hardware(true);
     ppu_.set_cgb_late_revision(model == HardwareModel::cgb || model == HardwareModel::cgb_e || is_agb_hardware(model));
+    ppu_.cgb_c_revision_ = model == HardwareModel::cgb_c;
+    ppu_.cgb_e_revision_ = model == HardwareModel::cgb || model == HardwareModel::cgb_e;
     serial_.initialize_cgb_power_on(cgb_mode_);
     static_cast<void>(joypad_.write(0x30));
 }
@@ -262,6 +266,7 @@ std::uint8_t MemoryBus::read8(const std::uint16_t address) const noexcept {
     case 0xFF06: return timer_.modulo();
     case 0xFF07: return timer_.control();
     case 0xFF0F: return static_cast<std::uint8_t>(0xE0 | io_[0x0F]);
+    case 0xFF44: return ppu_.visible_ly(double_speed_);
     case 0xFF46: return io_[0x46];
     case 0xFF50: return boot_rom_enabled_ ? 0x00 : 0xFF;
     case 0xFF4D:
@@ -390,7 +395,7 @@ void MemoryBus::trace_io_write(const std::uint16_t address, const std::uint8_t v
     if (debug_io_trace_enabled_ && address >= 0xFF00 && address <= 0xFF7F) {
         debug_io_trace_.push_back(IoTraceEvent{
             debug_bus_cycles_, address, value,
-            ppu_.read_register(0xFF44),
+            ppu_.visible_ly(double_speed_),
             static_cast<std::uint16_t>(ppu_.debug_dot()),
             ppu_.debug_mode()});
         if (debug_io_trace_.size() > 8192) {

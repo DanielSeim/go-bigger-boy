@@ -659,6 +659,14 @@ if(GAMEBOY_BUILD_TESTS)
     add_executable(gameboy_ly153_capture scripts/gbb_ly153_capture.cpp)
     target_link_libraries(gameboy_ly153_capture PRIVATE gameboy_core)
     set_target_properties(gameboy_ly153_capture PROPERTIES OUTPUT_NAME gbb_ly153_capture)
+    add_executable(gameboy_cgb_vblank_entry_contract_tests tests/cgb_vblank_entry_contract_tests.cpp)
+    target_include_directories(gameboy_cgb_vblank_entry_contract_tests PRIVATE src)
+    target_link_libraries(gameboy_cgb_vblank_entry_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_cgb_vblank_entry_contract COMMAND gameboy_cgb_vblank_entry_contract_tests)
+    add_executable(gameboy_cgb_revision_boundary_contract_tests tests/cgb_revision_boundary_contract_tests.cpp)
+    target_link_libraries(gameboy_cgb_revision_boundary_contract_tests PRIVATE gameboy_core)
+    add_test(NAME gameboy_cgb_revision_boundary_contract COMMAND gameboy_cgb_revision_boundary_contract_tests)
+    set_tests_properties(gameboy_cgb_revision_boundary_contract PROPERTIES TIMEOUT 60)
     add_executable(gameboy_cgb_vblank_contract_tests tests/cgb_vblank_contract_tests.cpp)
     target_include_directories(gameboy_cgb_vblank_contract_tests PRIVATE src)
     target_link_libraries(gameboy_cgb_vblank_contract_tests PRIVATE gameboy_core)
@@ -684,6 +692,11 @@ if(GAMEBOY_BUILD_TESTS)
     set_target_properties(gameboy_stat_irq_probe PROPERTIES OUTPUT_NAME gbb_stat_irq_probe)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME gameboy_cgb_switch_vblank_probe_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_switch_vblank_probe_tests.py
+                         $<TARGET_FILE:gameboy_ly153_capture>)
+        set_tests_properties(gameboy_cgb_switch_vblank_probe_contract PROPERTIES TIMEOUT 120)
         add_test(NAME gameboy_cgb_vblank_probe_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_vblank_probe_tests.py
@@ -863,6 +876,7 @@ if(GAMEBOY_BUILD_TESTS)
             # exceed the native 60/90/120-second limits; retain every live control.
             set_tests_properties(
                 gameboy_cgb_vblank_probe_contract
+                gameboy_cgb_switch_vblank_probe_contract
                 gameboy_cgb_lcd_event_probe_contract
                 gameboy_cgb_pixel_access_probe_contract
                 gameboy_cgb_pixel_phase_probe_contract

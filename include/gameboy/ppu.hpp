@@ -52,10 +52,15 @@ public:
     [[nodiscard]] std::uint8_t debug_mode() const noexcept { return mode_; }
     // Internal scanline 153 remains in VBlank after the CPU-visible LY wraps.
     [[nodiscard]] std::uint8_t visible_ly() const noexcept {
-        // Native readback changes after the dot-4 boundary in this PPU's
-        // counter convention. The comparator samples zero separately at 9.
+        return visible_ly(false);
+    }
+    [[nodiscard]] std::uint8_t visible_ly(bool double_speed) const noexcept {
+        // Hardware-derived CGB-C normal-speed reads expose zero one dot
+        // before CGB-E. Double-speed controls retain the later bus phase.
+        // Neither bus boundary advances physical LY or its STAT comparator.
+        const unsigned native_boundary = cgb_c_revision_ && !double_speed ? 4 : 5;
         return ly_ == 153 && ((!cgb_hardware_ && dot_ >= 4) ||
-                             (cgb_mode_ && dot_ >= 5)) ? 0 : ly_;
+                             (cgb_mode_ && dot_ >= native_boundary)) ? 0 : ly_;
     }
     // HBlank DMA may begin immediately only while the LCD is off or the
     // visible PPU is already in mode 0. LCD startup is deliberately excluded.
@@ -142,6 +147,7 @@ public:
     void consume_frame() noexcept;
 
 private:
+    friend class MemoryBus;
     friend class SaveStateCodec;
     friend class SaveStatePpuCodec;
     friend class SaveStateBusCodec;
@@ -249,6 +255,10 @@ private:
     bool cgb_mode_{};
     bool cgb_hardware_{};
     bool cgb_late_revision_{};
+    // Derived from the owning hardware profile, not saved machine state.
+    // Do not extrapolate these qualified bus phases to CGB0 or AGB.
+    bool cgb_c_revision_{};
+    bool cgb_e_revision_{};
     bool scy_pending_valid_{};
     bool sgb_mode_{};
     bool coincidence_{};
