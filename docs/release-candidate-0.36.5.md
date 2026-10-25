@@ -5,6 +5,11 @@ published release was v0.36.1 when preparation began; local and remote tags reac
 v0.36.4. No published tag is moved or reused. The release label is local RC1;
 application metadata stays 0.36.5 for CMake, Android and Windows resources.
 
+The follow-up [RC2 qualification audit](release-qualification-0.36.5.md) records
+the Ubuntu 24.04 rebuild, native MSVC execution, actual gate definitions and
+published-release comparisons. It supersedes RC1 portability/Windows-execution
+limitations without erasing the original reports.
+
 ## Scope and parked work
 
 Includes previously committed GDMA/HDMA, LY153, SVBK, STAT/VBlank and hardware

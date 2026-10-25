@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Black-box desktop save/input/reset smoke, using only generated owned ROMs.
 
-Run inside Xvfb. Requires xdotool, a native C++17 compiler and the tested core
-library. Dummy audio tests initialization, not physical sound. Output must be a
-fresh directory; never point it at a user's save folder.
+Run inside Xvfb with an EWMH window manager. Requires xdotool and either a
+prebuilt state inspector or a native C++17 compiler and the tested core library.
+Dummy audio tests initialization, not physical sound. Output must be a fresh
+directory; never point it at a user's save folder.
 """
 from pathlib import Path
 import argparse
@@ -13,7 +14,10 @@ import os,time,json,shutil,sys,re
 ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--executable',type=Path,required=True)
-p.add_argument('--core-library',type=Path,required=True)
+inspector_options=p.add_mutually_exclusive_group(required=True)
+inspector_options.add_argument('--core-library',type=Path)
+inspector_options.add_argument('--state-inspector',type=Path,
+                               help='prebuilt inspector for a clean runtime without a compiler')
 p.add_argument('--output',type=Path,required=True)
 a=p.parse_args()
 r=a.output.resolve();r.mkdir(parents=True,exist_ok=False);out=r
@@ -45,7 +49,9 @@ for title,name in [('RC SMOKE ONE','smoke-one.gb'),('RC SMOKE TWO','smoke-two.gb
  image=bytearray(32768);image[0x100:0x104]=bytes.fromhex('c3 50 01 00');image[0x104:0x134]=LOGO;image[0x134:0x134+len(title)]=title.encode();image[0x147]=3;image[0x149]=2;image[0x150:0x150+len(c.end())]=c.end();image=checksums(image);(out/name).write_bytes(image)
 
 
-s.run(['c++','-std=c++17','-O2','-I'+str(ROOT/'include'),str(ROOT/'tests/support/desktop_release_state.cpp'),str(a.core_library.resolve()),'-pthread','-o',str(r/'inspect_state')],check=True)
+inspector=a.state_inspector.resolve() if a.state_inspector else r/'inspect_state'
+if not a.state_inspector:
+ s.run(['c++','-std=c++17','-O2','-I'+str(ROOT/'include'),str(ROOT/'tests/support/desktop_release_state.cpp'),str(a.core_library.resolve()),'-pthread','-o',str(inspector)],check=True)
 env=dict(os.environ,SDL_AUDIODRIVER='dummy',SDL_RENDER_DRIVER='software',GBB_FRONTEND_TEST_DIRECTORY=str(prefs),GBB_FRAME_TIMING='1',GBB_FRAME_TIMING_FILE=str(out/'frames.log'))
 def xd(*args):return s.check_output(['xdotool',*map(str,args)],text=True,stderr=s.DEVNULL).strip()
 def waitfor(fn,seconds=15):
@@ -69,7 +75,7 @@ def key(w,k):
 def snap(w,name):
  key(w,'F5');files=list((prefs/'states').glob('*.gbbs'));assert files,'UI save did not create a quick state'
  p=max(files,key=lambda p:p.stat().st_mtime_ns);saved=out/(name+'.gbbs');shutil.copy2(p,saved)
- v=json.loads(s.check_output([str(r/'inspect_state'),str(r/'smoke-one.gb'),str(saved)],text=True));return p,saved,v
+ v=json.loads(s.check_output([str(inspector),str(r/'smoke-one.gb'),str(saved)],text=True));return p,saved,v
 def close(p,w,log,paused=True):
  # Existing bounded frontend mode exits through normal cleanup after 600
  # presented frames. Native confirmation dialogs need a real desktop/window
