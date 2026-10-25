@@ -6,6 +6,7 @@
 #include "gameboy/emulator.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -47,7 +48,14 @@ int main(int argc, char** argv) {
         }
         if (e.cpu().registers().pc != 0 || !e.bus().boot_rom_enabled()) return 3;
         bool handoff = false, entry = false, measurement = false, ready = false;
-        unsigned frames = 0, raw[3]{};
+#ifdef GBB_IO_STACK_OBSERVER
+        constexpr unsigned record_size = 14;
+        const bool measurement_only = std::getenv("GBB_IO_STACK_MEASUREMENT_ONLY") &&
+            std::string(std::getenv("GBB_IO_STACK_MEASUREMENT_ONLY")) == "1";
+#else
+        constexpr unsigned record_size = 3;
+#endif
+        unsigned frames = 0, raw[record_size]{};
         std::uint64_t measured_at = 0;
         while (e.bus().debug_normalized_clocks() < 120000000) {
             const auto pc = e.cpu().registers().pc;
@@ -56,7 +64,10 @@ int main(int argc, char** argv) {
             if (entry && pc == marker && !measurement) {
                 measurement = true;
                 measured_at = e.bus().debug_normalized_clocks();
-                for (unsigned i = 0; i < 3; ++i) raw[i] = e.bus().read8(0xc000 + i);
+                for (unsigned i = 0; i < record_size; ++i) raw[i] = e.bus().read8(0xc000 + i);
+#ifdef GBB_IO_STACK_OBSERVER
+                if (measurement_only) break;
+#endif
             }
             (void)e.step();
             ready = measurement && e.bus().read8(0xc010) == 0xd0 &&
@@ -70,10 +81,19 @@ int main(int argc, char** argv) {
         std::printf("{\"core\":\"gbb\",\"model\":\"%s\",\"boot\":\"%s\","
             "\"initial_pc\":0,\"handoff\":%s,\"entry\":%s,\"measurement\":%s,"
             "\"presentation\":%s,\"frames\":%u,\"measurement_clock\":%llu,"
-            "\"raw\":[%u,%u,%u],\"rows\":[", argv[2], argc == 6 ? "private-full-overlay" : "replacement",
+            "\"raw\":[", argv[2], argc == 6 ? "private-full-overlay" : "replacement",
             handoff ? "true" : "false", entry ? "true" : "false", measurement ? "true" : "false",
-            ready && frames >= 2 ? "true" : "false", frames, (unsigned long long)measured_at,
-            raw[0], raw[1], raw[2]);
+            ready && frames >= 2 ? "true" : "false", frames, (unsigned long long)measured_at);
+        for (unsigned i = 0; i < record_size; ++i) std::printf("%s%u", i ? "," : "", raw[i]);
+#ifdef GBB_IO_STACK_OBSERVER
+        std::printf("],\"measurement_only\":%s,\"raw_after\":[", measurement_only ? "true" : "false");
+        for (unsigned i = 0; i < record_size; ++i)
+            std::printf("%s%u", i ? "," : "", e.bus().read8(0xc000 + i));
+        std::printf("],\"post_recovery\":[");
+        for (unsigned i = 0; i < 3; ++i)
+            std::printf("%s%u", i ? "," : "", e.bus().read8(0xc020 + i));
+#endif
+        std::printf("],\"rows\":[");
         for (unsigned y = 0; y < 18; ++y) {
             std::printf("%s\"", y ? "," : "");
             for (unsigned x = 0; x < 20; ++x) {
@@ -83,6 +103,9 @@ int main(int argc, char** argv) {
             std::putchar('"');
         }
         std::puts("]}");
+#ifdef GBB_IO_STACK_OBSERVER
+        if (measurement_only) return handoff && entry && measurement ? 0 : 3;
+#endif
         if (!handoff || !entry || !measurement || !ready || frames < 2) return 3;
         std::ofstream out(argv[4], std::ios::binary);
         out << "P6\n160 144\n255\n";

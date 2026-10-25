@@ -702,6 +702,10 @@ if(GAMEBOY_BUILD_TESTS)
     add_executable(gameboy_cgb_hardware_boot scripts/gbb_cgb_hardware_boot.cpp)
     target_link_libraries(gameboy_cgb_hardware_boot PRIVATE gameboy_core)
     set_target_properties(gameboy_cgb_hardware_boot PROPERTIES OUTPUT_NAME gbb_cgb_hardware_boot)
+    add_executable(gameboy_cgb_io_stack_boot scripts/gbb_cgb_hardware_boot.cpp)
+    target_compile_definitions(gameboy_cgb_io_stack_boot PRIVATE GBB_IO_STACK_OBSERVER)
+    target_link_libraries(gameboy_cgb_io_stack_boot PRIVATE gameboy_core)
+    set_target_properties(gameboy_cgb_io_stack_boot PROPERTIES OUTPUT_NAME gbb_cgb_io_stack_boot)
     add_executable(gameboy_dmg_boot_probe tests/dmg_boot_probe.cpp)
     target_link_libraries(gameboy_dmg_boot_probe PRIVATE gameboy_core)
     set_target_properties(gameboy_dmg_boot_probe PROPERTIES OUTPUT_NAME gbb_dmg_boot_probe)
@@ -710,6 +714,42 @@ if(GAMEBOY_BUILD_TESTS)
     set_target_properties(gameboy_stat_irq_probe PROPERTIES OUTPUT_NAME gbb_stat_irq_probe)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME gameboy_cgb_io_stack_physical_evidence_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_io_stack_physical_tests.py
+                         PhysicalIOStack.test_complete_immutable_transcription_and_exact_rom_identities
+                         PhysicalIOStack.test_changed_physical_values_or_provenance_and_changed_rom_reject)
+        foreach(io_physical_model IN ITEMS cgb-c cgb-e)
+            add_test(NAME gameboy_cgb_io_stack_physical_${io_physical_model}_contract
+                     COMMAND ${Python3_EXECUTABLE}
+                             ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_io_stack_physical_tests.py
+                             --adapter $<TARGET_FILE:gameboy_cgb_io_stack_boot>
+                             --model ${io_physical_model}
+                             PhysicalIOStack.test_all_twenty_physical_observations)
+            set_tests_properties(gameboy_cgb_io_stack_physical_${io_physical_model}_contract
+                                 PROPERTIES TIMEOUT 180 LABELS "accuracy;hardware-derived")
+        endforeach()
+        add_test(NAME gameboy_cgb_io_stack_hardware_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_io_stack_hardware_tests.py
+                         HardwareSuite.test_twenty_distinct_controlled_roms
+                         HardwareSuite.test_original_epoch_and_primary_irq_capture_preserved
+                         HardwareSuite.test_fail_closed_all_headers_code_assets_and_unused_bytes
+                         HardwareSuite.test_complete_manifest_template_and_tamper
+                         HardwareSuite.test_comparison_rejects_unqualified_or_misidentified_results)
+        set_tests_properties(gameboy_cgb_io_stack_hardware_contract PROPERTIES TIMEOUT 180)
+        foreach(io_stack_family IN ITEMS wram ff55 lcdc)
+            foreach(io_stack_model IN ITEMS cgb-c cgb-e)
+                set(io_stack_test gameboy_cgb_io_stack_${io_stack_family}_${io_stack_model}_boot)
+                add_test(NAME ${io_stack_test}
+                         COMMAND ${Python3_EXECUTABLE}
+                                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_io_stack_hardware_tests.py
+                                 $<TARGET_FILE:gameboy_cgb_io_stack_boot>
+                                 --family ${io_stack_family} --model ${io_stack_model}
+                                 HardwareSuite.test_every_case_profile_repeat_screen_and_observation_guard)
+                set_tests_properties(${io_stack_test} PROPERTIES TIMEOUT 180)
+            endforeach()
+        endforeach()
         add_test(NAME gameboy_cgb_physical_halt_contract
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_physical_halt_tests.py

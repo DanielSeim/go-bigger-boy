@@ -1,0 +1,29 @@
+from pathlib import Path
+import subprocess,sys,re
+r=Path('build-cgb-io-stack-physical-review');name=sys.argv[1];out=r/'traces'/name;out.mkdir(parents=True,exist_ok=True)
+variant=r/'variants'/name
+bus=(variant/'memory_bus.cpp').read_text()
+anchor='std::uint8_t MemoryBus::read8(const std::uint16_t address) const noexcept {'
+bus='#include <cstdint>\nextern std::uint8_t gbb_hardware_boot_overlay(std::uint16_t) noexcept;\n'+bus.replace(anchor,anchor+'\n    if (boot_rom_enabled_ && address >= 0x200 && address < 0x900) return ::gbb_hardware_boot_overlay(address);')
+(out/'plain-bus.cpp').write_text(bus)
+bus=bus.replace('#include <utility>','#include <utility>\nnamespace gameboy { void wake_bus(const MemoryBus&, const char*, unsigned=0, unsigned=0) noexcept; bool wake_active() noexcept; }')
+bus=bus.replace('if ((gdma_phase_ != 0 || hdma_active_) && cycles > 1)','if ((gdma_phase_ != 0 || hdma_active_ || wake_active()) && cycles > 1)')
+bus=bus.replace('if (gdma_phase_ != 0 && cycles != 0) tick_gdma(double_speed_ ? 1 : 2);','if (gdma_phase_ != 0 && cycles != 0) tick_gdma(double_speed_ ? 1 : 2);\n    wake_bus(*this,"tick");')
+for a in ['timer_.write_divider();','timer_.write_counter(value);','timer_.write_modulo(value);']:
+ bus=bus.replace(a,a+' wake_bus(*this,"timer_write",address,value);')
+bus=bus.replace('gdma_latch_ = read8(hdma_source_);','gdma_latch_ = read8(hdma_source_); wake_bus(*this,"dma_source_read",hdma_source_,gdma_latch_);')
+bus=bus.replace('ppu_.dma_write_vram(hdma_destination_, gdma_latch_);','ppu_.dma_write_vram(hdma_destination_, gdma_latch_); wake_bus(*this,"dma_vram_write",hdma_destination_,gdma_latch_);')
+(out/'bus.cpp').write_text(bus)
+cpu=(variant/'cpu.cpp').read_text().replace('#include <sstream>','#include <sstream>\nnamespace gameboy { void wake_cpu(const char*, unsigned=0, unsigned=0) noexcept; std::uint8_t wake_read(MemoryBus&,std::uint16_t,std::uint8_t) noexcept; }')
+cpu=cpu.replace('        halted_ = false;\n        stopped_ = false;\n    }','        halted_ = false;\n        stopped_ = false;\n        wake_cpu("halt_exit");\n    }')
+cpu=cpu.replace('    const auto opcode = halt_entry ? read8(bus, registers_.pc) : fetch8(bus);','    wake_cpu("fetch_begin",opcode_address);\n    const auto opcode = halt_entry ? read8(bus, registers_.pc) : fetch8(bus);')
+cpu=cpu.replace('    // A normal DMG timer dispatch','    wake_cpu("irq_ack");\n    // A normal DMG timer dispatch',1)
+a=cpu.index('std::uint8_t Cpu::read8(');b=cpu.index('\nvoid Cpu::write8(',a)
+cpu=cpu[:a]+re.sub(r'\breturn (.*?);',lambda m:'return wake_read(bus, address, '+m[1]+');',cpu[a:b],flags=re.S)+cpu[b:]
+cpu=cpu.replace('bus.cpu_write8(address, value);','wake_cpu("cpu_write_begin",address,value); bus.cpu_write8(address, value); wake_cpu("cpu_write",address,value);')
+cpu=cpu.replace('bus.cpu_write8(registers_.sp, static_cast<std::uint8_t>(registers_.pc));','wake_cpu("cpu_write_begin",registers_.sp,registers_.pc&255); bus.cpu_write8(registers_.sp, static_cast<std::uint8_t>(registers_.pc)); wake_cpu("cpu_write",registers_.sp,registers_.pc&255);')
+(out/'cpu.cpp').write_text(cpu)
+common=['c++','-std=c++17','-O2','-Iinclude','-Iscripts']
+for label,objects in [('observed',[str(out/'cpu.cpp'),str(out/'bus.cpp')]),('unmodified',[str(variant/'cpu.cpp'),str(out/'plain-bus.cpp')])]:
+ subprocess.run(common+[str(r/'bounded-full-boot.cpp')]+objects+[str(r/'libgameboy_core.a'),'-o',str(out/label)],check=True)
+print(name,'bounded full-boot traces compiled',flush=True)

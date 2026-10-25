@@ -14,6 +14,7 @@ an installed release.
 - [Platform builds, packaging and storage](platforms.md)
 - [Original replacement boot firmware and startup options](../firmware/README.md)
 - [Release preparation, publishing and pipeline checks](release-checklist.md)
+- [Parked CGB IO-stack investigation and continuation checkpoint](cgb-io-stack-continuation.md)
 
 Instant startup remains the default. `replacement` and `animated` select
 bundled, original firmware for the chosen hardware model; old DMG-specific

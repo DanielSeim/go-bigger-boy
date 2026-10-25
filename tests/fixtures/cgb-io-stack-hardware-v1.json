@@ -1,0 +1,146 @@
+{
+  "schema": "gbb-owned-io-stack-rom-images-v1",
+  "purpose": "Owned ROM image and instruction identity only; NOT physical observations or expected emulator results",
+  "roms": [
+    {
+      "name": "normal-wram-irq-active",
+      "sha256": "6b6b8fecf8348ee53cfef50ec5739268a3b24a1ec655291500a67277c995a3c9",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-wram-irq-inactive",
+      "sha256": "2bca5dddaf82f4cd4fdd4b21cd574d4aa49a45ac78ecb47b5b0fd3eef4d5d1fd",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-ff55-irq-active",
+      "sha256": "6cd08d6e2ac52051a5dbafb1012d60ddfe96ee7471525625098512b406bb5f12",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-ff55-irq-inactive",
+      "sha256": "fc58180cfe70c58c566eff3e001fb7d43c34967cbc3b5fa3eec05be51c054fd6",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-lcdc-irq-active",
+      "sha256": "e51fc20a4531a0b1d3e0703f6834693540bf580790a87bc5ae11a7f483dab089",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-lcdc-irq-inactive",
+      "sha256": "5e4ea3db237b9148a6a789fa260740316bca58562ca078acf6eead815c5de11c",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-wram-noirq-active",
+      "sha256": "a63fe2e5052e67f3bf65e4930c4afaea885cec07bc7e3e17dc4d187a7008e19f",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-ff55-irq-lcdoff",
+      "sha256": "43c49ba700969943711cc6e965c7d18e21048ab41db360bd89206144c78f3021",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-ff55-software",
+      "sha256": "ca45f39a86e3805c20cf1920dad05266623f2e653b9e20a4e759681d21c95616",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "normal-lcdc-software",
+      "sha256": "219ec52838cd5fae93f02d99d1c653819f742259c3a5aa256e4a48dc71f7ad9d",
+      "return_pc": 425,
+      "div_through_halt_hex": "afe004e0063ef0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-wram-irq-active",
+      "sha256": "07f467465e814ffa9107d979f7a303a481be8fd4eb69024725022a27f88c93aa",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-wram-irq-inactive",
+      "sha256": "bb1083acc935b91a830088ba85a518ef564c5f42c7380d5b580215f99ac2de50",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-ff55-irq-active",
+      "sha256": "50c2fef50d0bf828ff7cc063b0954ef36504990a7fa39b5c77b101f78d5f0c57",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-ff55-irq-inactive",
+      "sha256": "02c27ea4b09a76d8729733d50f597ef38aae7c81b0f480546896065b8e921958",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-lcdc-irq-active",
+      "sha256": "519f69a7e381315383606fc8094f70161b3136ea44ca969e028c21ff8dfbf790",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-lcdc-irq-inactive",
+      "sha256": "8df34308cd728edbaeda2e55ab9adcc97f92fbb1bd92b82394cb39ed3199c93f",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-wram-noirq-active",
+      "sha256": "f9500a1b1d1738b3784f2dfc9c5b0529f6513760d616fa299413b5340b55105a",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-ff55-irq-lcdoff",
+      "sha256": "25107864afd9d47fe5fa6b6b54aed96ab633c58741610e92a59f568a5133df0d",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-ff55-software",
+      "sha256": "1e1224b0c4f66a2a9be7b2138c7690d2bc5b3a3162165d2bc3108ff465786689",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    },
+    {
+      "name": "double-lcdc-software",
+      "sha256": "7de8a470cd19a7763c7ca13a7899cc128d0f90a64390a15463c7d82e2d75ed33",
+      "return_pc": 432,
+      "div_through_halt_hex": "afe004e0063ee0e0053e05e00776",
+      "primary_reads_hex": "f05522fa009022f04022"
+    }
+  ]
+}

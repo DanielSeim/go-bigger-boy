@@ -1,0 +1,22 @@
+from pathlib import Path
+import json
+r=Path('build-cgb-io-stack-physical-review');rows=[]
+for variant in ['baseline','cancel','irq-before-stack']:
+ for model in ['cgb-c','cgb-e']:
+  for speed in ['normal','double']:
+   for case in ['ff55-software','ff55-irq-active','ff55-irq-inactive','lcdc-irq-active']:
+    p=r/'traces'/variant/(speed+'-'+case+'-'+model+'-observed.jsonl')
+    events=[json.loads(s[11:]) for s in p.read_text().splitlines() if s.startswith('TIMER_WAKE ')]
+    first=lambda event,address=None:next((e for e in events if e['event']==event and (address is None or e['address']==address)),None)
+    primary=[e for e in events if e['event']=='cpu_read' and e['address'] in [0xff55,0x9000,0xff40]]
+    # CPU VRAM read is a program operand access in the owned frontend; source
+    # emission covers IO plus ROM reads, so recover the known result separately.
+    snap=json.loads(p.with_suffix('.json').read_text())
+    rows.append(dict(variant=variant,model=model,case=speed+'-'+case,
+      timeline_kind='emulator callbacks, normalized half-dot ticks from DIV-reset opcode acceptance; NOT physical bus timestamps',
+      first_irq=first('irq_recognition'),high_write=first('cpu_write',0xff40 if case=='lcdc-irq-active' else 0xff55),
+      low_write=first('cpu_write',0xff3f if case=='lcdc-irq-active' else 0xff54),
+      first_dma_source=first('dma_source_read'),first_vram_commit=first('dma_vram_write'),first_ff55_read=first('cpu_read',0xff55),
+      observed_primary=snap['values'][:3],observation_guard='observed/repeat/plain/unmodified state hashes and values identical'))
+(r/'trace-summary.json').write_text(json.dumps(dict(rows=rows),indent=2)+'\n')
+print('48 guarded trace summaries; no physical cycle claims')

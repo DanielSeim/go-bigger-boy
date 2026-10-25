@@ -49,7 +49,14 @@ int main(int argc, char **argv) {
     GB_set_turbo_cap(gb, 0);
     if (GB_get_registers(gb)->pc != 0) goto done;
     int handoff = 0, entry = 0, measurement = 0, ready = 0;
-    unsigned ready_frames = 0, raw[3] = {0};
+#ifdef GBB_IO_STACK_OBSERVER
+    enum { record_size = 14 };
+    const char *only = getenv("GBB_IO_STACK_MEASUREMENT_ONLY");
+    int measurement_only = only && !strcmp(only, "1");
+#else
+    enum { record_size = 3 };
+#endif
+    unsigned ready_frames = 0, raw[record_size] = {0};
     uint64_t clocks = 0, measured_at = 0;
     for (unsigned steps = 0; steps < 30000000 && clocks < 120000000; ++steps) {
         unsigned pc = GB_get_registers(gb)->pc;
@@ -58,7 +65,10 @@ int main(int argc, char **argv) {
         if (entry && pc == marker && !measurement) {
             measurement = 1;
             measured_at = clocks;
-            for (unsigned i = 0; i < 3; ++i) raw[i] = GB_read_memory(gb, 0xc000 + i);
+            for (unsigned i = 0; i < record_size; ++i) raw[i] = GB_read_memory(gb, 0xc000 + i);
+#ifdef GBB_IO_STACK_OBSERVER
+            if (measurement_only) break;
+#endif
         }
         clocks += GB_run(gb);
         if (!ready && measurement && GB_read_memory(gb, 0xc010) == 0xd0 &&
@@ -71,10 +81,20 @@ int main(int argc, char **argv) {
     printf("{\"core\":\"sameboy\",\"model\":\"%s\",\"boot\":\"private-full\","
         "\"initial_pc\":0,\"handoff\":%s,\"entry\":%s,\"measurement\":%s,"
         "\"presentation\":%s,\"frames\":%u,\"measurement_clock\":%" PRIu64 ","
-        "\"raw\":[%u,%u,%u],\"rows\":[", argv[3], handoff ? "true" : "false",
+        "\"raw\":[", argv[3], handoff ? "true" : "false",
         entry ? "true" : "false", measurement ? "true" : "false",
         ready && frames >= ready_frames + 2 ? "true" : "false",
-        ready ? frames - ready_frames : 0, measured_at, raw[0], raw[1], raw[2]);
+        ready ? frames - ready_frames : 0, measured_at);
+    for (unsigned i = 0; i < record_size; ++i) printf("%s%u", i ? "," : "", raw[i]);
+#ifdef GBB_IO_STACK_OBSERVER
+    printf("],\"measurement_only\":%s,\"raw_after\":[", measurement_only ? "true" : "false");
+    for (unsigned i = 0; i < record_size; ++i)
+        printf("%s%u", i ? "," : "", GB_read_memory(gb, 0xc000 + i));
+    printf("],\"post_recovery\":[");
+    for (unsigned i = 0; i < 3; ++i)
+        printf("%s%u", i ? "," : "", GB_read_memory(gb, 0xc020 + i));
+#endif
+    printf("],\"rows\":[");
     for (unsigned y = 0; y < 18; ++y) {
         printf("%s\"", y ? "," : "");
         for (unsigned x = 0; x < 20; ++x) {
@@ -84,6 +104,12 @@ int main(int argc, char **argv) {
         putchar('"');
     }
     puts("]}");
+#ifdef GBB_IO_STACK_OBSERVER
+    if (measurement_only) {
+        result = handoff && entry && measurement ? 0 : 3;
+        goto done;
+    }
+#endif
     if (!handoff || !entry || !measurement || !ready || frames < ready_frames + 2) goto done;
     FILE *out = fopen(argv[5], "wb");
     if (!out) goto done;

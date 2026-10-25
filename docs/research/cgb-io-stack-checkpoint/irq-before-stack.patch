@@ -1,0 +1,10 @@
+--- a/src/cpu.cpp
++++ b/src/cpu.cpp
+@@ -683,6 +683,7 @@
+     speed_switch_resume_ = false;
+     halt_bug_ = false;
+     idle(bus, opcode_fetched ? 4 : 8);
++    bus.resume_hblank_dma();
+     --registers_.sp;
+     write8(bus, registers_.sp, static_cast<std::uint8_t>(registers_.pc >> 8));
+     --registers_.sp;

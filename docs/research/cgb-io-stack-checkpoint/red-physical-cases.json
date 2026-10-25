@@ -1,0 +1,1202 @@
+[
+  {
+    "id": "01-N",
+    "model": "cgb-c",
+    "raw": [
+      0,
+      90,
+      145,
+      126,
+      2,
+      131,
+      224,
+      4,
+      15,
+      2,
+      0,
+      253,
+      169,
+      1
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "01-N",
+    "model": "cgb-e",
+    "raw": [
+      0,
+      90,
+      145,
+      126,
+      2,
+      131,
+      224,
+      4,
+      15,
+      2,
+      0,
+      253,
+      169,
+      1
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "02-N",
+    "model": "cgb-c",
+    "raw": [
+      255,
+      0,
+      145,
+      126,
+      2,
+      130,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      169,
+      1
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "02-N",
+    "model": "cgb-e",
+    "raw": [
+      255,
+      0,
+      145,
+      126,
+      2,
+      130,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      169,
+      1
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "03-N",
+    "model": "cgb-c",
+    "raw": [
+      128,
+      0,
+      145,
+      126,
+      2,
+      130,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "03-N",
+    "model": "cgb-e",
+    "raw": [
+      128,
+      0,
+      145,
+      126,
+      2,
+      130,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "04-N",
+    "model": "cgb-c",
+    "raw": [
+      255,
+      90,
+      145,
+      126,
+      2,
+      131,
+      224,
+      4,
+      17,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": false
+    }
+  },
+  {
+    "id": "04-N",
+    "model": "cgb-e",
+    "raw": [
+      255,
+      90,
+      145,
+      126,
+      2,
+      131,
+      224,
+      4,
+      17,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": false
+    }
+  },
+  {
+    "id": "05-N",
+    "model": "cgb-c",
+    "raw": [
+      1,
+      0,
+      1,
+      126,
+      0,
+      128,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "05-N",
+    "model": "cgb-e",
+    "raw": [
+      1,
+      0,
+      1,
+      126,
+      0,
+      128,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "06-N",
+    "model": "cgb-c",
+    "raw": [
+      255,
+      0,
+      1,
+      126,
+      0,
+      128,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "06-N",
+    "model": "cgb-e",
+    "raw": [
+      255,
+      0,
+      1,
+      126,
+      0,
+      128,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "07-N",
+    "model": "cgb-c",
+    "raw": [
+      0,
+      90,
+      145,
+      126,
+      2,
+      131,
+      228,
+      4,
+      14,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "07-N",
+    "model": "cgb-e",
+    "raw": [
+      0,
+      90,
+      145,
+      126,
+      2,
+      131,
+      228,
+      4,
+      14,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "08-N",
+    "model": "cgb-c",
+    "raw": [
+      128,
+      90,
+      1,
+      126,
+      0,
+      128,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "08-N",
+    "model": "cgb-e",
+    "raw": [
+      128,
+      90,
+      1,
+      126,
+      0,
+      128,
+      224,
+      4,
+      13,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "09-N",
+    "model": "cgb-c",
+    "raw": [
+      128,
+      90,
+      145,
+      126,
+      2,
+      131,
+      228,
+      4,
+      17,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "09-N",
+    "model": "cgb-e",
+    "raw": [
+      128,
+      90,
+      145,
+      126,
+      2,
+      131,
+      228,
+      4,
+      17,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "10-N",
+    "model": "cgb-c",
+    "raw": [
+      0,
+      90,
+      1,
+      126,
+      0,
+      128,
+      228,
+      4,
+      17,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "10-N",
+    "model": "cgb-e",
+    "raw": [
+      0,
+      90,
+      1,
+      126,
+      0,
+      128,
+      228,
+      4,
+      17,
+      2,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "11-D",
+    "model": "cgb-c",
+    "raw": [
+      0,
+      90,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      17,
+      3,
+      0,
+      253,
+      176,
+      1
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "11-D",
+    "model": "cgb-e",
+    "raw": [
+      0,
+      90,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      17,
+      3,
+      0,
+      253,
+      176,
+      1
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "12-D",
+    "model": "cgb-c",
+    "raw": [
+      255,
+      0,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      176,
+      1
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "12-D",
+    "model": "cgb-e",
+    "raw": [
+      255,
+      0,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      176,
+      1
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "13-D",
+    "model": "cgb-c",
+    "raw": [
+      128,
+      0,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "13-D",
+    "model": "cgb-e",
+    "raw": [
+      128,
+      0,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "14-D",
+    "model": "cgb-c",
+    "raw": [
+      255,
+      90,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      21,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": false
+    }
+  },
+  {
+    "id": "14-D",
+    "model": "cgb-e",
+    "raw": [
+      255,
+      90,
+      145,
+      254,
+      1,
+      128,
+      224,
+      4,
+      21,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": false
+    }
+  },
+  {
+    "id": "15-D",
+    "model": "cgb-c",
+    "raw": [
+      1,
+      0,
+      1,
+      254,
+      0,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "15-D",
+    "model": "cgb-e",
+    "raw": [
+      1,
+      0,
+      1,
+      254,
+      0,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "16-D",
+    "model": "cgb-c",
+    "raw": [
+      255,
+      0,
+      1,
+      254,
+      0,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "16-D",
+    "model": "cgb-e",
+    "raw": [
+      255,
+      0,
+      1,
+      254,
+      0,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      0,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "17-D",
+    "model": "cgb-c",
+    "raw": [
+      0,
+      90,
+      145,
+      254,
+      1,
+      128,
+      228,
+      4,
+      16,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "17-D",
+    "model": "cgb-e",
+    "raw": [
+      0,
+      90,
+      145,
+      254,
+      1,
+      128,
+      228,
+      4,
+      16,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "18-D",
+    "model": "cgb-c",
+    "raw": [
+      128,
+      90,
+      1,
+      254,
+      0,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "18-D",
+    "model": "cgb-e",
+    "raw": [
+      128,
+      90,
+      1,
+      254,
+      0,
+      128,
+      224,
+      4,
+      13,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "19-D",
+    "model": "cgb-c",
+    "raw": [
+      128,
+      90,
+      145,
+      254,
+      1,
+      128,
+      228,
+      4,
+      19,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "19-D",
+    "model": "cgb-e",
+    "raw": [
+      128,
+      90,
+      145,
+      254,
+      1,
+      128,
+      228,
+      4,
+      19,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": false,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "20-D",
+    "model": "cgb-c",
+    "raw": [
+      0,
+      90,
+      1,
+      254,
+      0,
+      128,
+      228,
+      4,
+      19,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  },
+  {
+    "id": "20-D",
+    "model": "cgb-e",
+    "raw": [
+      0,
+      90,
+      1,
+      254,
+      0,
+      128,
+      228,
+      4,
+      19,
+      3,
+      0,
+      253,
+      204,
+      204
+    ],
+    "post_recovery": [
+      90,
+      0,
+      0
+    ],
+    "agreement": {
+      "primary": true,
+      "key1": true,
+      "post": null
+    }
+  }
+]

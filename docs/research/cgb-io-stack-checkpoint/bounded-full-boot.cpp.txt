@@ -1,0 +1,49 @@
+// Read-only research frontend; private access changes no object layout or state.
+#include <bits/stdc++.h>
+#define private public
+#include "gameboy/emulator.hpp"
+#undef private
+#include "cgb_phase_trace.h"
+static std::vector<std::uint8_t> extended_boot;
+std::uint8_t gbb_hardware_boot_overlay(std::uint16_t a) noexcept {return extended_boot.at(a);}
+static gameboy::Emulator* emu;
+static bool plain, armed, done;
+static unsigned records, opcode=256, instruction_pc, arm_pc;
+static std::uint64_t origin, step_origin;
+static void emit(const char* event,unsigned address=0,unsigned value=0) noexcept {
+ if(plain||!armed||records>=8192)return;const auto& e=*emu;const auto& b=e.bus();
+ if(b.debug_normalized_clocks()>origin+4096)return;
+ static std::array<unsigned,10> last{};
+ std::array<unsigned,10> now{b.timer_.counter_,b.timer_.reload_delay_,b.timer_.reload_happened_,b.read8(0xff0f),b.gdma_phase_,b.gdma_byte_,b.hdma_blocks_remaining_,b.debug_ppu_mode(),b.debug_ppu_scanline(),b.hdma_resume_pending_};
+ if(!std::strcmp(event,"tick")&&now==last)return;last=now;++records;
+ std::fprintf(stderr,"TIMER_WAKE {\"event\":\"%s\",\"clock\":%llu,\"relative\":%llu,\"cpu_total\":%llu,\"pc\":%u,\"instruction_pc\":%u,\"opcode\":%u,\"sp\":%u,\"halt\":%u,\"halt_entry\":%u,\"stop\":%u,\"speed\":%u,\"ly\":%u,\"physical_ly\":%u,\"dot\":%u,\"mode\":%u,\"div\":%u,\"tima\":%u,\"tma\":%u,\"tac\":%u,\"reload_delay\":%u,\"reload_lock\":%u,\"if\":%u,\"ie\":%u,\"ime\":%u,\"halt_context\":%u,\"physical_mode\":%u,\"hdma_active\":%u,\"blocks\":%u,\"phase\":%u,\"dma_ticks\":%u,\"dma_byte\":%u,\"address\":%u,\"value\":%u}\n",event,(unsigned long long)b.debug_normalized_clocks(),(unsigned long long)(b.debug_normalized_clocks()-origin),(unsigned long long)e.cpu().total_cycles(),e.cpu().registers().pc,instruction_pc,opcode,e.cpu().registers().sp,e.cpu().halted(),e.cpu_.halt_entry_pending_,e.cpu().stopped(),b.double_speed(),b.read8(0xff44),b.debug_ppu_scanline(),b.debug_ppu_dot(),b.debug_ppu_mode(),b.timer_.divider_counter_,b.read8(0xff05),b.read8(0xff06),b.read8(0xff07),b.timer_.reload_delay_,b.timer_.reload_happened_,b.read8(0xff0f),b.read8(0xffff),e.cpu().interrupts_enabled(),b.hdma_resume_pending_,b.ppu_.stat_mode_,b.hdma_active_,b.hdma_blocks_remaining_,b.gdma_phase_,b.gdma_ticks_,b.gdma_byte_,address,value);
+}
+namespace gameboy {
+bool wake_active() noexcept {return armed;}
+void wake_bus(const MemoryBus&,const char* event,unsigned a,unsigned v) noexcept {if(emu)emit(event,a,v);}
+void wake_cpu(const char* event,unsigned a,unsigned v) noexcept {if(emu)emit(event,a,v);}
+std::uint8_t wake_read(MemoryBus&,std::uint16_t a,std::uint8_t v) noexcept {if(a>=0xff00)emit("cpu_read",a,v);if((a>=0x150&&a<0x300)||a==0x50)emit("program_read",a,v);return v;}
+}
+static void instruction(void*,std::uint16_t pc,std::uint8_t op) noexcept {
+ opcode=op;instruction_pc=pc;if(pc==arm_pc&&!armed){armed=true;origin=emu->bus().debug_normalized_clocks();}
+ emit("executed_opcode",pc,op);if(op==0x40)done=true;
+}
+static void irq(void*,std::uint16_t pc,std::uint8_t pending,bool prefetched) noexcept {emit("irq_recognition",pc,pending|(prefetched?128:0));}
+int main(int argc,char** argv){
+ if(argc<4||argc>5)return 2;plain=argc==5;
+ std::ifstream f(argv[1],std::ios::binary);std::vector<std::uint8_t> rom{std::istreambuf_iterator<char>{f},{}};
+ if(rom.size()!=32768)return 2;
+ const std::array<std::uint8_t,5> needle{0xaf,0xe0,4,0xe0,6};auto at=std::search(rom.begin()+0x150,rom.begin()+0x300,needle.begin(),needle.end());if(at==rom.begin()+0x300)return 2;arm_pc=static_cast<unsigned>(at-rom.begin()+1);
+ gameboy::Emulator e{gameboy::Cartridge{rom},std::string(argv[3])=="cgb-c"?gameboy::HardwareModel::cgb_c:gameboy::HardwareModel::cgb_e,gameboy::BootRomMode::replacement};emu=&e;
+ std::ifstream bf(argv[2],std::ios::binary);extended_boot={std::istreambuf_iterator<char>{bf},{}};
+ if(extended_boot.size()!=2304)return 2;
+ gameboy::DiagnosticBootRom first{};std::copy_n(extended_boot.begin(),first.size(),first.begin());e.bus().install_boot_rom(first);
+ e.debug_set_cpu_instruction_observer(instruction,nullptr);e.cpu_.debug_set_interrupt_observer(irq,nullptr);
+ while(!done&&e.bus().debug_normalized_clocks()<150000000&&(!armed||e.bus().debug_normalized_clocks()<origin+4096)){
+  opcode=256;step_origin=e.bus().debug_normalized_clocks();emit("step_begin");auto n=e.step();emit("step_end",0,n);
+  if(e.frame_ready()){e.consume_frame();(void)e.take_audio_samples();}
+ }
+ if(!armed||records>=8192)return 3;const auto s=e.save_state(); std::fprintf(stderr,"BOUNDARY_END completed=%u halted=%u pc=%u cpu_total=%llu relative=%llu\n",done,e.cpu().halted(),e.cpu().registers().pc,(unsigned long long)e.cpu().total_cycles(),(unsigned long long)(e.bus().debug_normalized_clocks()-origin));
+ std::printf("{\"clock\":%llu,\"cpu_total\":%llu,\"state_hash\":%llu,\"values\":[",(unsigned long long)e.bus().debug_normalized_clocks(),(unsigned long long)e.cpu().total_cycles(),(unsigned long long)cgb_phase_hash(s.data(),s.size()));
+ for(unsigned i=0;i<32;++i)std::printf("%s%u",i?",":"",e.bus().read8(0xc000+i));std::puts("]}");
+}

@@ -1,0 +1,185 @@
+FFFFFFFFFFFFFFFFFFFF..
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='03-N', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 03-N: [128, 0, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='03-N', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 03-N: [128, 0, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='04-N', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 04-N: [255, 90, 145] != physical {'ff55': 255, 'cpu_read_vram_9000': 0, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='04-N', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 04-N: [255, 90, 145] != physical {'ff55': 255, 'cpu_read_vram_9000': 0, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='05-N', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 05-N: [1, 0, 1] != physical {'ff55': 0, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='05-N', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 05-N: [1, 0, 1] != physical {'ff55': 0, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='08-N', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 08-N: [128, 90, 1] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='08-N', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 08-N: [128, 90, 1] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='09-N', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 09-N: [128, 90, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='09-N', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 09-N: [128, 90, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='13-D', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 13-D: [128, 0, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='13-D', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 13-D: [128, 0, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='14-D', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 14-D: [255, 90, 145] != physical {'ff55': 255, 'cpu_read_vram_9000': 0, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='14-D', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 14-D: [255, 90, 145] != physical {'ff55': 255, 'cpu_read_vram_9000': 0, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='15-D', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 15-D: [1, 0, 1] != physical {'ff55': 0, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='15-D', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 15-D: [1, 0, 1] != physical {'ff55': 0, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='18-D', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 18-D: [128, 90, 1] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='18-D', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 18-D: [128, 90, 1] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 1}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='19-D', model='cgb-c')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 19-D: [128, 90, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+======================================================================
+FAIL: test_all_twenty_physical_observations (__main__.PhysicalIOStack.test_all_twenty_physical_observations) (case='19-D', model='cgb-e')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/danie/git/gameboy-writable/tests/cgb_io_stack_physical_tests.py", line 87, in test_all_twenty_physical_observations
+    self.assertTrue(checks['primary'], f"{record['display_id']}: {observed['raw'][:3]} != physical {record['primary']}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 19-D: [128, 90, 145] != physical {'ff55': 129, 'cpu_read_vram_9000': 90, 'lcdc': 145}
+
+----------------------------------------------------------------------
+Ran 3 tests in 9.167s
+
+FAILED (failures=20)

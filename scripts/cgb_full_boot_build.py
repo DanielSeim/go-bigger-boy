@@ -15,6 +15,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--core-build', type=Path, required=True)
     p.add_argument('--output-dir', type=Path, required=True)
+    p.add_argument('--io-stack', action='store_true', help='fourteen-byte IO-stack observer protocol')
     a = p.parse_args()
     root = Path(__file__).resolve().parents[1]
     library = a.core_build.resolve() / 'libgameboy_core.a'
@@ -30,9 +31,10 @@ def main():
     overlay = a.output_dir / 'memory_bus_full_boot.cpp'
     overlay.write_text(source)
     subprocess.run(['c++', '-std=c++17', '-O2', '-DGBB_FULL_BOOT_OVERLAY',
+                    *(['-DGBB_IO_STACK_OBSERVER'] if a.io_stack else []),
                     '-I' + str(root / 'include'), '-I' + str(root / 'src'),
                     str(root / 'scripts/gbb_cgb_hardware_boot.cpp'), str(overlay),
-                    str(library), '-o', str(a.output_dir / 'gbb_cgb_full_boot')], check=True)
+                    str(library), '-o', str(a.output_dir / ('gbb_cgb_io_stack_boot' if a.io_stack else 'gbb_cgb_full_boot'))], check=True)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,2723 @@
+{
+  "schema": "gbb-io-stack-physical-before-after-v1",
+  "physical_evidence_sha256": "53a1de2ab5389f715f2e93127bd5a070aa6354f8845b5d1d9c71ceab1541e27b",
+  "original_photographs_available_here": false,
+  "physical_revision": "unknown",
+  "executed_binary_identity_independently_verified": false,
+  "profiles": "C/E software primary triplets agree; unknown physical revision",
+  "source_reports": {
+    "gbb_before": "a5638a0d47a005746d68c5a76a1f81f1f7217895109deeb295a763794a7de9ed",
+    "gbb_after": "8e94b042021dc2d21dadb8fc6aec69667bccc45f3236064383397368ad4dd1eb",
+    "sameboy": "11e6af2c04a1bb57eb82ea09fb9f1c01761e9b880036e36ee06e55bc6723de2d"
+  },
+  "records": [
+    {
+      "display_id": "01-N",
+      "scenario": "normal-wram-irq-active",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-wram-irq-active.gbc",
+        "sha256": "6b6b8fecf8348ee53cfef50ec5739268a3b24a1ec655291500a67277c995a3c9",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121416.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "02-N",
+      "scenario": "normal-wram-irq-inactive",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-wram-irq-inactive.gbc",
+        "sha256": "2bca5dddaf82f4cd4fdd4b21cd574d4aa49a45ac78ecb47b5b0fd3eef4d5d1fd",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121437.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 255,
+        "cpu_read_vram_9000": 0,
+        "lcdc": 145
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "03-N",
+      "scenario": "normal-ff55-irq-active",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-ff55-irq-active.gbc",
+        "sha256": "6cd08d6e2ac52051a5dbafb1012d60ddfe96ee7471525625098512b406bb5f12",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121133.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 129,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            128,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            128,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            90,
+            90
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            90,
+            90
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "04-N",
+      "scenario": "normal-ff55-irq-inactive",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-ff55-irq-inactive.gbc",
+        "sha256": "fc58180cfe70c58c566eff3e001fb7d43c34967cbc3b5fa3eec05be51c054fd6",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121158.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 255,
+        "cpu_read_vram_9000": 0,
+        "lcdc": 145
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": [
+        0,
+        90,
+        90
+      ],
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            90,
+            90
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": true
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            90,
+            90
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": true
+          }
+        }
+      }
+    },
+    {
+      "display_id": "05-N",
+      "scenario": "normal-lcdc-irq-active",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-lcdc-irq-active.gbc",
+        "sha256": "e51fc20a4531a0b1d3e0703f6834693540bf580790a87bc5ae11a7f483dab089",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121312.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 1
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "06-N",
+      "scenario": "normal-lcdc-irq-inactive",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-lcdc-irq-inactive.gbc",
+        "sha256": "5e4ea3db237b9148a6a789fa260740316bca58562ca078acf6eead815c5de11c",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121335.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 255,
+        "cpu_read_vram_9000": 0,
+        "lcdc": 1
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "07-N",
+      "scenario": "normal-wram-noirq-active",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-wram-noirq-active.gbc",
+        "sha256": "a63fe2e5052e67f3bf65e4930c4afaea885cec07bc7e3e17dc4d187a7008e19f",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121503.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "08-N",
+      "scenario": "normal-ff55-irq-lcdoff",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-ff55-irq-lcdoff.gbc",
+        "sha256": "43c49ba700969943711cc6e965c7d18e21048ab41db360bd89206144c78f3021",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121223.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 129,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 1
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            128,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            128,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "09-N",
+      "scenario": "normal-ff55-software",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-ff55-software.gbc",
+        "sha256": "ca45f39a86e3805c20cf1920dad05266623f2e653b9e20a4e759681d21c95616",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121248.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 129,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            128,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            128,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "10-N",
+      "scenario": "normal-lcdc-software",
+      "speed": "normal",
+      "intended_rom": {
+        "filename": "normal-lcdc-software.gbc",
+        "sha256": "219ec52838cd5fae93f02d99d1c653819f742259c3a5aa256e4a48dc71f7ad9d",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121356.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 1
+      },
+      "key1": 126,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "11-D",
+      "scenario": "double-wram-irq-active",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-wram-irq-active.gbc",
+        "sha256": "07f467465e814ffa9107d979f7a303a481be8fd4eb69024725022a27f88c93aa",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120954.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "12-D",
+      "scenario": "double-wram-irq-inactive",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-wram-irq-inactive.gbc",
+        "sha256": "bb1083acc935b91a830088ba85a518ef564c5f42c7380d5b580215f99ac2de50",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121024.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 255,
+        "cpu_read_vram_9000": 0,
+        "lcdc": 145
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "13-D",
+      "scenario": "double-ff55-irq-active",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-ff55-irq-active.gbc",
+        "sha256": "50c2fef50d0bf828ff7cc063b0954ef36504990a7fa39b5c77b101f78d5f0c57",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120629.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 129,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            128,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            128,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            90
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            90
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "14-D",
+      "scenario": "double-ff55-irq-inactive",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-ff55-irq-inactive.gbc",
+        "sha256": "02c27ea4b09a76d8729733d50f597ef38aae7c81b0f480546896065b8e921958",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120658.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 255,
+        "cpu_read_vram_9000": 0,
+        "lcdc": 145
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": [
+        0,
+        0,
+        90
+      ],
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": false
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            90
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": true
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            145
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            90
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": true
+          }
+        }
+      }
+    },
+    {
+      "display_id": "15-D",
+      "scenario": "double-lcdc-irq-active",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-lcdc-irq-active.gbc",
+        "sha256": "519f69a7e381315383606fc8094f70161b3136ea44ca969e028c21ff8dfbf790",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120823.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 1
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            1,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "16-D",
+      "scenario": "double-lcdc-irq-inactive",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-lcdc-irq-inactive.gbc",
+        "sha256": "8df34308cd728edbaeda2e55ab9adcc97f92fbb1bd92b82394cb39ed3199c93f",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120846.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 255,
+        "cpu_read_vram_9000": 0,
+        "lcdc": 1
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            255,
+            0,
+            1
+          ],
+          "software_post_raw": [
+            0,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "17-D",
+      "scenario": "double-wram-noirq-active",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-wram-noirq-active.gbc",
+        "sha256": "f9500a1b1d1738b3784f2dfc9c5b0529f6513760d616fa299413b5340b55105a",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_121052.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "18-D",
+      "scenario": "double-ff55-irq-lcdoff",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-ff55-irq-lcdoff.gbc",
+        "sha256": "25107864afd9d47fe5fa6b6b54aed96ab633c58741610e92a59f568a5133df0d",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120724.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 129,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 1
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            128,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            128,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "19-D",
+      "scenario": "double-ff55-software",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-ff55-software.gbc",
+        "sha256": "1e1224b0c4f66a2a9be7b2138c7690d2bc5b3a3162165d2bc3108ff465786689",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120758.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 129,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 145
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            128,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            128,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": false,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            129,
+            90,
+            145
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    },
+    {
+      "display_id": "20-D",
+      "scenario": "double-lcdc-software",
+      "speed": "double",
+      "intended_rom": {
+        "filename": "double-lcdc-software.gbc",
+        "sha256": "7de8a470cd19a7763c7ca13a7899cc128d0f90a64390a15463c7d82e2d75ed33",
+        "local_suite_hash_verified": true,
+        "executed_binary_identity_independently_verified": false
+      },
+      "photograph": {
+        "filename": "20261025_120912.jpg",
+        "sha256": null,
+        "independently_inspected": false,
+        "original_archived_here": false
+      },
+      "primary": {
+        "ff55": 0,
+        "cpu_read_vram_9000": 90,
+        "lcdc": 1
+      },
+      "key1": 254,
+      "measurement_done": true,
+      "reported_photographed_runs": 1,
+      "cold_launch_verified": false,
+      "post_raw_sequence": null,
+      "gbb_before": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "gbb_after": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      },
+      "sameboy": {
+        "cgb-c": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        },
+        "cgb-e": {
+          "software_primary": [
+            0,
+            90,
+            1
+          ],
+          "software_post_raw": [
+            90,
+            0,
+            0
+          ],
+          "agreement": {
+            "primary": true,
+            "key1": true,
+            "post": null
+          }
+        }
+      }
+    }
+  ]
+}

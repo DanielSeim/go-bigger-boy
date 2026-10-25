@@ -1,0 +1,421 @@
+diff --git a/scripts/cgb_phase_probe.py b/scripts/cgb_phase_probe.py
+index f31bfc3..c775d18 100644
+--- a/scripts/cgb_phase_probe.py
++++ b/scripts/cgb_phase_probe.py
+@@ -21 +21 @@ CLOCK_LIMIT = 150000000
+-def capture(adapter, rom, boot, model, plain=False, stat_window=False):
++def capture(adapter, rom, boot, model, plain=False, stat_window=False, switch_window=False):
+@@ -23 +23 @@ def capture(adapter, rom, boot, model, plain=False, stat_window=False):
+-               (['--stat-window'] if stat_window else []))
++               (['--stat-window'] if stat_window else []) + (['--switch-window'] if switch_window else []))
+@@ -46 +46 @@ def capture(adapter, rom, boot, model, plain=False, stat_window=False):
+-                                          'vector_step_begin', 'cpu_write')):
++                                          'vector_step_begin', 'cpu_write', 'suspension_sample', 'cpu_bus_read')):
+@@ -51 +51 @@ def capture(adapter, rom, boot, model, plain=False, stat_window=False):
+-def compare(adapter, rom, boot, model, output, core, stat_window=False):
++def compare(adapter, rom, boot, model, output, core, stat_window=False, switch_window=False):
+@@ -54 +54 @@ def compare(adapter, rom, boot, model, output, core, stat_window=False):
+-        data, events, stderr = capture(adapter, rom, boot, model, plain, stat_window)
++        data, events, stderr = capture(adapter, rom, boot, model, plain, stat_window, switch_window)
+@@ -72,0 +73 @@ def main():
++    p.add_argument('--switch-window', action='store_true', help='bounded divider samples during CPU suspension')
+@@ -81 +82 @@ def main():
+-        captures = {core: compare(adapter, a.rom, boot, a.model, a.output, core, a.stat_window)
++        captures = {core: compare(adapter, a.rom, boot, a.model, a.output, core, a.stat_window, a.switch_window)
+diff --git a/scripts/gbb_cgb_phase_trace.cpp b/scripts/gbb_cgb_phase_trace.cpp
+index 4c9815c..07b1c39 100644
+--- a/scripts/gbb_cgb_phase_trace.cpp
++++ b/scripts/gbb_cgb_phase_trace.cpp
+@@ -3 +3 @@
+-// ROM OWNED_BOOT cgb-c|cgb-e [--plain] [--stat-window].
++// ROM OWNED_BOOT cgb-c|cgb-e [--plain] [--stat-window] [--switch-window].
+@@ -43,2 +43,2 @@ int main(int argc,char** argv) {
+-    if(argc<4||argc>6)return 2;
+-    bool plain=false,stat_window=false;
++    if(argc<4||argc>7)return 2;
++    bool plain=false,stat_window=false,switch_window=false;
+@@ -47,0 +48 @@ int main(int argc,char** argv) {
++        else if(std::string_view(argv[i])=="--switch-window"&&!switch_window)switch_window=true;
+@@ -67,0 +69,4 @@ int main(int argc,char** argv) {
++            if(!c.plain&&switch_window&&remaining&&
++               (remaining==131084||remaining%32768==0||remaining<=16)){
++                auto s=c.before;s.event="suspension_sample";emit(c,s);
++            }
+diff --git a/scripts/sameboy_cgb_phase_trace.c b/scripts/sameboy_cgb_phase_trace.c
+index 953765d..66e8ddb 100644
+--- a/scripts/sameboy_cgb_phase_trace.c
++++ b/scripts/sameboy_cgb_phase_trace.c
+@@ -4 +4 @@
+- * ROM OWNED_BOOT cgb-c|cgb-e [--plain] [--stat-window].
++ * ROM OWNED_BOOT cgb-c|cgb-e [--plain] [--stat-window] [--switch-window].
+@@ -18 +18 @@ static unsigned count,switches,epochs;
+-static bool plain,overflow,finished,executed,in_run,stat_window,stat_active;
++static bool plain,overflow,finished,executed,in_run,stat_window,stat_active,switch_window;
+@@ -42,0 +43,14 @@ static void instruction(GB_gameboy_t* g,uint16_t pc,uint8_t op) {
++static uint8_t read_memory(GB_gameboy_t* g,uint16_t address,uint8_t value) {
++    /* Observe the value already computed by the reference; never perform a
++     * second bus read or force its deferred PPU to synchronize. */
++    if(in_run&&executed&&(executed_op==0x1a||executed_op==0xf0)&&
++       (address==0xff44||address==0xff41||address==0xff04||address==0xff05||
++        address==0xff4d||address==0xff0f)){
++        const GB_registers_t* r=GB_get_registers(g);
++        if(r->hl>=0xc000&&r->hl<0xd000){
++            CgbPhaseEvent e=snapshot(g,"cpu_bus_read");
++            e.pc=executed_pc;e.address=address;e.value=value;emit(e);
++        }
++    }
++    return value;
++}
+@@ -49 +63 @@ int main(int argc,char** argv) {
+-    if(argc<4||argc>6)return 2;
++    if(argc<4||argc>7)return 2;
+@@ -52,0 +67 @@ int main(int argc,char** argv) {
++        else if(!strcmp(argv[i],"--switch-window")&&!switch_window)switch_window=true;
+@@ -64,0 +80 @@ int main(int argc,char** argv) {
++    if(!plain&&switch_window)GB_set_read_memory_callback(g,read_memory);
+@@ -70,0 +87,4 @@ int main(int argc,char** argv) {
++        if(!plain&&switch_window&&remaining>0&&
++           (remaining%32768==0||remaining<=16)){
++            CgbPhaseEvent e=before;e.event="suspension_sample";emit(e);
++        }
+diff --git a/tests/cgb_phase_probe_tests.py b/tests/cgb_phase_probe_tests.py
+index fd629f0..8ec1492 100644
+--- a/tests/cgb_phase_probe_tests.py
++++ b/tests/cgb_phase_probe_tests.py
+@@ -13,0 +14 @@ import cgb_hblank_phase_probe as hblank
++import cgb_three_switch_probe as three
+@@ -32,0 +34,42 @@ class PhaseProbe(unittest.TestCase):
++    def test_reduced_hardware_witness_and_suspension_observer(self):
++        with tempfile.TemporaryDirectory() as directory:
++            out = Path(directory); boot = out / 'boot.bin'; boot.write_bytes(probe.anchor.owned_boot())
++            image = out / 'three.gbc'; image.write_bytes(three.probe_rom())
++            for model in ('cgb-c', 'cgb-e'):
++                observed, events, _ = probe.capture(ADAPTER, image, boot, model, switch_window=True)
++                plain, _, _ = probe.capture(ADAPTER, image, boot, model, True, switch_window=True)
++                self.assertEqual(observed, plain)
++                self.assertEqual(len([e for e in events if e['event'] == 'stop_entry']), 3)
++                reads = [e for e in events if e['event'] == 'cpu_read']
++                self.assertEqual(len(reads), 2)
++                self.assertEqual(reads[1]['clock_8mhz'] - reads[0]['clock_8mhz'], 868)
++                # The unresolved LY byte is deliberately not pinned as correct.
++                self.assertTrue(all(e['ie'] == 0 for e in events))
++                if model == 'cgb-e':
++                    samples = [e for e in events if e['event'] == 'suspension_sample']
++                    self.assertTrue(samples)
++                    self.assertLess(len(samples), 32)
++                    for switch in (1, 2, 3):
++                        start = next(e for e in events if e['event'] == 'stop_step_end' and e['switch'] == switch)
++                        paused = [e for e in samples if e['switch'] == switch]
++                        self.assertTrue(paused)
++                        for sample in paused:
++                            self.assertEqual(sample['pc'], start['pc'])
++                            ticks = sample['clock_8mhz'] - start['clock_8mhz']
++                            dots = ((sample['physical_ly'] * 456 + sample['dot']) -
++                                    (start['physical_ly'] * 456 + start['dot'])) % 70224
++                            # LCD startup's first line is four dots shorter;
++                            # subsequent physical lines have 456 dots.
++                            startup_wrap = 4 if switch == 1 and ticks // 2 >= 452 - start['dot'] else 0
++                            self.assertEqual(dots, (ticks // 2 + startup_wrap) % 70224)
++                            scale = 1 if sample['key1'] & 128 else 2
++                            self.assertEqual(ticks, (sample['cpu_t'] - start['cpu_t']) * scale)
++
++    def test_reduction_rejects_ambiguous_or_unbounded_inputs(self):
++        for kwargs in ({'switches': True}, {'switches': 4}, {'tac': 5}, {'delay_delta': 2}, {'lcd': 1}):
++            with self.assertRaises(ValueError): three.probe_rom(**kwargs)
++        for value in (True, 8, 458754):
++            with self.assertRaises(ValueError): three.delay(value)
++        with self.assertRaises(StopIteration): three.read_signature([])
++        with self.assertRaises(ValueError): three.read_signature([dict(event='stop_entry', switch=1, clock_8mhz=0)])
++
+--- /dev/null
++++ b/scripts/cgb_three_switch_probe.py
+@@ -0,0 +1,161 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""Reduced AGE three-switch research witness, not a new hardware qualification.
++
++Independently assembled from instruction schedules. AGE's original row 16
++(zero based), samples 0/1, supplies the expected bytes. Its preceding tests,
++graphics, result compaction and delay implementation are not included.
++No reference-emulator implementation is used. A hardware mismatch exits 1;
++incomplete, changed or non-repeatable observations exit 2.
++"""
++import argparse
++import hashlib
++import json
++from pathlib import Path
++import subprocess
++
++import cgb_phase_probe as phase
++from cgb_lcd_bus_phase_probe import checksum
++
++AGE_COMMIT = '1f5bc10e2cb60b86c19f8d0287ff78f410c4f639'
++AGE_SOURCE = f'https://github.com/c-sp/age-test-roms/blob/{AGE_COMMIT}/src/lcd-align-ly/lcd-align-ly.inc'
++EXPECTED = [0, 0]
++EXPECTED_ROW = [0, 0, 0, 2, 0x80, 0x98, 0, 0]
++
++
++def delay(machine_cycles):
++    """LD BC,n; DEC BC/LD A,B/OR C/JR NZ: 7*n+2 machine cycles."""
++    if type(machine_cycles) is not int or not 9 <= machine_cycles <= 458753:
++        raise ValueError('delay outside bounded 16-bit loop')
++    count, padding = divmod(machine_cycles - 2, 7)
++    return bytes((0x01, count & 255, count >> 8)) + bytes.fromhex('0b 78 b1 20 fb') + bytes(padding)
++
++
++def probe_rom(*, switches=3, reset_div=False, lcd=True, tac=0, delay_delta=0,
++              full_row=False, register=0xff44):
++    if (type(switches) is not int or switches not in (1, 2, 3) or
++            type(reset_div) is not bool or type(lcd) is not bool or
++            type(tac) is not int or tac not in (0, 4) or
++            type(delay_delta) is not int or delay_delta not in (-1, 0, 1) or
++            type(full_row) is not bool or type(register) is not int or
++            register not in (0xff44, 0xff04, 0xff05, 0xff4d, 0xff41, 0xff0f)):
++        raise ValueError('invalid bounded control')
++    rom = bytearray(phase.anchor.probe_rom())
++    # DI, known stack, LCD off, IE/STAT/LYC/TAC/TIMA off. IF=1 is pending
++    # throughout the original failing block too, with IE=0 and IME disabled.
++    code = bytearray.fromhex('f3 31 fe ff af e0 40 ea ff ff e0 41 e0 45 e0 07 e0 05 e0 26 '
++                             '3e 01 e0 0f 21 00 c0')
++    code += bytes((0x11, register & 255, register >> 8))
++    if reset_div:
++        code += bytes.fromhex('af e0 04')
++    code += bytes((0x3e, tac, 0xe0, 0x07))
++    if lcd:
++        code += bytes.fromhex('3e 81 e0 40')
++    # AGE's public procedure: release JOYP, prepare KEY1, execute STOP 0.
++    # No extra NOP is executed between switches; the zero is STOP's operand.
++    for _ in range(switches):
++        code += bytes.fromhex('3e 30 e0 00 3e 01 e0 4d 10 00')
++    # Original row: TEST 3,(456*41-72)/2, followed by CALL timed reads.
++    code += delay((456 * 41 - 72) // 2 + delay_delta)
++    code += bytes.fromhex('cd 00 03 c3 00 70')
++    rom[0x150:0x150 + len(code)] = code
++    # First sample, store, 213 M-cycles, second sample and store. Preserve
++    # the original read schedule exactly, including CALL and LD [HL+],A.
++    reads = bytearray.fromhex('1a 22') + bytes(454 // 2 - 14) + bytes.fromhex('1a 22')
++    if full_row:
++        for m in (224, 224, 224 + 228 * 140, 224 + 228 * 8, 224, 224):
++            reads += delay(m) + bytes.fromhex('1a 22')
++    reads += bytes.fromhex('c9')
++    rom[0x300:0x300 + len(reads)] = reads
++    return checksum(rom)
++
++
++def controls():
++    return [('three', {}), ('full-row', dict(full_row=True)), ('reset-div', dict(reset_div=True)),
++            ('timer-enabled', dict(tac=4)), ('lcd-off', dict(lcd=False)),
++            ('one-switch', dict(switches=1)), ('two-switches', dict(switches=2)),
++            ('read-minus-one-m', dict(delay_delta=-1)),
++            ('read-plus-one-m', dict(delay_delta=1)),
++            ('div-readback', dict(register=0xff04)),
++            ('tima-readback', dict(register=0xff05, tac=4)),
++            ('key1-readback', dict(register=0xff4d)),
++            ('stat-readback', dict(register=0xff41)),
++            ('if-readback', dict(register=0xff0f))]
++
++
++def read_signature(events, first_switch=1, destination=0xc000, count=2):
++    start = next(e['clock_8mhz'] for e in events
++                 if e['event'] == 'stop_entry' and e['switch'] == first_switch)
++    reads = [e for e in events if e['event'] == 'cpu_read' and
++             destination <= e['hl'] < destination + count]
++    if len(reads) != count:
++        raise ValueError('missing reduced read witnesses')
++    return [(e['clock_8mhz'] - start, e['value']) for e in reads]
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--gbb', type=Path, required=True)
++    parser.add_argument('--sameboy', type=Path, required=True)
++    parser.add_argument('--output', type=Path, required=True)
++    parser.add_argument('--original-report', type=Path,
++                        help='unchanged E AGE run from cgb_phase_probe.py')
++    args = parser.parse_args()
++    try:
++        adapters = {core: path.resolve(strict=True) for core, path in
++                    (('gbb', args.gbb), ('sameboy', args.sameboy))}
++        digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
++        pins = {str(p): digest(p) for p in adapters.values()}
++        original = None
++        if args.original_report:
++            original = json.loads(args.original_report.read_text())
++            if original.get('model') != 'cgb-e':
++                raise ValueError('original comparison must use CGB-E')
++            pins[str(args.original_report.resolve())] = digest(args.original_report)
++        args.output.mkdir(parents=True, exist_ok=False)
++        boot = args.output / 'owned.bin'; boot.write_bytes(phase.anchor.owned_boot())
++        report = dict(schema='gbb-cgb-three-switch-v1', qualification=False,
++                      baseline_modified=False, hardware_source=AGE_SOURCE,
++                      expected_sample_indices=[128, 129], expected_values=EXPECTED,
++                      expected_full_row=EXPECTED_ROW,
++                      input_sha256=pins, boot_sha256=digest(boot), rows=[])
++        for model in ('cgb-e', 'cgb-c'):
++            for name, kwargs in controls():
++                out = args.output / f'{model}-{name}'; out.mkdir()
++                rom = out / 'probe.gbc'; rom.write_bytes(probe_rom(**kwargs))
++                captures = {core: phase.compare(adapter, rom, boot, model, out, core,
++                                               switch_window=True)
++                            for core, adapter in adapters.items()}
++                row = dict(model=model, case=name, captures=captures, rom_sha256=digest(rom))
++                count = 8 if name == 'full-row' else 2
++                if name in ('three', 'full-row'):
++                    expected = EXPECTED_ROW if name == 'full-row' else EXPECTED
++                    row['hardware_table_matches'] = {
++                        core: capture['result']['values'][:count] == expected
++                        for core, capture in captures.items()}
++                    if original and model == 'cgb-e':
++                        for core, capture in captures.items():
++                            previous = original['captures'][core]
++                            if not previous['observation_neutral']:
++                                raise ValueError('original observer was not neutral')
++                            if read_signature(capture['events'], count=count) != read_signature(
++                                    previous['events'], 25, 0xc080, count):
++                                raise ValueError(f'{core}: reduction changed the failing schedule')
++                        row['original_read_schedule_and_values_reproduced'] = True
++                report['rows'].append(row)
++        if any(digest(Path(p)) != pin for p, pin in pins.items()):
++            raise ValueError('input changed during observation')
++        (args.output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
++        for row in report['rows']:
++            print(row['model'], row['case'],
++                  {c: take['result']['values'][:8 if row['case'] == 'full-row' else 2]
++                   for c, take in row['captures'].items()})
++        # Preserve the unresolved hardware-derived failure as a failure.
++        return 0 if all(all(r['hardware_table_matches'].values()) for r in report['rows']
++                        if r['case'] in ('three', 'full-row')) else 1
++    except (OSError, ValueError, KeyError, StopIteration, subprocess.TimeoutExpired) as error:
++        parser.exit(2, f'three-switch research failed: {error}\n')
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+--- /dev/null
++++ b/scripts/cgb_pixel_output_witness.py
+@@ -0,0 +1,125 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""A bounded retained/current pixel witness, not a hardware-qualified oracle.
++
++Initialize both VRAM banks and display several gray frames. Change color zero
++in VBlank, then execute only STAT reads and branches. There is no CPU-readable
++framebuffer. Host RGB frontiers must not be treated as hardware registers.
++"""
++import argparse
++import hashlib
++import json
++from pathlib import Path
++import subprocess
++
++import cgb_graphics_probe as graphics
++from cgb_lcd_bus_phase_probe import checksum
++from cgb_frame_anchor_probe import owned_boot
++
++OLD = [189, 189, 189]       # Raw RGB555 5EF7.
++CURRENT = [214, 214, 214]   # Raw RGB555 6B5A.
++# Locate line 111 with the authored program's own elapsed clock. These are
++# observation targets, not expected hardware edges or emulator adjustments.
++CENTERS = {False: 1974708, True: 2105824}
++OFFSETS = (-180, -156, -132, -60, 12, 180, 228)
++
++
++def probe_rom(fast=False, bus_markers=False):
++    if type(fast) is not bool or type(bus_markers) is not bool:
++        raise ValueError('speed and marker selection must be boolean')
++    rom = bytearray(32768)
++    rom[0x100:0x103] = bytes.fromhex('c3 50 01')
++    rom[0x134:0x13f] = b'GBB FRONT  '
++    rom[0x143] = 0xc0
++    # Disable LCD, interrupts, timer and sound before explicit initialization.
++    code = bytearray.fromhex('f3 31 fe ff af e0 40 e0 41 e0 07 e0 26 e0 0f ea ff ff')
++    for bank in (0, 1):
++        code += bytes((0x3e, bank, 0xe0, 0x4f))
++        code += bytes.fromhex('21 00 80 01 00 20 af 22 0b 78 b1 20 f9')
++    code += bytes.fromhex('af e0 4f e0 42 e0 43 3e 80 e0 68 3e f7 e0 69 3e 5e e0 69')
++    if fast:
++        code += bytes.fromhex('3e 01 e0 4d 10 00')
++    code += bytes.fromhex('3e 91 e0 40')  # BG only; SCX=0, no window/objects.
++    if bus_markers:
++        # ROM-only cartridge has no RAM here. The external /WR strobe is a
++        # logic-analyzer anchor, not a framebuffer read or an emulated latch.
++        code += bytes.fromhex('ea 00 a0')  # A000=91, immediately after LCD on.
++    for _ in range(3):
++        code += bytes.fromhex('f0 44 fe 90 20 fa f0 44 fe 90 28 fa')
++    code += bytes.fromhex('f0 44 fe 90 20 fa 3e 80 e0 68 3e 5a e0 69 3e 6b e0 69')
++    if bus_markers:
++        code += bytes.fromhex('ea 01 a0')  # A001=6B, after the VBlank palette change.
++    code += bytes.fromhex('f0 41 18 fc')  # Ordinary cartridge STAT reads, forever.
++    rom[0x150:0x150 + len(code)] = code
++    return checksum(rom)
++
++
++def frontier(image, line):
++    if len(image) != 160 * 144 * 3 or not 0 <= line < 144:
++        raise ValueError('invalid visible-row observation')
++    row = [list(image[(line * 160 + x) * 3:(line * 160 + x + 1) * 3]) for x in range(160)]
++    emitted = next((x for x, color in enumerate(row) if color != CURRENT), 160)
++    if any(color != OLD for color in row[emitted:]):
++        raise ValueError('row is not a current/retained color frontier')
++    return emitted
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    for name in ('gbb', 'sameboy', 'output'):
++        parser.add_argument('--' + name, type=Path, required=True)
++    args = parser.parse_args()
++    try:
++        adapters = {c: p.resolve(strict=True) for c, p in
++                    (('gbb', args.gbb), ('sameboy', args.sameboy))}
++        digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
++        pins = {str(p): digest(p) for p in adapters.values()}
++        args.output.mkdir(parents=True, exist_ok=False)
++        boot = args.output / 'owned.bin'; boot.write_bytes(owned_boot())
++        rows = []
++        hardware_inputs = {}
++        for fast, center in CENTERS.items():
++            out = args.output / ('double' if fast else 'normal'); out.mkdir()
++            rom = out / 'probe.gbc'; rom.write_bytes(probe_rom(fast))
++            marked = out / 'hardware-marked.gbc'; marked.write_bytes(probe_rom(fast, True))
++            hardware_inputs[marked.parent.name] = dict(
++                sha256=digest(marked), cpu_visible_framebuffer=False,
++                markers={'A000': '91 after LCD enable', 'A001': '6B after VBlank palette write'},
++                boot_requirement='homebrew loader; zero logo field is not retail-boot compatible',
++                hardware_qualification=False)
++            targets = [center + offset for offset in OFFSETS]
++            runs = {core: graphics.capture(adapter, rom, boot, targets, out, core)
++                    for core, adapter in adapters.items()}
++            for n, target in enumerate(targets):
++                captures = {}
++                for core, (records, images, memories) in runs.items():
++                    state = records['records'][n]
++                    if state['physical_ly'] != 111:
++                        raise ValueError('authored capture no longer on the intended scanline')
++                    count = frontier(images[n], 111)
++                    if core == 'gbb' and count != state['pipeline']['output_x']:
++                        raise ValueError('framebuffer writes disagree with our emitted-pixel counter')
++                    captures[core] = dict(state=state, visible_current_pixels=count)
++                different = graphics.pixel_differences(runs['gbb'][1][n], runs['sameboy'][1][n])
++                rows.append(dict(double_speed=fast, target_8mhz=target,
++                                 rom_sha256=digest(rom), captures=captures,
++                                 graphics_memory_equal=runs['gbb'][2][n] == runs['sameboy'][2][n],
++                                 different_pixels=len(different), pixels=different))
++        if any(digest(Path(p)) != sha for p, sha in pins.items()):
++            raise ValueError('adapter changed during investigation')
++        report = dict(schema='gbb-pixel-output-witness-v1', qualification=False,
++                      baseline_modified=False, hardware_expected_frontier=None,
++                      scope='emulator-internal scanout observations, not CPU-readable hardware output',
++                      adapter_sha256=pins, boot_sha256=digest(boot),
++                      hardware_inputs=hardware_inputs, rows=rows)
++        (args.output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
++        for row in rows:
++            print(row['double_speed'], row['target_8mhz'], row['different_pixels'],
++                  {c: r['visible_current_pixels'] for c, r in row['captures'].items()})
++        return 0  # Successful observation does not qualify a hardware edge.
++    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
++        parser.exit(2, f'pixel-output research failed: {error}\n')
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())

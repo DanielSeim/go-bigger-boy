@@ -1,0 +1,11 @@
+from pathlib import Path
+import json,subprocess,sys
+r=Path('build-cgb-io-stack-physical-review');name=sys.argv[1];d=r/'variants'/name;rows=[]
+for old in json.loads(Path('build-cgb-eligibility-evidence/qualified-mealybug.json').read_text()):
+ rom=r/'public-roms/mealybug-tearoom-tests/dma'/('hdma_during_halt-C.gb' if old['case']=='halt' else 'hdma_timing-C.gb')
+ p=subprocess.run([str(d/'mealybug'),str(rom),old['model']],capture_output=True,text=True,timeout=180)
+ assert p.returncode==0,p.stderr
+ actual=[int(v,16) for v in p.stdout.split()][:old['total']]
+ rows.append(dict(model=old['model'],case=old['case'],actual=actual,expected=old['expected'],before=old['actual'],unchanged=actual==old['actual']))
+(d/'results/mealybug.json').write_text(json.dumps(rows,indent=2)+'\n')
+print(name,[(v['model'],v['case'],sum(a==b for a,b in zip(v['actual'],v['expected'])),len(v['actual'])) for v in rows],flush=True)

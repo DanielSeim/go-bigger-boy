@@ -2942,6 +2942,289 @@ The unchanged working implementation repeats all **54/54** focused contracts
 (49.11 s) before checkpointing. These are local commits only. New three-switch
 research remains outside this checkpoint and will remain uncommitted.
 
+### Reduced LCD-on three-switch witness (2026-10-20)
+
+The validated checkpoint is preserved in two **local-only** commits:
+`0b32beb04b281310171af523ea8ae86d55726d2b` contains the native first-VBlank,
+line-144 HDMA and C/E register-phase corrections, contracts, authored VBlank
+probe and matching runtime provenance. `f2082a37ff4dfee359848b4a8a8d332071e1f09a`
+contains the bounded research adapters and preceding investigation notes.
+The pre-existing GDMA and original LY153/SVBK commits remain `6cc410a` and
+`e774b00`. Their work is not duplicated. The checkpoint changes are grouped
+around shared PPU source/fingerprint dependencies rather than artificially
+staging incompatible provenance. All 27 pending files matched the retained
+SHA256 review inventory; no generated artifact was staged. Status was clean
+after the second commit. No history was amended, reset or overwritten, and
+nothing was pushed. The research described below remains **uncommitted**.
+
+#### Reproduction and reduction
+
+The unchanged `lcd-align-ly-cgbE.gb` again fails its Fibonacci-register protocol.
+Its first wrong hardware-table read remains index 129, PC **1944**: expected
+LY=00, observed 01 at physical **1:0**, normalized clock **18,187,348**. The
+reference reads 00 at instruction-end clock 18,187,318. The original ROM is
+not patched. Both observed runs repeat and their complete serialized-state
+hashes agree with the observer-disabled take within each implementation.
+
+`scripts/cgb_three_switch_probe.py` independently assembles a small ROM-only
+witness. It sets DI, a known stack, IE=0, STAT sources off, LYC=0 and TAC=0,
+sets pending IF=1, enables LCDC=81, and executes exactly three repetitions of
+JOYP=30 / KEY1=01 / STOP 0. It then waits **9312 machine cycles**, calls the
+read routine, reads LY, stores it, waits **213 machine cycles**, and reads LY
+again. The long delay is an independently authored counted BC loop (7*N+2
+machine cycles plus NOP padding), not AGE's delay implementation. Only the
+public instruction schedule and hardware-derived expectation are used.
+The executable main body is 82 bytes and the two-read routine is 218 bytes;
+the generated ROM is padded to 32 KiB with an original header and no assets.
+Earlier AGE blocks, its result compaction and graphics are unnecessary.
+
+The schedule comes from [AGE's pinned LCD-alignment test](https://github.com/c-sp/age-test-roms/blob/1f5bc10e2cb60b86c19f8d0287ff78f410c4f639/src/lcd-align-ly/lcd-align-ly.inc):
+row 16, `TEST 3,(456*41-72)/2`, samples 128 and 129, expected **00,00**.
+The E wrapper records a physical CGB-E / CPU-CGB-06 pass on 2022-03-13.
+The reduction itself has **not** been tested on hardware, so equivalence to
+that qualification must not be assumed solely from source arithmetic.
+Instead, both cores are run against the unchanged original first. The reduced
+witness reproduces its actual read values **and every relative read timestamp**
+for the selected block. Its eight-read extension independently preserves all
+eight original observations and relative timestamps in each implementation.
+This proves the reproduced software failure is the same observed sequence;
+it does not identify an electrical edge or independently qualify the new ROM.
+
+Relative to the first STOP's software instruction boundary, the first two
+read-instruction ends are **561748 / 562616** normalized 8-MHz ticks in GBB
+and **561742 / 562610** in SameBoy. Reduced PCs are **0300 / 03D7**; the latter
+maps to original PC=1944. GBB samples physical 0:22 then 1:0 and returns 0,1.
+No previous 24 STOPs or long-running initial DIV value are required to obtain
+this result. Both use the same owned boot (SHA256
+`c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0`), native
+model, deterministic input and identical generated instructions. Undefined
+power-on memory is not treated as universally equal between implementations;
+this witness uses an explicit stack and initialized result writes only.
+
+The full row retains the important independent-reference disagreement:
+
+| Source | Eight LY bytes, hexadecimal |
+| --- | --- |
+| AGE hardware table | 00 00 00 02 80 98 00 00 |
+| GBB, original and reduction | 00 01 02 03 90 99 00 01 |
+| SameBoy, original and reduction | 00 00 01 02 90 99 00 00 |
+
+The hardware table explicitly identifies an `LY & (LY+1)` glitch. SameBoy
+matches the first failing GBB byte but does not reproduce the later glitch
+samples either. A shorter pause that merely makes the second byte zero would
+not demonstrate correct LY bus behavior for this row. No STOP constant,
+register comparator, PPU pipeline, divider gating or CPU resume path is changed.
+
+#### Per-switch observations and hypothesis controls
+
+The bounded `--switch-window` observer extension records selected suspended
+CPU steps, including divider rollover and the final held cycles. It preserves
+the 2048-event limit. The reference additionally uses its public memory-read
+callback, returns the already computed value unchanged, and performs no new
+bus read. Raw reference LY/dot fields remain deferred internal coordinates;
+they must not be compared as synchronized physical dots. Actual CPU-read
+values and bus-callback timestamps are separately labeled. Observer/repeat/plain
+serialized-state and result checks guard all matrix runs. No full CPU trace is
+written to disk.
+
+This reduced GBB trace uses normalized ticks from its first STOP boundary.
+Each tuple is physical LY:dot. KEY1 alternates 7F->FE, FF->7E, 7F->FE.
+STAT at the entries is 84,80,83; IE remains 00 and IF remains E1 in this case.
+
+| Switch / PC | Speed | Entry tick / LY:dot | STOP-step end | Suspension end / LY:dot | First resumed instruction end |
+| --- | --- | --- | --- | --- | --- |
+| 1 / 017E | normal->double | 0 / 0:40 | 8 / 0:44 | 131092 / 143:382 | 131104 |
+| 2 / 0188 | double->normal | 131136 / 143:404 | 131140 / 143:406 | 393284 / 123:150 | 393308 |
+| 3 / 0192 | normal->double | 393372 / 123:194 | 393380 / 123:198 | 524464 / 113:76 | 524480 |
+
+CPU PCs stay 0180,018A,0194 throughout their suspensions; no foreground or
+interrupt instruction executes there. CPU T-cycle suspension counts remain
+131084,131072,131084, giving 131084,262144,131084 normalized ticks at the new
+speed. DIV resets to zero at the STOP step, advances during the long interval,
+wraps at 65536, and is zero at each settling end. The normal->double last
+12 T-cycles and first resume machine cycle retain the existing divider hold.
+Selected intermediate samples show 32768-count progression. Normal speed has
+one PPU dot per CPU T-cycle, double speed one per two T-cycles; the sampled
+physical coordinates account for the four-dot-shorter initial LCD line. The
+PPU continues and wraps during suspension. This is consistency evidence for
+the current clock accounting, not a hardware measurement of pause duration.
+
+The corresponding reference entry-to-resumed-instruction windows still differ
+by **+4,-2,+4** normalized ticks (GBB minus reference), accumulating +6 over the
+three windows. The reduced third resumed instruction is LD BC,d16 rather than
+AGE's PUSH AF; its nominal length changes both endpoint windows equally, and
+subsequent complete read schedules still match their respective original run.
+The original whole-test first STOP also retains the earlier +4 software-window
+difference before the first hardware-table error. API step partitions and
+prefetch phases do not establish which electrical edge is wrong.
+
+At the reduced failing reference read, the new pass-through bus callback sees
+LY=0 at **562606** normalized ticks from first STOP, four ticks before its
+instruction-end observation at 562610. GBB's own LD A,[DE] samples after its
+second machine-cycle tick, at 562616. The reference's raw internal scanline field is
+1 at its callback, but readable LY is 0 and becomes 1 by instruction
+end. This narrows the software sampling/alignment evidence; it is not proof of
+a universal ten-tick hardware error. The reference still misses other hardware
+bytes, and a hardware bus/PPU-phase witness is still required.
+
+| Independent control, CGB-E | GBB two bytes | SameBoy two bytes | Supported conclusion |
+| --- | --- | --- | --- |
+| Three switches | 0,1 | 0,0 | Reproduced target failure |
+| Reset DIV before LCD enable | 0,1 | 0,0 | Arbitrary prior DIV value is not required |
+| Slow timer enabled | 0,1 | 0,0 | Disabled TAC is not required |
+| LCD disabled | 0,0 | 0,0 | LCD/LY progression is necessary; software STOP-window differences remain |
+| One switch, same wait/read code | 30,31 | 30,31 | Control passes reference; not assigned a new hardware expectation |
+| Two switches, same wait/read code | 51,52 | 51,52 | Control passes reference; not proof of a common defect for all STOPs |
+| Read one M-cycle earlier | 0,0 | 0,0 | Two-dot read placement brackets the disagreement |
+| Read one M-cycle later | 0,1 | 0,1 | Disagreement is confined to this read boundary |
+| Actual CPU DIV readback | 91,95 hex | 91,95 hex | High-byte DIV agrees; no proof of full divider-phase parity |
+| Actual slow TIMA readback | A4,A5 hex | A4,A5 hex | Coarse timer progression agrees in this witness |
+| Actual KEY1 readback | FE,FE hex | FE,FE hex | Preparation clears and final double speed agrees |
+| Actual IF readback | E1,E1 hex | E1,E1 hex | No interrupt dispatch can explain this IE=0/DI failure |
+| Actual STAT readback | 86,80 hex | 86,84 hex | Coincidence/read phase differs at the same boundary too |
+
+The CGB-C matrix is explicitly separate: GBB returns 41,42 for the base
+witness versus reference 0,0. Its existing atomic/unstaged transition skips
+the long pause; the slow TIMA read control returns 24,25 hex versus A4,A5.
+DIV still reads 91,95 in both, demonstrating that divider wrap can conceal
+missing full periods. The unchanged hardware-derived DIV suite passes on
+both revisions, while their TIMA suites still fail. Thus DIV agreement alone
+cannot qualify a transition. C/E timer edge schedules differ in AGE; an E
+pause cannot simply be applied globally. No new C-specific pause is inferred.
+
+The [Pan Docs KEY1 description](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md#ff4d--key1spd-cgb-mode-only-prepare-speed-switch)
+is rechecked: its short divider-held pause still disagrees with AGE's
+hardware-derived running-TIMA expectation discussed above. It supplies no
+per-switch waveform for this three-switch schedule. Hardware-revision-specific
+oscillator, timer-edge and LCD-read phases remain unresolved hypotheses.
+
+#### Reproduction commands and validation
+
+```sh
+# Existing headless Release build and optional pinned SameBoy static library.
+cmake --build build-cgb-followup-evidence/build --target gameboy_cgb_phase_trace
+cc -O2 -DGB_INTERNAL -I/path/to/SameBoy scripts/sameboy_cgb_phase_trace.c \
+  /path/to/SameBoy/build/lib/libsameboy.a -lm -ldl -o /tmp/sameboy-cgb-phase
+python3 scripts/cgb_phase_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy /tmp/sameboy-cgb-phase --model cgb-e \
+  --rom /path/to/age-test-roms/lcd-align-ly/lcd-align-ly-cgbE.gb \
+  --output /tmp/new-original-three-switch
+python3 scripts/cgb_three_switch_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy /tmp/sameboy-cgb-phase \
+  --original-report /tmp/new-original-three-switch/report.json \
+  --output /tmp/new-reduced-three-switch
+# Exit 1 preserves the unresolved hardware-derived mismatch; 2 is invalid
+# research input/observation. Exit 0 requires both models/cores to match the row.
+python3 tests/cgb_phase_probe_tests.py \
+  build-cgb-followup-evidence/build/gbb_cgb_phase_trace
+```
+
+Every control runs twice observed and once plain, on CGB-C and CGB-E (28 paired
+cases, 168 process takes). The hardware-derived failure remains an explicit
+exit-1 research result, not a passing pin for wrong LY. The ordinary deterministic
+contract tests exercise bounded construction, unchanged state, suspended PC,
+CPU/PPU clock accounting and read spacing without labeling incorrect LY values
+as correct. The extension changes diagnostic utilities only; production CPU,
+PPU, DMA, timers, interrupts, save-state layout and public emulator APIs remain
+byte-identical to the checkpoint.
+
+The starting and final results of this investigation are:
+
+| Validation | Starting checkpoint | Final research state |
+| --- | --- | --- |
+| Gambatte original / CGB-C | 53/63 | 53/63, same ten failures |
+| Gambatte focused VBlank / CGB-C | 20/22 | 20/22, same two failures |
+| AGE original / native C/E | 2/8 | 2/8, same six failures |
+| AGE expanded / native C/E | 5/18 | 5/18, identical per-case verdicts |
+| Focused project contracts | 54/54 | 54 passing after one unchanged timeout rerun |
+| Selected ASan/UBSan contracts | 9/9 | 9/9, 113.20 s |
+| Diagnostic unit/integration tests | 4/4 | 6/6, 4.185 s; also 6/6 under ASan/UBSan, 46.802 s |
+| Live authored GDMA comparisons | 6/6 | 6/6, 72/136/8200 and 68/132/8196 ticks |
+| Acid2 | Pixel-exact | Exact to checkpoint and distributed reference PNG |
+| Controlled commercial images | 11/14 exact | 11/14 exact; all three takes per target agree |
+| Broad selected project suite | 300 pass / 3 skip / 7 historical fail | 300 pass / 3 skip / 7 historical fail, single complete invocation |
+
+The focused final invocation initially passed 53/54 with one 60-second timeout
+in `gameboy_cgb_pixel_access_probe_contract` while broad/capture checks ran
+concurrently. The unchanged test passes its isolated rerun in **34.14 s**
+(34.17 s invocation), without increasing its timeout or weakening any check.
+The same contract also passes in the broad run. The pre-checkpoint 54/54
+invocation took 49.11 s; the contended final invocation took 125.44 s and exited
+8. This transient resource-related timeout is disclosed rather than labeled
+an initial all-pass run. No reproducible new behavior failure is observed.
+The broad invocation takes **796.36 s** and exits **8** for its seven historical
+failures, retaining all assertions:
+
+- `gameboy_sgb_host_local_titles`
+- `gameboy_sgb_host_combined_local_titles`
+- `gameboy_snes_apu_audio_engine_local_titles`
+- `gameboy_sgb_local_native_frame_replay`
+- `gameboy_sgb_local_native_ppu_dma_replay`
+- `gameboy_sgb_local_native_host_bus_replay`
+- `gameboy_sgb_local_native_reference_clock_replay`
+
+Their established pre-existing classification is retained; no audio root-cause
+investigation or SGB implementation change is made. Skips are LAN discovery,
+end-to-end TCP link and real TCP link harness. The commercial GBB outputs are
+repeated twice observed and once plain against retained independently captured
+SameBoy images at the unchanged controlled-start targets. Dragon Warrior
+Monsters 2 at 900 remains exact. Bionic Commando at 900 still differs by two
+pixels; Shantae at 300/600 still differs by 371/178. All fourteen images are
+byte-identical to the preceding validated implementation. A fresh full
+commercial reference catalogue or private gate is not run or approved.
+The earlier 947,950-instruction DWM2 register comparison is retained evidence,
+not falsely reported as repeated here. The current Acid2 image equals both the
+retained checkpoint and distributed PNG; its earlier SameBoy equality is
+retained evidence, not a fresh reference Acid2 execution.
+
+Commands for the repeated validation are the headless/focused/sanitizer commands
+in the preceding section. In addition:
+
+```sh
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_cgb_pixel_access_probe_contract$' --output-on-failure --parallel 1
+cmake --build build-cgb-followup-evidence/asan --target gameboy_cgb_phase_trace
+ASAN_OPTIONS=detect_leaks=0 python3 tests/cgb_phase_probe_tests.py \
+  build-cgb-followup-evidence/asan/gbb_cgb_phase_trace
+python3 scripts/cgb_lcd_event_probe.py \
+  --gbb-capture build-cgb-followup-evidence/build/gbb_lcd_event_capture \
+  --sameboy-capture /path/to/pinned/sameboy-lcd-events \
+  --output /tmp/new-live-gdma-research
+```
+
+All evidence is retained under ignored `build-cgb-three-switch-evidence/`:
+`original-protocol/`, `original-e/`, `reduced-bus-final/`, `age/`,
+`gambatte.json`, `gambatte-vblank-raw.json`, `checkpoint-contracts.log`,
+`contracts-final.log`, `timeout-recheck.log`, `broad.log`, `asan.log`,
+`asan-observer-tests.log`, `probe-tests-reviewed.log`, `gdma/`, `acid2/` and
+`controlled/`. Pinned AGE support files were fetched as public test material
+and checked against Git blob hashes in its retained pinned tree. Only reference
+headers/API declarations and behavioral callbacks were used; no reference
+emulator implementation was read or copied. Python, C11 and C++17 syntax and
+diff whitespace checks pass. Leak detection is disabled for sanitizer runs.
+Physical hardware, extended private/SGB matrices, TSan and platform/GUI builds
+are not exercised here. The approved 300-image baseline is unchanged, as are
+NAS deployment, locking, release procedures and remote branches.
+
+Remaining uncommitted changes are limited to this document,
+`scripts/cgb_three_switch_probe.py`, the bounded extensions to
+`scripts/cgb_phase_probe.py`, `scripts/gbb_cgb_phase_trace.cpp`,
+`scripts/sameboy_cgb_phase_trace.c`, and `tests/cgb_phase_probe_tests.py`.
+There is no production-code diff against the checkpoint and nothing staged.
+No experimental commit is created.
+
+The next qualification target is this reduced ROM's LY-read bus phase on
+physical CGB-E and CGB-C, preferably including the complete eight-sample row
+and the +/- one-machine-cycle controls. Distinguish the oscillator/STOP edge,
+DIV/TIMA edges, LCD phase and LY bus-latch glitch before changing any pause
+length or global read sampling. A correct implementation must explain the
+hardware AND-glitch values as well as the first zero byte. Revision-specific
+C suspension, finer timer edges, STAT retrigger/acknowledgment and SCX HBlank
+boundaries remain separate unresolved defects. No universal timing correction
+is supported by the current evidence.
+
 ### Controlled graphics discrepancies: HBlank DMA suspension (2026-10-20)
 
 This investigation begins at local checkpoint `f2082a3`, retaining `0b32beb`
@@ -3362,6 +3645,432 @@ needs a hardware-derived CPU/pixel-output witness before changing fetcher
 timing. Physical hardware, extended private/SGB matrices, TSan and platform/GUI
 builds were not exercised here. Existing approved baselines remain unchanged.
 
+### HDMA checkpoint and Bionic scanout-observation audit (2026-10-20)
+
+The starting 30 tracked/untracked files matched the preceding investigation's
+SHA256 inventory exactly and were archived before editing. No generated
+captures, ROMs, states, reference binaries or temporary research programs are
+staged. Two local checkpoints now preserve the validated work:
+
+| Commit | Contents |
+| --- | --- |
+| `adfa3ecf9cc697a1bff8e0ae2a1d682d536d7715` | Timed HBlank DMA/CPU suspension, v47 semantics, native and independent-reference contracts, cancellation/restart and legacy audit coverage, runtime-only provenance profiles and changelog |
+| `becb444ed24d569b217addac36888acc2256032c` | Bounded graphics adapters/comparison tool, observation-neutrality contracts, CMake registration and the preceding HDMA investigation notes |
+
+Selective CMake/documentation staging leaves the unrelated earlier three-switch
+research intact and uncommitted. The first commit is also exported into an
+isolated directory and built/tested without those working-tree changes. These
+are local commits only: no push, tag, release, deployment, lock or baseline
+approval is performed. This new audit section and reduced pixel-output witness
+remain reviewable working-tree research, outside the checkpoints.
+
+#### HDMA review and save-state version 47 decision
+
+The original running-instruction HDMA paths retain their validated timing. The
+HBlank notification arms one timed byte transaction, the existing general DMA
+engine samples/commits bytes and performs its existing final alignment, and
+the CPU finishes the hold before consuming its remaining instruction clocks.
+General DMA still runs through the entire block count. At CPU-step boundaries
+inside a hold, no opcode fetch, instruction callback, IME-delay update or IRQ
+dispatch occurs. Timer/PPU/APU activity continues through the ordinary bus tick;
+pending interrupt dispatch resumes after release.
+
+All sixteen independent timing observations reproduce: CGB-C/E, both speeds,
+1/2/80/128 blocks. An individual block costs 72 normalized ticks at normal
+speed (36 CPU T-cycles), or 68 at double speed (68 CPU T-cycles). These remain
+reference measurements, not new physical-hardware waveforms. There is no
+observed C/E difference in this authored inventory, rather than a claim that
+all revisions share every DMA corner case.
+
+The native contract now additionally compares a held CPU against a control bus
+advanced by exactly the returned elapsed CPU clocks: divider, PPU dot/scanline,
+APU clock state/half-clock phase and newly generated native CGB samples agree.
+Host audio queues are drained before the comparison because they are not
+serialized. This tests native peripheral progression, not historical SGB audio.
+
+Cancellation between completed blocks stops subsequent copies and suspensions;
+save/load preserves that cancelled state. Restarting with explicit source and
+destination addresses copies only the newly requested block and leaves earlier
+committed bytes intact. The existing cancelled-status value is preserved as a
+regression contract, not newly qualified against hardware. Register writes
+cannot reconfigure an in-flight byte engine through the CPU while it is held.
+HALT/STOP-specific DMA gating, OAM-DMA collisions and arbitrary eligibility
+edges remain outside the qualified inventory. No STOP constant or gating change
+is inferred from these tests.
+
+**Retain version 47.** The binary layout and payload length are unchanged from
+v46: the last four fields still hold phase, byte ticks, byte index and latched
+data. Their allowed meanings changed. A pending HDMA request may now coexist
+with phase 1/2, or the normal-speed phase-3 tail may coexist with future HDMA
+blocks. The old v46 decoder explicitly rejected these combinations. Labelling
+such states v46 would violate its format invariants even though field offsets
+match. The version boundary makes that semantic extension explicit and causes
+older readers to reject unsupported newer states cleanly.
+
+Compatibility evidence includes:
+
+- Twelve native v44/v45/v46 continuation combinations: C/E and both speeds,
+  after one block is committed with two pending. The source of that committed
+  block is changed before saving, so replay would detect a duplicate copy.
+  The v44 representation omits the four-byte engine tail, as that version did.
+  All load with the same current state and continue identically over enough
+  PPU time for the pending blocks, at both speeds.
+- Sixteen **genuine v46 snapshots** written by the preserved `f2082a3` library,
+  rather than produced by changing a version byte: waiting, one block
+  committed, cancelled and completed, C/E and both speeds. New loading and
+  reserialization preserve every payload byte and length; only the container
+  version changes. Two current readers replay 800 steps deterministically.
+  Pending requests complete; cancelled ones remain cancelled. Committed bytes
+  are not copied again. State/library SHA256 values are retained locally.
+- Existing current partial-byte and tail round trips, transactional rejection
+  of invalid downgraded v46 in-flight combinations, GDMA partial-transfer
+  contracts and the broader older-format save-state tests still pass.
+- The final audit additionally loads 32 v45/v46 general-DMA combinations:
+  C/E, both speeds, four byte-engine checkpoints and both legacy versions.
+  Setup, latched-byte and normal-speed tail phases retain their existing
+  meaning and deterministic continuation. This coverage is part of the
+  uncommitted extended native contract, not an amended checkpoint.
+
+An old instantaneous transfer is already reflected in its saved VRAM and
+advanced addresses/count. Loading does not invent a retrospective CPU hold or
+recopy that block. Future blocks follow the corrected timing model. This is
+deterministic backward loading, not a promise to reproduce the old timing bug's
+future execution. Versions before v47 remain readable; no approved state
+fixture or screenshot is regenerated to hide an incompatibility.
+
+#### Confirmed wait-step clock accounting defect, uncommitted correction
+
+A final audit of early returns exposed a separate software accounting error.
+When a block starts inside `idle(4)` during HALT or a staged speed-switch wait,
+the bus advances through the newly armed hold, but those branches previously
+returned **4** and added only **4** to `total_cycles()`. Ordinary instructions
+already include `dma_wait_cycles_`; the early returns omitted it. This is a
+reproducible disagreement between the core's own elapsed-clock interfaces,
+independent of a hardware-qualified pixel-emission edge.
+
+| CGB-E control | Checkpoint returned CPU T-cycles | Actual normalized ticks | Correct returned CPU T-cycles |
+| --- | --- | --- | --- |
+| Normal-speed HALT, HBlank starts in step | 4 | 80 | 40 |
+| Double-speed HALT, HBlank starts in step | 4 | 72 | 72 |
+| Normal-to-double staged switch wait | 4 | 72 | 72 |
+| Double-to-normal staged switch wait | 4 | 80 | 40 |
+
+Eight 100-step C/E controls cover HALT and a requested switch in either starting
+speed. Six have an accounting mismatch before the correction and none after.
+The current CGB-C profile does not enter the CGB-E-style staged suspension;
+its two switch controls are ordinary resumed execution, rather than fabricated
+additional failing cases. No revision's switch duration is altered.
+
+The correction adds the existing `dma_wait_cycles_` to the affected early-return
+value and total, including the shared deferred-HALT branch. It performs no
+additional bus ticks and changes no clock-gating decision, DMA scheduling,
+timer progression, PPU advancement, speed-switch countdown or timing constant.
+In all eight old/new controls, the complete serialized payloads are
+byte-identical after 100 steps **except** the documented eight-byte CPU total
+counter (payload offsets 24..31). This isolates the change to elapsed-time
+reporting instead of inferring that from matching screenshots.
+
+The same four CGB-E controls linked against the real pre-HDMA `f2082a3`
+library show no accounting mismatch. The missing wait accounting is therefore
+introduced by the timed HDMA path, not reclassified as a historical unrelated
+failure. Its correction is validated before leaving this investigation.
+
+A new native HDMA regression fails against the actual `adfa3ec` library and
+passes with the correction. It checks returned clocks, total-cycle increments,
+bus clocks and saved/restored continuation, without requiring that hardware
+permit a transfer during HALT or STOP. The unresolved hardware gating question
+remains separate: whichever clocks the current model actually advances must
+be accounted for consistently. The new assertion does not canonize the
+existing overlap schedule as a hardware oracle. The earlier committed
+checkpoints remain intact; this correction, regression and seven runtime-only
+CPU source fingerprints are **uncommitted**. No further state-version change
+is needed: the existing counter's value is corrected, without a new layout or
+newly valid phase representation.
+
+#### Bionic: bounded first-divergence and reference observation probes
+
+Fresh captures reproduce both original cells at target **63862764**:
+**(83,111)** and **(84,111)**, GBB **189,189,189** versus SameBoy
+**214,214,214**, corresponding to retained **5EF7** versus current **6B5A**.
+Both actual clocks are 63862764, completed-frame count 415 and LY 111, mode 3.
+All 16,672 graphics-memory bytes still agree. FIFO output positions are 83
+and 85, respectively; no sprite/window participates. At targets 63862956 and
+63863020 both have output all 160 pixels and are exact, including memory.
+
+An earlier bounded grid starts at GBB dot 80 of the same scanline. Instruction
+overshoot is recorded separately for each core. Equal requested targets are
+not automatically equal actual endpoints: for example, target 63862608 stops
+at 63862608/63862616 and differs in six cells, which cannot establish a six-dot
+hardware defect. At **63862636**, both actual clocks are equal and cells
+**(19,111)/(20,111)** differ by the same two gray values. GBB's debug dot is
+110 and output count 19; the reference's raw counter is 118 and output count
+21. This is the earliest *measured equal-clock discrepant endpoint* in these
+bounded grids, not a claim to locate the first electrical pixel edge or first
+divergence across all 415 prior frames. Different dot-counter definitions and
+software PC/prefetch boundaries remain explicitly separate.
+
+A reference-only probe exposes another important boundary. Immediately before
+the ordinary capture-time FF44 read at the original target, SameBoy has
+**186 deferred display clocks**, raw line counter **89** and raw position
+**240**. That last value is an internal phase/sentinel, not 240 emitted visible
+pixels. The FF44 read flushes the deferred work: pending clocks become **0**,
+counter **182**, visible output position **85**. It changes **85 RGB cells**
+without an additional `GB_run` or CPU-clock advance. Synced and raw variants
+each repeat twice observed and once plain. They are intentionally different
+observation semantics, not two interchangeable hardware screenshots.
+
+The normal capture path still performs its existing synchronization, and no
+production capture semantics are changed. Removing the reference read would
+expose stale output, not prove GBB correct. Conversely, the synchronized host
+buffer is not itself a CPU-readable hardware register. This probe establishes
+lazy reference materialization; it does **not** prove that this mechanism alone
+accounts for the remaining two cells after synchronization.
+
+#### Reduced witness and hardware-evidence boundary
+
+`scripts/cgb_pixel_output_witness.py` independently assembles a 32-KiB ROM-only
+native-CGB input. It disables LCD/interrupts/timer/sound, clears both VRAM banks,
+selects BG-only output with zero scroll, and renders several **5EF7** gray
+pictures. A VBlank palette write changes BG color zero to **6B5A**. It then
+executes only cartridge-authored STAT reads and branches. There are no objects,
+window, DMA, ambiguous tile attributes, palette writes during mode 3, or
+undefined VRAM dependencies. Normal and double-speed variants are observed on
+CGB-E; startup speed switching is not retimed.
+
+The initial five bounded snapshots are extended to seven, starting before
+the first emitted pixels and ending in HBlank on line 111. Each core repeats
+twice observed and once plain, including full state
+hashes, memory and RGB. GBB's visible changed-prefix length equals its decoded
+emitted-pixel counter at every sample. All graphics memory agrees between
+cores. The final normal-speed reduction brackets the first observed separation
+between **1974528** (zero pixels in both) and **1974552** (5 versus 7): the
+first measured differing cells are **(5,111)/(6,111)**. Both endpoints use equal
+actual clocks and LY=111/mode 3. This 24-tick bracket is an instruction-boundary
+observation, not a claim about the exact electrical edge between them.
+
+| Actual normalized clock, both cores | GBB dot; mode | Current-color pixels, GBB / reference | Different pixels |
+| --- | --- | --- | --- |
+| 1974528 | 84; 3 | 0 / 0 | 0 |
+| 1974552 | 96; 3 | 5 / 7 | 2 |
+| 1974576 | 108; 3 | 17 / 19 | 2 |
+| 1974648 | 144; 3 | 53 / 55 | 2 |
+| 1974720 | 180; 3 | 89 / 91 | 2 |
+| 1974888 | 264; 0 | 160 / 160 | 0 |
+| 1974936 | 288; 0 | 160 / 160 | 0 |
+
+The double-speed requested targets 2105760/2105792/2105824/2105856/2106048
+produce 6/0/0/6/0 differing cells, with actual clocks differing by +8 or -4
+ticks between cores. Those are explicitly **not** equal-clock pixel-edge
+comparisons. Both have output all 160 cells at the HBlank sample and match.
+The final seven-target double-speed series at
+2105644/2105668/2105692/2105764/2105836/2106004/2106052 has zero differing pixels
+at every point, but GBB's actual endpoint is four normalized ticks later each
+time. Equal pixels at unequal clocks do not qualify equal-clock emission.
+Normal-speed reproduction suffices to exclude Bionic-specific art, stale
+initialization and DMA as necessary ingredients of this frontier discrepancy;
+it does not identify a universal two-pixel hardware offset.
+
+Each speed also exports a `hardware-marked.gbc` variant. It writes **91** to
+cartridge address **A000** immediately after LCD enable and **6B** to **A001**
+after the VBlank palette change. The ROM-only cartridge has no RAM at these
+addresses; the external write strobes provide a potential logic-analyzer
+anchor, not a software-readable pixel latch. These extra instructions change
+the schedule, so the unmarked variants' absolute targets are not applied to
+them. Both marked variants settle to the expected uniform current gray under
+both emulators. They have zeroed logo fields and require a homebrew loader;
+they are not claimed to boot as ordinary retail cartridges. A physical run
+must record hardware revision and loader/boot conditions, capture the bus
+markers and LCD data/clock together, and count actual output edges. No such
+hardware result is present or fabricated here.
+
+There is no CPU-readable framebuffer in the [documented memory
+map](https://github.com/gbdev/pandocs/blob/master/src/Memory_Map.md).
+[Pan Docs describes progressive LCD output and indirect raster observations
+using BGP writes](https://github.com/gbdev/pandocs/blob/master/src/Rendering.md).
+The BGP technique there applies to monochrome/compatibility mode. Native CGB
+palette RAM has different mode-3 restrictions; that technique is not silently
+generalized to this native-CGB gray frontier. Register accessibility, mode
+boundaries and completed raster effects are hardware-observable; an arbitrary
+host array write boundary is not a hardware register observation. An LCD
+data/clock capture synchronized to a cartridge event could qualify the native
+edge, but no such waveform or connected hardware is available here.
+
+Four existing CGB-C compatibility-mode Mealybug raster-effect inputs were also
+run at their authored LD B,B breakpoint. They still differ from upstream's
+expected PNGs by **830** (`m3_lcdc_bg_map_change2`), **2742**
+(`m3_lcdc_tile_sel_change2`), **567** (`m3_scy_change2`) and **5308**
+(`m3_bgp_change`) pixels. Every GBB image is byte-identical when rerun with the
+pre-HDMA `f2082a3` binary: these are newly examined **pre-existing** differences,
+not regressions caused by this task. Their completed raster effects are useful
+future indirect targets, but neither their mode nor provenance qualifies this
+native CGB-E edge. The [upstream README explicitly distinguishes emulator
+expected PNGs from blurry device photographs](https://github.com/mattcurrie/mealybug-tearoom-tests#usage).
+The local bundle supplies PNGs, not cycle-synchronized native pixel waveforms;
+those PNGs are not relabelled as raw hardware captures. No photograph is claimed
+as a newly inspected or pixel-exact oracle.
+
+**No new pixel-output production correction is justified.** Capture semantics,
+CPU endpoint alignment and internal materialization remain plausible sources;
+a genuine emission/fetcher timing error is not excluded. There is no evidence
+here for changing palette conversion, shifting pixels, clipping sprites,
+patching a commercial ROM, adding a PPU timing constant, or replacing the live
+framebuffer with a completed one. The reduced witness has
+`qualification=false` and `hardware_expected_frontier=null`. It is a precise
+software reproduction awaiting hardware qualification, not a completed
+hardware-derived regression oracle.
+
+#### Checkpoint validation and reproduction
+
+| Selection | Before | After audit/checkpoint |
+| --- | --- | --- |
+| HDMA independent-reference matrix | 16/16 | 16/16 |
+| Live GDMA comparisons | 6/6 | 6/6 |
+| Focused contracts | 57 pass | 57 pass, including extended native HDMA assertions; 158.15 s |
+| Selected ASan/UBSan | 12/12 | 12/12, including extended HDMA assertions; 310.74 s |
+| Gambatte original / VBlank | 53/63; 20/22 | Same values, cycles and verdicts |
+| AGE original / expanded | 2/8; 5/18 | Same verdict for all 18 expanded cases |
+| Controlled commercial | 13/14 exact | Same 14 metadata rows and all 42 GBB image bytes |
+| Shantae 300/600 | 0/0 differing pixels | 0/0 |
+| Bionic 900 | 2 differing pixels | Same two cells |
+| CGB Acid2 | Exact | Exact to checkpoint and distributed PNG |
+| Broad suite | 303 pass, 3 skip, 7 historical failures | Same, 313 selected; 884.33 s |
+| Bounded original-production approved baseline | 3/6 match | 3/6 match, same verdicts |
+
+This table records the completed checkpoint audit before the additional
+wait-step accounting correction. Its repeated post-correction results are
+recorded below separately; pre-correction sanitizer/broad results are not
+substituted for that validation.
+
+There are no newly passing AGE/Gambatte cases and no newly failing selected
+regressions or commercial images. The additional HDMA audit assertions and
+genuine-v46 replay pass; the reduced witness faithfully reproduces the unresolved
+frontier. The broad run still explicitly fails the same seven SGB/audio tests
+listed in the preceding investigation; none is suppressed, reclassified or
+investigated. The three skips remain the existing unavailable network checks.
+The four additional Mealybug observations above remain reported as pre-existing
+failures outside this 313-case selection. The full 300-image private catalogue
+and private gate were not rerun. The bounded six-case approved-baseline file is
+read-only and its SHA256 is unchanged; no deployment or transaction is touched.
+ASan/UBSan leak detection remains disabled. Physical hardware, TSan,
+platform/GUI and extended private matrices were not exercised.
+
+The preceding headless/focused/broad/sanitizer and HDMA/GDMA/graphics commands
+apply unchanged. For the new authored reproduction:
+
+```sh
+python3 scripts/cgb_pixel_output_witness.py \
+  --gbb build-cgb-followup-evidence/build/gbb_graphics_capture \
+  --sameboy /path/to/pinned/sameboy-graphics \
+  --output /tmp/new-pixel-output-witness
+python3 scripts/cgb_graphics_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_graphics_capture \
+  --sameboy /path/to/pinned/sameboy-graphics \
+  --boot build-cgb-switch-evidence/boot.bin \
+  --rom /path/to/Bionic-Commando-Elite-Forces.gbc \
+  --targets 63862576,63862592,63862600,63862608,63862616,63862764,63862956,63863020 \
+  --output /tmp/new-bionic-line-start
+# Earlier equal-clock endpoint: repeat with targets
+# 63862620,63862624,63862628,63862632,63862636,63862640,63862644,63862648.
+ctest --test-dir /tmp/gbb-hdma-adfa3ec-review/build \
+  -R '^gameboy_(hdma_contract|cgb_hdma_probe_contract)$' \
+  --output-on-failure --parallel 2
+```
+
+For the reference observation audit, build two experimental copies of our own
+`sameboy_graphics_capture.c`: one omits **only** the capture-time FF44 read
+(retaining handoff synchronization), and the other logs `display_cycles`,
+`cycles_for_line` and `position_in_line` immediately before/after that same
+read. Neither changes the reference library or copies its implementation.
+Run each through `cgb_graphics_probe.capture` at 63862764, preserving its
+observed/repeat/plain guards. The exact generated adapter sources, compile
+commands and byte artifacts are local evidence; neither raw variant changes
+the installed capture tool or becomes a hardware expectation.
+
+All new evidence is ignored under `build-cgb-frontier-review-evidence/`:
+the starting archive/inventory, `hdma-live/`, `legacy-hdma.cpp`, the genuine
+`v46-states/` and their SHA256 manifest, `legacy-reader-full.log`,
+`checkpoint-{configure,build,tests}.log`, `bionic-line-start/`,
+`bionic-first-equal-clock/`, `bionic-{sync-audit,unsynced}/`,
+`reduced-frontier{,-final}/`, `marked-variants/`, `mealybug-indirect/`, `controlled/`, `private-baseline/`,
+`age/`, `acid2/`, `gambatte*.json`, `gdma-live-final/`, `focused.log`,
+`broad.log` and `asan.log`. The working-tree changes for this audit are the
+reduced witness, this appended section, the CPU early-return accounting
+correction, its extended native HDMA contract and seven runtime-only CPU source
+fingerprints. The earlier native legacy/peripheral/cancellation tests are
+preserved in `adfa3ec`; all six earlier research/documentation files remain
+intact. The only new production diff against the checkpoints is elapsed-clock
+accounting in `src/cpu.cpp`, with no memory-bus or PPU change. Remaining
+priorities are hardware qualification
+of the reduced native-CGB frontier and, independently, the unresolved AGE
+three-switch/STAT/HBlank cases. Speed-switch constants remain unchanged.
+
+#### Post-accounting-correction validation
+
+The complete headless build was rebuilt after the six-line CPU correction.
+All repeated selections below use that implementation. The final extended
+native HDMA contract, including the extra legacy-GDMA phase combinations, also
+passes separately in Release and ASan/UBSan; it does not add a new CTest name.
+
+| Selection | Final result | Change from checkpoint |
+| --- | --- | --- |
+| Eight elapsed-clock controls | 0 mismatches | Six corrected; two CGB-C resumed-switch controls unchanged |
+| Real-v46 HDMA snapshots | 16 accepted, exact payload/length, deterministic replay | Unchanged compatibility |
+| Additional v45/v46 partial GDMA cases | 32 accepted with exact replay | Added coverage; no format change |
+| Focused contracts | 57 pass, 185.82 s | Same verdicts, additional clock/replay assertions pass |
+| Selected ASan/UBSan | 12/12, 356.05 s | Same verdicts; final extended HDMA contract also passes |
+| Authored live HDMA / GDMA | 16/16; 6/6 | Same delays |
+| Gambatte original / VBlank | 53/63; 20/22 | Identical observation bytes and cycles |
+| AGE original / expanded | 2/8; 5/18 | Identical verdicts for all 18 cases |
+| Commercial controlled | 13/14 exact | All 14 metadata rows and 42 GBB image artifacts unchanged |
+| Acid2 | Exact to checkpoint and distributed PNG | Byte-identical image |
+| Approved baseline, bounded affected titles | 3/6 match | All six image hashes and verdicts unchanged |
+| Broad suite | 303 pass, 3 skip, 7 historical SGB/audio failures; 851.28 s | Same seven failures, no new regression/timeout |
+
+The post-fix broad run exits nonzero because those seven failures remain real
+failures; nothing converts it into a successful gate. No newly passing
+hardware-derived AGE/Gambatte ROM is claimed. The new passing regression is
+elapsed-clock accounting, and the newly added compatibility checks pass. No
+hardware pixel-edge correction is implemented. The four extra Mealybug
+reference-image differences remain separately classified as pre-existing under
+their stated compatibility-mode/boot/palette conditions; those upstream initial
+conditions have not been independently equalized into a native-CGB oracle.
+
+The first-commit isolated build passes both its native HDMA contract and its
+reference-fixture Python contract (2/2, 22.76 s), without the uncommitted
+three-switch changes. The new elapsed-clock regression fails when linked to
+that checkpoint library, as intended. The actual v46 writer and the fresh
+current reader remain distinct executables linked to their respective core
+libraries. No approved fixture, screenshot, reference timing measurement or
+test assertion is relaxed.
+
+Reproduce the new before/after regression using the isolated `adfa3ec` export
+described above and the current test source:
+
+```sh
+c++ -std=c++17 -O2 -Iinclude -Isrc tests/hdma_contract_tests.cpp \
+  /tmp/gbb-hdma-adfa3ec-review/build/libgameboy_core.a -pthread \
+  -o /tmp/hdma-accounting-before
+/tmp/hdma-accounting-before # Expected failure: wait-step elapsed clocks.
+cmake --build build-cgb-followup-evidence/build --parallel 4
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_hdma_contract$' --output-on-failure
+ASAN_OPTIONS=detect_leaks=0 \
+  build-cgb-followup-evidence/asan/gameboy_hdma_contract_tests
+```
+
+The unchanged focused/broad/sanitizer recipes in the previous investigation were
+also rerun. Post-fix logs/reports are prefixed `accounting-` in the ignored
+evidence directory, including `accounting-{focused,broad,asan}.log`,
+`accounting-hdma-live/`, `accounting-gdma-live/`, `accounting-age/`,
+`accounting-controlled/`, `accounting-private-baseline/`, `accounting-acid2/`,
+`accounting-gambatte*.json`, `accounting-legacy-reader.log`,
+`accounting-state-review.json`, `accounting-first-pixel/`,
+`wait-accounting-pre-hdma.log` and `compatibility-final-{native,asan}.log`.
+The final runtime-source JSON review preserves every historical measurement
+and source pin; seven runtime CPU fingerprints alone change. Both local commits
+remain untouched. The new accounting correction, its tests/provenance metadata,
+the reduced witness and these audit notes remain uncommitted for review.
+
 ### CPU suspension clock accounting and HALT/VRAM-DMA gating (2026-10-20)
 
 The sixteen starting files matched the preceding audit's SHA256 inventory.
@@ -3637,6 +4346,318 @@ changes in `docs/accuracy.md`, `scripts/cgb_phase_probe.py`,
 `tests/cgb_phase_probe_tests.py`, `scripts/cgb_three_switch_probe.py`, plus the
 existing `scripts/cgb_pixel_output_witness.py`. No unresolved timing experiment
 is staged as a production correction.
+
+### Timer-triggered HALT wake in HBlank: arbitration investigation (2026-10-20)
+
+Starting checkpoint: `78d19dfa683b911c91261f7a8195e05ae35882fa`, with
+`7e04c21` accounting and `fb9f694` HALT gating intact. The seven starting
+worktree files were inventoried by SHA256 and archived before editing in
+`build-cgb-timer-wake-evidence/starting-files.tar.gz`. The six non-document
+inputs remain byte-identical, including the pixel-output witness; this section
+is appended to the original documentation. **There is no production correction
+or new local commit in this investigation.** No private baseline, deployment,
+locking, release, speed-switch constant, rendering or audio code is changed.
+
+#### Reduced input, controls and observation scope
+
+`scripts/cgb_timer_halt_probe.py` independently authors a 32-KiB native-CGB ROM:
+LCD off, interrupts/timer initially disabled, optional prepared speed switch,
+known DMA source/destination bytes, LCD on, wait for LY=1, request two HBlank
+blocks, reset DIV, set TMA=0 and TAC=5, then HALT. The IME-on variant enables
+interrupts beforehand and uses a RETI-only timer handler. The ROM records
+STAT, LY, FF55 and VRAM after wake, and FF55/VRAM again at LY=5. It contains
+no commercial input or reference implementation code.
+
+The inactive control writes the same immediate to FF75 instead of FF55,
+preserving the instruction schedule without arming DMA. The timer-masked
+control uses IE=2 and line-3 coincidence as its eventual wake source: timer
+IF still becomes pending, but cannot itself wake HALT. This provides a finite
+negative control rather than making an IE=0 ROM hang indefinitely.
+
+The 96-case matrix covers CGB-C/E, normal/double speed, IME off/on, active and
+inactive HDMA, five nominal timer placements (before HBlank, entry, middle,
+late, after), plus the masked middle controls. Position names are input
+descriptions, not assertions about hardware timing. Results:
+
+| Controls / cases | Equal CPU-readable results against SameBoy |
+| --- | --- |
+| No HDMA, including timer-masked controls | 48/48 |
+| HDMA active | 26/48 |
+| All timer-masked controls, with/without HDMA | 16/16 |
+| Entire matrix | 74/96 |
+
+The 22 disagreements comprise eight entry, eight middle and six late HDMA
+cases. Before/after controls agree. The two normal-speed IME-on late cases
+also agree: by resumption, the reference no longer starts the missed block
+in the old HBlank. C/E produce identical verdicts in this matrix. Agreement
+on both emulator profiles does not independently qualify physical CGB-E.
+
+Each canonical input repeats twice observed and once plain, checking complete
+same-core state/result hashes and trace repeatability. Rich observers additionally
+match the unmodified core's state/result hash for all sixteen original controls;
+13,668 step/instruction observations agree between the isolated instrumented
+and ordinary GBB builds. Fifty-six additional boundary traces match their
+canonical state hashes. Instrumentation is bounded to 8,192 records and 4,096
+normalized ticks after the DIV-reset opcode; it never edits emulated fields.
+No full commercial CPU trace is written.
+
+Both cores use the same independently authored replacement boot, SHA256
+`c8937124cd7dcafc036dcad3ad46008ea57b4e76abfa3da6012ff8bdbd7687d0`.
+SameBoy remains pinned to 1.0.3, commit
+`208ba4afabffab9edde416f2dbb8ae459e34adb8`. Normalized clock units are
+8.388608-MHz half dots: two per normal-speed CPU T-clock, one per double-speed
+T-clock. Timings below are rebased at acceptance of the DIV-reset opcode,
+**not** global boot time or the actual DIV write. The write occurs at +16
+normalized ticks normally and +8 in double speed. Existing speed-switch
+startup differences are not subtracted from a purported universal boot epoch.
+
+GBB's scratch observer hooks its own bus ticks, fetch/read/write boundaries,
+HALT exit and IRQ acknowledgment without changing their order. Reference
+observation uses public execution/read/write callbacks, raw ABI-15 header
+state, and read-only wrappers around unchanged `GB_advance_cycles` calls.
+The reference is separately compiled without inlining/LTO to retain those
+boundaries; all sixteen complete state/result comparisons remain identical
+to the pinned ordinary build. No reference emulator implementation body was
+read or copied. Raw deferred reference PPU counters are not compared to GBB's
+physical dots. Host-side FF50 checks are excluded from CPU-read events.
+
+#### Exact events, and what does not follow from them
+
+The normal-speed middle input, IME off, gives:
+
+| Event | GBB normalized offset | SameBoy normalized offset |
+| --- | --- | --- |
+| Overflow visible, TIMA=00, no timer IF | 624 | 624 at the reference clock-call boundary |
+| Reload/IF pending visible | 632 | 632 at the reference clock-call boundary |
+| Internal HALT flag clears | 632 | 640 |
+| First resumed opcode bus read, F0 at PC 01A7 | 640 | 640 |
+| First DMA source read | No current-HBlank block | 644 |
+| STAT bus read | 656: 80 | 728: 80 |
+| LY bus read | 696: 01 | 768: 01 |
+| FF55 bus read | 736: 01 | 808: 00 |
+
+GBB's per-T observations show overflow at divider 304 and reload/IF at 308;
+reload delay is 4,3,2,1,0. At reload it is LY=1, physical dot 368, mode 0,
+TMA=00, TAC=FD, IE=04, IF=E4, two waiting blocks and no active byte phase.
+The timer request and the next CPU HALT sample are separate operations at
+the same clock boundary. SameBoy snapshots bracket its timer internals by
+the original clock-call size; this is not a new sub-T-cycle hardware measurement.
+
+The **first transfer-related bus divergence** is the reference's source
+request at +644; GBB has no such transfer. The first differing software-read
+value in this input is FF55=01 versus 00. The earlier internal HALT flag
+disagreement is not itself proof of an incorrect wake delay: without DMA,
+both fetch F0 at +640 and make the subsequent register reads at identical
+timestamps. Moving GBB's wake by four CPU clocks would shift a matching
+control. The instruction callback reports acceptance after fetch, not fetch
+start; with HDMA, the reference accepts the prefetched F0 at +712 instead
+of GBB's +640.
+
+Double speed similarly exposes overflow at +568, IF at +572, GBB HALT exit
+at +572 and reference HALT exit/first opcode read at +576. The reference's
+first source read is +580 and its accepted opcode is delayed by 68 normalized
+ticks; normal speed's delay is 72. GBB's first STAT/LY/FF55 reads are
++584/+604/+624; the reference gives +652/+672/+692. The first two values
+agree and FF55 differs. These are existing transfer durations, not proposed
+wake-up offsets.
+
+IME-on must be distinguished from those controls. Normally, GBB recognizes
+the timer at +632, writes the return-address high/low bytes at +656/+664,
+clears IF at +664 and reaches PC=0050 at +672. Its handler opcode read is
++680. The reference reads and discards the main opcode at +640, writes
+stack bytes at +664/+672, exposes cleared IF/IME and vector PC at +676,
+then reads the handler opcode at +680. Its first DMA byte request follows
+at +684 and the handler is accepted at +752. These stack-write/prefetch
+differences also occur in the no-DMA control, despite equal executed-opcode
+and later register-read timestamps. They are **reference microcycle
+differences, not hardware-qualified GBB defects**. The first reference bus
+event absent from GBB's IME-on entry is the discarded main fetch at +640;
+the first stack-write timing disagreement follows at +656.
+
+In double speed the analogous GBB stack writes/IF clear are +584/+588 and
++588; reference writes are +588/+592 and cleared IF/vector are visible at
++594. Both read the handler opcode at +596. The reference starts byte reads
+at +600 and accepts that opcode at +664. IRQ stack activity therefore precedes
+the first DMA byte in these reference traces; raw `hdma_active` eligibility
+already being set does not mean bytes or CPU suspension began there.
+
+For normal-speed IME-on, the first post-HALT STAT read itself differs:
+GBB +728=80 versus reference +800=82, then LY +768=01 versus +840=02.
+The reference's extra DMA hold crosses the line boundary. This accounts for
+the previously observed readback difference without altering LY or STAT.
+It does not settle which interrupt microcycle is hardware-correct.
+
+#### Hardware-derived evidence and rejected shortcut
+
+[Pan Docs' timer pipeline](https://github.com/gbdev/pandocs/blob/master/src/Timer_Obscure_Behaviour.md)
+separates overflow from the later reload/IF request;
+[HALT](https://github.com/gbdev/pandocs/blob/master/src/halt.md) separates
+IE/IF wake from IME-controlled servicing. The
+[HBlank DMA description](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md)
+supports pausing transfers in HALT and their subsequent resumption. It does
+not provide a complete timer-wake/interrupt/last-dot arbitration table.
+
+Additional unchanged Gambatte hardware inputs were found in the existing
+local corpus. Public test assembly was read at archive commit
+`efa674a9327ce598bd24585d38d85f744436b7c6`, under `test/hwtests` only;
+emulator implementation sources were not used. Test-source/ROM hashes are
+recorded in `hardware-input-provenance.json`. These filenames qualify
+`cgb04c`; CGB-E execution is an additional observation, not a new hardware table.
+
+| CGB04C hardware fixture | Required | Checkpoint | Isolated wake catch-up | SameBoy |
+| --- | --- | --- | --- | --- |
+| `hdma_m1halt_m0unhalt_hdma5` | FF | 00 | FF | FF |
+| `hdma_m2halt_m0unhalt_hdma5` | FF | 00 | FF | FF |
+| `hdma_m3halt_m0unhalt_ly_1` | 02 | 02 | 02 | 02 |
+| `hdma_m3halt_m0unhalt_ly_2` | 03 | 02 | 03 | 03 |
+| `hdma_ei_m3halt_m0unhalt_ly_1/2` | 02 / 03 | 02 / 03 | 02 / 03 | 02 / 03 |
+| `late_hdma_vs_tima_scx1_1/2` | 1234 / 11E9 | 1234 / 1234 | 1234 / 1234 | 11E9 / 11E9 |
+| `late_hdma_vs_tima_scx1_halt_1/2` | 1234 / 11C9 | 1234 / 1234 | 1234 / 1234 | 11C9 / 11C9 |
+
+GBB's ten results are unchanged under post-boot versus the owned replacement
+boot and identical on C/E. The first two FF55 tests demonstrate a missed
+same-HBlank resumption. The LY case is consistent with the resulting missing
+hold. The four precedence cases must not be combined into a claim that the
+reference is correct: each core passes two, **different**, required results.
+Their VRAM result word is read through the debug VRAM interface at the
+source-defined PC=7000 result routine, without changing LCD or memory.
+
+The confirmed scheduling mechanism is that `tick_cpu_clocks` consumes an
+HBlank notification during HALT but does not retain its transfer eligibility;
+leaving HALT does not re-evaluate a missed current-HBlank block. The isolated
+experiment starts one at wake (after interrupt entry for IME-on). It improves
+the six wake fixtures from 3/6 to 6/6 but leaves precedence at 2/4. It is not
+installed in `src/` and is not committed.
+
+`repeated_witness()` is a counterexample to accepting that shortcut: normal
+speed, IME off, TMA=FE, initial TIMA=F3, clear IF and enter HALT again after
+the first FF55 read. Both wakes occur in line-1 HBlank. Reading FF55 after
+each wake and then LY gives:
+
+| Core / variant | First FF55, second FF55, LY |
+| --- | --- |
+| No-DMA control, both cores | FF, FF, 01 |
+| Current GBB | 01, 01, 01 |
+| Unconditional catch-up experiment | 00, FF, 02 |
+| SameBoy | 00, 00, 01 |
+
+The shortcut copies a second block in the same HBlank. The repeated input
+has no physical hardware result table, so the reference observation is not
+promoted to an oracle. It nevertheless rejects the proposed shortcut as an
+unqualified general fix. A safe design must represent whether this HBlank's
+request was missed or consumed, expire its eligibility at the proper boundary,
+and arbitrate fetch/interrupt entry. V47 has no dedicated missed-window latch;
+a new persistent latch would require an explicit serialization/legacy audit,
+not a hidden bit or a transient callback flag. No such semantic extension is
+made while last-dot and interrupt precedence remain unqualified.
+
+#### Deterministic coverage and validation
+
+The new `gameboy_timer_halt_hdma_contract` covers 128 native combinations:
+C/E, both speeds, IME off/on, HDMA/control, timer IE masked/enabled and four
+DIV phases. It checks FF->00 overflow, four-T-clock reload/IF, no fetch/IRQ
+during HALT idle, IE masking, one acknowledged service or retained IME-off
+IF, first executed PC, returned/total/normalized/DIV clocks, pending blocks,
+and complete subsequent save-state equality. Its assertions do not approve
+a particular same-HBlank arbitration schedule.
+
+V47 replay covers pre-overflow, all four pending-reload alignments, IF pending
+while still HALTed, post-wake/vector entry and first opcode. Applicable waiting
+states also load v44/v45/v46 conversions and continue identically. Partial
+active HDMA is constructed through a host bus write/tick at a legal transfer
+phase and tested with native v47 only; it is not a claim to restore a C++ CPU
+instruction call stack mid-step or to downgrade timed HDMA to an older format.
+The sixteen genuine v46 files from the old independent writer also pass.
+The save format remains 47, with no serialized field or meaning changed.
+
+| Validation | Starting result | This investigation |
+| --- | --- | --- |
+| Existing focused contracts | 59 pass | 59 pass, 291.26 s |
+| New timer/HALT contract | Not present | 128 cases pass; CTest 43.51 s |
+| Existing ASan/UBSan contracts | 14/14 | 14/14, 478.89 s |
+| New timer/HALT ASan/UBSan contract | Not present | All 128 cases pass in an isolated sanitized executable; no findings |
+| Mealybug HALT/HDMA | 40/40 C/E | 40/40 C/E |
+| Mealybug separate HDMA timing | 41/48 C/E | 41/48 C/E |
+| Live authored HDMA / GDMA | 16/16; 6/6 | 16/16; 6/6 |
+| LY153 / LYC observations | 288/288; 24/24 | 288/288; 24/24 |
+| Gambatte original / VBlank | 53/63; 20/22 | 53/63; 20/22; all VBlank values/cycles identical |
+| AGE original / expanded | 2/8; 5/18 | 2/8; 5/18; all 18 verdicts identical |
+| Acid2 | Pixel-exact | Pixel-exact to distributed PNG |
+| Controlled commercial captures | 13/14 | 13/14; only Bionic 900's same two pixels differ |
+| Existing broad 315-test selection | 305 pass, 3 skip, 7 historical failures | 305 pass, 3 skip, same 7 failures; 1463.63 s |
+
+The new contract passes separately from that original broad selection, giving
+306 passing contracts across the two runs. There is no newly passing hardware
+test in production and no newly introduced production failure. The extra
+Gambatte fixtures expose previously unselected failures, not regressions in
+this unchanged core. Commercial comparison freshly executes all 14 GBB targets
+twice observed and once plain; retained pinned SameBoy images supply the
+reference. The 42 images and metadata agree with the previous checkpoint.
+Reference agreement is not approved-private-baseline agreement; neither the
+private full gate nor a new baseline approval is attempted here.
+
+The same seven historical failures remain explicitly visible:
+`gameboy_sgb_host_local_titles`, `gameboy_sgb_host_combined_local_titles`,
+`gameboy_snes_apu_audio_engine_local_titles`,
+`gameboy_sgb_local_native_frame_replay`,
+`gameboy_sgb_local_native_ppu_dma_replay`,
+`gameboy_sgb_local_native_host_bus_replay`, and
+`gameboy_sgb_local_native_reference_clock_replay`.
+Their implementation and expected audio are not investigated or changed.
+`gameboy_lan_discovery`, `gameboy_link_end_to_end_tcp` and
+`gameboy_real_link_harness_tcp` retain environment-driven network skips.
+
+Reproduce with the existing headless build and local public test corpus:
+
+```sh
+cmake -S . -B build-cgb-followup-evidence/build \
+  -DCMAKE_BUILD_TYPE=Release -DGAMEBOY_BUILD_TESTS=ON \
+  -DGAMEBOY_BUILD_SDL=OFF -DGAMEBOY_ENABLE_RELEASE_IPO=OFF
+cmake --build build-cgb-followup-evidence/build \
+  --target gameboy_timer_halt_hdma_contract_tests --parallel 2
+ctest --test-dir build-cgb-followup-evidence/build \
+  -R '^gameboy_timer_halt_hdma_contract$' --output-on-failure
+c++ -std=c++17 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+  -Iinclude -Isrc tests/timer_halt_hdma_contract_tests.cpp \
+  build-cgb-followup-evidence/asan/libgameboy_core.a -pthread \
+  -o /tmp/timer-halt-asan
+ASAN_OPTIONS=detect_leaks=0 /tmp/timer-halt-asan
+python3 scripts/cgb_timer_halt_probe.py \
+  --gbb build-cgb-followup-evidence/build/gbb_cgb_phase_trace \
+  --sameboy build-cgb-three-switch-evidence/sameboy-phase-bus \
+  --output /tmp/new-timer-halt-matrix
+python3 scripts/validate_stat_irq.py \
+  --probe build-cgb-followup-evidence/build/gbb_stat_irq_probe \
+  --rom-directory /tmp/gbb-release-test-roms/gambatte/ly0 --model cgb-c \
+  --output /tmp/new-original-gambatte.json
+ctest --test-dir build-cgb-followup-evidence/build \
+  -LE 'private|sgb-firmware-extended|performance' --output-on-failure --parallel 2
+```
+
+`build-cgb-timer-wake-evidence/` retains input pins, boot/ROM generators,
+bounded rich observer source/builds, canonical and instrumented state hashes,
+`boundary-matrix/report.json`, `boundary-traces/report.json`,
+`event-summary.json`, the uninstalled counterexample experiment,
+`gambatte-initial/`, `mealybug.json`, live timing reports, AGE/Gambatte logs,
+commercial comparisons and focused/broad/sanitizer logs. The rich reference
+clock-call wrapper is only reliable with separately compiled non-inlined
+objects; the first aggregate/LTO wrapping attempt did not observe all calls
+and is not used as timing evidence.
+`bash build-cgb-timer-wake-evidence/build-observers.sh` reproduces the rich
+observer objects from the pinned local reference checkout; its GBB/reference
+instrumentation generators reproduce all four instrumented source files
+byte-identically. Run a rich adapter with `ROM OWNED_BOOT cgb-c|cgb-e`, adding
+`--plain` for its control. `scripts/cgb_timer_halt_probe.py` accepts ordinary
+phase adapters instead, so its 96-case comparison does not require private
+member access or the rich instrumentation.
+
+New reviewable work is limited to this appended documentation, the research
+ROM generator, its native timer/replay contract and CMake registration.
+The earlier seven worktree files are preserved. No unresolved experiment is
+staged or committed. The next accuracy target is a hardware-derived table for
+repeated wake-ups, expiry across the last HBlank dots, and stack/IF ordering
+against a pending transfer, followed by a serialized once-per-window design.
+The AGE three-switch and Bionic pixel-frontier limitations remain unchanged.
 
 ### HALT-entry-aware HBlank DMA resumption (2026-10-20)
 
@@ -4101,6 +5122,263 @@ v48 history, 72 native eligibility/replay controls plus twelve invalid-context
 controls, compatibility fixture migration and unchanged historical provenance.
 The separate supporting checkpoint contains only the owned wake probes,
 the 128-case contract, ROM-backed regression and this associated evidence.
+
+#### Local checkpoint completion and reduced TIMA/HALT witnesses
+
+The reviewed correction is now preserved in local commits:
+
+- `492e275cc17597e785fd4bc1afe3dec0905d78be`: the six production files,
+  v48 codec reader, native eligibility/replay/rejection contract, legacy
+  fixture migrations, core registration and runtime-only source pins.
+- `deb70697c446d349ba2293295047e48ddd8cc40e`: the owned timer/eligibility
+  probes, ROM-backed wake regression, 128-case timer/HALT contract, supporting
+  registrations and only the directly associated HDMA/v48 accuracy notes.
+
+The first commit's 29-file snapshot passes its independent headless build and
+12 selected contracts. The supporting snapshot passes its two added contracts
+using HEAD's adapters, without the unrelated uncommitted adapter extensions.
+The ten existing compatibility-test migrations are kept with v48 because
+splitting the format change from those old-tail fixtures would break the tests.
+No commits are amended. Nothing is pushed, published or tagged. The six
+unrelated research files and the earlier uncommitted documentation prefix
+remain byte-identical; the previously untracked timer generator is preserved
+unchanged in the directly dependent supporting checkpoint.
+
+The first follow-up re-runs the original four inactive repeated-HALT controls
+against freshly linked checkpoint frontends, including observed/repeated/plain
+and unsplit-core guards. Their meaningful three-byte vectors remain
+`[FF,FF,01]` in GBB and `[FF,A6,01]` in SameBoy for both C/E models and speeds.
+Other uninitialized result-buffer bytes are not compared across cores. Normal
+speed still differs at the C001 write at +576 (`FF` versus `A6`), after timer
+rearm at +520, overflow at +528 and IF visibility at +536. Double-speed's
+second HALT is observed at +520, followed by the data reads at +532 (reference
+FFF0) versus +536 (GBB FF55). These traces retain all timer, CPU, DMA and PPU
+fields; they do not move the original timer or wake events.
+
+`scripts/cgb_tima_halt_boundary_probe.py` reduces the inactive issue to a
+**61-byte CPU witness**, one HALT, LCD off, no DMA, IME off and IE=4. Its
+owned ROM initializes FFF0=A6 and the three WRAM result bytes, resets DIV/TMA,
+sets TIMA=FF and TAC=05, inserts two NOPs, then executes `HALT; LDH A,(FF55)`.
+It records the LDH result, IF and TIMA at C000..C002. No first HALT, HBlank
+notification, commercial image, random HRAM byte or screenshot is necessary.
+One NOP earlier and one NOP later are distinct neighboring controls, not
+adjustments to emulator timing. The result is an observation, not an asserted
+hardware-correct value.
+
+Normalized time is **8.388608-MHz half-dot ticks**, rebased at the accepted
+DIV-reset opcode. A normal-speed CPU T-cycle is two ticks; double-speed is one.
+Actual DIV write follows the origin by +16/+8 respectively. CPU totals commit
+at step return; event clocks inside a step must not be replaced by the old
+accumulator. The reference run API returns normalized clocks, whereas GBB
+step returns CPU T-cycles; those numbers are not directly equated.
+
+| Reduced IME-off event | GBB normal speed | SameBoy normal speed |
+| --- | --- | --- |
+| TIMA write | +80: FF | +80: FF |
+| TAC write | +120: 05 | +120: 05 |
+| HALT opcode read at 0182 / overflow observation | +144, TIMA=00, IF=E0 | +144, TIMA=00, IF=E0 |
+| Timer IF observed | +152: E4 | +152: E4 |
+| Post-HALT operand/data callbacks at +168 | ROM 0184: 55 | FFF0: A6 |
+| FF55 data read | +176: FF | absent; F0 was reused as its immediate |
+| Same-address architectural result write | +192: C000=FF | +192: C000=A6 |
+
+Both store `[E4,03]` as the later IF/TIMA bytes. Double-speed has the same
+ordering at half these relative coordinates: overflow +72, IF +76, reference
+FFF0 read +84, GBB FF55 read +88, and differing C000 write +96. C/E results
+agree within each core. The timer endpoints agree; finer reference-internal
+reload phases are raw enum observations, not directly equated to GBB's delay
+counter. The hardware-visible question is the selected operand/result, not an
+emulator's private HALT boolean.
+
+The reference also reports repeated/look-ahead opcode-memory callbacks around
+HALT. Multiple callbacks at one timestamp are **not proof of multiple physical
+cartridge bus cycles**. The first unequivocal architectural consequence is the
+different byte written to the same WRAM location. No physical pin trace was
+captured, so callback chronology is kept separate from hardware measurements.
+This narrows the competing hypotheses to pending-interrupt sampling and the
+HALT/prefetch decision; it does not establish which core is hardware-correct.
+
+With IME on, an ordinary RETI control exposes a second consequence: GBB pushes
+the instruction after HALT, while the reference pushes HALT itself. The latter
+returns to HALT and has not completed by the fixed +512 observation bound.
+An initial research-driver assumption that every unmasked case must finish by
+that bound was invalid; its failed assertion and raw traces remain in
+`minimal-matrix.log`. The bound and process timeouts are **not increased**.
+The revised research classification records unfinished outcomes explicitly;
+none is silently counted as a successful instruction-result comparison.
+
+The optional `--ime --stack-signature` variant records the first IRQ-pushed
+return-PC bytes using an owned ISR and branches to the same observation marker
+instead of RETI. This reveals the first interrupt decision without waiting for
+another timer overflow. For two-NOP normal-speed inputs, both high stack writes
+at +176 are 01; the low write to FFFC at **+184** differs: GBB=85, reference=84
+(return PCs 0185 versus 0184). With double-speed, the low write at **+92** is
+8C versus 8B (018C versus 018B). Both C/E profiles reproduce it. In twelve
+stack-signature controls (models, speeds and one/two/three NOPs), only the four
+two-NOP cases disagree; both neighboring phase controls agree. This uses a
+normal HRAM stack, not FF55/LCDC stack aliases. It therefore does not resolve
+or reclassify the eight existing IO-stack arbitration differences.
+
+#### Hardware evidence and limits of the HALT conclusion
+
+The public hardware-test source checks remain separate from emulator agreement:
+
+- [Mooneye TIMA reload](https://github.com/Gekkio/mooneye-test-suite/blob/31510e12eea6286d36eea060a6adde755e1067aa/acceptance/timer/tima_reload.s)
+  tests the four-T-cycle zero/reload interval. It does not inspect a HALT
+  arriving at that reload boundary.
+- [Mooneye IME-off HALT timing](https://github.com/Gekkio/mooneye-test-suite/blob/31510e12eea6286d36eea060a6adde755e1067aa/acceptance/halt_ime0_nointr_timing.s)
+  uses VBlank and checks resumed timing; it does not determine this timer/HALT
+  entry collision's operand reuse.
+- [Mooneye IME-on HALT timing](https://github.com/Gekkio/mooneye-test-suite/blob/31510e12eea6286d36eea060a6adde755e1067aa/acceptance/halt_ime1_timing.s)
+  verifies interrupt service before the post-HALT instruction but does not
+  inspect the pushed PC for this adjacent reload phase.
+- [Pan Docs](https://github.com/gbdev/pandocs/blob/master/src/halt.md) describes pending IE/IF and the HALT bug, but that general rule
+  alone does not qualify the exact within-machine-cycle recognition boundary.
+
+Fresh runs of ten available Mooneye reload/write-lock/DIV/HALT/interrupt cases
+pass on both cores for C/E, with repeat checks: **20/20 per core**. Their ROM
+hashes are recorded in `mooneye/report.json`; these are the local public binary
+corpus, not falsely claimed to match the source-built pinned fixture hashes.
+The three published Gambatte pending-IF/EI/HALT controls also return 3F, F1 and
+0A in both cores, on C/E: **6/6 per core**. Their `cgb04c` expectations qualify
+CGB-C; the CGB-E runs are model controls. These checks establish ordinary
+behavior around the issue but do not decide between the two reduced outputs.
+
+The owned ROM continues after the observer's LD B,B marker into a tiny readout
+postamble: eight cells display C000, MSB left, black=1/white=0. This permits a
+physical CGB-C/E check without reading an emulator framebuffer or attaching a
+CPU debugger. In stack mode it displays the low return-PC byte. The postamble
+is verified against its recorded software result, not treated as a hardware
+oracle. No physical CGB execution result is available in this environment.
+
+Example owned-ROM reproduction (choose new output files; existing files are
+never overwritten):
+
+```sh
+python3 scripts/cgb_tima_halt_boundary_probe.py \
+  --output /tmp/gbb-tima-halt-p2.gbc --padding 2
+python3 scripts/cgb_tima_halt_boundary_probe.py \
+  --output /tmp/gbb-tima-halt-stack-p2.gbc --padding 2 \
+  --ime --stack-signature
+# Add --double-speed; use --padding 1 and --padding 3 as adjacent controls.
+python3 build-cgb-halt-reload-review/run-current-inactive.py
+python3 build-cgb-halt-reload-review/run-minimal.py
+python3 build-cgb-halt-reload-review/run-stack-signature.py
+```
+
+Isolated frontend sources, compiler logs, normalized traces, repeat/plain
+receipts and adapter hashes are retained under
+`build-cgb-halt-reload-review/`. Our CPU/memory hooks are built from checkpoint
+source copies, never installed into production. Reference observers use only
+headers/APIs and already-built pinned objects; no reference implementation is
+read or copied. The generator and this follow-up documentation remain
+uncommitted. No general interrupt, HALT, timer, DMA, rendering, audio or
+speed-switch timing behavior is changed after the HDMA checkpoint.
+
+#### Follow-up classification, validation and remaining work
+
+The full new **144-case reduced research sweep** covers C/E, both speeds,
+IME off/on, IE masks 0/2/4/6, one/two/three NOPs, LCD off, LCD on without DMA
+and LCD on with pending DMA. Each case has observed/repeated/plain guards and
+an unsplit-current-core comparison. `minimal-matrix/report-reviewed.json`
+classifies outcomes without promoting uncompleted captures into passed results:
+
+| New research outcome | Cases | Meaning |
+| --- | --- | --- |
+| Both complete, equal three-byte vectors | 40 | Reference agreement only |
+| Both complete, different vectors | 24 | Unqualified reference differences |
+| Both remain halted with timer masked | 48 | Bounded IE-mask controls; no completed result |
+| Both remain halted at the bound with timer enabled | 16 | No completed result; not counted as passing instruction vectors |
+| Different completion/HALT outcomes at the bound | 16 | IME-on middle-phase control-flow differences |
+
+Thus 64 pairs complete, and **40/64** result vectors agree. The raw report's
+104/144 equality count includes bounded endpoint agreements; it is **not** a
+104/144 hardware-pass claim. The reviewed classification preserves the original
+driver outcome field for audit and separates the two kinds of observation.
+No process timeout or +512 emulated observation bound is increased.
+
+Of the 24 completed differences, sixteen are middle-phase operand-reuse cases
+(the LCD/IE companion controls repeat the same question). Eight additional
+pending-DMA differences are kept separate: normal-speed IME-off phase three
+observes a later TIMA read; normal/double-speed IME-on phase one and double-speed
+IME-off phase one differ in FF55. All eight reproduce **byte-identically at
+`78d19df`**, using the identical owned ROM, model, boot and result marker;
+`pending-boundary-before.json` records this comparison. For example, normal
+IME-off phase three starts GBB's byte-engine phase at +264, observes TIMA at
++336=06, while the reference reads TIMA at +264=03 and first reports a source
+read at +276. These are later first-HBlank/DMA scheduling observations, not
+proof of a defect in the new wake grant. Their hardware correctness is
+unsettled and they are not merged into the inactive HALT recognition hypothesis.
+
+The four reduced operand signatures and four middle-phase return-PC signatures
+also reproduce against the frozen pre-correction core (`minimal-before.json`).
+No newly introduced production regression is demonstrated. The original
+expanded 132/144 selection and its twelve disagreements remain unchanged;
+these new inputs are an additional research selection, not replacements for
+those assertions or for any hardware fixture.
+
+All twelve stack-signature controls retain same-core observed/repeated/plain
+identity, and their observed state also agrees with a separately linked
+unmodified checkpoint core. Eight reduced operand/stack witnesses pass under
+ASan/UBSan with native-state equality and no findings. The readout postamble
+shows the recorded software byte in **24/24** completed display controls
+(models, speeds, phases, operand/stack modes). These are checks of the witness,
+not physical hardware evidence. The complete focused sanitizer selection is
+still **17/17**, with LeakSanitizer disabled as documented above.
+
+| Established regression selection | Incoming HDMA/v48 implementation | Revalidated checkpoint / after research |
+| --- | --- | --- |
+| Focused contracts | 67/67 | 67/67 |
+| Native timer/HALT cases | 128/128 | 128/128 |
+| Native eligibility/replay controls | 72/72 | 72/72, plus 12 invalid-context rejection controls |
+| Original / expanded reference research | 96/96, 132/144 | 96/96, 132/144 |
+| Published HDMA/HALT bytes | 56/73 per model | 56/73 per model; original 44/73 remains the pre-correction comparison |
+| Mealybug HALT/HDMA / separate timing | 40/40, 41/48 | unchanged on C/E |
+| Live HDMA / GDMA | 16/16, 6/6 | unchanged |
+| LY153 / LYC | 288/288, 24/24 | unchanged |
+| Gambatte original / VBlank | 53/63, 20/22 | unchanged |
+| AGE original / expanded | 2/8, 5/18 | unchanged |
+| CGB Acid2 | pixel-exact | pixel-exact distributed PNG |
+| Commercial reference captures | 13/14 exact | 13/14 against pinned SameBoy captures; all 42 GBB images unchanged |
+| Genuine v46 / v47 snapshots | 16 + 4 | payload/default/replay checks pass |
+| Focused ASan/UBSan contracts | 17/17 | 17/17; eight additional sanitized witnesses also clean |
+| Broad selected suite | 308 pass, 3 skip, 7 historical failures | same 318 outcomes; no new failure |
+
+The seven SGB/audio failure names remain the historical list above; their
+implementation and expectations are untouched. All three network skips remain
+visible. The broad command excludes `private|sgb-firmware-extended|performance`
+labels as in the established checkpoint selection; this is not a claim that
+every long firmware matrix was rerun. Raw CTest exit 8 is preserved. No new
+hardware test is reported as fixed by this follow-up, and no existing hardware
+failure is suppressed. No production source changes occur after the two local
+checkpoint commits, so the completed checkpoint suite remains applicable;
+only owned witnesses, observation tooling and documentation follow them.
+
+Final uncommitted inventory: the original `docs/accuracy.md` prefix and four
+phase-helper/adapter/test modifications, the original three-switch and
+pixel-output scripts, plus the new `scripts/cgb_tima_halt_boundary_probe.py`.
+The index is empty. Generated ROMs, trace hooks, reference objects, screenshots
+and snapshot receipts remain in ignored evidence directories. Approved private
+baselines, NAS/deployment/release infrastructure and all remote refs are
+untouched.
+
+Recommended next evidence: run the one/two/three-NOP operand and stack-signature
+ROMs on identified physical CGB-C and CGB-E units, at both speeds. Record the
+first output byte (or both stack bytes through a hardware harness) alongside
+ROM hashes and unit revisions. A physical result at the middle phase can
+qualify whether IF recognition precedes HALT retirement or whether HALT has
+already retired and resumes normally. Only then add a hardware-derived
+expectation and consider a minimal CPU correction. The existing AGE
+three-switch, Bionic scanout-frontier and IO-stack arbitration questions remain
+separate. No timing constant is tuned to SameBoy.
+
+Twelve unique hardware-ready operand/stack ROMs (three phases at each speed)
+are generated through the actual CLI in `build-cgb-halt-reload-review/hardware-ready/`.
+Their manifest pins every ROM and the witness source by SHA256, identifies
+CGB-C/E applicability, and leaves the physical result explicitly unknown.
+The final audit is `build-cgb-halt-reload-review/final-review-audit.json`.
+The seven historical broad-suite assertion messages, including their PCM
+hashes, are also identical to the incoming checkpoint receipt.
 
 ### Bootable, photographable HALT/TIMA hardware suite V2 (2026-10-20)
 
@@ -4997,3 +6275,681 @@ matching committed core. Its phase helpers contain none of the uncommitted
 three-switch extensions. This verifies that the new hardware regression
 contracts do not depend on the preserved unrelated research files. The two
 logs are `committed-physical-contract.log` and `committed-header-contract.log`.
+
+
+### Physical IO-stack witness development (2026-10-20)
+
+This task begins at `c1d2e70bfc835ca18af380e6a275bddb0344aed3` and changes
+only owned hardware-test generation, observers, tests and documentation.
+Production CPU/PPU/timer/DMA/interrupt behavior and save-state **v49** are
+unchanged. No commits, pushes, releases, private baseline approvals or NAS/CI
+operations are part of this task. The seven incoming dirty paths are archived
+under `build-cgb-io-stack-hardware/preserved/`, with initial hashes in
+`starting-state.json`. The twelve previously hardware-tested V2 images and
+physical evidence dataset remain separate and unchanged.
+
+#### Questions, not hardware conclusions
+
+The eight prior software discrepancies comprise two IO targets at two speeds,
+repeated on two emulator profiles. They therefore require four primary ROMs,
+not eight hardware-revision-labeled ROMs. The original unmodified research
+traces place the first differing callback at DIV-epoch +640 half-dot ticks
+(normal) / +576 (double), involving a SameBoy discarded successor fetch. Their
+later high/low interrupt writes differ by one CPU machine cycle. These are
+**prior emulator trace observations**, not fresh physical bus measurements or
+proof that the discarded fetch causes the IO effects.
+
+* FF55 hypothesis: a high interrupt stack byte `01` can cancel pre-armed HDMA,
+  or start GDMA if inactive. The following low write changes FF54, potentially
+  relocating the destination before or after DMA bus ownership. Cancellation
+  status latching/remaining-count semantics are a separate question from IRQ
+  entry timing.
+* LCDC hypothesis: the high `01` write disables the LCD while HDMA eligibility
+  exists; a pending transfer may be consumed or discarded in different scheduler
+  orders. Ordinary software-LCDC controls separate that from a generic LCD-off
+  behavior. No hardware-correct ordering has yet been established.
+* WRAM controls capture the architectural pushed return bytes. They cannot
+  directly expose a discarded ROM fetch or pin-level read/write timing. These
+  ROMs alone cannot establish every internal bus phase without additional
+  indirect hardware evidence or a bus analyzer.
+
+The documentation consulted was the primary Pan Docs
+[CGB DMA interface](https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md),
+[interrupt interface](https://github.com/gbdev/pandocs/blob/master/src/Interrupts.md)
+and [LCDC interface](https://github.com/gbdev/pandocs/blob/master/src/LCDC.md).
+Those general interfaces do not resolve this specific IRQ/DMA arbitration
+boundary. No reference implementation code was copied.
+
+#### Compact experimental design and exact sequence
+
+The final suite has **20 ROMs**: ten independent conditions at each CPU speed.
+Six conditions per speed form WRAM/FF55/LCDC × HDMA active/inactive controls;
+the others are WRAM IME-off, FF55 with LCD initially off, and ordinary FF55/LCDC
+software writes. Both emulated CGB-C/E profiles execute identical ROM binaries;
+the physical console revision remains **unknown**. There is no new physical
+observation or expected hardware value in this suite.
+
+The full physical boot enters `0100: JP 0150`, followed by DI/LD SP,FFFE and a
+startup trampoline at 2600. Startup waits for VBlank if LCD is enabled, disables
+LCD, initializes bank/control state, zeros bank-0 VRAM 9000–90FF and WRAM result
+cells, and seeds DFFC/DFFD=CC. It draws no text. It returns to the original
+main-program address. An early 3-byte IE-clear store is replaced by a 3-byte
+SP load: **12 rather than 16 CPU T-cycles**, before LCD enable and DIV reset.
+Startup clears IE, and original main setup later explicitly establishes IE=04,
+IF=00, TMA=00 and TAC=05. This setup difference is not concealed as an identical
+boot environment.
+
+The main-program PC addresses, DIV-reset-through-HALT bytes, EI/NOP placement
+(except the explicitly IME-off controls), and original ISR observation sequence
+are retained. Normal successor PC is **01A9**, double **01B0**. IRQ stack plans:
+
+| Stack | Initial SP | High target / byte | Low target / byte |
+| --- | --- | --- | --- |
+| WRAM | DFFE | DFFD / 01 | DFFC / A9 normal, B0 double |
+| FF55 | FF56 | FF55 / 01 | FF54 / A9 normal, B0 double |
+| LCDC | FF41 | FF40 / 01 | FF3F / A9 normal, B0 double |
+
+IO write addresses/bytes are code-derived plans, **not externally captured bus
+measurements**. The WRAM high/low bytes are actual CPU reads of the pushed
+signature. IO variants do not RETI through IO registers. Only timer IE is set;
+IME=0 controls still permit HALT wake, and execute no interrupt stack writes.
+Software controls explicitly write high then low with ordinary LDH instructions,
+so their execution timing is intentionally different from IRQ entry. LCD-off
+controls replace the six-byte LY=1 wait with six NOPs; they are not nominally
+in the same HBlank.
+
+The first three reads/stores remain FF55, CPU-visible VRAM[9000], LCDC, with no
+new diagnostics in between. They are followed by JP 2200 and sequential reads
+of KEY1, LY, STAT, IF, IE, TIMA, DIV, TMA, TAC, DFFC, DFFD. Fourteen captured
+bytes occupy C000–C00D. These are sequential samples, not simultaneous edge
+snapshots. A marker at 2800 precedes the renderer at 3000.
+
+Only then does recovery disable timer/IRQs, cancel **active** HDMA, and disable
+LCD safely in VBlank if still on. Separate POST samples of 9000/90A0/90B0 are
+stored at C020–C022 before graphics memory is cleared. They may include transfers
+occurring after the primary reads and must never be called the original IRQ-edge
+memory state. The renderer initializes both VRAM banks, owned font/palette and
+screen, reads only stored evidence, enables LCD, then marks C010–C012=D0,4E,02.
+Every screen has an ID/speed, category, MEASUREMENT DONE, raw fields, inferred
+write plan and explicitly labeled POST values. There is no PASS/FAIL label.
+The intentional experimental LCDC disable is one-shot; the hardware guide
+records Pan Docs' non-VBlank LCD-disable caution.
+
+#### Cartridge generation, artifacts and reproducibility
+
+`gb_hardware_rom.py` is reused unchanged: standard interoperability logo from
+this project's approved header utility, canonical entry/CGB metadata, ROM-only
+32-KiB declaration, header/global checksums and executable entry validation.
+New validation additionally checks every executable/data section, non-overlap,
+the exact owned image, complete 20-file inventory, manifest identities and
+SHA256SUMS. Zero-logo and repaired-checksum corruption regressions cover every
+variant. Generation fails closed and refuses an existing output directory.
+No proprietary firmware or commercial ROM is included.
+
+Final artifact directory:
+`build-cgb-io-stack-hardware/hardware-suite-v1/`, containing twenty `.gbc` files,
+`manifest.json`, `SHA256SUMS`, `hardware-testing.md`, a blank physical results
+template, and separate JSON/Markdown emulator comparisons. Earlier developmental
+images without POST sampling remain under `preliminary-without-recovery-samples/`
+and are **not** the final flashcart suite. The owned-image identity fixture
+`tests/fixtures/cgb-io-stack-hardware-v1.json` pins all final hashes, successor PCs,
+DIV-through-HALT bytes and primary read bytes; it contains no physical oracle.
+
+Reproduce from the repository root (new output directories only):
+
+```sh
+python3 scripts/cgb_io_stack_hardware.py --suite-output build-cgb-io-stack-hardware/hardware-suite-v1
+python3 scripts/cgb_io_stack_hardware.py --validate-suite build-cgb-io-stack-hardware/hardware-suite-v1
+cmake -S . -B build-cgb-followup-evidence/build -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF
+cmake --build build-cgb-followup-evidence/build --target gameboy_cgb_io_stack_boot gameboy_cgb_hardware_boot -j 4
+python3 scripts/cgb_full_boot_build.py --core-build build-cgb-followup-evidence/build --output-dir build-cgb-io-stack-hardware/full-boot-final --io-stack
+cc -std=c11 -D_GNU_SOURCE -DGB_INTERNAL -DGBB_IO_STACK_OBSERVER -O2 -I/tmp/gbb-release-sameboy scripts/sameboy_cgb_hardware_boot.c /tmp/gbb-timer-reference-objects/Core/*.c.o -lm -lpthread -o build-cgb-io-stack-hardware/sameboy-io-stack-boot-final
+python3 scripts/cgb_io_stack_boot_check.py --adapter build-cgb-io-stack-hardware/full-boot-final/gbb_cgb_io_stack_boot --suite build-cgb-io-stack-hardware/hardware-suite-v1 --output build-cgb-io-stack-hardware/gbb-final --boot-c roms/cgb_boot.bin --boot-e roms/cgbE_boot.bin
+python3 scripts/cgb_io_stack_boot_check.py --adapter build-cgb-io-stack-hardware/sameboy-io-stack-boot-final --core sameboy --suite build-cgb-io-stack-hardware/hardware-suite-v1 --output build-cgb-io-stack-hardware/sameboy-final --boot-c roms/cgb_boot.bin --boot-e roms/cgbE_boot.bin
+python3 scripts/cgb_io_stack_compare.py --suite build-cgb-io-stack-hardware/hardware-suite-v1 --gbb-report build-cgb-io-stack-hardware/gbb-final/report.json --sameboy-report build-cgb-io-stack-hardware/sameboy-final/report.json
+```
+
+The local reference checkout/objects are independently built SameBoy 1.0.3,
+commit `208ba4afabffab9edde416f2dbb8ae459e34adb8` (ABI 15). Adapt local paths;
+these commands do not fetch reference implementation or firmware. Both cores
+start at PC0 with matching private, full 2304-byte boot images for each profile.
+GBB uses the existing isolated 0200–08FF boot-mapping adapter; no production
+source is changed and no PC is overridden. Firmware hashes only are recorded:
+CGB `b4f2e416a35eef52cba161b159c7c8523a92594facb924b3ede0d722867c50c7`,
+CGB-E `c56299bedd56debdbf36442238636bf5887a65c5173b33995682052353804da9`.
+
+All **20/20 structural checks** and **40/40 ROM/profile checks per core** pass
+on the final binaries: boot unmapping and 0150 entry, measurement completion,
+two complete result frames, every character and all 23,040 displayed pixels,
+identical repeated runs, unchanged original captured cells after display, and
+identical measurement clocks/records with presentation bypassed. A separate,
+clearly diagnostic primary-only image bypasses the extension after the original
+three reads; those three results remain identical in all 80 core/profile cases.
+The physical suite hashes and diagnostic-image hashes are recorded separately.
+Reports also verify KEY1 speed and configured IE/TMA/TAC. No normal cartridge
+boot or logo check is bypassed in these full-boot runs. Public replacement-boot
+CTest checks explicitly do not independently authenticate the logo.
+
+#### Software observations, not expected hardware outcomes
+
+The following triples are FF55 / CPU-read VRAM[9000] / LCDC. Each row is identical
+in NORMAL and DOUBLE, on both CGB-C/E profiles (four software configurations).
+All fourteen primary/extended fields and POST samples remain available in the
+machine-readable comparison. Twenty of forty paired profile cases agree in all
+reported fields; twenty differ. These are retained differences, not failed
+structural/boot/display validation.
+
+| Scenario | GBB | SameBoy |
+| --- | --- | --- |
+| WRAM IRQ active | 00 / 5A / 91 | 00 / 5A / 91 |
+| WRAM IRQ inactive | FF / 00 / 91 | FF / 00 / 91 |
+| FF55 IRQ active | 80 / 00 / 91 | FF / 00 / 91 |
+| FF55 IRQ inactive | FF / 5A / 91 | FF / 00 / 91 |
+| LCDC IRQ active | 01 / 00 / 01 | 00 / 5A / 01 |
+| LCDC IRQ inactive | FF / 00 / 01 | FF / 00 / 01 |
+| WRAM no IRQ active | 00 / 5A / 91 | 00 / 5A / 91 |
+| FF55 IRQ LCD-off | 80 / 5A / 01 | 81 / 5A / 01 |
+| FF55 software | 80 / 5A / 91 | 81 / 5A / 91 |
+| LCDC software | 00 / 5A / 01 | 00 / 5A / 01 |
+
+New control evidence narrows independent questions:
+
+* FF55 IRQ **inactive** completes with FF in both cores, but GBB POST is
+  5A/00/00 and SameBoy POST is 00/5A/5A in normal speed. Double shifts the
+  planned low destination byte to B0. Thus checking only 9000 loses evidence
+  of a relocated transfer. This supports investigating GDMA bus ownership versus
+  the low FF54 stack write; it does not decide hardware correctness.
+* FF55 IRQ **active** leaves GBB POST 00/00/00 versus SameBoy 00/5A/5A normal.
+  Cancellation/arbitration remains unresolved.
+* FF55 ordinary-software and LCD-off controls preserve a status difference
+  80 versus 81 even when both show primary VR=5A and POST=5A/00/00. A purely
+  interrupt-entry explanation is therefore insufficient for every difference;
+  remaining-count/status-latch semantics need independent physical observation.
+* LCDC IRQ active gives GBB POST=00/00/00 versus SameBoy=5A/00/00. Inactive and
+  ordinary-software LCDC controls agree. This isolates an IRQ-entry/pending-DMA
+  interaction, without proving a shared cause with FF55 or a specific bus edge.
+* WRAM pushed bytes agree: 01/A9 normal, 01/B0 double. No-IRQ and IO cases retain
+  the seeded CC/CC WRAM signature, as distinguished from inferred IO writes.
+
+#### Final ROM inventory (SHA-256)
+
+| ID | Filename | SHA-256 |
+| --- | --- | --- |
+| 01-N | `normal-wram-irq-active.gbc` | `6b6b8fecf8348ee53cfef50ec5739268a3b24a1ec655291500a67277c995a3c9` |
+| 02-N | `normal-wram-irq-inactive.gbc` | `2bca5dddaf82f4cd4fdd4b21cd574d4aa49a45ac78ecb47b5b0fd3eef4d5d1fd` |
+| 03-N | `normal-ff55-irq-active.gbc` | `6cd08d6e2ac52051a5dbafb1012d60ddfe96ee7471525625098512b406bb5f12` |
+| 04-N | `normal-ff55-irq-inactive.gbc` | `fc58180cfe70c58c566eff3e001fb7d43c34967cbc3b5fa3eec05be51c054fd6` |
+| 05-N | `normal-lcdc-irq-active.gbc` | `e51fc20a4531a0b1d3e0703f6834693540bf580790a87bc5ae11a7f483dab089` |
+| 06-N | `normal-lcdc-irq-inactive.gbc` | `5e4ea3db237b9148a6a789fa260740316bca58562ca078acf6eead815c5de11c` |
+| 07-N | `normal-wram-noirq-active.gbc` | `a63fe2e5052e67f3bf65e4930c4afaea885cec07bc7e3e17dc4d187a7008e19f` |
+| 08-N | `normal-ff55-irq-lcdoff.gbc` | `43c49ba700969943711cc6e965c7d18e21048ab41db360bd89206144c78f3021` |
+| 09-N | `normal-ff55-software.gbc` | `ca45f39a86e3805c20cf1920dad05266623f2e653b9e20a4e759681d21c95616` |
+| 10-N | `normal-lcdc-software.gbc` | `219ec52838cd5fae93f02d99d1c653819f742259c3a5aa256e4a48dc71f7ad9d` |
+| 11-D | `double-wram-irq-active.gbc` | `07f467465e814ffa9107d979f7a303a481be8fd4eb69024725022a27f88c93aa` |
+| 12-D | `double-wram-irq-inactive.gbc` | `bb1083acc935b91a830088ba85a518ef564c5f42c7380d5b580215f99ac2de50` |
+| 13-D | `double-ff55-irq-active.gbc` | `50c2fef50d0bf828ff7cc063b0954ef36504990a7fa39b5c77b101f78d5f0c57` |
+| 14-D | `double-ff55-irq-inactive.gbc` | `02c27ea4b09a76d8729733d50f597ef38aae7c81b0f480546896065b8e921958` |
+| 15-D | `double-lcdc-irq-active.gbc` | `519f69a7e381315383606fc8094f70161b3136ea44ca969e028c21ff8dfbf790` |
+| 16-D | `double-lcdc-irq-inactive.gbc` | `8df34308cd728edbaeda2e55ab9adcc97f92fbb1bd92b82394cb39ed3199c93f` |
+| 17-D | `double-wram-noirq-active.gbc` | `f9500a1b1d1738b3784f2dfc9c5b0529f6513760d616fa299413b5340b55105a` |
+| 18-D | `double-ff55-irq-lcdoff.gbc` | `25107864afd9d47fe5fa6b6b54aed96ab633c58741610e92a59f568a5133df0d` |
+| 19-D | `double-ff55-software.gbc` | `1e1224b0c4f66a2a9be7b2138c7690d2bc5b3a3162165d2bc3108ff465786689` |
+| 20-D | `double-lcdc-software.gbc` | `7de8a470cd19a7763c7ca13a7899cc128d0f90a64390a15463c7d82e2d75ed33` |
+
+
+#### Physical deployment and remaining evidence
+
+Follow [the hardware testing guide](cgb-io-stack-hardware.md). Start with WRAM
+controls, then active FF55/LCDC and inactive counterparts, then repeat in DOUBLE
+and run the remaining controls. Copy only the final twenty ROMs, preserve their
+hashes, cold-launch with cheats/resume/alternate boot disabled, photograph the
+entire readable DONE screen, and transcribe every field. Repeat at least twice;
+retain all inconsistent outcomes. Populate a **copy** of the blank template with
+physical observations and original photographs; never copy emulator outcomes
+into it. CPU revision stays unknown unless verified independently from reliable
+CPU identification/package evidence, not shell color. No physical execution of
+this new suite has occurred in this workspace. These experiments cannot directly
+capture discarded ROM reads or establish nanosecond bus ordering.
+
+
+#### Regression audit and test grouping
+
+The native relevant selection passed **24/24 existing contracts**; the final
+new hardware-generation unit contract and six family/profile boot groups pass
+**7/7**, for **31 distinct passing relevant CTests**. Existing coverage includes
+HALT/TIMA physical V2 contracts, HALT entry/fetch, timer/interrupt/CPU execution,
+128 timer/HALT/HDMA cases, HDMA eligibility/replay/cancellation, DMA CPU states,
+GDMA/HDMA, PPU timing/STAT, CGB revision/VBlank and save-state compatibility.
+The original V2 hardware-ROM contract still checks all twelve images and their
+result screens. No assertions were changed in any existing test source.
+
+The ASan+UBSan build passed **19/19 existing relevant contracts** (including the
+128-case contract, 663.94 seconds). Its initial new aggregate hardware-suite
+contract timed out at the existing **180 seconds** while serializing all ROMs;
+that failure log is preserved as
+`sanitizer-initial-19-pass-aggregate-timeout.log`. Coverage is now partitioned
+into WRAM/FF55/LCDC × CGB-C/E groups, plus the structural/unit contract. Every
+original assertion, repeat, primary-only guard and pixel check remains; no
+limits were raised. The final **7/7** groups pass, with the longest group
+**97.61 seconds**, yielding **26 distinct passing relevant sanitizer CTests**.
+An additional final structural rerun verifies the stricter comparison/setup
+validation. There are no unresolved test failures in the final selection.
+
+Exact selections and retained receipts:
+
+```sh
+ctest --test-dir build-cgb-followup-evidence/build --output-on-failure -j 4 -R '^gameboy_(cgb_(io_stack_hardware|physical_halt|hardware_rom|halt_entry|dma_halt_probe|hdma_eligibility_probe|hdma_probe|timer_boundary_probe|halt_wake_probe|vblank_entry|revision_boundary|vblank)|timer_halt_hdma|timer|gdma|hdma|hdma_eligibility|dma_cpu_state|stat_irq|ppu_timing|save_state|cpu_execution|cpu_register|cpu_alu|cpu_cycle_accounting).*contract$'
+ctest --test-dir build-cgb-followup-evidence/build --output-on-failure -j 3 -R '^gameboy_cgb_io_stack_'
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-cgb-followup-evidence/asan --output-on-failure -j 2 -R '^gameboy_(cgb_(physical_halt|hardware_rom|halt_entry|vblank_entry|revision_boundary|vblank)|timer_halt_hdma|timer|gdma|hdma|hdma_eligibility|dma_cpu_state|stat_irq|ppu_timing|save_state|cpu_execution|cpu_register|cpu_alu).*contract$'
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-cgb-followup-evidence/asan --output-on-failure -j 2 -R '^gameboy_cgb_io_stack_'
+```
+
+Results are under `build-cgb-io-stack-hardware/`: `native-initial-25.log`,
+`native-final-suite.log/.xml`, `native-final-structure.log`, the preserved initial
+sanitizer log, `sanitizer-final-suite.log/.xml` and
+`sanitizer-final-structure.log`. Python compilation, `git diff --check`, all
+20 SHA256SUMS and exact image/measurement identity checks pass. Fresh full-boot
+receipts are `gbb-final/report.json` and `sameboy-final/report.json`; only these
+final-suite hashes feed `hardware-suite-v1/emulator-comparison.json`.
+
+The broad 311-pass/3-network-skip/7-audio-failure run is the **preceding checkpoint**,
+not a new full-suite run in this test-development task. The seven historical
+failures remain explicitly pre-existing and untouched:
+`gameboy_sgb_host_local_titles`, `gameboy_sgb_host_combined_local_titles`,
+`gameboy_snes_apu_audio_engine_local_titles`,
+`gameboy_sgb_local_native_frame_replay`,
+`gameboy_sgb_local_native_ppu_dma_replay`,
+`gameboy_sgb_local_native_host_bus_replay`, and
+`gameboy_sgb_local_native_reference_clock_replay`.
+No SGB/audio assertions, expected values or implementation files were edited.
+No unrelated extended matrices, private deployment transactions or approved
+capture baselines were run or modified.
+
+#### Changed-file inventory and handoff
+
+Task changes are `CMakeLists.txt`, `scripts/cgb_full_boot_build.py`,
+`scripts/gbb_cgb_hardware_boot.cpp`, `scripts/sameboy_cgb_hardware_boot.c`, the four
+new `scripts/cgb_io_stack_{hardware,result,boot_check,compare}.py` files,
+`tests/cgb_io_stack_hardware_tests.py`, the owned-image identity fixture,
+`docs/cgb-io-stack-hardware.md`, and this appended documentation. The observer
+extension is compile-time opt-in; the existing V2 protocol is retained.
+The six incoming research files are byte-identical; the incoming documentation
+is retained byte-for-byte as a prefix. Nothing is staged or committed.
+Production source/header files and the physical V2 fixture have no diff.
+
+Next evidence is physical execution of the final suite, ideally all twenty
+cases with at least two cold repeats and photographs. The strongest new control
+is FF55 IRQ inactive: it distinguishes a destination-shift effect from simply
+missing DMA at 9000. Compare cancellation status separately using the ordinary
+FF55 and LCD-off cases. Keep LCDC IRQ arbitration and generic interrupt discarded
+fetch timing separate until hardware evidence links them. POST covers three
+selected addresses, not a whole-VRAM dump; for double speed the second shifted
+block at 90C0 is not directly sampled. No production correction is warranted
+from these software-only observations.
+
+All twenty final image hashes also reproduce in an isolated temporary source
+copy using the committed HEAD phase helper instead of the incoming dirty
+phase helper; see `clean-phase-reproduction.json`. The new suite does not
+depend on the pre-existing uncommitted phase research.
+
+
+### 2026-10-25 — Physical IO-stack V1 evidence and bounded cancellation correction
+
+This investigation began at `c1d2e70bfc835ca18af380e6a275bddb0344aed3`
+(parent hardware HALT/TIMA correction `83a61da`). Eighteen tracked/untracked
+paths were already dirty. Their bytes, the original suite assets, and the
+pre-change observer/library were preserved under
+`build-cgb-io-stack-physical-review/`; see `starting-state.json`, `incoming/`
+and `pre-change-binaries.json`. No reset, commit, push, tag, publication,
+approved-baseline change or private-infrastructure operation was performed.
+
+#### Physical reference and provenance
+
+The [new immutable physical fixture](../tests/fixtures/hardware/cgb-io-stack-v1-unknown-revision.json)
+preserves all twenty user-supplied photograph transcriptions. Its SHA-256 is
+`53a1de2ab5389f715f2e93127bd5a070aa6354f8845b5d1d9c71ceab1541e27b`.
+Each record contains the display ID, scenario, speed, original photograph
+filename, complete intended ROM SHA-256, primary triplet, KEY1 and completion.
+The [hardware guide](cgb-io-stack-hardware.md#physical-observations-received-on-2026-10-25)
+lists every photo/result mapping and the before/after emulator comparison.
+
+Original images were not located in accessible attachments, workspace, Pictures
+or Downloads. They were **not independently inspected, hashed or archived**.
+The user reports all twenty re-examined enlarged images readable and all screens
+show MEASUREMENT DONE. The earlier overlapping-text claim is withdrawn. No
+renderer or ROM change was made in response to it.
+
+This is one unit of **unknown CPU revision**, one reported completed photographed
+run per case. Cold-repeat consistency is not established. No CGB-C/E identity is
+inferred from shell, values or emulator agreement. Local suite hashes match the
+original manifest, but photographs cannot independently establish the executed
+binary's identity. The fixture explicitly records the intended association and
+that limitation. Missing secondary values remain unknown; no emulator output was
+substituted for a hardware measurement.
+
+POST is verified against the unchanged renderer's actual instructions and exact
+ROM bytes: sequential reads **9000, 90A0, 90B0**, after recovery cancels active DMA
+and disables LCD, before font/VRAM clear. Preserve both raw sequences:
+
+| ID | Primary physical VR | Physical raw POST | GBB before/after POST | SameBoy POST |
+| --- | --- | --- | --- | --- |
+| 04-N | 00 | 00 5A 5A | 5A 00 00 | 00 5A 5A |
+| 14-D | 00 | 00 00 5A | 5A 00 00 | 00 00 5A |
+
+These later samples do not replace primary VR:00 or directly measure the memory
+state at interrupt entry. The physical write plan/address timing remains inferred;
+there is no external bus-analyzer record.
+
+#### Fresh exact-binary comparisons
+
+The **unchanged** twenty V1 binaries were executed before production edits in
+both GBB and SameBoy, CGB-C and CGB-E separately. Reports are `before-gbb/report.json`
+and `before-sameboy/report.json`. Each core/profile run starts at PC0 with lawful
+private CGB firmware, requires FF50 handoff/cartridge entry/measurement/presentation,
+repeats the screen, checks every displayed pixel and compares measurement-only
+and primary-only observation guards. GBB's missing extended boot mapping is
+handled by the existing isolated owned-source overlay, not a production change.
+Firmware stays private; no firmware instructions or bytes are added to evidence.
+SameBoy is the retained pinned 1.0.3 reference frontend, not a physical oracle.
+
+The after build repeats the same forty GBB core/profile runs with the same images
+and firmware; `after-gbb/report.json` contains all stage and guard checks. All
+120 before/after/reference records pass those checks. `physical-before-after.json`
+combines them without overwriting the original suite's historical emulator report.
+Both profiles produce the following primary triplets at each speed:
+
+| Scenario (normal / double ID) | Physical | GBB before | GBB after | SameBoy |
+| --- | --- | --- | --- | --- |
+| WRAM IRQ active (01 / 11) | 00/5A/91 | 00/5A/91 | 00/5A/91 | 00/5A/91 |
+| WRAM IRQ inactive (02 / 12) | FF/00/91 | FF/00/91 | FF/00/91 | FF/00/91 |
+| FF55 IRQ active (03 / 13) | 81/5A/91 | 80/00/91 | 81/00/91 | FF/00/91 |
+| FF55 IRQ inactive (04 / 14) | FF/00/91 | FF/5A/91 | FF/5A/91 | FF/00/91 |
+| LCDC IRQ active (05 / 15) | 00/5A/01 | 01/00/01 | 01/00/01 | 00/5A/01 |
+| LCDC IRQ inactive (06 / 16) | FF/00/01 | FF/00/01 | FF/00/01 | FF/00/01 |
+| WRAM IME-off active (07 / 17) | 00/5A/91 | 00/5A/91 | 00/5A/91 | 00/5A/91 |
+| FF55 IRQ LCD-off (08 / 18) | 81/5A/01 | 80/5A/01 | 81/5A/01 | 81/5A/01 |
+| FF55 software write (09 / 19) | 81/5A/91 | 80/5A/91 | 81/5A/91 | 81/5A/91 |
+| LCDC software write (10 / 20) | 00/5A/01 | 00/5A/01 | 00/5A/01 | 00/5A/01 |
+
+GBB improves **10/20 → 14/20 primary triplets per profile**; SameBoy reproduces
+18/20. These counts concern only the supplied triplets. All KEY1 values agree:
+7E normal, FE double. Agreement between software profiles does not identify the
+physical revision or prove revision independence. Six primary cases and the two
+reported POST sequences remain wrong in each GBB profile.
+
+#### Confirmed correction: FF55 cancellation status
+
+`MemoryBus::write_hdma_register` previously replaced every active-cancellation
+count with one, causing FF55 to read 80 regardless of written low bits. The
+isolated physical software-write observation distinguishes **write 01 → read 81**;
+IRQ-with-LCD-off corroborates it. The cancellation branch now latches the written
+length bits using the existing inactive-count representation, instead of forcing
+one. Existing write 00 → 80 behavior remains covered. Other written lengths have
+not been independently qualified on physical hardware.
+
+This is a register-status correction. CPU, PPU, timer and interrupt scheduling,
+DMA transfer duration, speed-switch constants and graphics are unchanged. The
+new sixteen-case C/E × normal/double × pre/post-block × 00/01 cancellation
+contract fails when linked against the preserved pre-change library, and passes
+with the corrected library. It checks no phantom transfer, no added DMA wait,
+consistent elapsed clocks and deterministic native/legacy replay. Original red
+hardware/cancellation runs are retained in `red-physical.log`,
+`red-physical-cases.json` and `red-cancel-contract.log`.
+
+New strict physical contracts execute **all twenty observations** per profile,
+compare primary, KEY1 and reported POST independently, and retain every assertion.
+The immutable fixture's completeness, SHA, ROM identity, provenance and mutation
+rejection are separately tested. The six remaining primary and two POST assertions
+per profile fail normally; they are not skipped, marked WILL_FAIL or rewritten to
+agree with an emulator. New tests expose established defects, not introduced
+production regressions.
+
+#### First divergent software events and unresolved arbitration
+
+Bounded traces were built from owned source copies under `traces/`, never applied
+to production. They start full boot but arm logging only for the owned measurement;
+4096 normalized half-dot ticks / 8192 events bound output. Observed, repeated,
+plain-instrumented and unmodified executions agree in complete final-state hash
+and measured bytes. `trace-summary.json` contains 48 guarded summaries. All
+following ticks are **emulator callback times relative to acceptance of the
+DIV-reset opcode**, not physical bus measurements or simultaneous CPU snapshots.
+C/E software profiles show the same relevant ordering.
+
+| Event, normal (double) | Pre-change / cancellation-only GBB |
+| --- | --- |
+| TIMA overflow | +624 (+568) |
+| Timer IF visible; IRQ recognition | +632 (+572) |
+| FF55 software first DMA source | +644 (+580) |
+| Software cancellation write 01 to FF55 | +744 (+660) |
+| Software FF55 status read | +808 (+692), changes only 80 → 81 |
+| Active IRQ high stack write FF55 or LCDC | +656 (+584) |
+| Active IRQ low stack write FF54 or FF3F | +664 (+588) |
+| Active IRQ FF55 read | +696 (+604); no prior DMA block |
+| Inactive IRQ high FF55 write | +656 (+584) |
+| Inactive IRQ first DMA source | +660 (+588) |
+| Inactive IRQ low FF54 write | +800 (+720), delayed by GDMA |
+| Inactive IRQ FF55 read | +832 (+736) |
+
+At IRQ recognition GBB is at physical LY=1 / mode 0, dot 376 normal and
+314 double, TIMA=00 with reload lock active, IE=04, IF=E4 and IME=1. The active
+FF55 high write is at dot 388/320 and low FF54 at 392/322. The code-derived
+pushed bytes are 01 then A9/B0, targeting FF55 then FF54; these are traced or
+planned writes, not externally captured pins. LCDC's high write targets FF40
+with 01; its post-write callback already shows LY=0/dot=0 because LCD is now off.
+Write-begin and post-write events are both retained, avoiding confusion between
+pre-write LCD state and the callback's updated state. In inactive FF55 cases,
+the delayed low write reaches LY2/mode2/dot4 normal or LY1/mode0/dot388 double.
+The subsequent primary reads therefore are not evidence of blocked mode-3 VRAM;
+the observed destination history remains the separate issue. The trace carries
+DIV/TIMA/reload phase, IF/IE/IME, CPU step total, pending grant and DMA phase/bytes;
+CPU total is step accounting, not a per-callback instruction-retirement clock.
+
+The earliest confirmed status defect is the cancellation write's forced low-bit
+loss. Old/corrected transfer/peripheral timestamps otherwise agree. Hardware only
+supplies the eventual measured bytes; it does not independently timestamp these
+callbacks.
+
+The **active IRQ** path qualifies deferred HDMA on HALT exit, but dispatch precedes
+the resumed opcode path that consumes it. A stack write to FF55/LCDC clears the
+pending grant before the handler fetch, and no current block reaches VRAM. Fixing
+status alone correctly leaves the primary VR mismatch visible. LCDC software and
+inactive controls match, so the evidence specifically implicates this pending
+DMA/IRQ interaction rather than general LCD-disable behavior.
+
+Three isolated scheduling experiments consume the deferred grant before the
+initial IRQ wait, midway through that wait, or immediately before the stack
+writes. **All three** produce 18/20 triplets per profile and fit the published
+HDMA/HALT fixtures equally; their first-source timestamps differ. The available
+final physical fields cannot choose the correct cycle or full arbitration rule.
+The before-stack candidate's first source callback is +652 normal / +584 double;
+its active FF55 and LCDC cases match, while inactive FF55 still differs. Other
+placements give different start clocks and the same measured outcomes, so this
+is not an independently measured hardware timestamp. No experiment is adopted. Moving general interrupt entry merely to match SameBoy
+would also miss physical FF55-active results, where SameBoy is wrong.
+
+The **inactive FF55 IRQ** path is separate: the high stack write starts GDMA and
+GBB's next idle waits for it before the low FF54 write. Both blocks consequently
+land at the old destination before FF54 changes it. Physical primary/POST and
+SameBoy show a different destination history, consistent with changed ordering,
+but final values do not establish the exact hardware write-burst/start-sampling
+schedule. No general CPU stack-write or GDMA-arbitration change is made.
+
+Potential additional witnesses should be separately versioned ROMs, preserving
+V1: compare IRQ entry, ordinary PUSH and two explicit stores with initially
+inactive FF55; sample destination markers 9000/90A0/90B0/90C0, source progress,
+FF55 and stack signature immediately and after recovery. Sweep active-grant
+FF55/LCDC write timing, and qualify cancellation 00/01/02/7F before/after a block.
+A controlled hardware-readable DMA/PPU effect or external bus evidence may be
+needed to distinguish pre-write DMA placements; a final screen alone cannot do
+so. Do not invent expected physical values for these new measurements.
+
+#### Save-state and reference-fixture compatibility
+
+Version **49 is unchanged**. The existing serialized remaining-block counter
+already represents canceled counts greater than one; no extra persistent state
+or reinterpretation is required. The new contract checks cancellation replay in
+native v49 and applicable v44–48 conversions, both speeds/profiles and before/
+after a committed block. Genuine historical states additionally replay: sixteen
+v46, four v47 and eight v48 snapshots. v48 defaults the absent HALT phase as
+previously documented. Legacy canceled states load their stored count; a historic
+format/save that discarded cancellation bits cannot reconstruct the lost write
+history, and exact corrected hardware-history replay is not claimed for it.
+
+Six external-reference JSON fixtures pin runtime source identity. Only
+`runtime_source_sha256["src/memory_bus.cpp"]` changes from
+`b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce` to
+`cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07`:
+`cgb-gdma`, `cgb-object-access`, `cgb-pixel-access`, `cgb-pixel-phase`,
+`cgb-vblank-followup`, `cgb-vram-tail`. Original historical source hashes, hardware/
+reference observations, rejected evidence and every expected result are unchanged.
+The six source-pin changes are single-line diffs. Archived originals and semantic
+audit are `before-provenance/` and `provenance-refresh.json`. Their six Python
+contract groups pass after that metadata-only refresh.
+
+#### Reproduction
+
+Use an existing lawful private boot image for the full-boot commands; none is
+bundled. Reports are outside the immutable V1 artifact directory.
+
+```sh
+cmake -S . -B build-cgb-followup-evidence/build -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF
+cmake --build build-cgb-followup-evidence/build -j4
+python3 scripts/cgb_io_stack_hardware.py --validate-suite build-cgb-io-stack-hardware/hardware-suite-v1
+python3 scripts/cgb_full_boot_build.py --core-build build-cgb-followup-evidence/build --output-dir build-cgb-io-stack-physical-review/after-full-boot --io-stack
+python3 scripts/cgb_io_stack_boot_check.py --adapter build-cgb-io-stack-physical-review/after-full-boot/gbb_cgb_io_stack_boot --suite build-cgb-io-stack-hardware/hardware-suite-v1 --output build-cgb-io-stack-physical-review/after-gbb --boot-c roms/cgb_boot.bin --boot-e roms/cgbE_boot.bin
+python3 scripts/cgb_io_stack_observations.py --report build-cgb-io-stack-physical-review/after-gbb/report.json --output build-cgb-io-stack-physical-review/after-gbb-physical.json
+python3 tests/cgb_io_stack_physical_tests.py --adapter build-cgb-followup-evidence/build/gbb_cgb_io_stack_boot --suite build-cgb-io-stack-hardware/hardware-suite-v1 --report build-cgb-io-stack-physical-review/strict-current.json PhysicalIOStack.test_all_twenty_physical_observations
+ctest --test-dir build-cgb-followup-evidence/build --output-on-failure -j4 -LE 'private|sgb-firmware-extended|performance'
+```
+
+The strict hardware command deliberately returns nonzero for the remaining
+measured discrepancies. The retained pre-change full-boot executable is
+`build-cgb-io-stack-physical-review/gbb_cgb_io_stack_boot`; the unchanged reference
+is `sameboy-io-stack-boot-final`. Run the same checker with `--core sameboy` for
+that executable. No old hardware expectation is regenerated from either core.
+Public hardware tests were restored from CI's hash-verified v7.0 corpus
+(SHA-256 `b9a9d7a1075aa35a3d07c07c34974048672d8520dca9e07a50178f5860c3832c`).
+Published Gambatte DMA binaries rebuilt from the pinned test-only assembly
+reproduce all 146 expected ROM hashes. No reference-emulator implementation was
+copied. The retained `/tmp` cache was absent; restored public data lives under
+this investigation's ignored directory. No commercial ROM/firmware is added.
+
+
+#### Regression results and disposition
+
+| Selection | Before | Cancellation-only after |
+| --- | --- | --- |
+| New physical V1 primary triplets | GBB 10/20, SameBoy 18/20 per C/E profile | GBB **14/20**, SameBoy unchanged; 40 exact-image profile executions per core/build |
+| Reported V1 POST | GBB 0/2, SameBoy 2/2 per profile | unchanged; raw late samples stay separate |
+| Prior physical V2 HALT/TIMA | 12/12 per profile | **12/12 per profile** after private full boot and complete screen verification |
+| New FF55 cancellation/replay contract | fails against preserved old library | 16/16 C/E/speed/phase/value combinations; applicable v44–49 replay |
+| Existing focused contracts | 70/70 | 70/70 in broad/targeted aggregate |
+| Incoming V1 header/boot contract groups | 7/7 | 7/7 |
+| Native timer/HALT and HDMA eligibility | 128 cases and established replay checks pass | unchanged |
+| Original / expanded timer-HALT reference | 96/96 / 136/144 | **96/96 / 136/144**; four unresolved FF55 status rows change 80→81, no formerly equal case becomes unequal |
+| Published HDMA/HALT | 56/73 per profile | 56/73; all 146 result bytes unchanged |
+| Mealybug HALT/HDMA | 40/40 per profile | 40/40; separate timing selection 41/48 unchanged |
+| Live HDMA / GDMA | 16/16 / 6/6 | 16/16 / 6/6, observer guards retained |
+| LY153 / LYC writes | 288/288 / 24/24 | 288/288 / 24/24 |
+| Gambatte original / VBlank | 53/63 / 20/22 | same original bytes, focused observations and cycles |
+| AGE original / expanded | 2/8 / 5/18 | all 18 expanded verdicts and detailed observations unchanged |
+| Genuine v46 / v47 / v48 snapshots | 16 / 4 / 8 replay | all replay; old absent-phase defaults retained |
+| CGB Acid2 | pixel-exact | pixel-exact against distributed reference PNG |
+| Controlled commercial images | retained 13/14 reference agreement | all **42** GBB before/after/repeat images byte-identical to the retained checkpoint |
+
+The commercial check freshly runs nine local titles at fourteen controlled
+capture points, including Shantae, Dragon Warrior Monsters 2 and Bionic Commando.
+Bionic's known two pixels remain unchanged. Old reference screenshots from `/tmp`
+were unavailable, so 13/14 is the **retained** independent-reference result, not
+a claim of a new live SameBoy commercial run. `commercial/report.json` explicitly
+records `fresh_sameboy_comparison: false`; no approved-baseline file is touched.
+
+The complete available broad selection has **332 tests**. Raw initial run:
+**318 passed, 3 network skips, 11 failures**. Besides the seven unchanged historical
+SGB/audio failures and two new strict physical-contract groups, one pixel-access
+group hit its existing 60-second limit under concurrent load and one object-access
+group read the old runtime source pin. A sequential targeted rerun, with the same
+time limits and refreshed identity-only metadata, passes both (22.74 / 24.92 s).
+All six source-provenance groups also passed independently. Effective combined
+result: **320 passed, 3 skipped, 9 failed**. This remains a failing suite: the two
+strict groups each expose six primary and two POST mismatches in addition to the
+seven historical audio failures. No assertion, timeout or expected result is
+weakened. Three skipped network tests cannot acquire their required networking in
+this environment; they retain their existing skip behavior.
+
+Historical failures, still present with identical assertion text and exposed PCM
+digests compared against the preserved HALT/TIMA checkpoint:
+
+* `gameboy_sgb_host_local_titles`
+* `gameboy_sgb_host_combined_local_titles`
+* `gameboy_snes_apu_audio_engine_local_titles`
+* `gameboy_sgb_local_native_frame_replay`
+* `gameboy_sgb_local_native_ppu_dma_replay`
+* `gameboy_sgb_local_native_host_bus_replay`
+* `gameboy_sgb_local_native_reference_clock_replay`
+
+No audio implementation or expectation is investigated or changed. Broad and
+rerun records are `broad.log`, `broad.xml`, `native-rerun.log`, `native-rerun.xml`.
+
+
+The first ASan/UBSan selection ran thirty groups: **25 passed**, the two strict
+physical groups failed the same measured assertions, and three groups timed out
+under concurrent load (FF55 C/E boot groups at 180 s; VBlank probe at 120 s).
+A sequential eight-group follow-up passed all eight at their **unchanged** limits:
+FF55 C/E 81.12/82.80 s, VBlank 93.37 s, plus the five checkpoint groups outside the
+initial selection. Across **35 distinct groups: 33 pass, 2 strict physical groups
+fail**, with **no sanitizer findings**. All twenty previously validated sanitizer
+contracts pass. The existing 128-case timer/HALT contract also passes under
+sanitizers (990.24 s in the initial contended run). No timeout was raised.
+
+Raw and follow-up reports are `asan.log/.xml` and `asan-followup.log/.xml`;
+`sanitizer-selection.json` lists all 35 exact CTest names. To reproduce, configure
+`GAMEBOY_BUILD_TESTS=ON`, `GAMEBOY_BUILD_SDL=OFF`,
+`GAMEBOY_ENABLE_SANITIZERS=ON`, build, and run those names serially with
+`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1`. The two remaining
+physical contracts deliberately return nonzero. Final Python evidence/negative
+report-validation tests and `py_compile` pass; `git diff --check` passes.
+
+#### Working-tree inventory and remaining decision
+
+The final work remains **uncommitted and unstaged**. HEAD is still `c1d2e70`.
+There are thirty dirty tracked/untracked paths: eighteen were already present;
+fifteen incoming paths remain byte-identical, while CMake and these two guides
+are extended/updated. The incoming accuracy document is preserved verbatim as a
+prefix. The six pre-existing research files, including the pixel-output hardware
+witness and three-switch probe, are unchanged. All 26 original V1 suite assets
+and the original V2 suite assets retain their archived hashes.
+
+Changes made by this task are:
+
+* Production: `src/memory_bus.cpp`, only the FF55 active-cancellation count latch.
+* Tests/build: `CMakeLists.txt`, `tests/cgb_ff55_cancel_contract_tests.cpp`,
+  `tests/cgb_io_stack_physical_tests.py`. Existing assertions are untouched.
+* Evidence/tooling: `scripts/cgb_io_stack_observations.py`, the new physical JSON
+  under `tests/fixtures/hardware/`, and that directory's `README.md`.
+* Six one-line runtime-source pins under `tests/fixtures/external-reference/`,
+  listed above; no observed or expected hardware values change.
+* Documentation: this appended accuracy section and `docs/cgb-io-stack-hardware.md`.
+
+Preserved incoming changes also include the IO-stack generator/result/boot/
+comparison tools, owned-image identity fixture, existing IO-stack tests, full-boot
+observer/build extensions and research phase tools. They are not discarded or
+silently attributed to the cancellation fix. Generated traces, source-copy
+experiments, ROMs, public corpus, private-input hashes and test reports stay in
+ignored build directories; none is staged. The final structured inventory is
+`build-cgb-io-stack-physical-review/final-audit.json`.
+
+No speculative DMA/IRQ scheduling candidate is adopted. Physical references
+remain strict, including the six unresolved primary triplets and two POST
+sequences per software profile. Priority for further work is an independent
+inactive-FF55 high/low-write witness with destination markers, then a controlled
+pending-HDMA/IRQ phase sweep that can discriminate the three currently equivalent
+pre-write placements. Preserve the current suite and collect repeats/original
+photographs with binary/checksum and console provenance. This is a bounded
+status correction and an explicit unresolved-arbitration record, not a completed
+hardware-accuracy resolution.
+
+
+The investigation is paused for release preparation. Continue from the
+[durable IO-stack checkpoint](cgb-io-stack-continuation.md), which preserves
+the full physical table, reproduction commands and parked scheduling experiments.

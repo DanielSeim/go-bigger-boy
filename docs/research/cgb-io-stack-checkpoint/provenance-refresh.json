@@ -1,0 +1,38 @@
+[
+  {
+    "file": "tests/fixtures/external-reference/cgb-vblank-followup.json",
+    "old_runtime_memory_bus_sha256": "b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce",
+    "new_runtime_memory_bus_sha256": "cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07",
+    "all_hardware_and_reference_observations_unchanged": true
+  },
+  {
+    "file": "tests/fixtures/external-reference/cgb-pixel-access.json",
+    "old_runtime_memory_bus_sha256": "b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce",
+    "new_runtime_memory_bus_sha256": "cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07",
+    "all_hardware_and_reference_observations_unchanged": true
+  },
+  {
+    "file": "tests/fixtures/external-reference/cgb-pixel-phase.json",
+    "old_runtime_memory_bus_sha256": "b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce",
+    "new_runtime_memory_bus_sha256": "cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07",
+    "all_hardware_and_reference_observations_unchanged": true
+  },
+  {
+    "file": "tests/fixtures/external-reference/cgb-vram-tail.json",
+    "old_runtime_memory_bus_sha256": "b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce",
+    "new_runtime_memory_bus_sha256": "cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07",
+    "all_hardware_and_reference_observations_unchanged": true
+  },
+  {
+    "file": "tests/fixtures/external-reference/cgb-object-access.json",
+    "old_runtime_memory_bus_sha256": "b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce",
+    "new_runtime_memory_bus_sha256": "cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07",
+    "all_hardware_and_reference_observations_unchanged": true
+  },
+  {
+    "file": "tests/fixtures/external-reference/cgb-gdma.json",
+    "old_runtime_memory_bus_sha256": "b4a4c5ef9dcf1761cf49259388ca6ba7a11ba23cc9ee9a657de8de954d46e2ce",
+    "new_runtime_memory_bus_sha256": "cb73b0783ce881fe4eaa0784893720c6f8573c0b5ed07680db1a881529f1ba07",
+    "all_hardware_and_reference_observations_unchanged": true
+  }
+]

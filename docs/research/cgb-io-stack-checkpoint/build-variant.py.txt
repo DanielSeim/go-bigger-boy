@@ -1,0 +1,21 @@
+from pathlib import Path
+import subprocess,sys
+r=Path('build-cgb-io-stack-physical-review'); name=sys.argv[1]; out=r/'variants'/name;out.mkdir(parents=True,exist_ok=False)
+cpu=(r/'baseline-src/src/cpu.cpp').read_text(); bus=(r/'baseline-src/src/memory_bus.cpp').read_text()
+if name!='baseline':
+ old='            // The hardware exposes a stable zero-length status after an\n            // HBlank transfer is cancelled, rather than retaining the\n            // number of blocks that were still pending.\n            hdma_blocks_remaining_ = 1;'
+ assert bus.count(old)==1
+ bus=bus.replace(old,'            hdma_blocks_remaining_ = static_cast<std::uint8_t>((value & 0x7f) + 1);')
+anchor='    idle(bus, opcode_fetched ? 4 : 8);\n    --registers_.sp;'
+assert cpu.count(anchor)==1
+if name=='irq-start':cpu=cpu.replace(anchor,'    bus.resume_hblank_dma();\n'+anchor)
+if name=='irq-before-stack':cpu=cpu.replace(anchor,'    idle(bus, opcode_fetched ? 4 : 8);\n    bus.resume_hblank_dma();\n    --registers_.sp;')
+if name=='irq-after-first-cycle':cpu=cpu.replace(anchor,'    idle(bus, 4);\n    bus.resume_hblank_dma();\n    if (!opcode_fetched) idle(bus, 4);\n    --registers_.sp;')
+(out/'cpu.cpp').write_text(cpu); (out/'memory_bus.cpp').write_text(bus)
+common=['c++','-std=c++17','-O2','-Iinclude','-Isrc']
+for f in ['cpu','memory_bus']:
+ subprocess.run(common+['-c',str(out/(f+'.cpp')),'-o',str(out/(f+'.o'))],check=True)
+objects=[str(out/'cpu.o'),str(out/'memory_bus.o'),str(r/'libgameboy_core.a')]
+for source,dest,flags in [('scripts/gbb_cgb_hardware_boot.cpp','boot',['-DGBB_IO_STACK_OBSERVER']),('build-cgb-timer-wake-evidence/gambatte-results.cpp','hardware',[]),('build-cgb-dma-gating-evidence/mealybug-results.cpp','mealybug',[])]:
+ subprocess.run(common+flags+[source]+objects+['-o',str(out/dest)],check=True)
+print(name,'compiled',flush=True)

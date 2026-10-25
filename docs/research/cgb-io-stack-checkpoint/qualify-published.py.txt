@@ -1,0 +1,15 @@
+from pathlib import Path
+import json,subprocess,sys,hashlib
+sys.path.insert(0,'scripts')
+import cgb_io_stack_hardware as suite
+import cgb_io_stack_boot_check as boot
+import cgb_io_stack_observations as physical
+r=Path('build-cgb-io-stack-physical-review');name=sys.argv[1];d=r/'variants'/name;out=d/'results';out.mkdir(exist_ok=True)
+hw=[]
+for old in json.loads(Path('build-cgb-eligibility-evidence/qualified-hardware.json').read_text()):
+ rom=(r/'gambatte-source/test/hwtests/dma')/(old['test']+'.gbc')
+ assert hashlib.sha256(rom.read_bytes()).hexdigest()==old['rom_sha256']
+ p=subprocess.run([str(d/'hardware'),str(rom),old['model']],capture_output=True,text=True,timeout=120)
+ if p.returncode:raise RuntimeError((old['test'],p.stderr))
+ actual=json.loads(p.stdout);hw.append(dict(test=old['test'],model=old['model'],expected=old['expected'],before=old['result'],result=actual['result'],cycles=actual['cycles']))
+(out/'hardware.json').write_text(json.dumps(hw,indent=2)+'\n');print(name,'published',sum(x['result']==x['expected'] for x in hw),len(hw),'old-passes-lost',sum(x['before']==x['expected'] and x['result']!=x['expected'] for x in hw),flush=True)
