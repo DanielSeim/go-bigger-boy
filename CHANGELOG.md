@@ -28,6 +28,8 @@
   an ordinary cold reset from reloading stale on-disk RAM.
 - Store Linux AppImage settings in the per-user preferences directory so
   palette and other choices survive a restart of the read-only bundle.
+- Include the MSVC redistributable runtime DLLs in Windows ZIP packages, so
+  launching GBB does not depend on a separately installed C++ development runtime.
 - Park hardware timing research with immutable physical observations, unchanged
   test ROMs and a reproducible continuation checkpoint.
 

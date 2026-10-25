@@ -613,6 +613,13 @@ if(GAMEBOY_BUILD_SDL)
                             $<TARGET_SONAME_FILE:SDL3::SDL3-shared>
                             DESTINATION ${CMAKE_INSTALL_LIBDIR})
                 endif()
+                if(WIN32 AND MSVC)
+                    # The portable ZIP has no prerequisite installer. Deploy
+                    # the compiler's redistributable CRT beside both EXEs,
+                    # including the dot DLLs required by newer toolsets.
+                    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
+                    include(InstallRequiredSystemLibraries)
+                endif()
                 if(WIN32 AND MINGW)
                     # MinGW-linked Windows builds depend on the compiler
                     # runtimes at launch. Keep the release archive

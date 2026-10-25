@@ -57,7 +57,13 @@ at the installation prefix when a regular Linux executable is in `bin/`
 Regular Linux and macOS settings are separate from their per-user data directory.
 The Windows ZIP contains a default
 `settings.ini`, but current runtime settings are loaded from the per-user
-directory. Each
+directory. MSVC ZIP packages also include the compiler's redistributable runtime
+DLLs beside `gbb.exe` and `gbb-updater.exe`; keep these files together when
+extracting or moving the application. App-local runtime updates are delivered
+with application updates. See CMake's
+[runtime installation module](https://cmake.org/cmake/help/latest/module/InstallRequiredSystemLibraries.html)
+and Microsoft's [deployment guidance](https://learn.microsoft.com/en-us/cpp/windows/deployment-in-visual-cpp).
+Each
 Game Boy button accepts up to two space-separated keyboard keys (for example,
 `keyboard.B = Z Y`). Copy the file to another GBB installation to share the
 same setup. On Windows, the native Settings page is organized into General,
