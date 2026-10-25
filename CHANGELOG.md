@@ -4,6 +4,9 @@
 
 ## [0.36.5] - 2026-10-25
 
+- Restore the established SGB cold-RAM playback profile after a DMG/CGB startup
+  change unintentionally altered title audio; retain the new DMA bus handling.
+
 - Correct Game Boy Color HALT retirement at a timer reload boundary, fixing
   incorrect operand reads and interrupt return addresses. All twelve supplied
   physical CGB observations are reproduced by both emulated CGB-C/E profiles;

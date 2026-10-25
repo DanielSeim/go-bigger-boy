@@ -4,6 +4,20 @@
 scheduling to make a release green. Production contains the hardware-supported
 FF55 cancellation-status correction; no experimental IRQ/DMA schedule is applied.
 
+## Release regression follow-up
+
+The [0.36.5 regression audit](release-regressions-0.36.5.md) independently
+reproduces 05-N/15-D at released and RC2 endpoints. The adjacent transition is
+`7e04c21` (passes) → `fb9f694` (fails), before HALT/TIMA `83a61da`. Reverting
+that HALT gating would reduce the unchanged Mealybug table from 40/40 to 20/40
+per profile. The exact safe IRQ/DMA schedule remains unqualified; none of the
+three parked experiments is applied. These are release regressions, not waived
+hardware assertions. The SGB cold-WRAM restoration in the release audit is
+separate and does not alter CGB arbitration or physical observations.
+It is preserved in local commit `9421213`; all seven unchanged private audio
+contracts pass. The all-twenty physical records, their ROMs, primary/POST
+interpretation and all three parked schedules remain unchanged.
+
 ## Resume here
 
 1. Inspect Git status and preserve user work. Read this document, the

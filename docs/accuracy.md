@@ -6953,3 +6953,52 @@ hardware-accuracy resolution.
 The investigation is paused for release preparation. Continue from the
 [durable IO-stack checkpoint](cgb-io-stack-continuation.md), which preserves
 the full physical table, reproduction commands and parked scheduling experiments.
+
+
+## 2026-10-25 — Release-relative SGB regression repair; IO-stack work stays parked
+
+The [0.36.5 release-regression audit](release-regressions-0.36.5.md) replaces the
+assumption that seven audio failures were acceptable historical release behavior.
+They predated GDMA work, but fresh isolated **published v0.36.1 passes all seven**.
+Fresh `f38d070` and RC2 runs fail their unchanged pins; the adjacent `4039af7`
+passes native replay and complete SGB1/SGB2 host/restore tests. The first bad
+startup change applied synthetic DMG/CGB WRAM to `cold-sgb-v1`. A controlled
+first-bad build restoring only SGB cold WRAM recovers the native WAV pin.
+
+Local `9421213` restores that playback input in `initialize_sgb_power_on()`,
+including ICD resets, and adds a cold-state assertion which fails against RC2.
+DMG/CGB RAM patterns, CPU/timer/DMA/APU timing, battery storage and save-state v49
+are unchanged. All seven original audio tests now pass, including complete host,
+combined/scalar, reusable APU and four native replay paths. Six reference JSON
+changes update only the runtime MemoryBus source digest; all historical hashes,
+hardware observations, expected data and ROM identities remain unchanged.
+This is a deterministic profile compatibility repair, not a measured SGB SRAM
+image or a claim that the original PCM difference was a DSP arithmetic defect.
+
+The separate 05-N/15-D LCDC outcome loss is bracketed at `7e04c21` → `fb9f694`,
+well before HALT retirement `83a61da`. Read-only step traces show the older core
+transferring while still halted (normal-speed step 40: 40 clocks/dot 292/00/5A;
+new 4 clocks/dot 256/01/00). The older final field agreement is fortuitous:
+its Mealybug hardware table is only 20/40, versus 40/40 after gating, on both
+profiles. Correct pending-HDMA/IRQ/LCDC resumption remains unqualified. No parked
+schedule is adopted, no HALT gating is reverted, and the physical assertions
+remain strict. The physical console revision and photographed binary identity
+remain unknown; original photographs remain external evidence.
+
+Fresh qualification: **346/348 passes, two unchanged physical groups fail,
+zero skips** (331 native + seven audio + ten portable SDL cases). Public
+conformance is 168/168; explicit external audio gate 1/1; selected ASan/UBSan is
+35/37 with leaks enabled, the same physical failures and no sanitizer findings.
+All 28 genuine v46–48 snapshots replay; v49 round trips and conservative legacy
+restoration remain unchanged. Live HDMA/GDMA remains 16/16 and 6/6,
+LY153/LYC 288/288 and 24/24, timer/HALT matrices 96/96 and 136/144,
+hardware HDMA/HALT 56/73 per profile and Mealybug HALT/HDMA 40/40.
+CGB Acid2 is exact; fourteen fresh commercial images are unchanged, retaining
+13/14 independent-reference agreement and the untouched Bionic frontier edge.
+These do not replace unavailable strict approved-baseline validation.
+
+The audit links exact commands, first-bad/positive controls, full raw test logs,
+source hashes, packaged Linux/native Windows checks and the final artifact
+validation report under `build-release-regression-0.36.5/`. Six incoming research
+paths remain byte-identical. The deferred three-switch, pixel-output and IO-stack
+experiments stay outside production. No publication or NAS action is performed.

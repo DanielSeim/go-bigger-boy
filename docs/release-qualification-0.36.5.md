@@ -1,5 +1,9 @@
 # Release qualification: 0.36.5 local RC2
 
+The subsequent [release-regression investigation](release-regressions-0.36.5.md)
+records fresh endpoint reproduction, adjacent historical brackets and the narrow
+SGB cold-state correction. This RC2 report remains historical evidence.
+
 This is local preparation, **not publication approval**. The parked
 [CGB IO-stack investigation](cgb-io-stack-continuation.md) and all its evidence
 remain intact. No CPU/PPU/timer/DMA scheduling, hardware expectation, private
