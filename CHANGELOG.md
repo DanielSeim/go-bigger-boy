@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+## [0.36.5] - 2026-10-25
+
+- Correct Game Boy Color HALT retirement at a timer reload boundary, fixing
+  incorrect operand reads and interrupt return addresses. All twelve supplied
+  physical CGB observations are reproduced by both emulated CGB-C/E profiles;
+  the physical console's revision remains unknown.
+- Suspend the CPU during general and HBlank VRAM DMA, preserve elapsed clocks
+  during HALT and speed-switch waits, and resume a deferred HBlank block once
+  after HALT. This fixes the controlled Shantae graphics differences.
+- Improve CGB LY153, coincidence, STAT, VBlank and revision-specific register
+  readback, and preserve the raw SVBK zero latch while selecting WRAM bank one.
+- Preserve FF55 cancellation length bits: canceling with 01 now reports 81.
+  Interrupt-stack/DMA arbitration discrepancies remain unresolved; this release
+  does not introduce speculative scheduling changes.
+- Save-state format is now v49, preserving partial DMA, deferred HBlank work and
+  HALT recognition. Supported older states remain loadable with conservative
+  defaults for information absent from those formats; exact historical replay
+  is not guaranteed at such boundaries. Older GBB versions cannot load v49 saves.
+- Include the fixes accumulated since published v0.36.1, including CGB startup,
+  timer and pulse-channel corrections, OAM DMA bus handling, and a single ZIP for
+  the Web release. Existing v0.36.2–v0.36.4 tags have no published release at
+  this check; existing changelog history is retained below.
+- Park hardware timing research with immutable physical observations, unchanged
+  test ROMs and a reproducible continuation checkpoint.
+
+### Candidate qualification
+
+This is a locally prepared release candidate, not a published release. Strict
+IO-stack hardware contracts still expose six primary and two POST mismatches per
+profile. Seven established private SGB/audio tests also remain failing. Required
+release gates have no known-failure waiver and are not bypassed; publication is
+blocked until they are satisfied. Available-platform artifacts, exact source,
+checksums and actual smoke-test results are recorded with the candidate.
+
+<details>
+<summary>Detailed changes and research provenance retained from Unreleased</summary>
+
 - Suspend the CGB CPU during each HBlank VRAM DMA block and preserve partial
   transfers in save states, correcting Shantae's graphics-state drift.
 
@@ -98,6 +135,8 @@
 
 - Correct native CGB post-boot DE/HL registers to match the independently
   checked boot handoff, including reset and save-state restoration.
+
+</details>
 
 ## [0.36.4] - 2026-10-18
 
