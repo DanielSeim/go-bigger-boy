@@ -223,6 +223,12 @@ void MemoryBus::initialize_cgb_power_on(const HardwareModel model) {
 
 void MemoryBus::initialize_sgb_power_on(const HardwareModel model) {
     initialize_dmg_power_on();
+    // Preserve the established cold-sgb-v1 playback profile. The synthetic
+    // DMG/CGB SRAM pattern is not a hardware measurement and changing this
+    // input changes SGB title uploads/audio. Keep the host's deterministic
+    // zero-filled cold RAM, including ICD resets; battery RAM is separate.
+    wram_.fill(0);
+    cgb_wram_->fill(0);
     apu_.initialize_power_on(model);
     staged_speed_switch_ = model == HardwareModel::cgb || model == HardwareModel::cgb_e;
     ppu_.set_sgb_mode(true);

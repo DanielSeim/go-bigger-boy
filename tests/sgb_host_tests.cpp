@@ -193,6 +193,12 @@ void cold_gb_reset() {
         gameboy::Emulator oracle(gameboy::Cartridge(cfg.game_rom),model,
                                  gameboy::BootRomMode::replacement);
         oracle.bus().install_boot_rom(cfg.gb_boot_rom);
+        // cold-sgb-v1 predates the synthetic DMG/CGB power-on RAM pattern.
+        // It is a reproducible playback profile, not a measured SRAM image.
+        bool cold_wram_zero = true;
+        for (unsigned address = 0xc000; address < 0xe000; ++address)
+            cold_wram_zero &= oracle.bus().read8(static_cast<std::uint16_t>(address)) == 0;
+        check(cold_wram_zero, "cold SGB playback retains its zero-filled WRAM profile");
         oracle.import_battery_ram(battery);
         gameboy::SgbIcdGbSource source(cfg.game_rom,cfg.gb_boot_rom,model);
         source.import_battery_ram(battery);
