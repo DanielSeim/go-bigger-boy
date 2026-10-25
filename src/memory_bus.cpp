@@ -623,10 +623,11 @@ void MemoryBus::write_hdma_register(const std::uint16_t address,
         hdma_resume_pending_ = false;
         if (hdma_active_ && (value & 0x80) == 0) {
             hdma_active_ = false;
-            // The hardware exposes a stable zero-length status after an
-            // HBlank transfer is cancelled, rather than retaining the
-            // number of blocks that were still pending.
-            hdma_blocks_remaining_ = 1;
+            // Cancellation also latches the written length bits. The
+            // physical IO-stack software-write witness reads 81 after 01;
+            // writing 00 retains the established 80 cancellation status.
+            // Reuse the serialized count; inactive transfers never drain it.
+            hdma_blocks_remaining_ = static_cast<std::uint8_t>((value & 0x7F) + 1);
             return;
         }
         hdma_blocks_remaining_ = static_cast<std::uint8_t>((value & 0x7F) + 1);
