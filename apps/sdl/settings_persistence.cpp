@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -421,6 +422,15 @@ std::filesystem::path portable_settings_path(
 #elif defined(__ANDROID__) || defined(_WIN32)
     return preference_directory / "settings.ini";
 #else
+#if defined(__linux__)
+    // An AppImage mount is read-only; extract-and-run is temporary. Keep
+    // user changes in the same persistent directory as states and metadata.
+    const auto* appimage = std::getenv("APPIMAGE");
+    if (appimage != nullptr && *appimage != '\0') {
+        return preference_directory.empty() ? std::filesystem::path{}
+                                           : preference_directory / "settings.ini";
+    }
+#endif
     const auto* raw_base = SDL_GetBasePath();
     if (raw_base == nullptr) return {};
     auto directory = std::filesystem::u8path(raw_base).lexically_normal();

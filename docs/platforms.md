@@ -51,10 +51,11 @@ player-two link saves, printer output, movies, and voxel profiles. Ordinary
 cartridge `.sav`/`.rtc` files remain beside the ROM. Copying the executable
 folder alone does not move this data or the external ROM/save files.
 Desktop keyboard/gamepad bindings and the display palette are stored in
-`settings.ini`: in that per-user directory on Windows, at the installation prefix when
-the Linux executable is in `bin/` (otherwise beside the executable), and beside
-the `.app` bundle on macOS. This settings location is separate from the
-Linux/macOS per-user data directory. The Windows ZIP contains a default
+`settings.ini`: in the per-user directory on Windows and for Linux AppImages;
+at the installation prefix when a regular Linux executable is in `bin/`
+(otherwise beside the executable); and beside the `.app` bundle on macOS.
+Regular Linux and macOS settings are separate from their per-user data directory.
+The Windows ZIP contains a default
 `settings.ini`, but current runtime settings are loaded from the per-user
 directory. Each
 Game Boy button accepts up to two space-separated keyboard keys (for example,

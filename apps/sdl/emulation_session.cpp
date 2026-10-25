@@ -559,10 +559,10 @@ void load_rom(const std::string& path,
     auto replacement = registry.create(std::move(bytes), options);
 #else
     static_cast<void>(preference_path);
-    // A same-ROM cold reset/reopen must load the RAM just produced by the
-    // running firmware host, not the previous on-disk save. If saving fails,
-    // retain the live session rather than replacing it with stale RAM.
-    if (core && (!firmware_directory.empty() || !gbb::sgb_firmware_model(*core).empty())) core->flush_persistent_data();
+    // Constructing the replacement can reload this cartridge's battery RAM.
+    // Publish the live save first, including ordinary GB/GBC cold resets.
+    // If saving fails, retain the running session instead of loading stale RAM.
+    if (core) core->flush_persistent_data();
     gbb::CoreLoadOptions options;
     options.hardware_model = std::move(hardware_model);
     options.startup_mode = startup_mode;

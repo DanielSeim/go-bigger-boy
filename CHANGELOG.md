@@ -24,6 +24,10 @@
   timer and pulse-channel corrections, OAM DMA bus handling, and a single ZIP for
   the Web release. Existing v0.36.2–v0.36.4 tags have no published release at
   this check; existing changelog history is retained below.
+- Flush live battery saves before desktop reset or ROM replacement, preventing
+  an ordinary cold reset from reloading stale on-disk RAM.
+- Store Linux AppImage settings in the per-user preferences directory so
+  palette and other choices survive a restart of the read-only bundle.
 - Park hardware timing research with immutable physical observations, unchanged
   test ROMs and a reproducible continuation checkpoint.
 

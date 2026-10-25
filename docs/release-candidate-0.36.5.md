@@ -19,6 +19,26 @@ research paths remain uncommitted and are also preserved in a durable archival
 patch. Candidate builds export the committed source into an isolated ignored
 directory, so unrelated dirty research cannot enter binaries or validation.
 
+## Frontend fixes found by candidate testing
+
+Owned black-box GUI tests exposed ordinary ROM reset loading battery RAM before
+publishing the running cartridge's changes. Desktop replacement now flushes first;
+save failure retains the running core. Actual AppImage execution also confirmed
+settings writes failing inside the read-only mount. AppImages now use the existing
+per-user preference directory; ordinary portable installs retain their path.
+Neither correction changes emulation timing or save-state format.
+
+`tests/desktop_release_smoke.py` requires XTest/xdotool and an EWMH window manager
+(for example Openbox) for its strict fullscreen geometry assertion. Unmanaged
+Xvfb failures are retained, not reclassified as passes. It drives the actual executable with generated
+battery-backed ROMs and XTest input. It verifies pause by guest cycle counts,
+input by guest RAM, state restoration, reset, battery persistence across restarts,
+palette persistence, fullscreen geometry and ROM switching. The existing bounded
+frontend mode supplies normal clean shutdown and audio initialization evidence.
+Xvfb/dummy audio do not qualify physical audio, gamepads, real desktop quit dialogs
+or device-specific behavior. Original red GUI logs/states and the initial AppImage
+are retained privately under the candidate output root.
+
 ## Artifacts and validation record
 
 Local output root: `build-release-candidate-0.36.5/`.
