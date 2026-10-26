@@ -7002,3 +7002,58 @@ source hashes, packaged Linux/native Windows checks and the final artifact
 validation report under `build-release-regression-0.36.5/`. Six incoming research
 paths remain byte-identical. The deferred three-switch, pixel-output and IO-stack
 experiments stay outside production. No publication or NAS action is performed.
+
+## 2026-10-26 — IO-stack investigation resumed; discriminating hardware witnesses
+
+The user's instruction supersedes the release-preparation pause. The
+[resumed investigation report](cgb-io-stack-resumed-investigation.md) records
+all twenty unchanged V1 results and hashes, separate primary/POST observations,
+read-only bounded traces, fresh historical controls and full validation.
+No production timing correction is adopted without discriminating evidence.
+
+Current full-boot GBB remains 14/20 primary triplets per profile; SameBoy is
+18/20 and also fails physical FF55 IRQ active. The same six primary and two
+POST comparisons remain unresolved per profile. The unknown physical revision,
+one photographed execution per test, unavailable original photographs and
+unverified photographed binary identity remain explicit limitations.
+
+Three isolated pre-write HDMA schedules still give identical final observations
+while their first DMA source reads differ: +636/+644/+652 normal-speed and
++576/+580/+584 double-speed normalized ticks. No one schedule is thereby
+hardware-qualified. Current IRQ entry omits the normal opcode path's pending
+HDMA consumption before side-effecting stack writes. Inactive FF55 additionally
+drains newly armed GDMA before the low FF54 write. These are confirmed GBB
+paths; the hardware-correct arbitration boundary remains undetermined.
+
+Fresh detached `7e04c21`/`fb9f694` comparisons reproduce LCDC agreement lost
+when HDMA during HALT was suppressed. Reverting that behavior would again lose
+20 of 40 Mealybug observations on each profile. HALT retirement `83a61da` is
+not the first bad change. The supported gating and SGB cold-RAM repair remain.
+
+The separately versioned [sixteen IO-pair ROMs](cgb-io-pair-hardware.md) are
+complete at `build-cgb-io-stack-resume/hardware-suite-v2/`. They compare IRQ,
+PUSH, separate stores and low-first stores with the same 01C0 byte pair at both
+speeds, distinct source blocks and separate destination markers. All headers,
+checksums and entry points validate. GBB and SameBoy each pass 32/32 full-boot,
+repeat, observation-guard and pixel-level display qualifications. Clean committed
+tool dependencies reproduce the exact pinned bytes. No physical expectations
+are generated and no new physical execution is claimed. Start with inactive
+PUSH 02-N/10-D, then the matching controls; photograph all fields and POST.
+
+Fresh established qualification remains 346 passed / two strict physical groups
+failed, no skips. The added generator contract passes, giving a union of
+**347/349**, with the same failures. Seven repaired SGB/audio cases are 7/7;
+public conformance 168/168. Selected ASan/UBSan remains 35/37, leaks enabled,
+the same physical failures and no findings. Genuine v46–48 snapshots are
+28/28; native v49/replay contracts pass, without serialization changes.
+Timer/HALT matrices are 96/96 and 136/144; live HDMA/GDMA 16/16 and 6/6;
+LY153/LYC 288/288 and 24/24; hardware HDMA/HALT 56/73 and Mealybug HALT 40/40
+per profile. Gambatte is 53/63 and 20/22; AGE expanded 5/18, original 2/8.
+Acid2 is exact. Fourteen commercial images remain unchanged, retaining 13/14
+reference agreement; this is not a fresh SameBoy or strict approved-baseline run.
+The approved private baseline and serialized runner prerequisites are absent.
+
+New production behavior is blocked on the discriminating physical measurement;
+release qualification remains blocked, not waived. No candidate, push, tag,
+deployment, baseline change or remote workflow is created. Diagnostic/evidence
+work is preserved separately from unqualified production hypotheses.

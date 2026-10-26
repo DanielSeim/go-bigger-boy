@@ -1,8 +1,16 @@
-# Parked CGB IO-stack investigation
+# CGB IO-stack investigation continuation
 
-**Paused on 2026-10-25 for release preparation.** Do not resume speculative DMA
-scheduling to make a release green. Production contains the hardware-supported
-FF55 cancellation-status correction; no experimental IRQ/DMA schedule is applied.
+**Resumed on 2026-10-26 at the user's explicit instruction.** This supersedes
+the 2026-10-25 release-preparation pause. Release preparation remains blocked on
+the strict physical contracts. No experimental IRQ/DMA schedule is applied.
+Production retains the hardware-supported FF55 cancellation-status correction.
+
+The [resumed investigation](cgb-io-stack-resumed-investigation.md) records fresh
+full-boot comparisons, bounded traces, the historical HALT-gating control and
+complete validation. The [sixteen IO-pair witnesses](cgb-io-pair-hardware.md)
+are now implemented, structurally validated and software-qualified. Their
+physical expectations remain blank; new hardware execution is the dependent
+next step, not an approval to adopt a speculative schedule.
 
 ## Release regression follow-up
 
@@ -29,9 +37,13 @@ interpretation and all three parked schedules remain unchanged.
 3. Reproduce the passing cancellation contract and failing all-20 physical groups
    using the commands below. Keep raw failures and primary/POST separate.
 4. Review the archived scheduling patches as hypotheses, not accepted fixes.
-5. Propose a separately versioned IRQ/PUSH/explicit-store hardware witness.
-   Collect physical evidence before changing scheduling. No such witness has
-   been implemented in the release-preparation task.
+5. Use the separately versioned IO-pair suite in
+   `build-cgb-io-stack-resume/hardware-suite-v2/`. Start with 02-N/10-D
+   (inactive PUSH), then IRQ, separate-store and low-first controls. Record new
+   physical results independently; do not substitute emulator predictions.
+   The original V1 ROMs, physical fixture and historical failing outputs remain
+   authoritative and unchanged. See the linked guide for all sixteen hashes,
+   comparison reports and the blank recording template.
 
 ## Implementation and source identities
 

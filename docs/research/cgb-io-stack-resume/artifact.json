@@ -1,0 +1,8 @@
+{
+  "archive": "build-cgb-io-stack-resume/cgb-io-pair-hardware-v2.zip",
+  "sha256": "66d607cffa246405cc1743db7b4b21c3c1c0ab94fe049b2eabff34b90c282611",
+  "roms": 16,
+  "archive_entries": 24,
+  "extraction_validated": true,
+  "private_images_included": false
+}

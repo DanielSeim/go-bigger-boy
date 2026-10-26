@@ -1,0 +1,16 @@
+{
+  "paths_available": {
+    "/home/danie/git/gbb-private-tests": false,
+    "/home/danie/git/gbb-private-tests/baselines/frame-sha256.json": false,
+    "/staging": false
+  },
+  "credentials_present": {
+    "GH_TOKEN": false,
+    "PUBLIC_TOKEN": false,
+    "GITHUB_RUN_ID": false,
+    "GITHUB_REPOSITORY": false
+  },
+  "strict_private_gate_run": false,
+  "substitute_used": false,
+  "reason": "Approved baseline repository, serialized runner/staging transaction environment, service credentials and originating public workflow identity are unavailable."
+}

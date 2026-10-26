@@ -1,5 +1,11 @@
 # CGB interrupt IO-stack hardware suite V1
 
+The investigation was resumed on 2026-10-26. See the
+[fresh comparisons and unresolved arbitration evidence](cgb-io-stack-resumed-investigation.md)
+and the separately versioned [IO-pair V2 physical-testing guide](cgb-io-pair-hardware.md).
+V1 ROMs and physical expectations below remain unchanged. V2 has no physical
+results yet and must not replace this evidence.
+
 These twenty owned ROM-only 32-KiB CGB ROMs collect independent observations.
 Twenty completed physical runs have now been reported by the user (2026-10-25).
 The immutable photo transcription and limitations are recorded below. GBB and

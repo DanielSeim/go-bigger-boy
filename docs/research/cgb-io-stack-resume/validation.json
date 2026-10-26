@@ -1,0 +1,222 @@
+{
+  "broad": {
+    "total": 331,
+    "passed": 329,
+    "failed": [
+      "gameboy_cgb_io_stack_physical_cgb-c_contract",
+      "gameboy_cgb_io_stack_physical_cgb-e_contract"
+    ],
+    "skipped": [],
+    "junit_sha256": "85d37d88041fc43dac190f2db8840220c2b1d4c56d7670de6eeca0cb855cfdf8"
+  },
+  "seven-audio": {
+    "total": 7,
+    "passed": 7,
+    "failed": [],
+    "skipped": [],
+    "junit_sha256": "dd33ef33a9e3ff14085f926e1e98ebe2dfdbbb9696971d1dfc50e3457e77a0b2"
+  },
+  "portable-ui": {
+    "total": 10,
+    "passed": 10,
+    "failed": [],
+    "skipped": [],
+    "junit_sha256": "5ced6e72a503a423316318d0d74c6418daefa74af761dd3dba12aaef4ab400d5"
+  },
+  "generator": {
+    "total": 1,
+    "passed": 1,
+    "failed": [],
+    "skipped": [],
+    "junit_sha256": "76d6a8811fe68ff88280756c17ab6309249fe3da3b2e0a17f8d5d08236b93566"
+  },
+  "sanitizers": {
+    "total": 37,
+    "passed": 35,
+    "failed": [
+      "gameboy_cgb_io_stack_physical_cgb-c_contract",
+      "gameboy_cgb_io_stack_physical_cgb-e_contract"
+    ],
+    "skipped": [],
+    "junit_sha256": "ca3edb0591e872cdebb3c7572ab2a88aeaac9b869cb31175f1ce91a9f9663b88"
+  },
+  "conformance": {
+    "total": 168,
+    "passed": 168,
+    "failed": [],
+    "skipped": [],
+    "junit_sha256": "ee46a56546ee19dda87360fd4eaf53145c075b61588b63279d1053abc882afd8"
+  },
+  "union": {
+    "total": 349,
+    "passed": 347,
+    "failed": [
+      "gameboy_cgb_io_stack_physical_cgb-c_contract",
+      "gameboy_cgb_io_stack_physical_cgb-e_contract"
+    ],
+    "skipped": []
+  },
+  "sanitizer_configuration": {
+    "ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1:strict_string_checks=1",
+    "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+    "findings": false,
+    "scope": "37 existing selected contracts; Python generator is not sanitizer-instrumented"
+  },
+  "source": {
+    "commit": "ffaa145793bce5768da692c93a04f60f47ebf120",
+    "production_modified": false,
+    "new_default_test": "gameboy_cgb_io_pair_hardware_contract",
+    "new_production_fix": null,
+    "witness_commit": "d3de10aef98a7388b1d886cc7ffb280c0b739193"
+  },
+  "boot": {
+    "v1_gbb": 40,
+    "v1_sameboy": 40,
+    "v2_gbb": 32,
+    "v2_sameboy": 32,
+    "full_boot": true,
+    "physical_execution_of_v2": false,
+    "guards": "Repeat, stored observation, primary-only and every screen pixel"
+  },
+  "legacy_snapshots": {
+    "v46": 16,
+    "v47": 4,
+    "v48": 8,
+    "result": "all exact conservative continuation checks passed",
+    "version": 49,
+    "new_state": false
+  },
+  "commercial": {
+    "rows": [
+      {
+        "index": 4,
+        "interval": 300,
+        "target_8mhz": 21533544,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 4,
+        "interval": 900,
+        "target_8mhz": 63667948,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 5,
+        "interval": 600,
+        "target_8mhz": 42134524,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 15,
+        "interval": 300,
+        "target_8mhz": 21068272,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 15,
+        "interval": 600,
+        "target_8mhz": 42135468,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 18,
+        "interval": 600,
+        "target_8mhz": 42134628,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 18,
+        "interval": 900,
+        "target_8mhz": 63201832,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 20,
+        "interval": 600,
+        "target_8mhz": 42795564,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 20,
+        "interval": 900,
+        "target_8mhz": 63862764,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 2
+      },
+      {
+        "index": 50,
+        "interval": 900,
+        "target_8mhz": 126403224,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 66,
+        "interval": 600,
+        "target_8mhz": 84268800,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 77,
+        "interval": 600,
+        "target_8mhz": 43750452,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 77,
+        "interval": 900,
+        "target_8mhz": 64817660,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      },
+      {
+        "index": 96,
+        "interval": 900,
+        "target_8mhz": 126403200,
+        "unchanged_from_rc1": true,
+        "retained_reference_different_pixels": 0
+      }
+    ],
+    "source": "Ubuntu 24.04 portable core",
+    "approved_baseline_available": false,
+    "private_gate_satisfied": false,
+    "fresh_sameboy_comparison": false
+  },
+  "acid2": {
+    "pixel_exact": true,
+    "reference": "build-cgb-io-stack-physical-review/public-roms/cgb-acid2/cgb-acid2.png",
+    "reference_sha256": "9ea9c262c5383353e77d715d021a0f7c5ccbe438f88082cb225756e50c4fdf01",
+    "capture_sha256": "d5aef47f8331d31b0281414f086454e79b17672d32a3f4961719219eb0dd29e4"
+  },
+  "matrices": {
+    "timer_halt": "96/96",
+    "expanded": "136/144",
+    "hdma": "16/16",
+    "gdma": "6/6",
+    "ly153": "288/288",
+    "lyc": "24/24",
+    "hardware_hdma_halt": "56/73 per profile",
+    "mealybug_halt": "40/40 per profile",
+    "mealybug_timing": "41/48 per profile",
+    "gambatte_original": "53/63",
+    "gambatte_vblank": "20/22",
+    "age_original": "2/8",
+    "age_expanded": "5/18"
+  },
+  "tools": {
+    "python": "Python 3.14.4",
+    "compiler": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "cmake": "cmake version 4.2.3",
+    "portable": "Ubuntu 24.04 GCC 13.3.0; unchanged portable core"
+  }
+}

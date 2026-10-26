@@ -1,0 +1,2243 @@
+{
+  "schema": "gbb-io-pair-software-predictions-v2",
+  "physical_hardware_tested": false,
+  "source_commit": "ffaa145793bce5768da692c93a04f60f47ebf120",
+  "sameboy_reference_commit": "208ba4afabffab9edde416f2dbb8ae459e34adb8",
+  "sameboy_version": "1.0.3",
+  "not_hardware_expectations": true,
+  "raw_field_names": [
+    "ff55",
+    "vram9000_cpu_read",
+    "lcdc",
+    "key1",
+    "ly",
+    "stat",
+    "if",
+    "ie",
+    "tima",
+    "div",
+    "tma",
+    "tac",
+    "capture_path",
+    "measurement_guard"
+  ],
+  "post_addresses": [
+    "9000",
+    "90C0",
+    "90D0"
+  ],
+  "adapters": {
+    "gbb": "09d984cb40a4ee54abd87d95b9f0b87886af313b5eb3c642ad836faccf55e01f",
+    "sameboy": "f91f236d7bee8dc5122bf30b6a369474b9ac7e4a6dba2897236dbaf83fe38b8f"
+  },
+  "rows": [
+    {
+      "id": "01-N",
+      "case": "normal-ff55-inactive-irq",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "16aa2741ab332ed5c7c014915e8cb21cf5b10d186dd227afb5d8087d3c02548c",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          20,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          20,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "01-N",
+      "case": "normal-ff55-inactive-irq",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "16aa2741ab332ed5c7c014915e8cb21cf5b10d186dd227afb5d8087d3c02548c",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          20,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          20,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "02-N",
+      "case": "normal-ff55-inactive-push",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "34023ef6aa916ca52a9aff0e33eba716c5893bb9f442c4b6fdcc8c4825b93cfa",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118392,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118392,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "02-N",
+      "case": "normal-ff55-inactive-push",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "34023ef6aa916ca52a9aff0e33eba716c5893bb9f442c4b6fdcc8c4825b93cfa",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118392,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118392,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "03-N",
+      "case": "normal-ff55-inactive-stores",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "ccea99d741df7ac1a68c892ed226da8e8a9544ae29130fbc8fda3273054bd6b0",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          21,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118440,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          21,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118440,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "03-N",
+      "case": "normal-ff55-inactive-stores",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "ccea99d741df7ac1a68c892ed226da8e8a9544ae29130fbc8fda3273054bd6b0",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          21,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118440,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          21,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118440,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "04-N",
+      "case": "normal-ff55-inactive-word",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "30d2f326439a25e70f6e59abd1853f716871507813638ca0613be1495aa79563",
+      "gbb": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "04-N",
+      "case": "normal-ff55-inactive-word",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "30d2f326439a25e70f6e59abd1853f716871507813638ca0613be1495aa79563",
+      "gbb": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          20,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "05-N",
+      "case": "normal-ff55-active-irq",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "af62d838e7d10f294055b39ba43e6d9da0c44fd25d668e552a2db6f02093422f",
+      "gbb": {
+        "primary": [
+          129,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          0,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          16,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118264,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          20,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "05-N",
+      "case": "normal-ff55-active-irq",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "af62d838e7d10f294055b39ba43e6d9da0c44fd25d668e552a2db6f02093422f",
+      "gbb": {
+        "primary": [
+          129,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          0,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          16,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118264,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          126,
+          2,
+          131,
+          224,
+          4,
+          20,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118400,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "06-N",
+      "case": "normal-ff55-active-push",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "43a27a6c08f269abc2bb67f3536e40786e6df625a62bbae04f7618da1177f089",
+      "gbb": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "06-N",
+      "case": "normal-ff55-active-push",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "43a27a6c08f269abc2bb67f3536e40786e6df625a62bbae04f7618da1177f089",
+      "gbb": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          126,
+          2,
+          131,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "07-N",
+      "case": "normal-lcdc-active-irq",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "d25fb4e57adeb039425bce8eda193d0378974f84470194f493c6d28f190fb16e",
+      "gbb": {
+        "primary": [
+          1,
+          0,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          1,
+          0,
+          1,
+          126,
+          0,
+          128,
+          224,
+          4,
+          16,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118264,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          126,
+          0,
+          128,
+          224,
+          4,
+          18,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118336,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "07-N",
+      "case": "normal-lcdc-active-irq",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "d25fb4e57adeb039425bce8eda193d0378974f84470194f493c6d28f190fb16e",
+      "gbb": {
+        "primary": [
+          1,
+          0,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          1,
+          0,
+          1,
+          126,
+          0,
+          128,
+          224,
+          4,
+          16,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118264,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          126,
+          0,
+          128,
+          224,
+          4,
+          18,
+          2,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26118336,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "08-N",
+      "case": "normal-lcdc-active-push",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "fcd057a4c6b42237f0144232f6d535fa9ac4a19bf79e687fb079b5ddda3c64f7",
+      "gbb": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          126,
+          0,
+          128,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          126,
+          0,
+          128,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "08-N",
+      "case": "normal-lcdc-active-push",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "fcd057a4c6b42237f0144232f6d535fa9ac4a19bf79e687fb079b5ddda3c64f7",
+      "gbb": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          126,
+          0,
+          128,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          126,
+          0,
+          128,
+          228,
+          4,
+          18,
+          2,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26118328,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "09-D",
+      "case": "double-ff55-inactive-irq",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "bd8317243b544850a168da6017eb2bcfec1052e6a8a1815a3bbbb046e162ac45",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          224,
+          4,
+          24,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26117600,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          224,
+          4,
+          24,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "09-D",
+      "case": "double-ff55-inactive-irq",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "bd8317243b544850a168da6017eb2bcfec1052e6a8a1815a3bbbb046e162ac45",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          224,
+          4,
+          24,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248688,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          224,
+          4,
+          24,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "10-D",
+      "case": "double-ff55-inactive-push",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "7d2ed596050f59b543c27f7135a419dc43e7212b03fe32ae7a8621f89f2901f7",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26117596,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248680,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "10-D",
+      "case": "double-ff55-inactive-push",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "7d2ed596050f59b543c27f7135a419dc43e7212b03fe32ae7a8621f89f2901f7",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248680,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "11-D",
+      "case": "double-ff55-inactive-stores",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "5875824b4a7f14b2628e283270b12aeac376d5b0a976626256be23a5886f8667",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          25,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26117620,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          25,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248704,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "11-D",
+      "case": "double-ff55-inactive-stores",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "5875824b4a7f14b2628e283270b12aeac376d5b0a976626256be23a5886f8667",
+      "gbb": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          25,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248708,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          255,
+          90,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          25,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248704,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "12-D",
+      "case": "double-ff55-inactive-word",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "509482bd915d98af32c3568be2ea26721afad711e3bb5cae64efbd6e52b03a57",
+      "gbb": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26117600,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "12-D",
+      "case": "double-ff55-inactive-word",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "509482bd915d98af32c3568be2ea26721afad711e3bb5cae64efbd6e52b03a57",
+      "gbb": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248688,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          228,
+          4,
+          24,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "13-D",
+      "case": "double-ff55-active-irq",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "a7dc9d44ba70b91f15a97862e6a96ad33f7d7f5db36c0064454ea8490c1bc117",
+      "gbb": {
+        "primary": [
+          129,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          0,
+          145,
+          254,
+          1,
+          128,
+          224,
+          4,
+          16,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26117468,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          224,
+          4,
+          24,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "13-D",
+      "case": "double-ff55-active-irq",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "a7dc9d44ba70b91f15a97862e6a96ad33f7d7f5db36c0064454ea8490c1bc117",
+      "gbb": {
+        "primary": [
+          129,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          0,
+          145,
+          254,
+          1,
+          128,
+          224,
+          4,
+          16,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248556,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          255,
+          0,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          90,
+          107
+        ],
+        "raw": [
+          255,
+          0,
+          145,
+          254,
+          2,
+          130,
+          224,
+          4,
+          24,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248684,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "14-D",
+      "case": "double-ff55-active-push",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "f8283b6c987bf7d6bdaab087934eb6d06bb88f35c3a7d0538613bacaf3e56ab2",
+      "gbb": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          254,
+          1,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26117532,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          254,
+          1,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248616,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "14-D",
+      "case": "double-ff55-active-push",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "f8283b6c987bf7d6bdaab087934eb6d06bb88f35c3a7d0538613bacaf3e56ab2",
+      "gbb": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          254,
+          1,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248620,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          129,
+          90,
+          145
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          129,
+          90,
+          145,
+          254,
+          1,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248616,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "15-D",
+      "case": "double-lcdc-active-irq",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "40cdf65df998fc2aa066753cb666875f0568d96610a024f94fc85700a48b3cf7",
+      "gbb": {
+        "primary": [
+          1,
+          0,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          1,
+          0,
+          1,
+          254,
+          0,
+          128,
+          224,
+          4,
+          16,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26117468,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          254,
+          0,
+          128,
+          224,
+          4,
+          20,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248620,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "15-D",
+      "case": "double-lcdc-active-irq",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "40cdf65df998fc2aa066753cb666875f0568d96610a024f94fc85700a48b3cf7",
+      "gbb": {
+        "primary": [
+          1,
+          0,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          0,
+          0,
+          0
+        ],
+        "raw": [
+          1,
+          0,
+          1,
+          254,
+          0,
+          128,
+          224,
+          4,
+          16,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248556,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          254,
+          0,
+          128,
+          224,
+          4,
+          20,
+          3,
+          0,
+          253,
+          73,
+          165
+        ],
+        "measurement_clock": 26248620,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "16-D",
+      "case": "double-lcdc-active-push",
+      "model": "cgb-c",
+      "physical_measurement": null,
+      "rom_sha256": "fd5200d73f3750d4b5fa561d3a3bc80eec73a2a87b9cf2b9f7ab3c3ad97227e7",
+      "gbb": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          254,
+          0,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26117532,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          254,
+          0,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248616,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    },
+    {
+      "id": "16-D",
+      "case": "double-lcdc-active-push",
+      "model": "cgb-e",
+      "physical_measurement": null,
+      "rom_sha256": "fd5200d73f3750d4b5fa561d3a3bc80eec73a2a87b9cf2b9f7ab3c3ad97227e7",
+      "gbb": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          254,
+          0,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248620,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      },
+      "sameboy": {
+        "primary": [
+          0,
+          90,
+          1
+        ],
+        "post_9000_90c0_90d0": [
+          90,
+          0,
+          0
+        ],
+        "raw": [
+          0,
+          90,
+          1,
+          254,
+          0,
+          128,
+          228,
+          4,
+          20,
+          3,
+          0,
+          253,
+          77,
+          165
+        ],
+        "measurement_clock": 26248616,
+        "full_boot": true,
+        "repeat_and_screen_and_primary_guards": true
+      }
+    }
+  ]
+}

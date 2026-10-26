@@ -1,0 +1,18 @@
+[
+  {
+    "commit": "7e04c2183d6896d37dba9876c6529b16ad9ac30e",
+    "worktree": "build-cgb-io-stack-resume/history-7e04",
+    "cached_core": "build-release-regression-0.36.5/build-7e04c21/libgameboy_core.a",
+    "core_sha256": "9845b74ff26c4d495d8e42f83588f4c553c6c89e89720987515d8c9e44960037",
+    "all_core_source_headers_identical": true,
+    "source_files_checked": 172
+  },
+  {
+    "commit": "fb9f69490b1b6301183bd062e2714d88ef270364",
+    "worktree": "build-cgb-io-stack-resume/history-fb9",
+    "cached_core": "build-release-regression-0.36.5/build-fb9f694/libgameboy_core.a",
+    "core_sha256": "109bf2b69b73b610391a39c5c19929180fbf3e43c5727a4af13baa3330d5678b",
+    "all_core_source_headers_identical": true,
+    "source_files_checked": 172
+  }
+]
