@@ -745,6 +745,10 @@ if(GAMEBOY_BUILD_TESTS)
                          HardwareSuite.test_complete_manifest_template_and_tamper
                          HardwareSuite.test_comparison_rejects_unqualified_or_misidentified_results)
         set_tests_properties(gameboy_cgb_io_stack_hardware_contract PROPERTIES TIMEOUT 180)
+        add_test(NAME gameboy_cgb_io_pair_hardware_contract
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_io_pair_hardware_tests.py)
+        set_tests_properties(gameboy_cgb_io_pair_hardware_contract PROPERTIES TIMEOUT 180)
         foreach(io_stack_family IN ITEMS wram ff55 lcdc)
             foreach(io_stack_model IN ITEMS cgb-c cgb-e)
                 set(io_stack_test gameboy_cgb_io_stack_${io_stack_family}_${io_stack_model}_boot)

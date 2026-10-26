@@ -1,0 +1,102 @@
+{
+  "schema": "gbb-cgb-io-pair-identities-v2",
+  "physical_results_collected": false,
+  "roms": [
+    {
+      "name": "normal-ff55-inactive-irq",
+      "id": "01-N",
+      "filename": "normal-ff55-inactive-irq.gbc",
+      "sha256": "16aa2741ab332ed5c7c014915e8cb21cf5b10d186dd227afb5d8087d3c02548c"
+    },
+    {
+      "name": "normal-ff55-inactive-push",
+      "id": "02-N",
+      "filename": "normal-ff55-inactive-push.gbc",
+      "sha256": "34023ef6aa916ca52a9aff0e33eba716c5893bb9f442c4b6fdcc8c4825b93cfa"
+    },
+    {
+      "name": "normal-ff55-inactive-stores",
+      "id": "03-N",
+      "filename": "normal-ff55-inactive-stores.gbc",
+      "sha256": "ccea99d741df7ac1a68c892ed226da8e8a9544ae29130fbc8fda3273054bd6b0"
+    },
+    {
+      "name": "normal-ff55-inactive-word",
+      "id": "04-N",
+      "filename": "normal-ff55-inactive-word.gbc",
+      "sha256": "30d2f326439a25e70f6e59abd1853f716871507813638ca0613be1495aa79563"
+    },
+    {
+      "name": "normal-ff55-active-irq",
+      "id": "05-N",
+      "filename": "normal-ff55-active-irq.gbc",
+      "sha256": "af62d838e7d10f294055b39ba43e6d9da0c44fd25d668e552a2db6f02093422f"
+    },
+    {
+      "name": "normal-ff55-active-push",
+      "id": "06-N",
+      "filename": "normal-ff55-active-push.gbc",
+      "sha256": "43a27a6c08f269abc2bb67f3536e40786e6df625a62bbae04f7618da1177f089"
+    },
+    {
+      "name": "normal-lcdc-active-irq",
+      "id": "07-N",
+      "filename": "normal-lcdc-active-irq.gbc",
+      "sha256": "d25fb4e57adeb039425bce8eda193d0378974f84470194f493c6d28f190fb16e"
+    },
+    {
+      "name": "normal-lcdc-active-push",
+      "id": "08-N",
+      "filename": "normal-lcdc-active-push.gbc",
+      "sha256": "fcd057a4c6b42237f0144232f6d535fa9ac4a19bf79e687fb079b5ddda3c64f7"
+    },
+    {
+      "name": "double-ff55-inactive-irq",
+      "id": "09-D",
+      "filename": "double-ff55-inactive-irq.gbc",
+      "sha256": "bd8317243b544850a168da6017eb2bcfec1052e6a8a1815a3bbbb046e162ac45"
+    },
+    {
+      "name": "double-ff55-inactive-push",
+      "id": "10-D",
+      "filename": "double-ff55-inactive-push.gbc",
+      "sha256": "7d2ed596050f59b543c27f7135a419dc43e7212b03fe32ae7a8621f89f2901f7"
+    },
+    {
+      "name": "double-ff55-inactive-stores",
+      "id": "11-D",
+      "filename": "double-ff55-inactive-stores.gbc",
+      "sha256": "5875824b4a7f14b2628e283270b12aeac376d5b0a976626256be23a5886f8667"
+    },
+    {
+      "name": "double-ff55-inactive-word",
+      "id": "12-D",
+      "filename": "double-ff55-inactive-word.gbc",
+      "sha256": "509482bd915d98af32c3568be2ea26721afad711e3bb5cae64efbd6e52b03a57"
+    },
+    {
+      "name": "double-ff55-active-irq",
+      "id": "13-D",
+      "filename": "double-ff55-active-irq.gbc",
+      "sha256": "a7dc9d44ba70b91f15a97862e6a96ad33f7d7f5db36c0064454ea8490c1bc117"
+    },
+    {
+      "name": "double-ff55-active-push",
+      "id": "14-D",
+      "filename": "double-ff55-active-push.gbc",
+      "sha256": "f8283b6c987bf7d6bdaab087934eb6d06bb88f35c3a7d0538613bacaf3e56ab2"
+    },
+    {
+      "name": "double-lcdc-active-irq",
+      "id": "15-D",
+      "filename": "double-lcdc-active-irq.gbc",
+      "sha256": "40cdf65df998fc2aa066753cb666875f0568d96610a024f94fc85700a48b3cf7"
+    },
+    {
+      "name": "double-lcdc-active-push",
+      "id": "16-D",
+      "filename": "double-lcdc-active-push.gbc",
+      "sha256": "fd5200d73f3750d4b5fa561d3a3bc80eec73a2a87b9cf2b9f7ab3c3ad97227e7"
+    }
+  ]
+}
