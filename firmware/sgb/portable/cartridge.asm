@@ -1,0 +1,96 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+.segment "CODE"
+
+receive_cartridge_header:
+    lda cartridge_mode
+    bne header_packet_done
+    lda packet
+    sec
+    sbc #$F1
+    cmp #11
+    bcs header_packet_done
+    lsr a
+    bcs header_packet_done
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda header_offsets,x
+    cmp header_bytes
+    bne header_invalid
+    ldx header_bytes
+    ldy #2
+    lda #0
+sum_header_packet:
+    pha
+    lda packet,y
+    sta CARTRIDGE_HEADER,x
+    pla
+    clc
+    adc packet,y
+    inx
+    iny
+    cpy #16
+    bne sum_header_packet
+    cmp packet+1
+    bne header_invalid
+    stx header_bytes
+    cpx #6 * 14
+    beq validate_cartridge_header
+header_packet_done:
+    rts
+
+validate_cartridge_header:
+    ldx #0
+check_cartridge_logo:
+    lda CARTRIDGE_HEADER,x
+    cmp cartridge_logo,x
+    bne header_invalid
+    inx
+    cpx #$30
+    bne check_cartridge_logo
+    lda #25                     ; Sum $0134..$014D plus 25 must be zero.
+sum_cartridge_header:
+    clc
+    adc CARTRIDGE_HEADER,x
+    inx
+    cpx #$14E - $104
+    bne sum_cartridge_header
+    ora #0
+    bne header_invalid
+    lda #1
+    sta cartridge_mode
+    lda CARTRIDGE_HEADER + $146 - $104
+    cmp #3
+    bne header_packet_done
+    lda CARTRIDGE_HEADER + $14B - $104
+    cmp #$33
+    bne header_packet_done
+    inc cartridge_mode
+    rts
+header_invalid:
+    lda #$80
+    sta cartridge_mode
+    rts
+
+show_cartridge_error:
+    stz ICD_RUN                 ; Stop the Game Boy while still in its bootstrap.
+    lda #$80
+    sta INIDISP
+    stz TM
+    stz CGADD
+    lda #$1F
+    sta CGDATA
+    stz CGDATA
+    lda #$0F
+    sta INIDISP
+cartridge_error_idle:
+    bra cartridge_error_idle
+
+.segment "RODATA"
+header_offsets:
+    .byte 0,14,28,42,56,70
+cartridge_logo:
+    .incbin "cartridge-logo.bin"

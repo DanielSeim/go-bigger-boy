@@ -39,6 +39,7 @@ The builder creates a fresh directory with these files.
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
+| `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
 The program headers carry the SGB cartridge type, separate board identifiers,
@@ -105,9 +106,9 @@ Both runners use fresh output directories and retain captures and a JSON report.
 ## Direct palette and mask commands
 
 The host polls `$6002` and consumes each 16-byte ICD2 latch with one read of
-`$7000` followed by the remaining bytes in order. It drains startup header
-packets, reads the packet count of ordinary commands, and consumes continuation
-packets of commands it does not yet support. Header validation is still pending.
+`$7000` followed by the remaining bytes in order. It validates the startup
+header and then reads the packet count of ordinary commands from enhanced
+cartridges. It consumes continuation packets of unsupported commands.
 
 `PAL01`, `PAL23`, `PAL03` and `PAL12` update four resident palettes and their
 shared color zero in SNES CGRAM during VBlank. The display-command fixture
@@ -519,6 +520,32 @@ startup and audio witness still passes with these binaries.
 | `sgb2.sfc` | `07a85a766e77c6f0fd5cdfb4640ee403bc8a3f698bd7d53838552c5f2ce79a6c` |
 | `wram-commands.gb` | `57f612f877780134bf3accf93cc0d27f58790b89f8f56bf8bcb4c5ba33bdc6d2` |
 
+## Cartridge start-up checks
+
+The SNES program assembles the six boot packets in order and checks each
+payload sum, all 48 cartridge logo bytes, and the cartridge header checksum.
+An ordinary monochrome game can boot and receive controls. SGB commands are
+enabled when both the SGB flag is `$03` and the old licensee field is `$33`.
+A malformed header holds the Game Boy in reset and displays a red screen.
+This replacement's error presentation is an original design. The logo bytes
+come from the builder's existing cartridge-header utility.
+[Power-up checks](https://eldred.fr/pandocs/Power_Up_Sequence.html)
+[SGB capability flags](https://eldred.fr/pandocs/SGB_Unlocking.html).
+
+Use the `header-check` suite and the checker option `--header` with
+`dmg`, `old-license`, `invalid-logo` or `invalid-checksum`. The two valid
+controls must show the game viewport and ignore a call to change its colors.
+The two corrupt controls must hold the red screen. All four variants share
+the same cartridge program. The checks are independent of the global ROM
+checksum.
+
+All four cases passed on both models in bsnes 115 and ares v147. bsnes
+also passed the reset checks for the four headers and the full enhanced
+display-command witness. GBB exposed a missing `ADC abs,Y` in its
+bounded 65C816 host, which now has a native instruction test. With that
+instruction present, its enhanced boot and PCM witness passed on both
+models with the open IPL.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
@@ -528,7 +555,7 @@ titles and save-state behavior remain unqualified. The host currently covers
 up to four controllers, direct display commands, stored palettes and
 attribute files, game-supplied borders, resident sound, SPC transfers and
 basic settings, RAM transfers and cartridge execution. Advanced menu
-functions, cartridge validation, the remaining audio behavior and assets,
+functions, the remaining audio behavior and assets,
 link features and OBJ transfers remain to be implemented or verified.
 
 The next step is the remaining display and system commands, alongside the

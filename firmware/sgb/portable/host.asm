@@ -66,6 +66,7 @@ ROWS       = 18
 COLS       = 20
 ROW_BYTES  = COLS * 16
 FRAME      = $2000             ; Bank $7E work RAM
+CARTRIDGE_HEADER = $0300        ; Six boot packet payloads in low WRAM
 MAP_COPY   = $0800             ; CPU-visible mirror of the normal SNES tilemap
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
@@ -145,6 +146,8 @@ icon_disable = $ED
 palette_priority = $EE
 data_target = $F0             ; Three-byte SNES address
 jump_target = $F3
+cartridge_mode = $F6           ; 0 awaiting header, 1 DMG, 2 enhanced, $80 invalid
+header_bytes = $F8             ; Word, count of stored payload bytes
 nmi_target = $BB              ; Cartridge program ABI NMI pointer
 
 attr_x       = $10
@@ -206,6 +209,9 @@ reset:
     stz in_vblank
     stz mask_mode
     stz pending_packets
+    stz cartridge_mode
+    stz header_bytes
+    stz header_bytes+1
     stz attributes_dirty
     stz attribute_pending
     stz transfer_dest
@@ -303,6 +309,10 @@ copy_initial_map:
 poll:
     jsr check_audio_owner
     jsr receive_packet
+    lda cartridge_mode
+    bpl poll_game
+    jmp show_cartridge_error
+poll_game:
     ldx transfer_dest
     bne poll_capture
     lda mask_mode
@@ -525,6 +535,7 @@ interrupt:
 .include "audio.asm"
 .include "menu.asm"
 .include "wram_commands.asm"
+.include "cartridge.asm"
 
 .segment "RODATA"
 palette:

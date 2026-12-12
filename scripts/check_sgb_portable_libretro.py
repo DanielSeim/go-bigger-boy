@@ -302,6 +302,9 @@ def verify_rgb(rgb, expected, step):
 
 
 def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None, players=None):
+    if witness.startswith('header-invalid'):
+        verify_rgb(rgb, RGB['r'] * (WIDTH * HEIGHT), witness)
+        return
     if witness == 'wram' and step:
         backdrop = {
             'send-near-code': 'w', 'jump-near': 'r', 'jump-far': 'b',
@@ -333,6 +336,8 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
 
 def add_witness_options(parser, *, libretro=False):
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--header', choices=('dmg', 'old-license', 'invalid-logo', 'invalid-checksum'),
+                           help='exercise a modified cartridge header')
     selection.add_argument('--commands', action='store_const', const='commands', dest='witness',
                            help='run the palette and mask command witness')
     selection.add_argument('--attributes', action='store_const', const='attributes', dest='witness',
@@ -518,6 +523,16 @@ def exercise_display(harness, output, boot_model, witness):
                          witness=witness, step='before-transfer')
 
 
+def exercise_header(harness, output, boot_model, witness):
+    for phase in ('cold', 'reset'):
+        harness.exercise(output, boot_model, phase, 150, witness=witness)
+        # This command would replace the default palette with saturated colors.
+        harness.exercise(output, boot_model, f'{phase}-palette-attempt', 32,
+                         button='right', witness=witness)
+        if phase == 'cold':
+            harness.core.retro_reset()
+
+
 def exercise_menu(harness, output, boot_model):
     results = []
     gray = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
@@ -660,7 +675,9 @@ def main():
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
-    cartridge = suite / WITNESS_ROMS['viewport' if args.witness == 'menu' else args.witness]
+    witness = f'header-{args.header}' if args.header else args.witness
+    cartridge = suite / (f'{witness}.gb' if args.header else
+                         WITNESS_ROMS['viewport' if witness == 'menu' else witness])
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -673,7 +690,11 @@ def main():
         harness.load(firmware, cartridge)
         try:
             menu_steps = []
-            if args.witness == 'multiplayer':
+            if args.header:
+                multiplayer_steps = []
+                audio_results = {}
+                exercise_header(harness, output, boot_model, witness)
+            elif args.witness == 'multiplayer':
                 multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
                 audio_results = {}
             elif args.witness in ('audio', 'sound-transfers'):
@@ -694,9 +715,10 @@ def main():
     report = {
         'core': info.name.decode(), 'core_version': info.version.decode(),
         'model': args.model, 'expected_boot_marker': boot_model,
+        'witness': witness,
         'boot_overlay_source': 'core-dependent; no external system files supplied',
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
-        'buttons_pressed_and_released': list(BUTTONS) if args.witness == 'viewport' else [],
+        'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step], 'reset': 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build the portable SGB boot/viewport milestone and its owned cartridge."""
+"""Build the portable SGB firmware and independently authored test cartridges."""
 
 import argparse
 import hashlib
@@ -101,6 +101,7 @@ def build(tools):
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
         (directory / 'resident-spc.bin').write_bytes(build_spc_payload())
+        (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools)
             boot = directory / f'{model}.boot.rom'
@@ -124,6 +125,22 @@ def build(tools):
         files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')
         files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
         files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
+        # Use the same command witness with each independent header condition.
+        commands = files['display-commands.gb']
+        dmg = bytearray(commands)
+        dmg[0x146] = 0
+        files['header-dmg.gb'] = checksums(dmg)
+        dmg = bytearray(commands)
+        dmg[0x14B] = 1
+        files['header-old-license.gb'] = checksums(dmg)
+        damaged = bytearray(commands)
+        damaged[0x104] ^= 1
+        files['header-invalid-logo.gb'] = checksums(damaged)
+        damaged = bytearray(commands)
+        damaged[0x14D] ^= 1
+        total = (sum(damaged[:0x14e]) + sum(damaged[0x150:])) & 0xFFFF
+        damaged[0x14e:0x150] = total.to_bytes(2, 'big')
+        files['header-invalid-checksum.gb'] = bytes(damaged)
     return files
 
 
@@ -137,7 +154,7 @@ def main():
         parser.error('output directory already exists')
     files = build(args)
     manifest = {
-        'scope': 'portable SGB startup, viewport, controllers, palettes, tile attributes and borders',
+        'scope': 'portable SGB1 and SGB2 firmware with independent test cartridges',
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},
     }

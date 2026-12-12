@@ -35,10 +35,14 @@ read_packet_byte:
     rts
 packet_start:
     lda packet
-    cmp #$F0                  ; Drain the boot header and reserved command range.
+    cmp #$F0
     bcc normal_packet
-    rts
+    jmp receive_cartridge_header
 normal_packet:
+    lda cartridge_mode
+    cmp #2
+    bne packet_ignored
+    lda packet
     and #7
     beq packet_ignored
     dec a
