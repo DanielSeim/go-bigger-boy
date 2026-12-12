@@ -49,7 +49,9 @@ packet_ignored:
 dispatch_command:
     lda icon_disable
     and #4
-    bne packet_done
+    beq dispatch_enabled
+    rts
+dispatch_enabled:
     lda packet
     cmp #$20
     bcc single_packet
@@ -77,6 +79,18 @@ check_priority_command:
     sta palette_priority
     rts
 check_sound_command:
+    cmp #$79                  ; DATA_SND
+    bne check_data_transfer
+    jmp receive_data_send
+check_data_transfer:
+    cmp #$81                  ; DATA_TRN
+    bne check_jump_command
+    jmp receive_data_transfer
+check_jump_command:
+    cmp #$91                  ; JUMP
+    bne check_audio_command
+    jmp receive_jump
+check_audio_command:
     cmp #$41                  ; SOUND
     bne check_multiplayer_command
     jmp receive_sound

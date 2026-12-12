@@ -15,6 +15,11 @@ start_screen_transfer:
     jmp restart_capture
 
 finish_screen_transfer:
+    cpy #WRAM_TRANSFER
+    bne check_sound_transfer_complete
+    jsr copy_transferred_wram
+    bra clear_screen_transfer
+check_sound_transfer_complete:
     cpy #SOUND_DATA
     bne check_palette_transfer_complete
     lda #1

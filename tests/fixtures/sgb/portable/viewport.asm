@@ -139,6 +139,9 @@ ENDC
 IF DEF(GBB_SOUND_TRANSFER_WITNESS)
     INCLUDE "sound_transfer.asm"
 ENDC
+IF DEF(GBB_WRAM_WITNESS)
+    INCLUDE "wram_commands.asm"
+ENDC
 
 tiles:
     ds 16, 0

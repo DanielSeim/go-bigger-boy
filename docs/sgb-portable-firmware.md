@@ -485,6 +485,40 @@ bound with no unresolved ICD access. This path required GBB to implement
 `TCD`, `PHK`, direct-page index stores, and indexed direct-page byte loads
 and stores in its bounded host.
 
+## RAM transfers and cartridge code
+
+`DATA_SND` writes 1–11 bytes to cartridge work RAM. `DATA_TRN` receives
+a complete 4 KiB block using the display reader before writing the
+requested work RAM range. Both commands check the full destination span.
+The low-bank mirror at `$1800–$1FFF`, bank `$7E:B000–BFFF` and
+bank `$7F` are available to the cartridge. [RAM command formats](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0f--data_snd).
+
+`JUMP` runs code in the cartridge work RAM ranges, with an NMI vector
+at `$00:00BB`. Bank-zero code can return with RTS, and code in another
+bank can return with RTL. The firmware restores its status and data/direct
+page registers on return. Cartridge code owns the SNES while running and
+must preserve its return frame if it intends to exit back to the host.
+[JUMP packet and NMI behavior](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-12--jump).
+
+Use the `wram-final` build and pass `--wram` to an external checker. The
+fixture uploads its own 65C816 programs, checks near and far returns,
+checks the final byte of a transfer, and verifies that a wrapping write
+leaves the existing transfer intact. Each test program changes the
+display color to report execution. A following game palette command
+confirms regular packet handling resumes.
+
+All eight steps passed on both models in bsnes 115 and ares v147
+(`ares-no-simd`). bsnes also passed reset and the border, multiplayer and
+settings witnesses for both models. The preceding firmware failed at the
+first jump. Two fresh builds produced the same artifacts. The GBB host
+startup and audio witness still passes with these binaries.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `5b0ea7c1df19f64107edb48146805214824822afe1f864fdd9160b59bf2e1e72` |
+| `sgb2.sfc` | `07a85a766e77c6f0fd5cdfb4640ee403bc8a3f698bd7d53838552c5f2ce79a6c` |
+| `wram-commands.gb` | `57f612f877780134bf3accf93cc0d27f58790b89f8f56bf8bcb4c5ba33bdc6d2` |
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
@@ -493,10 +527,11 @@ Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
 up to four controllers, direct display commands, stored palettes and
 attribute files, game-supplied borders, resident sound, SPC transfers and
-basic settings. Advanced menu functions, cartridge validation, the remaining audio behavior and assets, link
-features and executable transfers remain to be implemented or verified.
+basic settings, RAM transfers and cartridge execution. Advanced menu
+functions, cartridge validation, the remaining audio behavior and assets,
+link features and OBJ transfers remain to be implemented or verified.
 
-The next step is the RAM and executable-transfer commands, alongside the
-remaining menu and audio features. The full
+The next step is the remaining display and system commands, alongside the
+menu and audio features. The full
 compatibility target remains both models with command, title and lifecycle
 coverage through the external emulators.

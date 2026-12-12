@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Send a 4 KiB block using the alternate tilemap, then restore the viewport.
 upload_screen_data:
-IF DEF(GBB_ATTRIBUTE_FILE_WITNESS) || DEF(GBB_BORDER_WITNESS) || DEF(GBB_SOUND_TRANSFER_WITNESS)
+IF DEF(GBB_ATTRIBUTE_FILE_WITNESS) || DEF(GBB_BORDER_WITNESS) || DEF(GBB_SOUND_TRANSFER_WITNESS) || DEF(GBB_WRAM_WITNESS)
     push de                    ; Command to send after loading the transfer map.
 ENDC
     push hl
@@ -31,7 +31,7 @@ ENDC
     jr nz, .transfer_row
     ld a, $99
     ldh [$FF40], a
-IF DEF(GBB_ATTRIBUTE_FILE_WITNESS) || DEF(GBB_BORDER_WITNESS) || DEF(GBB_SOUND_TRANSFER_WITNESS)
+IF DEF(GBB_ATTRIBUTE_FILE_WITNESS) || DEF(GBB_BORDER_WITNESS) || DEF(GBB_SOUND_TRANSFER_WITNESS) || DEF(GBB_WRAM_WITNESS)
     pop hl
 ELSE
     ld hl, transfer

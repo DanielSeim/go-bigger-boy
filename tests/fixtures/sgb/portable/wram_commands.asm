@@ -1,0 +1,144 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Cartridge-authored SNES code changes the viewport backdrop after transfers.
+command_input:
+    ld a, [previous_keys]
+    cpl
+    and d
+    ld b, a
+    ld a, d
+    ld [previous_keys], a
+    ld a, b
+    and a
+    ret z
+    ld hl, .buttons
+.index:
+    rra
+    jr c, .dispatch
+    inc hl
+    inc hl
+    jr .index
+.dispatch:
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    jp hl
+.buttons:
+    dw send_near_code, start_near_code, ordinary_palette, transfer_far_code
+    dw blocked_write, start_far_code, transfer_mirror_code, start_mirror_code
+
+send_near_code:
+    ld hl, near_code_1
+    call send_and_wait
+    ld hl, near_code_2
+    jp send_packet
+start_near_code:
+    ld hl, near_jump
+    jp send_packet
+ordinary_palette:
+    ld hl, green_backdrop
+    jp send_packet
+transfer_far_code:
+    ld hl, far_code
+    ld de, far_transfer
+    jp transfer_program
+blocked_write:
+    ld hl, invalid_send
+    jp send_packet
+start_far_code:
+    ld hl, far_jump
+    jp send_packet
+transfer_mirror_code:
+    ld hl, mirror_code
+    ld de, mirror_transfer
+    jr transfer_program
+start_mirror_code:
+    ld hl, mirror_jump
+    jp send_packet
+
+transfer_program:
+    push hl
+    push de
+    ld hl, freeze
+    call send_and_wait
+    pop de
+    pop hl
+    call upload_screen_data
+    ld hl, unmask
+    jp send_packet
+
+INCLUDE "screen_transfer.asm"
+
+MACRO command_address
+    dw (\1) & $FFFF
+    db (\1) >> 16
+ENDM
+
+near_code_1:
+    db $79
+    command_address $001800
+    db 11
+    db $9C, $21, $21             ; STZ $2121
+    db $A9, $1F, $8D, $22, $21  ; Low byte of red RGB555
+    db $9C, $22, $21             ; High byte
+near_code_2:
+    db $79
+    command_address $00180B
+    db 1, $60                    ; RTS to the firmware.
+    ds 10, 0
+near_jump:
+    db $91
+    command_address $001800
+    ds 12, 0
+green_backdrop:
+    db $01
+    dw $03E0, $56B5, $294A, $0842, $56B5, $294A, $0842
+    db 0
+far_transfer:
+    db $81
+    command_address $7FF000
+    ds 12, 0
+mirror_transfer:
+    db $81
+    command_address $7EB000
+    ds 12, 0
+far_jump:
+    db $91
+    command_address $7FF000
+    ds 12, 0
+mirror_jump:
+    db $91
+    command_address $7EB000
+    ds 12, 0
+invalid_send:
+    db $79
+    command_address $7FFFFF
+    db 2, $FF, $FF
+    ds 9, 0
+freeze:
+    db $B9, 1
+    ds 14, 0
+unmask:
+    db $B9, 0
+    ds 14, 0
+
+far_code:
+    db $AF, $FF, $FF, $7F        ; LDA $7FFFFF: require the last transfer byte.
+    db $C9, $A6, $D0, $0B       ; CMP #$A6 / BNE return
+    db $9C, $21, $21             ; STZ $2121
+    db $9C, $22, $21             ; Low byte of blue RGB555
+    db $A9, $7C, $8D, $22, $21  ; High byte
+    db $6B                      ; RTL to the firmware.
+    ds $0FFF - (@ - far_code), 0
+    db $A6
+ASSERT @ - far_code == $1000
+
+mirror_code:
+    db $AF, $FF, $BF, $7E        ; LDA $7EBFFF: verify the independent upload.
+    db $C9, $53, $D0, $0B
+    db $9C, $21, $21
+    db $A9, $1F, $8D, $22, $21  ; Low byte of magenta RGB555
+    db $A9, $7C, $8D, $22, $21
+    db $6B
+    ds $0FFF - (@ - mirror_code), 0
+    db $53
+ASSERT @ - mirror_code == $1000

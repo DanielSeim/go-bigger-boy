@@ -24,11 +24,13 @@ ATTRIBUTE_FILE_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'se
                         'reject-invalid-files', 'set-first-file', 'replace-and-apply', 'palettes-only')
 BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'backdrop',
                 'cancel-freeze', 'replace-map')
+WRAM_STEPS = ('send-near-code', 'jump-near', 'palette-after-return', 'transfer-far-code',
+              'reject-wrapping-write', 'jump-far', 'transfer-mirror-code', 'jump-mirror')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
-                'sound-transfers': 'sound-transfers.gb'}
+                'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -300,6 +302,15 @@ def verify_rgb(rgb, expected, step):
 
 
 def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None, players=None):
+    if witness == 'wram' and step:
+        backdrop = {
+            'send-near-code': 'w', 'jump-near': 'r', 'jump-far': 'b',
+            'transfer-mirror-code': 'b', 'jump-mirror': 'm',
+        }.get(step, 'g')
+        shades = (RGB[backdrop],) + tuple(bytes([level]) * 3 for level in (173, 82, 16))
+        indices = expected_frame(boot_model, command_fixture=True)
+        verify_rgb(rgb, b''.join(shades[index] for index in indices), step)
+        return
     if witness == 'borders' and step:
         verify_border_frame(rgb, boot_model, step)
         return
@@ -332,6 +343,8 @@ def add_witness_options(parser, *, libretro=False):
                            dest='witness', help='run the attribute file transfer witness')
     selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
                            help='run the game border transfer witness')
+    selection.add_argument('--wram', action='store_const', const='wram', dest='witness',
+                           help='run the RAM transfer and cartridge code witness')
     if libretro:
         selection.add_argument('--multiplayer', action='store_const', const='multiplayer', dest='witness',
                                help='exercise controller routing with and without a port 2 multitap')
@@ -353,6 +366,8 @@ def witness_steps(witness):
         return zip(BUTTONS, ATTRIBUTE_FILE_STEPS)
     if witness == 'borders':
         return zip(BUTTONS, BORDER_STEPS)
+    if witness == 'wram':
+        return zip(BUTTONS, WRAM_STEPS)
     return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 

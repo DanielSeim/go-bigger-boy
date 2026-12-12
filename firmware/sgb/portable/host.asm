@@ -66,7 +66,7 @@ ROWS       = 18
 COLS       = 20
 ROW_BYTES  = COLS * 16
 FRAME      = $2000             ; Bank $7E work RAM
-MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
+MAP_COPY   = $0800             ; CPU-visible mirror of the normal SNES tilemap
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
@@ -79,8 +79,9 @@ ATTRIBUTE_ROW_BYTES = COLS / 4
 ATTRIBUTE_FILE_SIZE = ROWS * ATTRIBUTE_ROW_BYTES
 BORDER_LOW_DATA = $6000        ; Paired 4 KiB banks for completed and incoming data
 BORDER_HIGH_DATA = $8000
-BORDER_PCT_DATA = $A000
 SOUND_DATA = $C000            ; Fully captured list of SPC700 upload blocks
+BORDER_PCT_DATA = $D000
+WRAM_TRANSFER = $F000          ; Staging bank for DATA_TRN
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
@@ -142,6 +143,9 @@ menu_hide_border = $EB
 menu_mapping = $EC
 icon_disable = $ED
 palette_priority = $EE
+data_target = $F0             ; Three-byte SNES address
+jump_target = $F3
+nmi_target = $BB              ; Cartridge program ABI NMI pointer
 
 attr_x       = $10
 attr_y       = $11
@@ -161,11 +165,12 @@ attribute_pending = $1F
 .assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
 .assert SYSTEM_PALETTES + TRANSFER_SIZE <= ATTRIBUTE_FILES, error, "screen transfer banks overlap"
 .assert ATTRIBUTE_FILES + TRANSFER_SIZE <= BORDER_LOW_DATA, error, "screen transfer banks overlap"
-.assert BORDER_PCT_DATA + 2 * TRANSFER_SIZE <= SOUND_DATA, error, "screen transfer banks overlap"
-.assert SOUND_DATA + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
+.assert SOUND_DATA + TRANSFER_SIZE <= BORDER_PCT_DATA, error, "screen transfer banks overlap"
+.assert BORDER_PCT_DATA + 2 * TRANSFER_SIZE <= WRAM_TRANSFER, error, "screen transfer banks overlap"
+.assert WRAM_TRANSFER + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
-.assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
+.assert MAP_COPY + MAP_SIZE <= $1000, error, "tilemap overlaps stack space"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
@@ -182,7 +187,7 @@ reset:
     xce
     rep #$38
 .a16
-    ldx #$1FFF
+    ldx #$17FF
     txs
     lda #$0000
     tcd
@@ -193,6 +198,9 @@ reset:
     stz NMITIMEN
     stz HDMAEN
     stz ICD_RUN
+    ldx #interrupt
+    stx nmi_target
+    stz nmi_target+2
     jsr reset_controllers
     stz frame_ready
     stz in_vblank
@@ -516,6 +524,7 @@ interrupt:
 .include "controllers.asm"
 .include "audio.asm"
 .include "menu.asm"
+.include "wram_commands.asm"
 
 .segment "RODATA"
 palette:
@@ -563,5 +572,5 @@ black_tilemap:
 .endif
     .byte $20,$E3,8,0,0,$33,0 ; LoROM, SGB hardware, 256 KiB, NTSC
     .word 0,0                 ; Patched by the reproducible builder
-    .word 0,0,interrupt,interrupt,interrupt,interrupt,0,interrupt
-    .word 0,0,interrupt,0,interrupt,interrupt,reset,interrupt
+    .word 0,0,interrupt,interrupt,interrupt,cartridge_nmi,0,interrupt
+    .word 0,0,interrupt,0,interrupt,cartridge_nmi,reset,interrupt

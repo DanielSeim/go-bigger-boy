@@ -74,6 +74,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_AUDIO_WITNESS=1')
     if witness == 'sound-transfers':
         defines.append('-DGBB_SOUND_TRANSFER_WITNESS=1')
+    if witness == 'wram':
+        defines.append('-DGBB_WRAM_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -87,7 +89,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
                        'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
-                       'sound-transfers': b'GBB SGB SONG'}[witness]
+                       'sound-transfers': b'GBB SGB SONG', 'wram': b'GBB SGB WRAM'}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -121,6 +123,7 @@ def build(tools):
         files['multiplayer.gb'] = build_fixture(directory, tools, witness='multiplayer')
         files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')
         files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
+        files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
     return files
 
 
