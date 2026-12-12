@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import wave
@@ -156,6 +157,17 @@ def main():
         with wave.open(str(output), 'rb') as wav:
             if wav.getnchannels() != 2 or wav.getsampwidth() != 2 or wav.getnframes() < nonzero:
                 raise ValueError(f'{model}: invalid stereo PCM artifact')
+            if args.extended_effects:
+                marker = re.search(r'first_audible_delivery_sample=(\d+)', log)
+                count = re.search(r'post_audible_SOUND_nonzero=(\d+)', log)
+                if marker is None or count is None:
+                    raise ValueError(f'{model}: missing post-request PCM counters')
+                wav.setpos(int(marker[1]))
+                pcm = struct.iter_unpack('<hh', wav.readframes(wav.getnframes() - wav.tell()))
+                observed = sum(bool(left or right) for left, right in pcm)
+                if not observed or observed != int(count[1]):
+                    raise ValueError(f'{model}: post-request PCM count disagrees with WAV')
+                results[model]['post_audible_nonzero_samples'] = observed
             if args.uploaded_effects:
                 results[model].update(measure_effects_during_music(wav, log, model))
             if args.uploaded_fade:

@@ -864,7 +864,13 @@ int main(int argc, char** argv) {
                         observed.first_audible_sample = observed.pcm_samples;
                     if (observed.pcm_export) observed.pcm_export->push_back(sample);
                     ++observed.pcm_samples;
-                    if (sample.left || sample.right) ++observed.pcm_nonzero;
+                    if (sample.left || sample.right) {
+                        ++observed.pcm_nonzero;
+                        if (observed.icd->sound_packets_delivered())
+                            ++observed.post_sound_nonzero;
+                        if (observed.icd->audible_sound_packets_delivered())
+                            ++observed.post_audible_sound_nonzero;
+                    }
                     if (driver.roundtrip && !--driver.until_restore) {
                         const auto state = driver.engine->save_state();
                         if (!driver.engine->load_state(state)) return false;
