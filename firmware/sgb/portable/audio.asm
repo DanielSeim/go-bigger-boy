@@ -20,7 +20,7 @@ boot_audio:
     bcc sound_done
     ldx #0
 upload_resident_byte:
-    lda resident_spc,x
+    lda f:$018000,x           ; SPC_DATA occupies the start of LoROM bank 1.
     sta APU1
     txa
     sta APU0
@@ -160,7 +160,7 @@ audio_acknowledged:
 
 .include "sound_transfer.asm"
 
-.segment "RODATA"
+.segment "SPC_DATA"
 resident_spc:
     .incbin "resident-spc.bin"
 resident_spc_end:

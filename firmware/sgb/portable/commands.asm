@@ -57,6 +57,25 @@ dispatch_command:
     rts
 dispatch_enabled:
     lda packet
+    and #$F8
+    lsr a
+    lsr a
+    lsr a
+    sta LEGACY_COMMAND
+    ldx #15
+mirror_legacy_packet:
+    lda packet,x
+    sta LEGACY_PACKET,x
+    dex
+    bpl mirror_legacy_packet
+    ; The writable hook can discard its own return address to suppress the
+    ; regular command handler. Both callers of receive_packet restore I16.
+    sep #$10
+.i8
+    jsr CARTRIDGE_HOOK
+    rep #$10
+.i16
+    lda packet
     cmp #$20
     bcc single_packet
     cmp #$40

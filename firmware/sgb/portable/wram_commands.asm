@@ -3,9 +3,9 @@
 
 receive_data_send:
     lda packet+4
-    beq wram_command_done
+    beq data_command_done
     cmp #12
-    bcs wram_command_done
+    bcs data_command_done
     ; A synchronous DATA_SND cannot retarget an in-flight DATA_TRN.
     rep #$20
 .a16
@@ -14,7 +14,7 @@ receive_data_send:
     sep #$20
 .a8
     jsr validate_data_target
-    bcc wram_command_done
+    bcc data_command_done
     jsr load_direct_target
     ldx #0
     ldy #0
@@ -31,10 +31,12 @@ send_wram_byte:
 receive_data_transfer:
     ldy #TRANSFER_SIZE
     jsr validate_data_target
-    bcc wram_command_done
+    bcc data_command_done
     jsr load_data_target
     ldx #WRAM_TRANSFER
     jmp start_screen_transfer
+data_command_done:
+    rts
 
 load_data_target:
     lda packet+3
@@ -67,7 +69,38 @@ validate_data_target:
 .a8
     bcs invalid_wram_region
     lda packet+3
-    jmp check_wram_region
+    jsr check_wram_region
+    bcc wram_command_done
+    ; Only bank $7F spans the whole bank. Compare the start against the
+    ; lower bound of the end's region to reject writes across holes.
+    cmp #$7F
+    beq wram_command_done
+    cpx #$B000
+    bcs span_border_wram
+    cpx #$1800
+    bcs span_high_mirror
+    cpx #CARTRIDGE_CODE
+    bcs span_cartridge_code
+    ldx #CARTRIDGE_HOOK
+    bra check_span_start
+span_border_wram:
+    ldx #$B000
+    bra check_span_start
+span_high_mirror:
+    ldx #$1800
+    bra check_span_start
+span_cartridge_code:
+    ldx #CARTRIDGE_CODE
+check_span_start:
+    rep #$20
+.a16
+    txa
+    cmp packet+1
+    sep #$20
+.a8
+    beq valid_wram_region
+    bcs invalid_wram_region
+    sec
 wram_command_done:
     rts
 
@@ -86,6 +119,14 @@ check_low_wram:
     and #$BF
     bne invalid_wram_region
 check_low_address:
+    cpx #CARTRIDGE_HOOK
+    bcc invalid_wram_region
+    cpx #CARTRIDGE_HOOK + 3
+    bcc valid_wram_region
+    cpx #CARTRIDGE_CODE
+    bcc invalid_wram_region
+    cpx #CARTRIDGE_CODE + $100
+    bcc valid_wram_region
     cpx #$1800
     bcc invalid_wram_region
     cpx #$2000

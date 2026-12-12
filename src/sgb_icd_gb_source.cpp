@@ -305,6 +305,8 @@ bool SgbIcdGbSource::read(const std::uint16_t address,
                 latched_ = queued_.front();
                 queued_.pop_front();
                 ++packets_delivered_;
+                if (packet_observer_)
+                    packet_observer_(packet_observer_context_, master_clocks, latched_);
                 if ((latched_[0] >> 3) == 0x08) {
                     ++sound_packets_delivered_;
                     last_delivered_sound_packet_ = latched_;

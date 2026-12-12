@@ -17,6 +17,8 @@ start_screen_transfer:
 finish_screen_transfer:
     cpy #WRAM_TRANSFER
     bne check_sound_transfer_complete
+    lda legacy_capture_active
+    bne clear_screen_transfer
     jsr copy_transferred_wram
     bra clear_screen_transfer
 check_sound_transfer_complete:

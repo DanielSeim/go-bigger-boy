@@ -83,9 +83,16 @@ attract_disabled = $0378
 attract_running = $0379
 attract_combo = $037A
 game_border_base = $037B
+legacy_transfer_budget = $037C ; Word
+legacy_capture_active = $037E
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
-MAP_COPY   = $0800             ; CPU-visible mirror of the normal SNES tilemap
+MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
+CARTRIDGE_HOOK = $0800
+CARTRIDGE_CODE = $0A00
+LEGACY_COMMAND = $02C2
+LEGACY_ROW_DATA = $0284        ; Word. DATA_TRN intermediate area in bank $7E.
+LEGACY_PACKET = $0600
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
@@ -193,7 +200,7 @@ attribute_pending = $1F
 .assert WRAM_TRANSFER + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
-.assert MAP_COPY + MAP_SIZE <= $1000, error, "tilemap overlaps stack space"
+.assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps cartridge space"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
@@ -212,7 +219,7 @@ reset:
     xce
     rep #$38
 .a16
-    ldx #$17FF
+    ldx #$0FFF
     txs
     lda #$0000
     tcd
@@ -234,6 +241,11 @@ reset:
     stz cartridge_mode
     stz header_bytes
     stz header_bytes+1
+    stz legacy_capture_active
+    lda #$60
+    sta CARTRIDGE_HOOK
+    ldx #WRAM_TRANSFER
+    stx LEGACY_ROW_DATA
     stz attributes_dirty
     stz attribute_pending
     stz transfer_dest
@@ -332,6 +344,8 @@ copy_initial_map:
 poll:
     jsr check_audio_owner
     jsr receive_packet
+    rep #$10
+.i16
     lda cartridge_mode
     bpl poll_game
     jmp show_cartridge_error
@@ -569,6 +583,7 @@ interrupt:
 .include "palette_editor.asm"
 .include "user_border.asm"
 .include "wram_commands.asm"
+.include "cartridge_abi.asm"
 .include "cartridge.asm"
 
 .segment "RODATA"

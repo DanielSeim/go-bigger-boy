@@ -98,6 +98,8 @@ int main(int argc, char** argv) {
     bool timer_poll_trace = false;
     bool voice_envelope_trace = false;
     bool native_gb_input = false;
+    bool icd_packet_trace = false;
+    unsigned host_serial_passthrough = 0;
     std::array<std::uint64_t, 2> history_window{};
     std::filesystem::path apu_bus_output_path;
     std::filesystem::path score_table_output_path;
@@ -184,6 +186,15 @@ int main(int argc, char** argv) {
             } else if (option == "--host-wram-output" &&
                        host_wram_path.empty() && index + 1 < argc) {
                 host_wram_path = argv[++index];
+            } else if (option == "--icd-packet-trace" && !icd_packet_trace) {
+                icd_packet_trace = true;
+            } else if (option == "--host-serial-after-frame" &&
+                       host_serial_passthrough == 0 && index + 1 < argc) {
+                const std::string_view number(argv[++index]);
+                const auto [end, error] = std::from_chars(
+                    number.data(), number.data() + number.size(), host_serial_passthrough);
+                if (error != std::errc{} || end != number.data() + number.size() ||
+                    host_serial_passthrough == 0) return 2;
             } else if (option == "--sound-event-trace-output" &&
                        sound_event_trace_path.empty() && index + 1 < argc) {
                 sound_event_trace_path = argv[++index];
@@ -241,6 +252,8 @@ int main(int argc, char** argv) {
                      "--sync-gb-sgb2 GB-ROM GB-BOOT"
                      " [--input-script PATH] [--pcm-output WAV] [--instruction-limit N]"
                      " [--host-wram-output BIN]"
+                     " [--icd-packet-trace]"
+                     " [--host-serial-after-frame N]"
                      " [--sound-event-trace-output CSV] [--voice-envelope-trace]"
                      " [--clocked-dsp]"
                      " [--core-apu-engine]"
@@ -315,6 +328,15 @@ int main(int argc, char** argv) {
         }
         if (boot_timeline.enabled) boot_timeline.events.reserve(128);
         std::unique_ptr<sgb_test::SnesIcdGbSource> icd;
+        struct PacketEntry {
+            std::uint64_t clock;
+            std::array<std::uint8_t, 16> packet;
+        };
+        struct PacketList {
+            std::array<PacketEntry, 512> entries{};
+            std::size_t count{};
+            bool overflow{};
+        } icd_packets;
         if (sync_gb) {
             const auto model = std::string_view(argv[3]) == "--sync-gb-sgb2"
                 ? gameboy::HardwareModel::sgb2 : gameboy::HardwareModel::sgb;
@@ -322,6 +344,13 @@ int main(int argc, char** argv) {
                 argv[4], argv[5], model);
             icd->set_native_gb_input(native_gb_input);
             icd->set_audible_sound_substitution(audible_sound_probe);
+            if (icd_packet_trace) icd->set_packet_observer(
+                [](void* opaque, std::uint64_t clock,
+                   const std::array<std::uint8_t, 16>& packet) noexcept {
+                    auto& trace = *static_cast<PacketList*>(opaque);
+                    if (trace.count == trace.entries.size()) trace.overflow = true;
+                    else trace.entries[trace.count++] = {clock, packet};
+                }, &icd_packets);
             if (boot_timeline.enabled) icd->set_boot_observer(
                 [](void* context, char kind, std::uint64_t master, std::uint32_t value, std::uint64_t count) noexcept {
                     static_cast<BootTimeline*>(context)->record(kind, master, value, count);
@@ -852,7 +881,22 @@ int main(int argc, char** argv) {
         cpu.set_ppu_dma_timing_enabled(ppu_dma_timing);
         cpu.set_host_bus_timing_enabled(host_bus_timing);
         if (!cpu.set_apu_clock_hz(apu_clock_hz)) throw std::runtime_error("invalid APU clock profile");
+        const auto report_icd_packets = [&] {
+            for (std::size_t i = 0; i < icd_packets.count; ++i) {
+                const auto& entry = icd_packets.entries[i];
+                std::cout << "ICD_PACKET clocks=" << entry.clock << " data=" << std::hex;
+                for (const auto byte : entry.packet)
+                    std::cout << std::setfill('0') << std::setw(2) << unsigned(byte);
+                std::cout << std::dec << '\n';
+            }
+            if (icd_packets.overflow) std::cerr << "ICD packet history truncated after 512 packets\n";
+        };
         for (unsigned i = 0; i < instruction_bound; ++i) {
+            if (host_serial_passthrough != 0 && icd &&
+                icd->completed_frames() >= host_serial_passthrough) {
+                icd->set_native_gb_input(false);
+                host_serial_passthrough = 0;
+            }
             if (!host_startup_path.empty() && boot_timeline.host_ipl_reads == 3 && !host_startup_finished) {
                 if (host_startup.size() == 131072) throw std::runtime_error("host startup trace overflowed");
                 const auto& r = cpu.registers();
@@ -1124,6 +1168,7 @@ int main(int argc, char** argv) {
                           << " V=" << cpu.timing().line()
                           << " H=" << cpu.timing().horizontal_clock()
                           << " IRQ_entries=" << cpu.irq_entries() << '\n';
+                report_icd_packets();
                 return 3;
             }
             for (std::size_t event = 0; event < cpu.apu_write_count(); ++event) {
@@ -1250,6 +1295,7 @@ int main(int argc, char** argv) {
                   << " after " << cpu.timing().clocks() << " master clocks"
                   << " (V=" << cpu.timing().line()
                   << " H=" << cpu.timing().horizontal_clock() << ")\n";
+        report_icd_packets();
         if (!host_wram_path.empty()) {
             if (std::filesystem::exists(host_wram_path))
                 throw std::runtime_error("host WRAM output already exists");

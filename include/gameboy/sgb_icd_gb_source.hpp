@@ -64,6 +64,12 @@ public:
         boot_observer_ = observer;
         boot_observer_context_ = context;
     }
+    using PacketObserver = void (*)(void*, std::uint64_t,
+                                   const std::array<std::uint8_t, 16>&) noexcept;
+    void set_packet_observer(PacketObserver observer, void* context = nullptr) noexcept {
+        packet_observer_ = observer;
+        packet_observer_context_ = context;
+    }
     using LcdObserver = Ppu::SgbLcdSink;
     // Opt-in raw LCD timing trace. Coordinates have Ppu::SgbLcdSink semantics.
     void set_lcd_observer(LcdObserver observer, void* context = nullptr) noexcept {
@@ -219,6 +225,8 @@ private:
     bool boot_reported_{};
     BootObserver boot_observer_{};
     void* boot_observer_context_{};
+    PacketObserver packet_observer_{};
+    void* packet_observer_context_{};
     bool pulse_armed_{true};
     bool receiving_{};
     bool packet_pending_{};

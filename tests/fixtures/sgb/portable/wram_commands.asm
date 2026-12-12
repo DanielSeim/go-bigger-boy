@@ -27,6 +27,10 @@ command_input:
     dw blocked_write, start_far_code, transfer_mirror_code, start_mirror_code
 
 send_near_code:
+    ld hl, send_hook_code
+    call send_and_wait
+    ld hl, install_hook
+    call send_and_wait
     ld hl, near_code_1
     call send_and_wait
     ld hl, near_code_2
@@ -77,16 +81,31 @@ near_code_1:
     db $79
     command_address $001800
     db 11
+    db $AD, $20, $18             ; LDA $1820: updated by the command hook
+    db $C9, $12, $D0, $0C       ; CMP #$12 / BNE return
     db $9C, $21, $21             ; STZ $2121
-    db $A9, $1F, $8D, $22, $21  ; Low byte of red RGB555
-    db $9C, $22, $21             ; High byte
+    db $A9                      ; LDA #$1F / STA $2122, split across packets
+    ASSERT @ - near_code_1 == 16
 near_code_2:
     db $79
     command_address $00180B
-    db 6
-    db $A9, $C3, $8D, $20, $18  ; Write a marker in cartridge WRAM.
+    db 8
+    db $1F, $8D, $22, $21       ; Low byte of red RGB555
+    db $9C, $22, $21             ; High byte
     db $60                      ; RTS to the firmware.
-    ds 5, 0
+    ds 3, 0
+send_hook_code:
+    db $79
+    command_address $000A00
+    db 11
+    db $AD, $C2, $02, $C9, $12  ; Check current command for JUMP.
+    db $D0, $03, $8D, $20, $18  ; Record command in WRAM.
+    db $60
+install_hook:
+    db $79
+    command_address $000800
+    db 3, $4C, $00, $0A        ; Jump to the separately uploaded code.
+    ds 8, 0
 near_jump:
     db $91
     command_address $001800

@@ -549,6 +549,41 @@ startup and audio witness still passes with these binaries.
 | `sgb2.sfc` | `07a85a766e77c6f0fd5cdfb4640ee403bc8a3f698bd7d53838552c5f2ce79a6c` |
 | `wram-commands.gb` | `57f612f877780134bf3accf93cc0d27f58790b89f8f56bf8bcb4c5ba33bdc6d2` |
 
+## Cartridge-callable SNES routines
+
+The cartridge can install the command hook at `$00:0800` and place its
+routine in `$00:0A00–0AFF`. The hook receives the command ID at `$02C2`
+and the first packet at `$0600`. It can return normally or discard
+its return address to suppress dispatch. Original software also calls
+the packet poll entry points at `$BBED/$BBF0` and the synchronous screen
+capture entry points at `$C58D/$C590`. The replacement supplies those
+entry points through its own packet and scanout routines. Their outputs
+use a staging buffer in bank `$7E`; the caller reads the pointer at
+`$0284`. [Public compatibility interface observations](https://github.com/nitro2k01/sgb-dumper).
+
+The authored `--wram` case now installs a hook, observes the command ID
+and verifies cartridge execution, near and far returns, and transfer
+markers on both boards in bsnes and GBB. Its previous version did not
+exercise the hook.
+
+The North American Space Invaders cartridge with SHA-256
+`1d272eb5ea816c24a6dc8a6c09e3068f1948a636bd9a7e4b7f9cb23aab609d79`
+exercised the extra entry points. The previous firmware reached an absent
+routine at `$00:BBF0`. With the entry points present, the GBB diagnostic
+host observed the cartridge consume the hook, transfer 15 blocks to
+bank `$7F` and jump to `$7F:0103`. To replay, hold Right on GB frames
+360–374 and Start on 400–424. Run the synchronized trace with
+`--native-gb-input --host-serial-after-frame 426 --icd-packet-trace`; the
+last option emits at most 512 packet records. The input switch lets
+cartridge-owned controller writes reach the GB after scripted menu input.
+
+Arcade title-screen parity is still open. In bsnes the replacement
+remained on a black viewport after Arcade selection, while the
+matching private original reached the Arcade title. The ares SGB1 run
+also remained on a black viewport. GBB can observe the
+upload and handoff, and its bounded host does not render the standalone
+SNES program. Commercial captures and packet dumps remain local.
+
 ## Cartridge start-up checks
 
 The SNES program assembles the six boot packets in order and checks each
