@@ -433,6 +433,8 @@ class Harness:
         self.callback('input_state', C.c_int16, (C.c_uint,) * 4, self.input)
         self.core.retro_load_game_special.argtypes = (C.c_uint, C.POINTER(Game), C.c_size_t)
         self.core.retro_load_game_special.restype = C.c_bool
+        self.core.retro_get_region.restype = C.c_uint
+        self.core.retro_get_system_av_info.argtypes = (C.POINTER(SystemAvInfo),)
         self.core.retro_serialize_size.restype = C.c_size_t
         self.core.retro_serialize.argtypes = (C.c_void_p, C.c_size_t)
         self.core.retro_serialize.restype = C.c_bool
@@ -1133,6 +1135,13 @@ def main():
     try:
         harness.load(firmware, cartridge)
         try:
+            region = 'pal' if harness.core.retro_get_region() == 1 else 'ntsc'
+            av = SystemAvInfo()
+            harness.core.retro_get_system_av_info(C.byref(av))
+            expected_region = 'pal' if firmware.read_bytes()[0x7FD9] == 2 else 'ntsc'
+            if region != expected_region or not {'pal': 49, 'ntsc': 59}[region] < av.fps < {
+                    'pal': 51, 'ntsc': 61}[region]:
+                raise ValueError(f'firmware selected {region} at {av.fps} Hz, expected {expected_region}')
             menu_steps = []
             replay = None
             if args.uploaded_music:
@@ -1193,6 +1202,7 @@ def main():
         harness.core.retro_deinit()
     report = {
         'core': info.name.decode(), 'core_version': info.version.decode(),
+        'region': region, 'fps': av.fps,
         'model': args.model, 'expected_boot_marker': boot_model,
         'witness': witness,
         'boot_overlay_source': 'core-dependent; no external system files supplied',

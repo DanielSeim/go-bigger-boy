@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from build_sgb_portable import ROM_SIZES, validate_program
+from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 
 CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
@@ -23,7 +23,11 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet')
 
 
 def verify_inventory(suite):
-    manifest = json.loads((suite / 'manifest.json').read_text())['files']
+    inventory = json.loads((suite / 'manifest.json').read_text())
+    manifest = inventory['files']
+    region = inventory.get('region', 'ntsc')
+    if region not in REGION_CODES:
+        raise ValueError(f'unknown video region {region}')
     if not manifest or set(manifest) != {p.name for p in suite.iterdir() if p.is_file()} - {
             'manifest.json', 'SHA256SUMS'}:
         raise ValueError('suite files differ from the manifest inventory')
@@ -40,7 +44,7 @@ def verify_inventory(suite):
     for model in ROM_SIZES:
         program = (suite / f'{model}.program.rom').read_bytes()
         boot = (suite / f'{model}.boot.rom').read_bytes()
-        validate_program(program, model)
+        validate_program(program, model, region)
         if len(boot) != 256 or (suite / f'{model}.sfc').read_bytes() != program + boot:
             raise ValueError(f'{model}: SFC does not contain its matching program and boot images')
 

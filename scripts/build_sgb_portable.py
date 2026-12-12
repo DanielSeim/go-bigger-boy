@@ -21,20 +21,21 @@ ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
 FIXTURE = ROOT / 'tests/fixtures/sgb/portable/viewport.asm'
 ROM_SIZES = {'sgb1': 0x40000, 'sgb2': 0x80000}
+REGION_CODES = {'ntsc': 0, 'pal': 2}
 
 
 def run(*args):
     subprocess.run(args, check=True)
 
 
-def validate_program(rom, model):
+def validate_program(rom, model, region='ntsc'):
     mapping = (0x30, 0xE3, 9, 0) if model == 'sgb2' else (0x20, 0xE3, 8, 0)
     if len(rom) != ROM_SIZES[model] or rom[0x7FD5:0x7FD9] != bytes(mapping):
         raise ValueError(f'{model}: invalid SGB LoROM layout')
     serial = b'042J' if model == 'sgb2' else b'GBB1'
     title = b'Super GAMEBOY2' if model == 'sgb2' else b'Super GAMEBOY'
     if (rom[0x7FB2:0x7FB6] != serial or rom[0x7FC0:0x7FD5].rstrip() != title
-            or rom[0x7FDA] != 0x33):
+            or rom[0x7FD9] != REGION_CODES[region] or rom[0x7FDA] != 0x33):
         raise ValueError(f'{model}: invalid board identification')
     reset = int.from_bytes(rom[0x7FFC:0x7FFE], 'little')
     if not 0x8000 <= reset < 0xFFB0 or rom[reset - 0x8000] != 0x78:
@@ -45,10 +46,11 @@ def validate_program(rom, model):
         raise ValueError(f'{model}: invalid LoROM checksum')
 
 
-def build_program(directory, model, tools):
+def build_program(directory, model, tools, region):
     obj = directory / 'host.o'
     linked = directory / 'host.bin'
-    run(tools.ca65, '--bin-include-dir', directory, '-D', f'SGB2={int(model == "sgb2")}', '-o', obj,
+    run(tools.ca65, '--bin-include-dir', directory, '-D', f'SGB2={int(model == "sgb2")}',
+        '-D', f'REGION={REGION_CODES[region]}', '-o', obj,
         FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -57,7 +59,7 @@ def build_program(directory, model, tools):
     rom.extend(bytes(ROM_SIZES[model] - len(rom)))
     checksum = (sum(rom) + 0x1FE) & 0xFFFF
     rom[0x7FDC:0x7FE0] = (checksum ^ 0xFFFF).to_bytes(2, 'little') + checksum.to_bytes(2, 'little')
-    validate_program(rom, model)
+    validate_program(rom, model, region)
     return bytes(rom)
 
 
@@ -117,7 +119,7 @@ def build(tools):
         (directory / 'vendor-spc.bin').write_bytes(build_vendor_payload(portable=True))
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         for model in ('sgb1', 'sgb2'):
-            program = build_program(directory, model, tools)
+            program = build_program(directory, model, tools, tools.region)
             boot = directory / f'{model}.boot.rom'
             run(sys.executable, ROOT / 'scripts/build_dmg_boot_rom.py', '--model',
                 'sgb' if model == 'sgb1' else 'sgb2', '--check', '--output', boot,
@@ -170,6 +172,8 @@ def build(tools):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path, help='new output directory')
+    parser.add_argument('--region', choices=tuple(REGION_CODES), default='ntsc',
+                        help='target video timing declared to the SNES emulator')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
@@ -178,6 +182,7 @@ def main():
     files = build(args)
     manifest = {
         'scope': 'portable SGB1 and SGB2 firmware with independent test cartridges',
+        'region': args.region,
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},
     }

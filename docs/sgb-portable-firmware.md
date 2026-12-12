@@ -70,6 +70,28 @@ separate inputs can use the raw program and boot images. IPL selection depends
 on the emulator. This milestone exercises the GB and SNES program startup
 paths and exports the already validated IPL for a later audio milestone.
 
+The default image declares NTSC. Build with `--region pal` to produce the
+same board programs with PAL metadata and checksums for an emulator that
+selects video timing from the cartridge header. This is also useful for
+testing SGB2 in a PAL SNES configuration. The physical SGB1 used the host
+oscillator, while SGB2 has its own oscillator.
+[Game Boy clock reference](https://gekkio.fi/files/gb-docs/gbctr.pdf#page=12).
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/pal-v1 --region pal
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/pal-v1 sgb1 build-sgb-portable/pal-viewport
+```
+
+bsnes reported 50.00698 Hz for both PAL images. The LCD restart and WRAM
+execution witnesses passed on both. The full viewport/button witness passed
+on SGB2. On SGB1, one capture after releasing Select showed the tile row at
+viewport y=128 with the wrong shade pattern. The PAL image is therefore
+available for qualification, with an open SGB1 scanout defect. A proposed
+sequential-bank check prevented either model from presenting its first
+frame and was discarded. The header choice leaves the NTSC ROM bytes
+unchanged.
+
 ## Implementation and external validation
 
 The 65C816 reset handler establishes register widths, stack and bank state,
