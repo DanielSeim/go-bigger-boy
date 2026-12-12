@@ -12,6 +12,8 @@ import tempfile
 
 from gb_hardware_rom import LOGO, checksums
 from build_sgb_prototype import build_spc_payload
+from build_sgb_vendor_music import build_payload as build_vendor_payload
+from build_sgb_vendor_music_fixture import build as build_vendor_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
@@ -110,6 +112,7 @@ def build(tools):
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
         (directory / 'resident-spc.bin').write_bytes(build_spc_payload(portable_effects=True))
+        (directory / 'vendor-spc.bin').write_bytes(build_vendor_payload(portable=True))
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools)
@@ -137,6 +140,9 @@ def build(tools):
         files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
         files['attraction.gb'] = build_fixture(directory, tools, witness='attraction')
         files['lcd-lifecycle.gb'] = build_fixture(directory, tools, witness='lcd')
+        files['uploaded-music.gb'] = build_vendor_fixture('split-assets')
+        files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')
+        files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)

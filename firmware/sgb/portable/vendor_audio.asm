@@ -1,0 +1,239 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Recognize the bounded caller-uploaded score format before replacing the
+; resident player. Other valid SOU_TRN lists retain ordinary IPL transport.
+.segment "CODE"
+
+prepare_vendor_transfer:
+    stz vendor_loading
+    ldx sound_block_target
+    cpx #$0400
+    beq inspect_vendor_list
+    sec
+    rts
+inspect_vendor_list:
+    ldx #$2B00
+    stx vendor_score_cursor
+    ldx #$3B00
+    stx vendor_sample_cursor
+    stz vendor_asset_flags
+    ldx #0
+vendor_inspect_block:
+    jsr read_sound_header
+    ldy sound_block_length
+    bne classify_vendor_block
+    jmp qualify_vendor_extents
+classify_vendor_block:
+    rep #$20
+    .a16
+    lda sound_block_target
+    cmp #$2B00
+    bcc ordinary_vendor_block
+    cmp #$3B00
+    bcs classify_vendor_asset
+    cmp vendor_score_cursor
+    bne ordinary_vendor_block
+    cpy #4
+    bcc advance_vendor_score
+    cmp #$2B00
+    bne advance_vendor_score
+    lda f:$7E0000+SOUND_DATA,x
+    cmp #$4247
+    bne first_vendor_word
+    lda f:$7E0002+SOUND_DATA,x
+    and #$00FF
+    cmp #$0053
+    beq ordinary_vendor_block
+first_vendor_word:
+    lda sound_block_target
+advance_vendor_score:
+    clc
+    adc sound_block_length
+    cmp #$3B01
+    bcs ordinary_sound_list
+    sta vendor_score_cursor
+    bra advance_vendor_block
+ordinary_vendor_block:
+    jmp ordinary_sound_list
+classify_vendor_asset:
+    cmp #$4B08
+    beq vendor_directory
+    cmp #$4C3C
+    beq vendor_instrument
+    cmp vendor_sample_cursor
+    bne ordinary_sound_list
+    clc
+    adc sound_block_length
+    cmp #$4B01
+    bcs ordinary_sound_list
+    sta vendor_sample_cursor
+    lda #1
+    bra mark_vendor_asset
+vendor_directory:
+    cpy #4
+    bne ordinary_sound_list
+    lda vendor_asset_flags
+    bit #2
+    bne ordinary_sound_list
+    lda #2
+    bra mark_vendor_asset
+vendor_instrument:
+    cpy #6
+    bne ordinary_sound_list
+    lda vendor_asset_flags
+    bit #4
+    bne ordinary_sound_list
+    lda #4
+mark_vendor_asset:
+    sep #$20
+    .a8
+    ora vendor_asset_flags
+    sta vendor_asset_flags
+    rep #$20
+    .a16
+advance_vendor_block:
+    txa
+    clc
+    adc sound_block_length
+    tax
+    sep #$20
+    .a8
+    jmp vendor_inspect_block
+.a16
+ordinary_sound_list:
+    sep #$20
+    .a8
+    sec
+    rts
+
+qualify_vendor_extents:
+    ldx vendor_score_cursor
+    cpx #$2B00
+    beq require_prior_vendor_bank
+    cpx #$2B06
+    bcc invalid_vendor_list
+    stx vendor_new_end
+    ldy #0
+    bra qualify_vendor_assets
+require_prior_vendor_bank:
+    lda audio_version
+    cmp #$DB
+    bne invalid_vendor_list
+    ldx vendor_bank_end
+    cpx #$2B06
+    bcc invalid_vendor_list
+    stx vendor_new_end
+    ldy vendor_sample_end
+qualify_vendor_assets:
+    lda vendor_asset_flags
+    beq vendor_extents_ready
+    cmp #7
+    bne invalid_vendor_list
+    ldy vendor_sample_cursor
+vendor_extents_ready:
+    ldx vendor_new_end
+    stx vendor_descriptor
+    sty vendor_descriptor+3
+    lda #0
+    cpy #0
+    beq store_vendor_descriptor
+    inc a
+store_vendor_descriptor:
+    sta vendor_descriptor+2
+    lda #1
+    sta vendor_loading
+    sec
+    rts
+invalid_vendor_list:
+    clc
+    rts
+
+finish_vendor_transfer:
+    lda audio_version
+    cmp #$DB
+    beq send_vendor_descriptor
+    stz APU2
+    lda #2
+    sta APU3
+    jsr start_vendor_block
+    bcc vendor_transfer_failed
+    ldx #0
+upload_vendor_program:
+    lda f:$018000+(vendor_spc-resident_spc),x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc vendor_transfer_failed
+    inx
+    cpx #vendor_spc_end - vendor_spc
+    bne upload_vendor_program
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+send_vendor_descriptor:
+    lda #$10
+    sta APU2
+    lda #5
+    sta APU3
+    jsr start_vendor_block
+    bcc vendor_transfer_failed
+    ldx #0
+upload_vendor_descriptor:
+    lda vendor_descriptor,x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc vendor_transfer_failed
+    inx
+    cpx #5
+    bne upload_vendor_descriptor
+    stz APU1
+    stz APU2
+    lda #4
+    sta APU3
+    lda #7
+    sta APU0
+    jsr wait_audio_echo
+    bcc vendor_transfer_failed
+    ldx vendor_descriptor
+    stx vendor_bank_end
+    ldx vendor_descriptor+3
+    stx vendor_sample_end
+    sec
+    rts
+start_vendor_block:
+    lda #1
+    sta APU1
+    lda sound_upload_token
+    sta APU0
+    jmp wait_audio_echo
+vendor_transfer_failed:
+    clc
+    rts
+
+receive_vendor_sound:
+    lda packet+4
+    cmp #$80
+    beq stage_vendor_sound
+    cmp #4
+    bcs vendor_sound_done
+stage_vendor_sound:
+    sta APU2
+    lda packet+3
+    sta APU1
+    lda #2
+    sta APU3
+    jsr send_audio_command
+    bcc vendor_sound_offline
+    stz APU1
+    stz APU2
+    stz APU3
+    jsr send_audio_command
+    bcc vendor_sound_offline
+vendor_sound_done:
+    rts
+vendor_sound_offline:
+    jmp audio_offline

@@ -26,7 +26,7 @@ def replace(source, old, new):
     return source.replace(old, new)
 
 
-def build(*, selection_wait=False):
+def build_payload(*, selection_wait=False, portable=False):
     if type(selection_wait) is not bool:
         raise ValueError('selection_wait must be boolean')
     source = (ROOT / 'firmware/sgb/vendor_music.asm').read_text()
@@ -50,9 +50,21 @@ def build(*, selection_wait=False):
     source = replace(source, 'vendor_measured_pitch:\n', 'vendor_measured_pitch:\n.byte ' +
         ','.join(f'${byte:02x}' for pitch in measured for byte in pitch.to_bytes(2,'little')) + '\n')
     source += '.byte ' + ','.join(f'${byte:02x}' for pitch in pitches for byte in pitch.to_bytes(2, 'little')) + '\n'
+    if portable:
+        source = replace(source, '    mov $d0, a\n    mov a, $f7\n',
+            '    mov $d0, a\n    cmp a, #$fe\n    beq vendor_loader\n    mov a, $f7\n')
+        source = replace(source, 'vendor_bad_poll:\n    bra vendor_bad_poll\n',
+            'vendor_bad_poll:\n    jmp vendor_poll\n')
+        source = replace(source, 'vendor_bad:\n    call vendor_mute\n',
+            'vendor_bad:\n    call vendor_mute\n    mov $d1, #$00\n')
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > 0x1900:
         raise ValueError('vendor payload overlaps reserved score space')
+    return payload
+
+
+def build(*, selection_wait=False):
+    payload = build_payload(selection_wait=selection_wait)
     host = (ROOT / 'firmware/sgb/host.asm').read_text()
     host = replace(host, '    stz $2a\n', '    stz $2a\n    stz $5a\n    stz $5b\n    stz $60\n    stz $61\n    stz $62\n')
     host = replace(host, '    cmp #$c4\n    bne driver_ready\n', '    cmp #$db\n    bne driver_ready\n')

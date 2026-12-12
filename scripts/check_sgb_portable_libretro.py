@@ -373,6 +373,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise every documented resident effect index')
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
+        selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid'),
+                               help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
         selection.add_argument('--palette-editor', action='store_const', const='palette-editor',
@@ -1033,6 +1035,38 @@ def exercise_replay(harness, output, boot_model):
             'pcm_first_differing_sample': first_difference, 'pcm_byte_exact': first_audio == restored_audio}
 
 
+def exercise_uploaded_music(harness, output, boot_model, variant):
+    samples = array('h')
+    harness.samples = samples
+    try:
+        # A cold run includes the cartridge's automatic sequence of screen
+        # transfers and SOUND requests. The cartridge APU remains silent.
+        harness.exercise(output, boot_model, 'cold', 340, verifier=lambda _: None)
+    finally:
+        harness.samples = None
+    if len(samples) < 200000:
+        raise ValueError(f'{variant}: insufficient PCM')
+    # The GB bootstrap chimes well before the test cartridge starts playback.
+    # Exclude it using the post-handoff audio window established by the
+    # copied-screen transfer, then keep the entire unmodified PCM recording.
+    first_score_sample = 32000
+    intervals = [(index // 2, max(map(abs, samples[index:index + 2048])))
+                 for index in range(first_score_sample * 2, len(samples), 2048)]
+    active = [index for index, peak in intervals if peak >= 32]
+    if variant == 'invalid':
+        if active:
+            raise ValueError('invalid score played an audible prefix')
+    elif not active or active[-1] - active[0] < 1024:
+        raise ValueError(f'{variant}: the uploaded score was not audible')
+    if max(map(abs, samples[-24000:])) >= 32:
+        raise ValueError(f'{variant}: the score did not stop or complete')
+    with (output / 'uploaded-music.pcm').open('wb') as stream:
+        samples.tofile(stream)
+    return {'variant': variant, 'stereo_frames': len(samples) // 2,
+            'peak': max(map(abs, samples)),
+            'active_loud_frames': [active[0], active[-1]] if active else []}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -1048,6 +1082,10 @@ def main():
     rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
+    if args.uploaded_music:
+        witness = f'uploaded-music-{args.uploaded_music}'
+        filename = 'uploaded-music' if args.uploaded_music == 'split-assets' else witness
+        cartridge = suite / f'{filename}.gb'
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -1061,7 +1099,10 @@ def main():
         try:
             menu_steps = []
             replay = None
-            if args.header:
+            if args.uploaded_music:
+                multiplayer_steps = []
+                audio_results = exercise_uploaded_music(harness, output, boot_model, args.uploaded_music)
+            elif args.header:
                 multiplayer_steps = []
                 audio_results = {}
                 exercise_header(harness, output, boot_model, witness)
@@ -1115,10 +1156,12 @@ def main():
         'model': args.model, 'expected_boot_marker': boot_model,
         'witness': witness,
         'boot_overlay_source': 'core-dependent; no external system files supplied',
-        'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
+        'cold_boot': 'pass',
+        'native_snes_viewport': 'not compared' if args.uploaded_music else 'pixel-exact shade pattern',
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
-        'reset': 'not exercised' if replay is not None or witness in ('palette-still', 'mouse') else 'pass',
+        'reset': 'not exercised' if replay is not None or args.uploaded_music
+                 or witness in ('palette-still', 'mouse') else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,

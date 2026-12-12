@@ -434,8 +434,6 @@ checker. The fixture uploads a 257-byte block followed by resident score
 data, rejects a list with an invalid entry, and uploads a second score split
 across two blocks. The tests distinguish the scores by captured PCM,
 verify the invalid list leaves the first upload intact, and exercise reset.
-Vendor score formats and re-entry conventions still require separate
-compatibility work.
 
 Both models passed the nine PCM observations in bsnes and the direct
 attribute fixture in ares. On SGB1, the first and second uploaded scores
@@ -449,6 +447,39 @@ sixteen binaries byte for byte.
 | `sgb1.sfc` | `34b0b06b0604fa6e4248398bf1da1325950470fddb6dc99ef903484e122a44dc` |
 | `sgb2.sfc` | `dcda6ddbae98434ca56a3b69bad6352b4ab9c79e5a379e7b89afcfd7a1012771` |
 | `sound-transfers.gb` | `6c083403d45a9ed05381280ec77df24112b3b291f2105c0c66c0139b73462a0a` |
+
+### Game-uploaded music
+
+The portable programs now provide an initial native-format music path.
+They recognize the supported score and asset ranges in a `SOU_TRN` list
+ending at `$0400`. The loader tracks the exclusive score extent across a
+later asset-only transfer and supplies validated extent metadata to an
+independently authored SPC interpreter. The interpreter reads the original
+cartridge's data over IPL, handles the supported single-channel phrase,
+tempo, note and rest operations, and binds an admitted caller-uploaded BRR
+source. It validates the complete selected score before playing it. The
+ordinary resident score and executable-upload paths remain available.
+[Supported score and asset subset](sgb-vendor-music.md).
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/vendor-audio-v3 sgb2 build-sgb-portable/native-music-bsnes \
+  --uploaded-music split-assets
+```
+
+In bsnes v115 both board profiles played the authored score after separate
+bank and asset transfers, stopped an active score on request, and kept a
+late-invalid score silent after the GB boot chime. The prior resident sound
+and multi-block `SOU_TRN` selections also passed on both models. The checker
+preserves full PCM and reports the active sample window separately from the
+boot chime. In GBB the native driver also played the authored dry fixture
+and the private Donkey Kong run admitted both of its startup uploads.
+
+The native interpreter currently replaces the resident effect player once a
+compatible bank loads. Concurrent effects, multichannel phrase scheduling,
+full song control, instrument coverage and unsupported-score recovery across
+all titles still require work. A shared SPC engine or a compatible unified
+mailbox is needed for simultaneous score and effect playback.
 
 ## Settings panel
 

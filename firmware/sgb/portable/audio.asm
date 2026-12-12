@@ -7,6 +7,9 @@ boot_audio:
     stz audio_token
     stz audio_version
     stz sound_transfer_ready
+    ldx #0
+    stx vendor_bank_end
+    stx vendor_sample_end
     jsr wait_audio_ipl
     bcc sound_done
     stz APU2
@@ -50,10 +53,13 @@ check_audio_owner:
     cmp #$A5
     bne sound_done
     lda APU1
+    cmp #$DB
+    beq known_audio_driver
     cmp #$C4
     bcc sound_done
     cmp #$CB
     bcs sound_done
+known_audio_driver:
     sta audio_version
     lda APU0
     cmp #$5A
@@ -64,7 +70,9 @@ check_audio_owner:
     stz APU0
     lda #0
     jsr wait_audio_echo
-    bcc audio_offline
+    bcs audio_armed
+    jmp audio_offline
+audio_armed:
     stz audio_token
     lda #1
     sta audio_state
@@ -89,6 +97,11 @@ check_sound_attributes:
     lda packet+3
     cmp #$C0
     bcs sound_done
+    lda audio_version
+    cmp #$DB
+    bne resident_sound_request
+    jmp receive_vendor_sound
+resident_sound_request:
     lda packet+4
     cmp #$80
     beq stage_sound
@@ -102,7 +115,8 @@ check_sound_attributes:
 resident_score_check:
     lda packet+4
     cmp #3
-    bcs sound_done
+    bcc stage_sound
+    rts
 stage_sound:
     sta APU2
     lda packet+3
@@ -164,8 +178,12 @@ audio_acknowledged:
     rts
 
 .include "sound_transfer.asm"
+.include "vendor_audio.asm"
 
 .segment "SPC_DATA"
 resident_spc:
     .incbin "resident-spc.bin"
 resident_spc_end:
+vendor_spc:
+    .incbin "vendor-spc.bin"
+vendor_spc_end:

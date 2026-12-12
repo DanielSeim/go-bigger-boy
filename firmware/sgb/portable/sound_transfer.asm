@@ -8,7 +8,10 @@ receive_sound_transfer:
 upload_sound_transfer:
     stz sound_transfer_ready
     jsr validate_sound_list
+    bcc reject_sound_upload
+    jsr prepare_vendor_transfer
     bcs sound_list_valid
+reject_sound_upload:
     rts
 sound_list_valid:
     lda audio_state
@@ -16,12 +19,11 @@ sound_list_valid:
     bne verify_external_ipl
     lda #1
     sta APU3
-    inc audio_token
-    lda audio_token
+    lda #$FE
     sta APU0                  ; The command exits to IPL without echoing.
     jsr wait_audio_ipl
-    bcc lose_sound_driver
-    bra sound_ipl_ready
+    bcs sound_ipl_ready
+    jmp lose_sound_driver
 verify_external_ipl:
     lda APU0
     cmp #$AA
@@ -72,11 +74,18 @@ check_sound_block_length:
     sta sound_upload_token
     bra sound_ipl_block
 finish_sound_upload:
+    lda vendor_loading
+    beq finish_ordinary_upload
+    jsr finish_vendor_transfer
+    bcc lose_sound_driver
+    bra complete_sound_upload
+finish_ordinary_upload:
     stz APU1
     lda sound_upload_token
     sta APU0
     jsr wait_audio_echo
     bcc lose_sound_driver
+complete_sound_upload:
     lda #2
     sta audio_state            ; Observe a recognized driver signature if offered.
 sound_transfer_done:
