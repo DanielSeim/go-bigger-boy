@@ -376,7 +376,8 @@ def add_witness_options(parser, *, libretro=False):
         selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects',
                                                           'calls', 'duet', 'duet-rest-0',
                                                           'duet-rest-4', 'duet-rest-8',
-                                                          'solo-2', 'solo-3'),
+                                                          'solo-2', 'solo-3', 'multi',
+                                                          'multi-async', 'multi-invalid'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
@@ -1130,7 +1131,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     intervals = [(index // 2, max(map(abs, samples[index:index + 2048])))
                  for index in range(first_score_sample * 2, len(samples), 2048)]
     active = [index for index, peak in intervals if peak >= 32]
-    if variant == 'invalid':
+    if variant in ('invalid', 'multi-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:

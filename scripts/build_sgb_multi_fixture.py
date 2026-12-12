@@ -10,7 +10,7 @@ from build_sgb_song_selection_fixture import build_cartridge
 CASES = {'short-first': (8, 16), 'long-first': (16, 8), 'both-long': (16, 16)}
 
 
-def bank(case='short-first', articulation=127):
+def bank(case='short-first', articulation=127, *, asynchronous=False, invalid=False):
     if case not in CASES:
         raise ValueError('unknown multi-event fixture')
     if articulation not in (63, 127):
@@ -25,18 +25,19 @@ def bank(case='short-first', articulation=127):
             if pattern == 0:
                 if channel == 2:
                     result.extend((0xE5, 160, 0xE7, 96))
-                result.extend((8, articulation, 0x98 if channel == 2 else 0x99))
-                duration = CASES[case][channel-2]
-                if duration != 8:
+                first = 12 if asynchronous and channel == 3 else 8
+                result.extend((first, articulation, 0x98 if channel == 2 else 0x99))
+                duration = 16 if asynchronous else CASES[case][channel-2]
+                if duration != first:
                     result.append(duration)
                 result.extend((0x99 if channel == 2 else 0x98, 0))
             else:
-                result.extend((16, articulation, 0xA4, 0))
+                result.extend((16, articulation, 0xFF if invalid and channel == 3 else 0xA4, 0))
     return bytes(result)
 
 
-def build(case='short-first', articulation=127):
-    data = bank(case, articulation)
+def build(case='short-first', articulation=127, *, asynchronous=False, invalid=False):
+    data = bank(case, articulation, asynchronous=asynchronous, invalid=invalid)
     payload = struct.pack('<HH', len(data), 0x2B00) + data + struct.pack('<HH', 0, 0x0400)
     return build_cartridge(payload + bytes(4096-len(payload)), (1,))
 

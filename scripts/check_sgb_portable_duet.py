@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Verify physical DSP key-ons for portable two-track notes and rests."""
+"""Verify clocked DSP key-ons for portable solo and two-track scores."""
 
 import argparse
 import csv
@@ -50,23 +50,55 @@ def verify_solo(events, voice):
         raise ValueError(f'wrong elapsed time between solo notes: {events}')
 
 
+def verify_multi(events, asynchronous=False):
+    expected = [(12, {2: 1068, 3: 1132})]
+    if asynchronous:
+        expected.extend(((4, {2: 1132}), (8, {3: 1068})))
+        bounds = ((40000, 48000), (17000, 26000), (63000, 80000))
+    else:
+        expected.append((12, {2: 1132, 3: 1068}))
+        bounds = ((40000, 48000), (40000, 57000))
+    expected.append((12, {2: 2136, 3: 2136}))
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong paired note sequence: {events}')
+    if any(not low <= after[0]-before[0] <= high
+           for (low, high), before, after in zip(bounds, events, events[1:])):
+        raise ValueError(f'wrong elapsed time between paired notes: {events}')
+
+
+def verify_invalid(events):
+    if events:
+        raise ValueError(f'a malformed later track played a valid prefix: {events}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
     parser.add_argument('suite', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--firmware', type=Path, help='compare with other portable binaries')
-    parser.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
+    selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    witnesses = [(f'uploaded-music-solo-{voice}.gb', lambda events, voice=voice: verify_solo(events, voice))
-                 for voice in (2, 3)] if args.solo else [
-        ('uploaded-music-duet.gb' if mask == 12 else f'uploaded-music-duet-rest-{mask}.gb',
-         lambda events, mask=mask: verify_phrase(events, mask)) for mask in NOTE_MASKS]
+    if args.multi:
+        witnesses = [
+            ('uploaded-music-multi.gb', verify_multi),
+            ('uploaded-music-multi-async.gb', lambda events: verify_multi(events, asynchronous=True)),
+            ('uploaded-music-multi-invalid.gb', verify_invalid),
+        ]
+    elif args.solo:
+        witnesses = [(f'uploaded-music-solo-{voice}.gb',
+                      lambda events, voice=voice: verify_solo(events, voice)) for voice in (2, 3)]
+    else:
+        witnesses = [
+            ('uploaded-music-duet.gb' if mask == 12 else f'uploaded-music-duet-rest-{mask}.gb',
+             lambda events, mask=mask: verify_phrase(events, mask)) for mask in NOTE_MASKS]
     for model in ('sgb1', 'sgb2'):
         program = firmware / f'{model}.program.rom'
         for cartridge, verify in witnesses:

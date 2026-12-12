@@ -42,6 +42,7 @@ The builder creates a fresh directory with these files.
 | `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
 | `uploaded-music-duet*.gb` | Owned two-track scores covering notes, rests and the first-ending-track rule |
 | `uploaded-music-solo-*.gb` | Owned scores for either solo channel, inherited timing and finite calls |
+| `uploaded-music-multi*.gb` | Owned same-tick and independent voice changes, plus a late malformed track |
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
@@ -157,7 +158,7 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
-boot trailers and SHA-256 inventory before running the 36 owned witnesses per
+boot trailers and SHA-256 inventory before running the 39 owned witnesses per
 board. Each witness gets a separate report or a failure log.
 
 ```sh
@@ -583,8 +584,8 @@ GBB's interval is about 96,200 SPC cycles for either asymmetric case
 and 184,300 for the control. This is roughly 8,000–9,000 cycles later
 than the original reference. The trace shows most of the excess after the
 first pattern's duration ends, while the serial parser prepares the next
-two voice setups. General polyphony and cycle-accurate pattern transitions
-remain open. [Reference timing and fixture hashes](sgb-phrase-fixtures.md).
+two voice setups. The measurements describe the first implementation.
+[Reference timing and fixture hashes](sgb-phrase-fixtures.md).
 
 Either track can use a rest while still contributing to the first-ending
 pattern duration. The same score skeleton starts with voices 2/3, voice 2,
@@ -627,6 +628,39 @@ notes 26 and 36 are 1199/2136 in this driver and 1200/2140 in the reference.
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/solo-ready-final \
   build-sgb-portable/solo-observations --solo
+```
+
+### Multiple events on paired tracks
+
+The SPC now validates both track streams through their terminators. Live
+playback keeps separate cursors, timing, instrument, pan, volume and finite-call
+state for voices 2 and 3. It parses each successor while the current note or
+rest runs, then prepares and keys just the voices due at a score tick.
+Simultaneous notes use one KON write. A track-local change leaves the other
+voice's key-on and remaining duration alone. The shared clock retains its
+fractional phase across events and pattern changes.
+
+The prior build rejected the authored two-event tracks before producing audio.
+The portable checker exercises three simultaneous key-ons, four alternating
+key-on masks on the staggered variant, and a late malformed partner that
+must reject before the valid first pattern can sound. These use the
+same real upload path as the playable single-event fixtures. The 12/4/8/12
+staggered sequence agrees with both original programs. GBB intervals are
+45,983–46,050, 20,432, and 73,263–73,295 SPC cycles. The originals give
+41,393–41,397, 20,477–20,947, and 68,113–68,574 respectively. The checker
+uses explicit portable bounds for this milestone. Original-level timing and
+PCM qualification remain open. [Original multi-event evidence](sgb-native-score-multi.md).
+
+The paired renderer supports initial shared tempo, volume and echo commands.
+It rejects later shared controls during silent validation because lookahead
+would otherwise apply them too early. Rendering clipped-peer envelope
+lifecycle and same-tick end/control ordering is still limited, and those
+cases are covered separately in the [native scheduler research](sgb-native-score-order.md).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/multi-track-suite \
+  build-sgb-portable/multi-observations --multi
 ```
 
 ## Settings panel

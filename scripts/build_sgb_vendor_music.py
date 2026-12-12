@@ -104,6 +104,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    cmp a, #$ed\n    beq vendor_track_volume\n'
                          '    cmp a, #$ef\n    beq vendor_call_enter\n')
         source += '\n' + (effects / 'vendor_calls.asm').read_text()
+        source = replace(source, 'vendor_call_return:\n    mov a, $90\n    beq vendor_pattern_done\n',
+                         'vendor_call_return:\n    mov a, $90\n    bne vendor_resume_call\n'
+                         '    mov a, $96\n    bne vendor_duet_track_end\n'
+                         '    jmp vendor_pattern_done\nvendor_resume_call:\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n    mov $9a, #$00\n')
         source = replace(source, '    mov $47, #$00\nvendor_table:\n',
                          '    mov $47, #$00\n    mov $9c, #$00\n    mov $9d, #$00\nvendor_table:\n')
@@ -120,6 +124,11 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
                          '    call vendor_echo_mask\n    mov $37, a\n')
+        for control in ('volume', 'tempo', 'echo_send', 'echo_setup'):
+            source = replace(source, f'vendor_{control}:\n',
+                             f'vendor_{control}:\n    call vendor_duet_shared_control\n')
+        source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n',
+                         '    bne vendor_control_operand\n    call vendor_duet_shared_control\n    mov $37, #$00\n')
         source = replace(source, '    mov $f2, #$5c\n    mov $f3, #$04\n    ; Hold across',
                          '    mov $f2, #$5c\n    mov $f3, #$0c\n    ; Hold across')
         source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
@@ -139,9 +148,6 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    mov $f3, #$04\n    inc $d7\n    mov a, $d7\n    bne vendor_wait\n'
                        '    inc $d8\n    bra vendor_wait\n',
                        '    jmp vendor_duet_keyon\n')
-        body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
-                       '    bcc vendor_profile_boundary\n    mov a, $96\n    beq vendor_single_gate\n'
-                       '    call vendor_duet_gate\n    bra vendor_duration_tick\nvendor_single_gate:\n    mov a, $74\n')
         source = source[:score_body_start] + body + source[score_body_end:]
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)

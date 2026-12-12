@@ -141,8 +141,9 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
                 code.append((0xf5 if absolute else 0xf4) if right.endswith('+x') else (0xe5 if absolute else 0xe4))
                 operand(address, 2 if absolute else 1)
             elif mnemonic == 'mov' and right == 'a':
-                code.append(0xc4)
-                operand(left, 1)
+                indexed = left.endswith('+x')
+                code.append(0xd4 if indexed else 0xc4)
+                operand(left.removesuffix('+x'), 1)
             elif mnemonic == 'cmp' and left == 'x' and right.startswith('#'):
                 code.append(0xc8)
                 operand(right[1:], 1)
