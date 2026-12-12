@@ -1,5 +1,7 @@
 #include "gameboy/snes_audio_host.hpp"
+#include "gameboy/snes_host_cpu.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -69,6 +71,34 @@ void test_program_mapping() {
           "small or incomplete firmware is rejected");
 }
 
+void test_portable_boot_instructions() {
+    auto image = synthetic_program(0x40000, 0x20);
+    constexpr std::array<std::uint8_t, 27> program{
+        0x18, 0xFB,                   // CLC / XCE: enter native mode.
+        0xC2, 0x30,                   // REP #$30
+        0xA9, 0x01, 0x00, 0x5B,       // LDA #$0001 / TCD
+        0xA2, 0xFE, 0x81, 0x86, 0x20, // LDX #$81FE / STX $20
+        0xA0, 0x5A, 0xA5, 0x84, 0x22, // LDY #$A55A / STY $22
+        0xA2, 0x02, 0x00, 0xB5, 0x20, // LDX #2 / LDA $20,X
+        0x95, 0x24, 0x4B, 0xAB,       // STA $24,X / PHK / PLB
+    };
+    std::copy(program.begin(), program.end(), image.begin() + 0x104);
+    gameboy::SgbProgramRom rom(std::move(image));
+    gameboy::SnesApuBus apu;
+    gameboy::SnesHostCpu cpu(rom, apu);
+    for (unsigned step = 0; step < 14; ++step) {
+        if (cpu.step().error != gameboy::SnesHostCpu::Error::none) {
+            check(false, "portable 65C816 startup instructions execute");
+            return;
+        }
+    }
+    check(cpu.registers().d == 1 && cpu.registers().a == 0xA55A &&
+              cpu.registers().db == cpu.registers().pb,
+          "TCD, indexed LDA and PHK preserve native register widths");
+    check(cpu.debug_wram_byte(0x21) == 0xFE && cpu.debug_wram_byte(0x22) == 0x81 &&
+              cpu.debug_wram_byte(0x27) == 0x5A && cpu.debug_wram_byte(0x28) == 0xA5,
+          "direct-page index stores and indexed STA address native WRAM words");
+}
 void test_apu_bus() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -360,6 +390,7 @@ void test_local_programs(const int argc, char** argv) {
 
 int main(const int argc, char** argv) {
     test_program_mapping();
+    test_portable_boot_instructions();
     test_apu_bus();
     test_spc_physical_ram_observer();
     test_dsp_register_publication();

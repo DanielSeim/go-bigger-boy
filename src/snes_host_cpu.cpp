@@ -300,7 +300,7 @@ unsigned SnesHostCpu::instruction_cycles(
     const unsigned dp = (r_.d & 0xFFU) == 0 ? 0U : 1U;
     switch (opcode) {
     case 0x18: case 0x38: case 0x58: case 0x78: case 0xD8: case 0xFB:
-    case 0x9A: case 0xE8: case 0xC8: case 0xCA: case 0x88:
+    case 0x5B: case 0x9A: case 0xE8: case 0xC8: case 0xCA: case 0x88:
     case 0x0A: case 0x1A: case 0x3A: case 0x4A: case 0x6A:
     case 0x98: case 0xA8:
     case 0xAA: case 0x8A: case 0x9B: case 0xBB: return 2;
@@ -332,15 +332,15 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x85: case 0xA5:
     case 0xC5: case 0xE5:
         return 3 + m + dp;
-    case 0xA4: case 0xA6: return 3 + x + dp;
+    case 0x84: case 0x86: case 0xA4: case 0xA6: return 3 + x + dp;
     case 0xC6: case 0xE6: return 5 + 2 * m + dp;
     case 0x04: return 5 + 2 * m + dp;
     case 0xCE: case 0xEE: return 6 + 2 * m;
     case 0xFE: return 7 + 2 * m;
-    case 0x74: return 4 + m + dp;
+    case 0x74: case 0x95: case 0xB5: return 4 + m + dp;
     case 0x48: return 3 + m;
     case 0x5A: case 0xDA: return 3 + x;
-    case 0x08: case 0x8B: return 3;
+    case 0x08: case 0x4B: case 0x8B: return 3;
     case 0x68: return 4 + m;
     case 0x7A: case 0xFA: return 4 + x;
     case 0x28: return 4;
@@ -1214,10 +1214,20 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         }
         break;
     }
-    case 0x85: { // STA dp
-        const auto address = static_cast<std::uint16_t>(r_.d + fetch8());
+    case 0x85: case 0x95: { // STA dp / dp,X
+        const auto offset = fetch8();
+        const auto address = static_cast<std::uint16_t>(r_.d +
+            (opcode == 0x95 ? (r_.e && !(r_.d & 0xFFU) ?
+                static_cast<std::uint8_t>(offset + r_.x) : offset + r_.x) : offset));
         if (accumulator_8()) write8(0, address, static_cast<std::uint8_t>(r_.a));
         else write16(0, address, r_.a);
+        break;
+    }
+    case 0x84: case 0x86: { // STY/STX dp
+        const auto address = static_cast<std::uint16_t>(r_.d + fetch8());
+        const auto value = opcode == 0x84 ? r_.y : r_.x;
+        if (index_8()) write8(0, address, static_cast<std::uint8_t>(value));
+        else write16(0, address, value);
         break;
     }
     case 0x91: { // STA (dp),Y: stores always take the indexing cycle.
@@ -1338,8 +1348,11 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         }
         break;
     }
-    case 0xA5: { // LDA dp
-        const auto address = static_cast<std::uint16_t>(r_.d + fetch8());
+    case 0xA5: case 0xB5: { // LDA dp / dp,X
+        const auto offset = fetch8();
+        const auto address = static_cast<std::uint16_t>(r_.d +
+            (opcode == 0xB5 ? (r_.e && !(r_.d & 0xFFU) ?
+                static_cast<std::uint8_t>(offset + r_.x) : offset + r_.x) : offset));
         if (accumulator_8()) {
             r_.a = static_cast<std::uint16_t>((r_.a & 0xFF00U) |
                 read8(0, address));
@@ -1537,6 +1550,7 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         break;
     }
     case 0x08: push8(r_.p); break; // PHP
+    case 0x4B: push8(r_.pb); break; // PHK
     case 0x8B: push8(r_.db); break; // PHB
     case 0x28: r_.p = pop8(); set_index_width(); break; // PLP
     case 0x68: { // PLA
@@ -1552,6 +1566,7 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         break;
     }
     case 0xAB: r_.db = pop8(); set_nz8(r_.db); break; // PLB
+    case 0x5B: r_.d = r_.a; set_nz16(r_.d); break; // TCD
     case 0x7A: { // PLY
         const auto low = pop8();
         r_.y = index_8() ? low : static_cast<std::uint16_t>(

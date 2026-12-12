@@ -1139,8 +1139,9 @@ int main(int argc, char** argv) {
                         if (write.value == expected_index) {
                             transferred.push_back(ports[1]);
                             ++expected_index;
-                        } else if (write.value ==
-                                   static_cast<std::uint8_t>(expected_index + 1)) {
+                        } else if (const auto advance = static_cast<std::uint8_t>(
+                                       write.value - expected_index);
+                                   advance >= 1 && advance <= 126) {
                             if (transferred.empty()) {
                                 std::cerr << "empty APU upload block\n";
                                 return 5;
