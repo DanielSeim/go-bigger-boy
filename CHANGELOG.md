@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.36.5] - 2026-10-25
+## [0.36.5] - 2026-12-12
 
 - Restore the established SGB cold-RAM playback profile after a DMG/CGB startup
   change unintentionally altered title audio; retain the new DMA bus handling.
@@ -37,7 +37,7 @@
 - Preserve hardware timing research with immutable physical observations and
   reproducible test ROMs.
 
-### Candidate qualification
+### Release qualification
 
 Local runs reproduce all twenty IO-stack measurements and both post-recovery
 observations on the CGB-C and CGB-E profiles. SameBoy guided the new schedule.
