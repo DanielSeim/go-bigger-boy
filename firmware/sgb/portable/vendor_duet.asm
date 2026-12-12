@@ -11,6 +11,7 @@ vendor_duet_begin:
     mov $9B, #$00             ; Pending key-on mask
     mov $A8, #$00             ; Latched key-off mask for the current pattern
     mov $A9, #$00             ; Due voices
+    mov $AB, #$00             ; Tracks with a note available to tie
     call vendor_rewind_voices
 vendor_load_first_events:
     call vendor_prepare_voice
@@ -101,11 +102,26 @@ vendor_duet_note:
     mov a, $42
     cmp a, #$C8
     bne vendor_duet_non_tie
-    jmp vendor_bad            ; Simultaneous tie lookahead is separate work.
+    mov a, $AB
+    and a, $9E
+    beq vendor_bad
+    ret
 vendor_duet_non_tie:
     mov a, $9E
     or a, $A5
     mov $A5, a
+    mov a, $42
+    cmp a, #$C9
+    beq vendor_duet_forget_note
+    mov a, $9E
+    or a, $AB
+    mov $AB, a
+    ret
+vendor_duet_forget_note:
+    mov a, $9E
+    .byte $48,$FF             ; EOR A,#$FF
+    and a, $AB
+    mov $AB, a
     ret
 vendor_duet_single:
     jmp vendor_single_event
@@ -149,8 +165,15 @@ vendor_prepare_due_pitch:
     mov a, $42
     cmp a, #$C9
     beq vendor_duet_rest
+    cmp a, #$C8
+    beq vendor_duet_tie
     call vendor_play
     bra vendor_prepare_due_next
+vendor_duet_tie:
+    ; A continuation replaces only the gate countdown.
+    call vendor_gate_length
+    mov a, $40
+    bra vendor_prepare_due_gate
 vendor_duet_rest:
     mov a, $9E
     or a, $A8
@@ -158,6 +181,7 @@ vendor_duet_rest:
     mov $f2, #$5c
     mov $f3, a
     mov a, #$00
+vendor_prepare_due_gate:
     mov x, $9A
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
 vendor_prepare_due_next:
@@ -176,6 +200,13 @@ vendor_prefetch_due_voice:
     .byte $fa,$95,$A7         ; Save the current global pitch during lookahead
     call vendor_track
     call vendor_store_voice
+    ; The successor is ready before the previous gate can expire.
+    mov a, $42
+    cmp a, #$C8
+    bne vendor_prefetch_pitch
+    mov a, #$00
+    .byte $d5,$8e,$26         ; MOV !$268E+X,A
+vendor_prefetch_pitch:
     .byte $fa,$A7,$95
 vendor_prefetch_next_voice:
     call vendor_next_pattern_voice

@@ -59,6 +59,24 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('poly-tie', 'poly-tie-rest', 'poly-tie-invalid'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0xC0] = bytes(96)
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        for index in range(2):
+            events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127))
+            if not index:
+                events += bytes((0xE5, 160, 0xE7, 96))
+                notes = {'poly-tie': (0x98, 0xC8, 0xA0),
+                         'poly-tie-rest': (0x98, 0xC9, 0xA0),
+                         'poly-tie-invalid': (0xC8, 0xC9, 0xA0)}[case]
+            else:
+                notes = (0x99, 0x9B, 0x9D)
+            events += bytes((16, 0x7F, *notes, 0))
+            start = 0x60 + index * 0x30
+            owned[start:start + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('long-form', 'long-form-invalid'):
         owned = bytearray(0x1C0)
         struct.pack_into('<H', owned, 0, 0x2B20)

@@ -188,6 +188,32 @@ def verify_tie(events, trace, *, rest):
     return {'first_keyoff_offset': keyoffs[0], 'onset_interval': after - first}
 
 
+def verify_poly_tie(events, trace, *, rest):
+    expected = ((12, {2: 1068, 3: 1132}), (8, {3: 1272}), (12, {2: 1700, 3: 1428}))
+    if len(events) != len(expected) or any(
+            mask != target_mask or voices.keys() != pitches.keys()
+            or any(abs(voices[voice] - pitch) > 5 for voice, pitch in pitches.items())
+            for (_, mask, voices), (target_mask, pitches) in zip(events, expected)):
+        raise ValueError(f'wrong concurrent key-ons across tie or rest: {events}')
+    first, middle, last = (event[0] for event in events)
+    if not 86000 <= middle - first <= 97000 or not 171000 <= last - first <= 183000:
+        raise ValueError(f'tie changed both tracks’ timing: {middle - first}, {last - first}')
+    keyoffs = {}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D' or int(row['address']) != 0x5C:
+                continue
+            time = int(row['spc_cycle'])
+            if first < time < last:
+                for voice in (2, 3):
+                    if int(row['value']) & (1 << voice):
+                        keyoffs.setdefault(voice, time - first)
+    ranges = {2: (75000, 85000) if rest else (160000, 173000), 3: (75000, 85000)}
+    if any(not low <= keyoffs.get(voice, 0) <= high for voice, (low, high) in ranges.items()):
+        raise ValueError(f'wrong concurrent key-offs across tie or rest: {keyoffs}')
+    return {'first_keyoffs': keyoffs, 'onset_offsets': [middle - first, last - first]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -198,6 +224,7 @@ def main():
     selection.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
     selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
     selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
+    selection.add_argument('--poly-tie', action='store_true', help='check independent paired note ties')
     selection.add_argument('--directory', action='store_true', help='check high score IDs')
     selection.add_argument('--voices', action='store_true', help='verify all eight isolated DSP voices')
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
@@ -233,6 +260,9 @@ def main():
                       lambda events, voice=voice: verify_voice(events, voice)) for voice in range(8)]
     elif args.directory:
         witnesses = [('uploaded-music-directory.gb', verify_directory)]
+    elif args.poly_tie:
+        witnesses = [(f'uploaded-music-{variant}.gb', verify_invalid)
+                     for variant in ('poly-tie', 'poly-tie-rest', 'poly-tie-invalid')]
     elif args.tie:
         witnesses = [(f'uploaded-music-{variant}.gb', verify_invalid)
                      for variant in ('tie', 'tie-rest', 'tie-invalid')]
@@ -273,6 +303,8 @@ def main():
             try:
                 if args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
+                elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
+                    report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.vibrato:
                     report[name].update(verify_vibrato(
                         events, output, active=cartridge == 'uploaded-music-vibrato.gb'))

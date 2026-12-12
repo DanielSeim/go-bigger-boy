@@ -853,8 +853,8 @@ starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the
 preceding gate before it expires. The final tie has its own duration and
 gate. A tie before a note or immediately after a rest fails validation.
-Paired-track ties and ties across pattern boundaries still need a playback
-and reference contract. [N-SPC tie and rest format](https://sneslab.net/wiki/N-SPC_Engine#Tie_(VCMD_$C8)).
+Ties across pattern boundaries still need a playback and reference contract.
+[N-SPC tie and rest format](https://sneslab.net/wiki/N-SPC_Engine#Tie_(VCMD_$C8)).
 
 Against both original programs, the owned note/rest control released the
 short first gate at 35,028–35,071 SPC cycles. Changing only the rest opcode
@@ -884,6 +884,23 @@ It rejects later shared controls during silent validation because lookahead
 would otherwise apply them too early. Rendering clipped-peer envelope
 lifecycle and same-tick end/control ordering is still limited, and those
 cases are covered separately in the [native scheduler research](sgb-native-score-order.md).
+
+Concurrent tracks use their existing one-event lookahead to keep a tied
+voice sounding even when another voice advances. A tie updates one voice's
+duration and gate while preserving its pitch, sample and envelope. Both
+original boards produce key-on masks `0C,08,0C` in the paired tie and rest
+witnesses. The originals first release the tied voice at 164,034–164,080
+SPC cycles and the rest control at 76,428–76,429. The portable boards use
+170,404–170,415 and 82,354–82,365 cycles respectively. The other voice
+continues to change notes in both cases. Both GBB profiles and both bsnes
+profiles pass the two scores and reject a third score that begins with a
+tie. The preceding portable images rejected both valid tie cases.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-poly-tie-dev \
+  build-sgb-portable/poly-tie-observations --poly-tie
+```
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
