@@ -382,6 +382,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'transpose', 'tune',
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'vibrato', 'vibrato-steady',
+                                                          'long-form', 'long-form-invalid',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
@@ -1164,7 +1165,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     intervals = [(index // 2, max(map(abs, samples[index:index + 2048])))
                  for index in range(first_score_sample * 2, len(samples), 2048)]
     active = [index for index, peak in intervals if peak >= 32]
-    if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid'):
+    if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'long-form-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:

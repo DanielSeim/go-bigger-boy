@@ -832,6 +832,22 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/vibrato-observations --vibrato
 ```
 
+Finite uploaded scores may now list up to 64 patterns within the unchanged
+2,048-byte-read and 128-event traversal budgets. The previous eight-pattern
+limit rejected complete longer scores before their first note. Both original
+programs played all twelve patterns in the authored `long-form` witness.
+GBB now plays the same twelve pitches within five DSP pitch units, with
+43,000–50,200 cycles between the notes. The originals take 43,000–44,650
+cycles. The longer first portable transition still has the previously
+observed preparation delay. The malformed twelfth-pattern control never
+produces a key-on. GBB and bsnes pass both checks on both board profiles.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-long-form-qualified \
+  build-sgb-portable/long-form-observations --long-form
+```
+
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the

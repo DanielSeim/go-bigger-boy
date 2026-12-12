@@ -121,6 +121,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
                          '    mov $6D, #$00\n    call vendor_reset_vibrato\n')
+        # Permit longer finite lists, with the original read and event
+        # budgets still bounding both validation and live parsing.
+        source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
+                         '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \

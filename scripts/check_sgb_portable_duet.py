@@ -112,6 +112,16 @@ def verify_tempo_fade(events, case):
         raise ValueError(f'wrong tempo progression in {case}: {intervals}')
 
 
+def verify_long_form(events):
+    authored = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600, 1695, 1796, 1903, 2016)
+    if len(events) != len(authored) or any(
+            mask != 4 or set(voices) != {2} or abs(voices[2] - pitch) > 5
+            for (_, mask, voices), pitch in zip(events, authored)):
+        raise ValueError(f'wrong sequence of twelve single-note patterns: {events}')
+    if any(not 42000 <= after[0] - before[0] <= 59000 for before, after in zip(events, events[1:])):
+        raise ValueError(f'wrong spacing for consecutive eight-tick patterns: {events}')
+
+
 def verify_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: 1068}), (4, {2: 1132})]:
         raise ValueError(f'vibrato changed note onsets: {events}')
@@ -194,13 +204,17 @@ def main():
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
+    selection.add_argument('--long-form', action='store_true', help='check finite scores past eight patterns')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.vibrato:
+    if args.long_form:
+        witnesses = [('uploaded-music-long-form.gb', verify_long_form),
+                     ('uploaded-music-long-form-invalid.gb', verify_invalid)]
+    elif args.vibrato:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('vibrato', 'vibrato-steady')]
     elif args.tempo_fade:

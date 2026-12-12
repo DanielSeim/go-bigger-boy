@@ -59,6 +59,22 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('long-form', 'long-form-invalid'):
+        owned = bytearray(0x1C0)
+        struct.pack_into('<H', owned, 0, 0x2B20)
+        for index in range(12):
+            pattern = 0x40 + 16 * index
+            track = 0x100 + 16 * index
+            struct.pack_into('<H', owned, 0x20 + index * 2, 0x2B00 + pattern)
+            struct.pack_into('<H', owned, pattern + 4, 0x2B00 + track)
+            events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127))
+            if not index:
+                events += bytes((0xE5, 160, 0xE7, 96))
+            note = 0xFF if index == 11 and case == 'long-form-invalid' else 0x98 + index
+            events += bytes((8, 0x7F, note, 0))
+            owned[track:track + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('vibrato', 'vibrato-steady'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0x90] = bytes(48)
