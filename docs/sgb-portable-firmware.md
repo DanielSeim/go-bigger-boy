@@ -570,14 +570,15 @@ remain open. [Reference timing and fixture hashes](sgb-phrase-fixtures.md).
 
 ## Settings panel
 
-Press L and R together on SNES controller 1 to open the original settings
+Press L and R together on either SNES controller to open the original settings
 panel. Use Up and Down to move the cursor and A to change a setting. B or
 L+R closes the panel. The panel cycles a set of three authored palettes
 and game colors, toggles the transferred border, and switches between
 SNES A/B and B/Y for Game Boy A/B. X outside the panel switches between
-game colors and the most recently selected built-in palette. While the
-panel is open, controller 1 inputs go to the panel, and other players can
-keep playing. The Game Boy and the SNES APU continue running.
+game colors and the most recently selected built-in palette. The controller
+that opens the panel owns it until it closes. The other player can keep
+playing. The Game Boy and the SNES APU continue running.
+[Super Game Boy user guide, page 5](https://world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
 
 The firmware uses a separate SNES tile layer and authored glyphs. It
 samples controller edges after the automatic SNES latch and updates the
@@ -600,6 +601,13 @@ to avoid reading the preceding frame's pad sample at the VBlank edge.
 The stored-attribute fixture now waits for the restored gameplay image to
 reach the SNES display before asking for a freeze. Its packet and pixel
 expectations stayed the same.
+
+The `--menu-port2` witness opens settings from the second controller during
+an active two-player game. It checks continued player-one input, suppressed
+player-two gameplay input, palette and cursor controls, exclusive panel
+control, both controllers after closing, and reset. The preceding build
+fails at the open chord. Both board profiles complete all ten observations
+with port-2 settings support in bsnes v115.
 
 | File | SHA-256 |
 | --- | --- |

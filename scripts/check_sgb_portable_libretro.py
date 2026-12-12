@@ -378,6 +378,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
+        selection.add_argument('--menu-port2', action='store_const', const='menu-port2',
+                               dest='witness', help='let player two use settings during play')
         selection.add_argument('--palette-editor', action='store_const', const='palette-editor',
                                dest='witness', help='exercise custom RGB555 editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
@@ -641,6 +643,46 @@ def exercise_menu(harness, output, boot_model):
     harness.core.retro_reset()
     capture('reset')
     capture('standard-mapping', ('b',), game_button='b')
+    return results
+
+
+def exercise_menu_port2(harness, output, boot_model):
+    results = []
+    gray = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
+    user = tuple(RGB[key] for key in 'wygr')
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+
+    def observe(name, primary=(), secondary=(), *, row=None, players=((), ()),
+                palette=gray, frames=30):
+        def verify(rgb):
+            indices = expected_frame(boot_model, players=players)
+            expected = b''.join(palette[index] for index in indices)
+            if row is None:
+                verify_rgb(rgb, expected, name)
+                return
+            cutoff = 64 * WIDTH * 3
+            verify_rgb(rgb[:cutoff], expected[:cutoff], name)
+            for item in range(4):
+                offset = ((80 + 16 * item + 4) * WIDTH + 66) * 3
+                if (rgb[offset:offset+3] == RGB['w']) != (row == item):
+                    raise ValueError(f'{name}: incorrect port-2 settings cursor')
+        harness.exercise(output, boot_model, name, frames, pads=(primary, secondary),
+                         verifier=verify)
+        results.append(name)
+
+    observe('cold', players=((),), frames=150)
+    observe('two-players', ('right',), ('a',), players=(('right',), ('a',)))
+    observe('open-from-port2', ('a',), ('l', 'r'), row=0, players=(('a',), ()))
+    observe('port1-keeps-playing', ('b',), row=0, players=(('b',), ()))
+    observe('port2-selects-palette', ('start',), ('a',), row=0, players=(('start',), ()),
+            palette=user)
+    observe('port2-moves-cursor', ('select',), ('down',), row=1, players=(('select',), ()),
+            palette=user)
+    observe('port1-chord-leaves-panel-open', ('l', 'r'), row=1, palette=user)
+    observe('port2-closes-panel', ('b',), ('l', 'r'), players=(('b',), ()), palette=user)
+    observe('both-players-resume', ('a',), ('b',), players=(('a',), ('b',)), palette=user)
+    harness.core.retro_reset()
+    observe('reset', players=((),), frames=150)
     return results
 
 
@@ -1116,7 +1158,8 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
-    rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio',
+    rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
+                   'palette-editor': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-wram': 'wram'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
@@ -1164,6 +1207,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_menu(harness, output, boot_model)
+            elif args.witness == 'menu-port2':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_menu_port2(harness, output, boot_model)
             elif args.witness == 'palette-editor':
                 multiplayer_steps = []
                 audio_results = {}

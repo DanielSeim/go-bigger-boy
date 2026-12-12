@@ -8,6 +8,8 @@ reset_menu:
     stz menu_row
     stz menu_last_pad
     stz menu_last_pad+1
+    stz menu_last_secondary
+    stz menu_last_secondary+1
     stz menu_palette
     stz menu_hide_border
     stz menu_mapping
@@ -72,10 +74,25 @@ read_menu_pad:
     and JOY1
     sta menu_pad_edges
     stx menu_last_pad
+    lda JOY2
+    tax
+    eor menu_last_secondary
+    and JOY2
+    sta menu_secondary_edges
+    stx menu_last_secondary
     sep #$20
 .a8
     jsr read_attraction_pad
     jsr sample_menu_mouse
+    lda menu_open
+    cmp #2
+    bne check_mouse_chord
+    ldx menu_secondary_edges
+    stx menu_pad_edges
+    ldx menu_last_secondary
+    bra check_menu_chord
+check_mouse_chord:
+    ldx menu_last_pad
     lda mouse_buttons
     cmp #$C0
     bne check_menu_chord
@@ -87,7 +104,7 @@ check_menu_chord:
     lda menu_pad_edges
     and #$0030
     beq menu_no_chord
-    lda menu_last_pad
+    txa
     and #$0030
     cmp #$0030
     bne menu_no_chord
@@ -105,7 +122,11 @@ check_palette_close_chord:
     rts
 toggle_menu:
     lda menu_open
-    eor #1
+    beq open_primary_menu
+    stz menu_open
+    rts
+open_primary_menu:
+    lda #1
     sta menu_open
     rts
 .a16
@@ -114,6 +135,26 @@ menu_no_chord:
 .a8
     lda menu_open
     bne open_menu_input
+    rep #$20
+.a16
+    ; A standard port-2 pad can open its own panel. Ignore a mouse
+    ; signature or other devices and require a new shoulder edge.
+    lda menu_last_secondary
+    and #$003F
+    cmp #$0030
+    bne menu_gameplay_input
+    lda menu_secondary_edges
+    and #$0030
+    beq menu_gameplay_input
+    sep #$20
+.a8
+    lda #2
+    sta menu_open
+    rts
+.a16
+menu_gameplay_input:
+    sep #$20
+.a8
     lda menu_pad_edges
     and #$40                  ; X toggles the user palette.
     bne toggle_palette_from_game

@@ -58,7 +58,8 @@ controller_mode_done:
 
 forward_pads:
     lda menu_open
-    bne mute_menu_pad
+    cmp #1
+    beq mute_menu_pad
     ldx JOY1
     jsr translate_pad
     bra write_primary_pad
@@ -68,6 +69,9 @@ write_primary_pad:
     sta PAD1
     lda controller_mode
     beq pads_done
+    lda menu_open
+    cmp #2
+    beq release_second_pad
     lda mouse_connected
     bne release_second_pad
     ldx JOY2
