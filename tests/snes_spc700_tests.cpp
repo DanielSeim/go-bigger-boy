@@ -1551,6 +1551,24 @@ void test_adc_a_direct_indexed_x() {
           "SPC ADC dp+X reads from the wrapped selected page and updates flags in four cycles");
 }
 
+void test_or_a_absolute() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{
+        0xE8, 0x06,       // MOV A,#$06
+        0x80,             // SETC
+        0x05, 0x34, 0x12, // OR A,!$1234
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x1234, 0x81);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported, "initialize absolute SPC OR");
+    const auto result = cpu.step();
+    check(result.supported && result.cycles == 4 && cpu.registers().a == 0x87 &&
+              (cpu.registers().psw & 0x83U) == 0x81U,
+          "SPC OR absolute reads the full address, establishes NZ and preserves carry");
+}
+
 void test_ror_a() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1901,6 +1919,7 @@ int main() {
     test_ror_a();
     test_adc_a_absolute_indexed_x();
     test_adc_a_direct_indexed_x();
+    test_or_a_absolute();
     test_sbc_a_immediate();
     test_or_a_direct();
     test_and_direct_immediate();
