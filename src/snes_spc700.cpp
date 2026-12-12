@@ -574,6 +574,8 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     }
     case 0x88: add_with_carry(fetch()); cycles = 2; break; // ADC A,#imm
     case 0xA8: subtract_with_carry(fetch()); cycles = 2; break; // SBC A,#imm
+    case 0xA4: subtract_with_carry(read_direct(fetch()));
+               cycles = 3; break; // SBC A,dp
     case 0xB5: { // SBC A,!abs+X
         const auto low = fetch();
         const auto high = fetch();

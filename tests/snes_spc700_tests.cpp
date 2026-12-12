@@ -1569,6 +1569,29 @@ void test_or_a_absolute() {
           "SPC OR absolute reads the full address, establishes NZ and preserves carry");
 }
 
+void test_sbc_a_direct() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{
+        0x40,             // SETP
+        0xE8, 0x80,       // MOV A,#$80
+        0x60,             // CLRC, so SBC also subtracts a borrow
+        0xA4, 0x20,       // SBC A,$20 on direct page one
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0020, 0x10);
+    bus.spc_write(0x0120, 0);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned instruction = 0; instruction < 3; ++instruction)
+        check(cpu.step().supported, "initialize direct-page SPC subtraction");
+    for (unsigned clock = 0; clock < 2; ++clock)
+        check(!cpu.clock().completed, "SPC SBC dp waits for the operand read");
+    const auto cycle = cpu.clock();
+    check(cycle.completed && cycle.instruction.supported && cycle.instruction.cycles == 3 &&
+              cpu.registers().a == 0x7F && (cpu.registers().psw & 0xEBU) == 0x61U,
+          "SPC SBC dp reads the selected page and updates borrow, overflow and NZ in three cycles");
+}
+
 void test_ror_a() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1921,6 +1944,7 @@ int main() {
     test_adc_a_direct_indexed_x();
     test_or_a_absolute();
     test_sbc_a_immediate();
+    test_sbc_a_direct();
     test_or_a_direct();
     test_and_direct_immediate();
     test_branch_if_negative();
