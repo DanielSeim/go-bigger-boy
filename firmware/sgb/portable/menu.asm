@@ -13,6 +13,7 @@ reset_menu:
     stz menu_mapping
     stz icon_disable
     stz palette_priority
+    jsr reset_palette_editor
     lda #1
     sta menu_last_palette
     lda #>MENU_MAP
@@ -33,14 +34,7 @@ reset_menu:
     stx DAS
     stz A1B
     jsr copy_vram
-    ldx #MENU_MAP
-    stx VMADD
-    ldx #menu_tilemap
-    stx A1T
-    ldx #MAP_SIZE
-    stx DAS
-    stz A1B
-    jsr copy_vram
+    jsr publish_menu_map
     lda #114                  ; Palette 7: plane 1 is the panel fill
     sta CGADD
     lda #$41
@@ -53,6 +47,17 @@ reset_menu:
     sta CGDATA
     jsr draw_menu_cursor
     rts
+
+publish_menu_map:
+    ldx #menu_tilemap
+publish_panel_map:
+    stx A1T
+    ldx #MENU_MAP
+    stx VMADD
+    ldx #MAP_SIZE
+    stx DAS
+    stz A1B
+    jmp copy_vram
 
 read_menu_pad:
     rep #$20
@@ -71,6 +76,12 @@ read_menu_pad:
     bne menu_no_chord
     sep #$20
 .a8
+    lda palette_editor
+    beq toggle_menu
+    jsr close_palette_editor
+    stz menu_open
+    rts
+toggle_menu:
     lda menu_open
     eor #1
     sta menu_open
@@ -86,6 +97,10 @@ menu_no_chord:
     beq menu_input_done
     jmp toggle_user_palette
 open_menu_input:
+    lda palette_editor
+    beq read_settings_input
+    jmp read_palette_editor
+read_settings_input:
     lda menu_pad_edges+1
     and #$80                  ; B closes the panel.
     bne close_menu
@@ -108,6 +123,17 @@ store_menu_row:
     sta menu_dirty
     rts
 menu_select_input:
+    lda menu_row
+    bne standard_menu_select
+    lda menu_pad_edges+1
+    and #$40                  ; Y opens the custom palette editor.
+    beq palette_step_back
+    jmp open_palette_editor
+palette_step_back:
+    lda menu_pad_edges+1
+    and #2
+    bne previous_user_palette
+standard_menu_select:
     lda menu_pad_edges
     and #$80
     bne activate_menu_item
@@ -144,7 +170,20 @@ cycle_user_palette:
     bne menu_input_done
     inc menu_palette
     lda menu_palette
-    and #3
+    cmp #USER_PALETTE_COUNT + 1
+    bcc remember_menu_palette
+    lda #0
+    bra remember_menu_palette
+previous_user_palette:
+    lda icon_disable
+    and #1
+    bne menu_input_done
+    lda menu_palette
+    bne decrement_palette
+    lda #USER_PALETTE_COUNT + 1
+decrement_palette:
+    dec a
+remember_menu_palette:
     sta menu_palette
     beq mark_palette_dirty
     sta menu_last_palette
@@ -163,6 +202,8 @@ restore_user_palette:
     bra mark_palette_dirty
 
 game_palette_changed:
+    lda palette_editor
+    bne mark_palette_dirty
     lda palette_priority
     beq mark_palette_dirty
     stz menu_palette
@@ -179,7 +220,10 @@ disable_menu_icons:
     bra mark_palette_dirty
 
 apply_user_palette:
-    ; A is 1..3. Publish the choice over all four Game Boy palettes.
+    cmp #CUSTOM_PALETTE_ID
+    bne apply_preset_palette
+    jmp apply_custom_palette
+apply_preset_palette:
     rep #$20
 .a16
     and #$00FF
@@ -233,6 +277,35 @@ user_palettes:
     .word $7FFF,$03FF,$03E0,$001F
     .word $7FFF,$7FE0,$7C1F,$7C00
     .word $03FF,$7FFF,$4210,$0000
+    .word $7FFF,$6B5A,$35AD,$0421
+    .word $7FFE,$67B7,$3ECB,$0903
+    .word $7BFF,$4F5F,$2D5A,$1C89
+    .word $7FFF,$7F13,$614A,$2803
+    .word $77DD,$4F13,$326B,$10C4
+    .word $7BDE,$5AD5,$354B,$1803
+    .word $77FF,$5EFF,$7CB3,$3C0C
+    .word $7FDD,$7AF4,$7518,$4009
+    .word $7FBE,$6F31,$396E,$21A8
+    .word $6BFE,$46F7,$2D89,$18C3
+    .word $7BFF,$5E9B,$3C8D,$1806
+    .word $7FFF,$7E4B,$3945,$2124
+    .word $7BFE,$6FF0,$2A4B,$090B
+    .word $7BDD,$71DE,$4CD5,$2868
+    .word $7FFF,$5FF8,$31D7,$1CAE
+    .word $7FFF,$53DB,$32D0,$1208
+    .word $73FF,$571B,$2CEC,$1C45
+    .word $7FBB,$6AB5,$49D4,$202B
+    .word $7FFB,$6FB0,$56C9,$29C6
+    .word $7FFF,$7DD7,$6514,$40CE
+    .word $73FF,$575D,$1514,$0829
+    .word $7FFE,$7EB1,$4533,$2CB1
+    .word $7FBD,$7EDD,$5D76,$2C89
+    .word $73FF,$5F31,$3A89,$1203
+    .word $7FBC,$7A52,$6570,$3865
+    .word $7FFE,$5359,$25B2,$082C
+    .word $7FFF,$79F6,$44CE,$2487
+    .word $7FFF,$46F7,$1134,$0841
+.assert * - user_palettes = (USER_PALETTE_COUNT - 1) * 8, error, "preset table size"
 menu_cursor_addresses:
     .repeat 4, item
         .word MENU_MAP + (10 + 2 * item) * 32 + 8
@@ -260,14 +333,27 @@ menu_tiles:
     glyph $7C,$10,$10,$10,$10,$10,$10 ; T
     glyph $44,$44,$44,$44,$44,$44,$38 ; U
     glyph $44,$44,$28,$10,$10,$10,$10 ; Y
+    glyph $3C,$40,$40,$4C,$44,$44,$38 ; G
+    glyph $44,$44,$44,$44,$54,$6C,$44 ; W
+    glyph 0,$10,$10,$7C,$10,$10,0    ; +
+    glyph 0,0,0,$7C,0,0,0           ; -
+    glyph $44,$44,$28,$10,$28,$44,$44 ; X
+    .repeat 4, color
+        .repeat 8
+            .byte $FF * (color & 1), $FF * (color >> 1)
+        .endrepeat
+        .repeat 8
+            .byte $FF,0          ; Palette 7 colors 4 through 7
+        .endrepeat
+    .endrepeat
 menu_tiles_end:
 
 .macro menu_label_row row_text
     .res 7 * 2, 0
     .word $3C01,$3C01,$3C01
     .repeat .strlen(row_text), letter
-        .repeat 15, index
-            .if .strat(row_text, letter) = .strat("ABCDELMNOPRSTUY", index)
+        .repeat 20, index
+            .if .strat(row_text, letter) = .strat("ABCDELMNOPRSTUYGW+-X", index)
                 .word $3C03 + index
             .endif
         .endrepeat

@@ -67,6 +67,16 @@ COLS       = 20
 ROW_BYTES  = COLS * 16
 FRAME      = $2000             ; Bank $7E work RAM
 CARTRIDGE_HEADER = $0300        ; Six boot packet payloads in low WRAM
+CUSTOM_PALETTE = $0360          ; Four little-endian RGB555 words
+palette_editor = $0368
+editor_color = $0369
+editor_component = $036A
+editor_dirty = $036B
+editor_step = $036C             ; Word
+editor_color_offset = $036E     ; Word
+editor_cursor_dirty = $0370
+USER_PALETTE_COUNT = 32
+CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
 MAP_COPY   = $0800             ; CPU-visible mirror of the normal SNES tilemap
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
@@ -337,8 +347,16 @@ palette_ready:
     jsr set_mask_display
     ldx transfer_dest
     bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
+    lda editor_dirty
+    beq editor_ready
+    jsr draw_palette_editor
+    bra controller
+editor_ready:
+    jsr draw_editor_selection
     lda menu_dirty
     beq menu_ready
+    lda palette_editor
+    bne menu_ready
     jsr draw_menu_cursor
 menu_ready:
     lda attributes_dirty
@@ -534,6 +552,7 @@ interrupt:
 .include "controllers.asm"
 .include "audio.asm"
 .include "menu.asm"
+.include "palette_editor.asm"
 .include "wram_commands.asm"
 .include "cartridge.asm"
 

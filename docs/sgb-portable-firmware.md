@@ -546,6 +546,21 @@ bounded 65C816 host, which now has a native instruction test. With that
 instruction present, its enhanced boot and PCM witness passed on both
 models with the open IPL.
 
+## Custom palette editing
+
+The settings panel includes the game palette, 31 original presets and one
+editable palette. From the palette row, A or Right goes forward, Left goes
+back, and Y opens the editor. Left and Right select one of four Game Boy
+shades. Up and Down select its red, green or blue component. A increases the
+component and X decreases it, within the RGB555 range. Swatches and the
+viewport preview the edits. B returns to settings. Outside the menu, X
+toggles the last chosen user palette. Hard reset restores the default colors.
+
+The bsnes `--palette-editor` witness checks captured pixels on both SGB
+models while editing, restoring the game palette, restoring the edited
+palette and resetting. The prior menu and RAM command witnesses still pass.
+Use `editor-first` as the build directory for this milestone.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and

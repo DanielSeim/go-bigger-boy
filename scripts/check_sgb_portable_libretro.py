@@ -359,6 +359,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
+        selection.add_argument('--palette-editor', action='store_const', const='palette-editor',
+                               dest='witness', help='exercise custom RGB555 editing')
     parser.set_defaults(witness='viewport')
 
 
@@ -586,6 +588,74 @@ def exercise_menu(harness, output, boot_model):
     return results
 
 
+def exercise_palette_editor(harness, output, boot_model):
+    results = []
+    # bsnes 115 color conversion of the firmware's four default RGB555 words.
+    gray = tuple(bytes([level]) * 3 for level in (255, 173, 66, 5))
+    colors = list(gray)
+
+    def capture(name, keys=(), *, editor=False, shade=0, component=0, effective=None,
+                settings=False):
+        palette = colors if effective is None else effective
+
+        def verify_editor(rgb):
+            indices = expected_frame(boot_model)
+            # Default palettes begin as the same four colors for each model.
+            expected = b''.join(palette[index] for index in indices)
+            if settings:
+                verify_rgb(rgb[:64 * WIDTH * 3], expected[:64 * WIDTH * 3], name)
+                verify_rgb(rgb[144 * WIDTH * 3:], expected[144 * WIDTH * 3:], name)
+                offset = (64 * WIDTH + 56) * 3
+                if max(rgb[offset:offset+3]) > 120:
+                    raise ValueError(f'{name}: settings panel is missing')
+                return
+            if not editor:
+                verify_rgb(rgb, expected, name)
+                return
+
+            def at(x, y):
+                offset = (y * WIDTH + x) * 3
+                return rgb[offset:offset+3]
+
+            verify_rgb(rgb[:64 * WIDTH * 3], expected[:64 * WIDTH * 3], name)
+            verify_rgb(rgb[144 * WIDTH * 3:], expected[144 * WIDTH * 3:], name)
+            for index in range(4):
+                if at(90 + 16 * index, 84) != colors[index]:
+                    raise ValueError(f'{name}: incorrect shade {index} swatch')
+                if (at(90 + 16 * index, 92) == RGB['w']) != (shade == index):
+                    raise ValueError(f'{name}: incorrect shade cursor {index}')
+            for index in range(3):
+                if (at(66, 108 + 8 * index) == RGB['w']) != (component == index):
+                    raise ValueError(f'{name}: incorrect component cursor {index}')
+
+        harness.exercise(output, boot_model, name, 150 if name in ('cold', 'reset') else 24,
+                         pads=(keys,), verifier=verify_editor)
+        results.append(name)
+
+    def action(name, *keys, **state):
+        capture(name, keys, **state)
+        capture(f'{name}-released', **state)
+
+    capture('cold')
+    action('open-settings', 'l', 'r', settings=True)
+    action('open-editor', 'y', editor=True)
+    action('select-shade', 'right', editor=True, shade=1)
+    action('select-green', 'down', editor=True, shade=1, component=1)
+    colors[1] = bytes((173, 181, 173))
+    action('increase-green', 'a', editor=True, shade=1, component=1)
+    colors[1] = bytes((173, 189, 173))
+    action('increase-green-again', 'a', editor=True, shade=1, component=1)
+    colors[1] = bytes((173, 181, 173))
+    action('decrease-green', 'x', editor=True, shade=1, component=1)
+    action('return-to-settings', 'b', settings=True)
+    action('close-settings', 'l', 'r')
+    action('restore-game-colors', 'x', effective=gray)
+    action('restore-edited-colors', 'x')
+    harness.core.retro_reset()
+    capture('reset', effective=gray)
+    return results
+
+
 def exercise_audio(harness, output, boot_model, witness):
     results = {}
     info = SystemAvInfo()
@@ -677,7 +747,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     cartridge = suite / (f'{witness}.gb' if args.header else
-                         WITNESS_ROMS['viewport' if witness == 'menu' else witness])
+                         WITNESS_ROMS['viewport' if witness in ('menu', 'palette-editor') else witness])
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -704,6 +774,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_menu(harness, output, boot_model)
+            elif args.witness == 'palette-editor':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_palette_editor(harness, output, boot_model)
             else:
                 multiplayer_steps = []
                 audio_results = {}
