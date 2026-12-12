@@ -40,6 +40,7 @@ The builder creates a fresh directory with these files.
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
 | `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
+| `uploaded-music-duet*.gb` | Owned two-track scores covering notes, rests and the first-ending-track rule |
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
@@ -139,7 +140,7 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
-boot trailers and SHA-256 inventory before running the 30 owned witnesses per
+boot trailers and SHA-256 inventory before running the 34 owned witnesses per
 board. Each witness gets a separate report or a failure log.
 
 ```sh
@@ -567,6 +568,26 @@ than the original reference. The trace shows most of the excess after the
 first pattern's duration ends, while the serial parser prepares the next
 two voice setups. General polyphony and cycle-accurate pattern transitions
 remain open. [Reference timing and fixture hashes](sgb-phrase-fixtures.md).
+
+Either track can use a rest while still contributing to the first-ending
+pattern duration. The same score skeleton starts with voices 2/3, voice 2,
+voice 3, or no voice in the four fixtures. Both original board programs
+produce the corresponding first `KON` mask of `0C`, `04`, `08`, or no
+write, then start both voices in the second pattern. The preceding portable
+driver rejected all three rest variants before any audio. With one silent
+track the two original `KON` writes were 88,735 cycles apart on SGB1 and
+88,271 on SGB2. The portable regression checks DSP writes, duration and
+pitch on both models. It also checks audible continuation and quiet
+completion using the external bsnes core.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/duet-rest-final \
+  build-sgb-portable/duet-rest-observations
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/duet-rest-final sgb2 build-sgb-portable/duet-rest-bsnes \
+  --uploaded-music duet-rest-0
+```
 
 ## Settings panel
 

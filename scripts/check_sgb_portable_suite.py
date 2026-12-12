@@ -19,7 +19,8 @@ WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--paint',), ('--paint-wram',), ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',))
 HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')
-MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet')
+MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet',
+         'duet-rest-0', 'duet-rest-4', 'duet-rest-8')
 
 
 def verify_inventory(suite):

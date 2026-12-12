@@ -150,6 +150,8 @@ def build(tools):
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         files['uploaded-music-calls.gb'] = build_subroutine_fixture('thrice')
         files['uploaded-music-duet.gb'] = build_phrase_fixture('short-first')
+        for mask in (0, 4, 8):
+            files[f'uploaded-music-duet-rest-{mask}.gb'] = build_phrase_fixture(first_note_mask=mask)
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)

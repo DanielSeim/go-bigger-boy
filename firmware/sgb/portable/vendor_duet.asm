@@ -1,12 +1,14 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; The measured first-ending-track case uses one onset on each of voices
-; 2 and 3. Parse both tracks before arming KON. Unsupported track shapes
+; The measured first-ending-track case uses one note or rest on each of
+; voices 2 and 3. Parse both tracks before arming KON. Unsupported shapes
 ; reject during validation, before either voice sounds.
 ; Appended at $1B00 to the portable SPC image.
 vendor_duet_begin:
     mov $96, #$0C
     mov $97, #$00             ; First track duration
+    mov $98, #$00             ; First track gate in score ticks
     mov $9A, #$00             ; Voice register offset
+    mov $9B, #$00             ; Notes ready to start
     mov a, $24
     or a, $25
     beq vendor_bad
@@ -15,19 +17,16 @@ vendor_duet_begin:
 vendor_duet_note:
     mov a, $96
     beq vendor_duet_single
-    mov a, $42
-    cmp a, #$c9
-    beq vendor_bad
-    mov a, $97
-    bne vendor_duet_second_note
+    mov a, $9A
+    bne vendor_duet_play_note
     mov a, $30
     mov $97, a
+vendor_duet_play_note:
+    mov $40, #$00
     mov a, $3d
     beq vendor_duet_verify_end
-    call vendor_play
-    bra vendor_duet_verify_end
-vendor_duet_second_note:
-    mov a, $3d
+    mov a, $42
+    cmp a, #$c9
     beq vendor_duet_verify_end
     call vendor_play
 vendor_duet_verify_end:
@@ -71,10 +70,15 @@ vendor_duet_keyon:
     mov a, $96
     beq vendor_single_keyon
     mov a, $9A
-    bne vendor_defer_onset
+    bne vendor_duet_peer_ready
     mov a, $40
     mov $98, a
-vendor_defer_onset:
+    mov $9B, #$04
+    ret
+vendor_duet_peer_ready:
+    mov a, $9B
+    or a, #$08
+    mov $9B, a
     ret
 vendor_single_keyon:
     mov $f2, #$5c
@@ -101,11 +105,19 @@ vendor_duet_duration_ready:
     mov $75, #$00
     mov $76, #$00
     mov $f2, #$5c
-    mov $f3, #$00
+    mov a, $9B
+    beq vendor_wait
+    .byte $48, $0C            ; EOR A,#$0C
+    mov $f3, a                ; Retain release for a voice that has a rest.
     mov $f2, #$4c
-    mov $f3, #$0C
+    mov a, $9B
+    mov $f3, a
     call vendor_count_note
+    mov a, $9B
+    cmp a, #$0C
+    bne vendor_duet_wait
     call vendor_count_note
+vendor_duet_wait:
     jmp vendor_wait
 
 vendor_count_note:
