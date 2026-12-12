@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Verify portable ROM startup and audible SOUND with the GBB diagnostic host."""
+"""Exercise portable firmware with the bounded GBB diagnostic host."""
 
 import argparse
 import hashlib
@@ -11,24 +11,37 @@ import subprocess
 import wave
 
 
+WRAM_MARKERS = {0x1820: 0xC3, 0xB110: 0xD2, 0xBFFF: 0x53, 0x1F110: 0xB4, 0x1FFFF: 0xA6}
+WRAM_EVENTS = [
+    (30, 'right'), (38, 'none'), (45, 'left'), (53, 'none'),
+    (60, 'up'), (68, 'none'), (75, 'down'), (100, 'none'),
+    (105, 'a'), (114, 'none'), (120, 'b'), (129, 'none'),
+    (135, 'select'), (164, 'none'), (170, 'start'), (180, 'none'),
+]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path, help='gameboy_snes_65c816_apu_trace executable')
     parser.add_argument('suite', type=Path, help='portable firmware build output')
     parser.add_argument('output', type=Path, help='fresh report directory')
+    parser.add_argument('--wram', action='store_true', help='exercise cartridge code and check WRAM markers')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    held = args.output / 'sound-input.txt'
-    held.write_text('GBB SGB input v1\n30 right\n58 none\n')
+    events = WRAM_EVENTS if args.wram else [(30, 'right'), (58, 'none')]
+    held = args.output / 'input.txt'
+    held.write_text('GBB SGB input v1\n' + ''.join(f'{frame} {button}\n' for frame, button in events))
     results = {}
     for model in ('sgb1', 'sgb2'):
         firmware = args.suite / f'{model}.program.rom'
-        output = args.output / f'{model}.wav'
+        output = args.output / f'{model}.{"wram" if args.wram else "wav"}'
+        cartridge = args.suite / ('wram-commands.gb' if args.wram else 'audio-commands.gb')
         command = [str(args.trace), str(firmware), str(args.suite / 'spc700.rom'),
-                   f'--sync-gb-{model}', str(args.suite / 'audio-commands.gb'),
-                   str(args.suite / f'{model}.boot.rom'), '--instruction-limit', '1150000',
+                   f'--sync-gb-{model}', str(cartridge), str(args.suite / f'{model}.boot.rom'),
+                   '--instruction-limit', '3100000' if args.wram else '1150000',
                    '--ppu-dma-timing', '--core-apu-engine', '--allow-unanchored-pcm',
-                   '--native-gb-input', '--input-script', str(held), '--pcm-output', str(output)]
+                   '--native-gb-input', '--input-script', str(held),
+                   '--host-wram-output' if args.wram else '--pcm-output', str(output)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
         log = result.stdout + result.stderr
         (args.output / f'{model}.log').write_text(log)
@@ -41,15 +54,27 @@ def main():
         if counters is None:
             raise RuntimeError(f'{model}: missing ICD2 or PCM observations')
         sounds, frames, nonzero = map(int, counters.groups())
+        results[model] = {
+            'firmware_sha256': hashlib.sha256(firmware.read_bytes()).hexdigest(),
+            'cartridge_sha256': hashlib.sha256(cartridge.read_bytes()).hexdigest(),
+            'gb_frames': frames,
+        }
+        if args.wram:
+            wram = output.read_bytes()
+            if len(wram) != 0x20000 or frames < 180:
+                raise ValueError(f'{model}: incomplete WRAM observation')
+            actual = {offset: wram[offset] for offset in WRAM_MARKERS}
+            if actual != WRAM_MARKERS:
+                raise ValueError(f'{model}: incorrect WRAM markers {actual}')
+            results[model]['wram_markers'] = {f'{0x7E0000 + offset:06X}': f'{value:02X}'
+                                             for offset, value in actual.items()}
+            continue
         if sounds != 1 or frames < 58 or nonzero < 1000:
             raise RuntimeError(f'{model}: expected one delivered SOUND and audible PCM, got {counters.groups()}')
         with wave.open(str(output), 'rb') as wav:
             if wav.getnchannels() != 2 or wav.getsampwidth() != 2 or wav.getnframes() < nonzero:
                 raise ValueError(f'{model}: invalid stereo PCM artifact')
-        results[model] = {
-            'firmware_sha256': hashlib.sha256(firmware.read_bytes()).hexdigest(),
-            'gb_frames': frames, 'sound_packets_delivered': sounds, 'nonzero_pcm_samples': nonzero,
-        }
+        results[model].update(sound_packets_delivered=sounds, nonzero_pcm_samples=nonzero)
     report = json.dumps(results, indent=2)
     (args.output / 'report.json').write_text(report + '\n')
     print(report)

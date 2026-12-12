@@ -341,6 +341,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x48: return 3 + m;
     case 0x5A: case 0xDA: return 3 + x;
     case 0x08: case 0x4B: case 0x8B: return 3;
+    case 0x0B: return 4;
     case 0x68: return 4 + m;
     case 0x7A: case 0xFA: return 4 + x;
     case 0x28: return 4;
@@ -1553,6 +1554,10 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
     case 0x08: push8(r_.p); break; // PHP
     case 0x4B: push8(r_.pb); break; // PHK
     case 0x8B: push8(r_.db); break; // PHB
+    case 0x0B: // PHD always pushes two bytes, high first.
+        push8(static_cast<std::uint8_t>(r_.d >> 8));
+        push8(static_cast<std::uint8_t>(r_.d));
+        break;
     case 0x28: r_.p = pop8(); set_index_width(); break; // PLP
     case 0x68: { // PLA
         const auto low = pop8();

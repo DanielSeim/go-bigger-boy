@@ -83,8 +83,10 @@ near_code_1:
 near_code_2:
     db $79
     command_address $00180B
-    db 1, $60                    ; RTS to the firmware.
-    ds 10, 0
+    db 6
+    db $A9, $C3, $8D, $20, $18  ; Write a marker in cartridge WRAM.
+    db $60                      ; RTS to the firmware.
+    ds 5, 0
 near_jump:
     db $91
     command_address $001800
@@ -123,10 +125,11 @@ unmask:
 
 far_code:
     db $AF, $FF, $FF, $7F        ; LDA $7FFFFF: require the last transfer byte.
-    db $C9, $A6, $D0, $0B       ; CMP #$A6 / BNE return
+    db $C9, $A6, $D0, $11       ; CMP #$A6 / BNE return
     db $9C, $21, $21             ; STZ $2121
     db $9C, $22, $21             ; Low byte of blue RGB555
     db $A9, $7C, $8D, $22, $21  ; High byte
+    db $A9, $B4, $8F, $10, $F1, $7F
     db $6B                      ; RTL to the firmware.
     ds $0FFF - (@ - far_code), 0
     db $A6
@@ -134,10 +137,11 @@ ASSERT @ - far_code == $1000
 
 mirror_code:
     db $AF, $FF, $BF, $7E        ; LDA $7EBFFF: verify the independent upload.
-    db $C9, $53, $D0, $0B
+    db $C9, $53, $D0, $11
     db $9C, $21, $21
     db $A9, $1F, $8D, $22, $21  ; Low byte of magenta RGB555
     db $A9, $7C, $8D, $22, $21
+    db $A9, $D2, $8F, $10, $B1, $7E
     db $6B
     ds $0FFF - (@ - mirror_code), 0
     db $53

@@ -105,6 +105,7 @@ int main(int argc, char** argv) {
     std::filesystem::path host_startup_path;
     std::filesystem::path input_script_path;
     std::filesystem::path pcm_output_path;
+    std::filesystem::path host_wram_path;
     std::filesystem::path core_apu_benchmark_path;
         std::filesystem::path sound_event_trace_path;
         std::filesystem::path apu_ram_output_path;
@@ -180,6 +181,9 @@ int main(int argc, char** argv) {
             } else if (option == "--pcm-output" &&
                        pcm_output_path.empty() && index + 1 < argc) {
                 pcm_output_path = argv[++index];
+            } else if (option == "--host-wram-output" &&
+                       host_wram_path.empty() && index + 1 < argc) {
+                host_wram_path = argv[++index];
             } else if (option == "--sound-event-trace-output" &&
                        sound_event_trace_path.empty() && index + 1 < argc) {
                 sound_event_trace_path = argv[++index];
@@ -236,6 +240,7 @@ int main(int argc, char** argv) {
                      "--sync-gb-sgb1 GB-ROM GB-BOOT|"
                      "--sync-gb-sgb2 GB-ROM GB-BOOT"
                      " [--input-script PATH] [--pcm-output WAV] [--instruction-limit N]"
+                     " [--host-wram-output BIN]"
                      " [--sound-event-trace-output CSV] [--voice-envelope-trace]"
                      " [--clocked-dsp]"
                      " [--core-apu-engine]"
@@ -1245,6 +1250,14 @@ int main(int argc, char** argv) {
                   << " after " << cpu.timing().clocks() << " master clocks"
                   << " (V=" << cpu.timing().line()
                   << " H=" << cpu.timing().horizontal_clock() << ")\n";
+        if (!host_wram_path.empty()) {
+            if (std::filesystem::exists(host_wram_path))
+                throw std::runtime_error("host WRAM output already exists");
+            std::ofstream output(host_wram_path, std::ios::binary);
+            for (std::size_t offset = 0; offset < 0x20000; ++offset)
+                output.put(static_cast<char>(cpu.debug_wram_byte(offset)));
+            if (!output) throw std::runtime_error("could not write host WRAM output");
+        }
         if (cycle_apu_sync) {
             const auto target = cpu.timing().clocks() * apu_clock_hz / 21'477'273ULL;
             std::cout << "APU rendezvous target=" << target

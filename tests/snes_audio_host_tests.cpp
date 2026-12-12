@@ -73,7 +73,7 @@ void test_program_mapping() {
 
 void test_portable_boot_instructions() {
     auto image = synthetic_program(0x40000, 0x20);
-    constexpr std::array<std::uint8_t, 34> program{
+    constexpr std::array<std::uint8_t, 43> program{
         0x18, 0xFB,                   // CLC / XCE: enter native mode.
         0xC2, 0x30,                   // REP #$30
         0xA9, 0x01, 0x00, 0x5B,       // LDA #$0001 / TCD
@@ -83,6 +83,9 @@ void test_portable_boot_instructions() {
         0x95, 0x24, 0x4B, 0xAB,       // STA $24,X / PHK / PLB
         0xA0, 0x17, 0x00, 0x18,       // LDY #$0017 / CLC
         0x79, 0x10, 0x00,             // ADC $0010,Y
+        0xA9, 0xEF, 0xBE, 0x5B,       // LDA #$BEEF / TCD
+        0xE2, 0x20, 0x0B, 0x2B,       // SEP #$20 / PHD / PLD
+        0x18,                         // CLC
     };
     std::copy(program.begin(), program.end(), image.begin() + 0x104);
     gameboy::SgbProgramRom rom(std::move(image));
@@ -100,6 +103,17 @@ void test_portable_boot_instructions() {
     check(cpu.debug_wram_byte(0x21) == 0xFE && cpu.debug_wram_byte(0x22) == 0x81 &&
               cpu.debug_wram_byte(0x27) == 0x5A && cpu.debug_wram_byte(0x28) == 0xA5,
           "direct-page index stores and indexed STA address native WRAM words");
+    const auto stack = cpu.registers().s;
+    for (unsigned step = 0; step < 6; ++step) {
+        if (cpu.step().error != gameboy::SnesHostCpu::Error::none) {
+            check(false, "PHD and PLD execute with an 8-bit accumulator");
+            return;
+        }
+    }
+    check(cpu.registers().d == 0xBEEF && cpu.registers().s == stack &&
+              cpu.debug_wram_byte(stack) == 0xBE &&
+              cpu.debug_wram_byte(stack - 1) == 0xEF,
+          "PHD and PLD use a 16-bit operand and preserve stack depth");
 }
 void test_apu_bus() {
     gameboy::SnesApuBus bus;

@@ -486,6 +486,14 @@ bound with no unresolved ICD access. This path required GBB to implement
 `TCD`, `PHK`, direct-page index stores, and indexed direct-page byte loads
 and stores in its bounded host.
 
+Run the same script with `--wram` and the `wram-markers` build to exercise
+cartridge code without a SNES picture. The authored GB witness writes a
+different marker from each of three uploaded programs. The GBB host
+checks those markers along with the final bytes of both 4 KiB transfers.
+All five bytes matched on both SGB models. This required implementing
+`PHD` in the GBB host. The fixture still passes the independent bsnes
+picture checks.
+
 ## RAM transfers and cartridge code
 
 `DATA_SND` writes 1–11 bytes to cartridge work RAM. `DATA_TRN` receives
