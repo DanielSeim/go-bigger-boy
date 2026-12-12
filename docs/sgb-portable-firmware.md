@@ -577,12 +577,14 @@ bank `$7F` and jump to `$7F:0103`. To replay, hold Right on GB frames
 last option emits at most 512 packet records. The input switch lets
 cartridge-owned controller writes reach the GB after scripted menu input.
 
-Arcade title-screen parity is still open. In bsnes the replacement
-remained on a black viewport after Arcade selection, while the
-matching private original reached the Arcade title. The ares SGB1 run
-also remained on a black viewport. GBB can observe the
-upload and handoff, and its bounded host does not render the standalone
-SNES program. Commercial captures and packet dumps remain local.
+The first compatibility build remained on a black viewport after Arcade
+selection in bsnes and ares. With the direct page and data bank fix
+below, bsnes reached the same native Arcade screens on both models.
+The initial Arcade copyright, Taito logo, title transition and final
+title each matched all 57,344 pixels against the private original at the
+same scripted capture point. The GBB host can observe the upload and
+handoff and has no standalone SNES renderer. Commercial captures and
+packet dumps remain local.
 
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently
@@ -599,6 +601,21 @@ In GBB, the same IPL change let the cartridge leave the initial audio wait
 and exposed the SPC700 `EI` opcode in its newly loaded program. GBB now
 supports `EI` and `DI` with three-cycle flag tests.
 [SPC700 instruction reference](https://snes.nesdev.org/wiki/SPC-700_instruction_set).
+
+The cartridge then switched direct page to `$1000` and requested another
+set of transfers. The compatibility entry points now establish their own
+direct page, bank and register widths before polling packets or capturing
+the screen and restore the caller's context on return. The GBB trace
+advanced from a zero opcode at `$7F:2000` to executed code at
+`$7F:224A`. Supporting the cartridge's SPC startup also required
+`DEC A`, `CMP A,!abs` and `MOV dp,dp` in GBB.
+
+The bounded GBB host can now deliver a VBlank NMI to cartridge code. The
+test checks the vector with IRQs masked and restores a pending interrupt
+into a separate host instance. The internal `GBBSHOST` snapshot format
+is version 4. Version 3 restores the current NMI input level and clears
+the pending edge, which was absent from that format.
+[SNES NMITIMEN and RDNMI behavior](https://snes.nesdev.org/wiki/MMIO_registers#NMITIMEN).
 
 ## Cartridge start-up checks
 

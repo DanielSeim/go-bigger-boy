@@ -67,6 +67,57 @@ void test_interrupt_enable_flag() {
           "DI clears only the I flag");
 }
 
+void test_decrement_accumulator() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{0xE8, 1, 0x80, 0x9C, 0x9C}; // MOV A,#1; SETC; DEC A twice.
+    bus.install_ipl(ipl);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported, "initialize DEC A fixture");
+    const auto to_zero = cpu.step();
+    check(to_zero.supported && to_zero.cycles == 2 && cpu.registers().a == 0 &&
+              (cpu.registers().psw & 0x83U) == 3,
+          "DEC A sets zero and preserves carry");
+    const auto wrap = cpu.step();
+    check(wrap.supported && wrap.cycles == 2 && cpu.registers().a == 0xFF &&
+              (cpu.registers().psw & 0x83U) == 0x81,
+          "DEC A wraps and updates the sign");
+}
+
+void test_compare_accumulator_absolute() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{0xE8, 0xAA, 0x65, 0x32, 0x10}; // MOV A,#$AA; CMP A,$1032.
+    bus.install_ipl(ipl);
+    bus.spc_write(0x1032, 0xAA);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported, "initialize absolute compare fixture");
+    const auto compared = cpu.step();
+    check(compared.supported && compared.cycles == 4 && cpu.registers().a == 0xAA &&
+              (cpu.registers().psw & 0x83U) == 3,
+          "CMP A,!abs compares all sixteen address bits and preserves A");
+}
+
+void test_move_direct_to_direct() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{0xFA, 0x32, 0x33}; // MOV $33,$32.
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0032, 0xA6);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    const auto flags = cpu.registers().psw;
+    for (unsigned clock = 0; clock < 4; ++clock) {
+        const auto result = cpu.clock();
+        check(result.instruction.supported && !result.completed && bus.spc_read(0x0033) == 0,
+              "MOV dp,dp leaves destination untouched before its write slot");
+    }
+    bus.spc_write(0x0032, 0x53);
+    const auto moved = cpu.clock();
+    check(moved.completed && moved.instruction.cycles == 5 &&
+              bus.spc_read(0x0033) == 0xA6 && cpu.registers().psw == flags,
+          "MOV dp,dp writes the latched byte without changing flags");
+}
+
 void test_resumable_bus() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1796,6 +1847,9 @@ void test_push_y() {
 
 int main() {
     test_interrupt_enable_flag();
+    test_decrement_accumulator();
+    test_compare_accumulator_absolute();
+    test_move_direct_to_direct();
     test_resumable_bus();
     test_half_bus();
     test_write_cycle_observation();

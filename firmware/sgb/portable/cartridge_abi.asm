@@ -13,17 +13,37 @@
 
 legacy_poll:
     php
-    rep #$10
+    phb
+    phd
+    rep #$30
+.a16
 .i16
+    lda #0
+    tcd
+    phk
+    plb
+    sep #$20
+.a8
     jsr receive_packet
+    pld
+    plb
     plp
 .i8
     rts
 
 legacy_capture:
     php
-    rep #$10
+    phb
+    phd
+    rep #$30
+.a16
 .i16
+    lda #0
+    tcd
+    phk
+    plb
+    sep #$20
+.a8
     inc legacy_capture_active
     ldx #WRAM_TRANSFER
     stx transfer_dest
@@ -57,6 +77,8 @@ clear_legacy_image:
 legacy_finish_capture:
     stz legacy_capture_active
     jsr clear_screen_transfer
+    pld
+    plb
     plp
 .i8
     rts

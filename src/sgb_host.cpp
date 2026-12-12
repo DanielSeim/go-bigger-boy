@@ -325,7 +325,9 @@ class SgbHostStateCodec {
     };
     struct Reader {
         save_state_format::Reader in;
-        explicit Reader(const std::vector<std::uint8_t>& state) : in(state,9,state.size()-17) {}
+        std::uint8_t version;
+        explicit Reader(const std::vector<std::uint8_t>& state)
+            : in(state,9,state.size()-17), version(state[8]) {}
         template<class... T> void operator()(T&... fields) { (value(fields), ...); }
         template<class T> void value(T& x) {
             if constexpr (std::is_same_v<T,bool>) x = in.boolean();
@@ -371,6 +373,14 @@ class SgbHostStateCodec {
           s.last_irq_clock_,s.irq_latched_,s.irq_defer_after_cli_,s.irq_entries_,s.open_bus_,
           s.latched_h_,s.latched_v_,s.h_counter_high_,s.v_counter_high_,s.nmi_was_enabled_,
           s.branch_taken_,s.branch_crossed_,s.indexed_extra_,s.error_,s.error_address_);
+        if constexpr (std::is_same_v<C,Reader>) {
+            if (c.version == 3) {
+                s.nmi_line_ = (s.interrupt_enable_ & 0x80U) != 0 && t.nmi_latched_;
+                s.nmi_pending_ = false;
+                return;
+            }
+        }
+        c(s.nmi_line_,s.nmi_pending_);
     }
     template<class C> static void icd(C& c, SgbIcdGbSource& s) {
         c(s.boot_image_,s.release_clock_,s.master_snapshot_,s.gb_cycles_,s.packets_completed_,
@@ -424,6 +434,7 @@ class SgbHostStateCodec {
            (c.r_.e && ((c.r_.p&0x30)!=0x30 || (c.r_.s&0xff00)!=0x100)) ||
            ((c.r_.e || (c.r_.p&0x10)) && (c.r_.x>255 || c.r_.y>255)) ||
            c.last_irq_clock_>t.clocks_ || c.irq_h_target_>511 || c.irq_v_target_>511 ||
+           c.nmi_line_ != ((c.interrupt_enable_ & 0x80U) != 0 && t.nmi_latched_) ||
            !i.native_gb_input_ || i.audible_sound_substitution_ || i.model_!=cfg.model || i.boot_image_!=cfg.gb_boot_rom ||
            (i.divider_!=4 && i.divider_!=5 && i.divider_!=7 && i.divider_!=9) ||
            i.release_clock_>t.clocks_ || i.master_snapshot_>t.clocks_ || i.bit_count_>128 ||
@@ -481,7 +492,7 @@ class SgbHostStateCodec {
 public:
     static std::vector<std::uint8_t> save(const SgbHost& host) {
         Writer w; const std::array<std::uint8_t,8> signature{'G','B','B','S','H','O','S','T'};
-        w.out.bytes(signature.data(),signature.size()); w.out.u8(3);
+        w.out.bytes(signature.data(),signature.size()); w.out.u8(4);
         auto id=identity(host.config_); w(id);
         auto& s=*host.impl_; components(w,s);
         auto apu=s.apu.save_state(), gb=s.icd.gb_->save_state(); w(apu,gb);
@@ -492,7 +503,8 @@ public:
     static bool load(SgbHost& host,const std::vector<std::uint8_t>& state) noexcept {
         try {
             if(state.size()<25 || state.size()>limit ||
-               std::memcmp(state.data(),"GBBSHOST",8)!=0 || state[8]!=3) return false;
+               std::memcmp(state.data(),"GBBSHOST",8)!=0 ||
+               (state[8]!=3 && state[8]!=4)) return false;
             save_state_format::Reader tail(state,state.size()-8,8);
             if(tail.u64()!=hash(state.data(),state.size()-8)) return false;
             Reader r(state); std::uint64_t id{}; r(id);

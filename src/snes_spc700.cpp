@@ -21,7 +21,7 @@ unsigned SnesSpc700::write_cycle_offset() const noexcept {
     case 0x0B: case 0x2B: case 0x4B: case 0x6B: case 0x8B: case 0xAB:
     case 0xC4: case 0xC6: case 0xD8: case 0xCB: case 0xAF: case 0x6E:
         return 4;
-    case 0x18: case 0x38: case 0x98: case 0x8F: case 0xD4:
+    case 0x18: case 0x38: case 0x98: case 0x8F: case 0xD4: case 0xFA:
     case 0x9B: case 0xBB: case 0xC5: case 0xC9: case 0xCC:
     case 0x4C: case 0x8C: return 5;
     case 0x09: case 0x0E: case 0x4E: case 0xD5: case 0xD6: return 6;
@@ -177,7 +177,7 @@ void SnesSpc700::begin_bus_instruction() noexcept {
     case 0xA0: case 0xC0:
     case 0x7D: case 0xBD: case 0xDD: case 0xFD: case 0x5D:
     case 0x1C: case 0x5C: case 0x7C: case 0x9F: case 0xCF: case 0x9E:
-    case 0x1D: case 0x3D: case 0xBC: case 0xFC: case 0xDC:
+    case 0x1D: case 0x3D: case 0x9C: case 0xBC: case 0xFC: case 0xDC:
     case 0xC6: case 0xE6: case 0xAF:
     case 0x2D: case 0x4D: case 0x6D:
     case 0xAE: case 0xCE: case 0xEE: case 0x6F:
@@ -763,16 +763,17 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     case 0x1D: --registers_.x; set_nz8(registers_.x); cycles = 2; break;
     case 0x3D: ++registers_.x; set_nz8(registers_.x); cycles = 2; break;
     case 0xBC: ++registers_.a; set_nz8(registers_.a); cycles = 2; break;
+    case 0x9C: --registers_.a; set_nz8(registers_.a); cycles = 2; break;
     case 0xC8: compare(registers_.x, fetch()); cycles = 2; break; // CMP X,#imm
     case 0x68: compare(registers_.a, fetch()); cycles = 2; break; // CMP A,#imm
-    case 0x75: { // CMP A,!abs+X
+    case 0x65: case 0x75: { // CMP A,!abs / !abs+X
         const auto low = fetch();
         const auto high = fetch();
         const auto address = static_cast<std::uint16_t>(
             low | (static_cast<unsigned>(high) << 8));
-        compare(registers_.a, read_memory(static_cast<std::uint16_t>(
-            address + registers_.x)));
-        cycles = 5;
+        const auto index = opcode == 0x75 ? registers_.x : 0;
+        compare(registers_.a, read_memory(static_cast<std::uint16_t>(address + index)));
+        cycles = opcode == 0x75 ? 5 : 4;
         break;
     }
     case 0xAD: compare(registers_.y, fetch()); cycles = 2; break; // CMP Y,#imm
@@ -944,6 +945,14 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
             registers_.pc = static_cast<std::uint16_t>(
                 registers_.pc + displacement);
         cycles = take ? 8 : 6;
+        break;
+    }
+    case 0xFA: { // MOV dp,dp: fetch source, read it, then fetch the destination.
+        const auto source = fetch();
+        const auto value = read_direct(source);
+        const auto destination = fetch();
+        write_direct(destination, value);
+        cycles = 5;
         break;
     }
     case 0x8F: {

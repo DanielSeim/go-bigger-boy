@@ -194,6 +194,7 @@ void SnesHostCpu::synchronize_apu() noexcept {
 }
 
 void SnesHostCpu::update_irq() noexcept {
+    sample_nmi();
     const auto now = timing_.clocks();
     const auto mode = interrupt_enable_ & 0x30U;
     if (mode == 0 || irq_v_target_ >= 262) {
@@ -229,6 +230,12 @@ void SnesHostCpu::update_irq() noexcept {
         if (previous > last_irq_clock_ && previous <= now) irq_latched_ = true;
     }
     last_irq_clock_ = now;
+}
+
+void SnesHostCpu::sample_nmi() noexcept {
+    const bool line = (interrupt_enable_ & 0x80U) != 0 && timing_.vblank_flag();
+    nmi_pending_ |= line && !nmi_line_;
+    nmi_line_ = line;
 }
 
 void SnesHostCpu::service_ppu_dma(unsigned resumed_bus_clocks) noexcept {
@@ -299,7 +306,7 @@ unsigned SnesHostCpu::instruction_cycles(
     const unsigned x = index8 ? 0U : 1U;
     const unsigned dp = (r_.d & 0xFFU) == 0 ? 0U : 1U;
     switch (opcode) {
-    case 0x18: case 0x38: case 0x58: case 0x78: case 0xD8: case 0xFB:
+    case 0x18: case 0x38: case 0x58: case 0x78: case 0xD8: case 0xEA: case 0xFB:
     case 0x5B: case 0x9A: case 0xE8: case 0xC8: case 0xCA: case 0x88:
     case 0x0A: case 0x1A: case 0x3A: case 0x4A: case 0x6A:
     case 0x98: case 0xA8:
@@ -312,12 +319,12 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0xA0: case 0xA2: case 0xC0: case 0xE0: return 2 + x;
     case 0xAC: return 4 + x;
     case 0x8C: case 0x8E: case 0xAE: return 4 + x;
-    case 0x0D: case 0x2D: case 0x8D: case 0x9C: case 0xAD: case 0xCD:
+    case 0x0D: case 0x2D: case 0x4D: case 0x8D: case 0x9C: case 0xAD: case 0xCD:
     case 0x6D: case 0xED:
         return 4 + m;
     case 0x19: case 0x79: case 0x7D: case 0xB9: case 0xBD: case 0xD9: case 0xDD:
         return 4 + m + (indexed_extra_ ? 1U : 0U);
-    case 0xBC: return 4 + x + (indexed_extra_ ? 1U : 0U);
+    case 0xBC: case 0xBE: return 4 + x + (indexed_extra_ ? 1U : 0U);
     case 0x11: case 0xB1:
         return 5 + m + dp + (indexed_extra_ ? 1U : 0U);
     case 0x17: case 0x97: case 0xB7: return 6 + m + dp;
@@ -424,7 +431,11 @@ std::uint8_t SnesHostCpu::read8_raw(const std::uint8_t bank,
         v_counter_high_ = false;
         return timing_.stat78();
     }
-    if (system_bank && address == 0x4210) return timing_.rdnmi();
+    if (system_bank && address == 0x4210) {
+        const auto value = timing_.rdnmi();
+        sample_nmi();
+        return value;
+    }
     if (system_bank && address == 0x4016 && (timing_.hvbjoy() & 1U) == 0)
         return 0; // No controller attached: both data lines are low.
     if (system_bank && address == 0x4017 && (timing_.hvbjoy() & 1U) == 0)
@@ -657,6 +668,7 @@ void SnesHostCpu::write8(const std::uint8_t bank,
     }
     if (system_bank && address == 0x4200) {
         interrupt_enable_ = value;
+        sample_nmi();
         irq_cache_valid_ = false;
         last_irq_clock_ = timing_.clocks();
         if ((value & 0x30U) == 0) irq_latched_ = false;
@@ -799,15 +811,28 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
     bus_accesses_ = 0;
     const bool defer_irq = irq_defer_after_cli_;
     irq_defer_after_cli_ = false;
-    if (irq_latched_ && (r_.p & irq_disable) == 0 && !defer_irq) {
+    const bool nmi = nmi_pending_;
+    if (nmi || (irq_latched_ && (r_.p & irq_disable) == 0 && !defer_irq)) {
+        nmi_pending_ = false;
+        if (nmi) {
+            // NMI has two pre-stack cycles and pushes the next instruction
+            // address. The discarded fetch leaves PC unchanged.
+            (void)read8(r_.pb, r_.pc);
+            timing_.cpu_cycle(6);
+            ++cpu_cycles_;
+            update_irq();
+            synchronize_apu();
+        }
         if (!r_.e) push8(r_.pb);
         push8(static_cast<std::uint8_t>(r_.pc >> 8));
         push8(static_cast<std::uint8_t>(r_.pc));
         push8(r_.p);
         r_.p = static_cast<std::uint8_t>((r_.p | irq_disable) & ~decimal);
         r_.pb = 0;
-        r_.pc = read16(0, r_.e ? 0xFFFE : 0xFFEE);
-        ++irq_entries_;
+        const std::uint16_t vector = nmi ? (r_.e ? 0xFFFA : 0xFFEA) :
+                                          (r_.e ? 0xFFFE : 0xFFEE);
+        r_.pc = read16(0, vector);
+        if (!nmi) ++irq_entries_;
         if (error_ != Error::none)
             return {error_, 0, r_.pb, r_.pc, error_address_};
         bus_accesses_ = 0;
@@ -825,6 +850,7 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
     if (error_ != Error::none)
         return {error_, opcode, bank, pc, error_address_};
     switch (opcode) {
+    case 0xEA: break; // NOP
     case 0x18: r_.p &= static_cast<std::uint8_t>(~carry); break; // CLC
     case 0x38: r_.p |= carry; break; // SEC
     case 0x58: r_.p &= static_cast<std::uint8_t>(~irq_disable);
@@ -873,14 +899,17 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         }
         break;
     }
-    case 0x49: { // EOR #imm
-        if (accumulator_8()) {
-            r_.a = static_cast<std::uint16_t>(r_.a ^ fetch8());
-            set_nz8(static_cast<std::uint8_t>(r_.a));
+    case 0x49: case 0x4D: { // EOR #imm / abs
+        std::uint16_t value;
+        if (opcode == 0x49) {
+            value = memory8 ? fetch8() : fetch16();
         } else {
-            r_.a ^= fetch16();
-            set_nz16(r_.a);
+            const auto address = fetch16();
+            value = memory8 ? read8(r_.db, address) : read16(r_.db, address);
         }
+        r_.a ^= value;
+        if (memory8) set_nz8(static_cast<std::uint8_t>(r_.a));
+        else set_nz16(r_.a);
         break;
     }
     case 0x0D: { // ORA abs
@@ -1172,8 +1201,11 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         else write16(r_.db, address, r_.x);
         break;
     }
-    case 0xAE: { // LDX abs
-        const auto address = fetch16();
+    case 0xAE: case 0xBE: { // LDX abs / abs,Y
+        const auto base = fetch16();
+        const auto address = static_cast<std::uint16_t>(base + (opcode == 0xBE ? r_.y : 0));
+        if (opcode == 0xBE)
+            indexed_extra_ = !index_8() || ((base ^ address) & 0xFF00U) != 0;
         r_.x = index_8() ? read8(r_.db, address) : read16(r_.db, address);
         if (index_8()) set_nz8(static_cast<std::uint8_t>(r_.x));
         else set_nz16(r_.x);

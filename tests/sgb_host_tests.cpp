@@ -273,6 +273,26 @@ void checksum(std::vector<std::uint8_t>& state) {
     for(std::size_t n=0;n<state.size()-8;++n) { h^=state[n]; h*=1099511628211ULL; }
     for(unsigned n=0;n<8;++n) state[state.size()-8+n]=static_cast<std::uint8_t>(h>>(n*8));
 }
+void vblank_nmi_replay() {
+    auto cfg = config();
+    const std::uint8_t main[]{0x78,0xa9,0x80,0x8d,0,0x42,0x80,0xfe};
+    const std::uint8_t handler[]{0xee,0x20,0,0x40};
+    std::copy(std::begin(main),std::end(main),cfg.program_rom.begin()+0x104);
+    std::copy(std::begin(handler),std::end(handler),cfg.program_rom.begin()+0x200);
+    cfg.program_rom[0x7ffa]=0; cfg.program_rom[0x7ffb]=0x82;
+    Host first(cfg), restored(cfg);
+    while(!first.cpu().timing().vblank_flag()) {
+        if(!first.step()) { check(false,"NMI fixture reaches VBlank"); return; }
+        (void)drain(first);
+    }
+    const auto pending=first.save_state();
+    check(restored.load_state(pending),"pending NMI state loads in a fresh host");
+    for(unsigned n=0;n<12;++n)
+        check(first.step() && restored.step(),"both hosts execute NMI and RTI");
+    check(first.cpu().debug_wram_byte(0x20)==1 &&
+              first.save_state()==restored.save_state(),
+          "VBlank NMI is delivered once and replay is byte exact");
+}
 void snapshots(bool combined=false, unsigned rate=48000) {
     for(auto model:{gameboy::HardwareModel::sgb,gameboy::HardwareModel::sgb2}) {
         auto cfg=config(model); cfg.combined_audio=combined; cfg.output_hz=rate;
@@ -667,6 +687,7 @@ void batch_fault_phase_oracle() {
 }
 }
 int main() {
+    vblank_nmi_replay();
     clocked_lcd_rows();
     lcd_sink_batch_oracle();
     cold_gb_reset();

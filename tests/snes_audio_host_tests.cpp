@@ -73,7 +73,7 @@ void test_program_mapping() {
 
 void test_portable_boot_instructions() {
     auto image = synthetic_program(0x40000, 0x20);
-    constexpr std::array<std::uint8_t, 59> program{
+    constexpr std::array<std::uint8_t, 69> program{
         0x18, 0xFB,                   // CLC / XCE: enter native mode.
         0xC2, 0x30,                   // REP #$30
         0xA9, 0x01, 0x00, 0x5B,       // LDA #$0001 / TCD
@@ -91,6 +91,10 @@ void test_portable_boot_instructions() {
         0xA2, 0x00, 0x81,             // LDX #$8100
         0xA0, 0x5A, 0xA5,             // LDY #$A55A
         0xE4, 0x20, 0xC4, 0x22,       // CPX $20 / CPY $22
+        0xA0, 0x23, 0x00,             // LDY #$0023
+        0xBE, 0x00, 0x00,             // LDX $0000,Y
+        0xEA,                         // NOP
+        0x4D, 0x23, 0x00,             // EOR $0023
     };
     std::copy(program.begin(), program.end(), image.begin() + 0x104);
     gameboy::SgbProgramRom rom(std::move(image));
@@ -126,6 +130,18 @@ void test_portable_boot_instructions() {
     check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
               (cpu.registers().p & 0x83U) == 0x03,
           "CPY direct page compares the native index width");
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.registers().x == 0xA55A,
+          "LDX absolute,Y reads a 16-bit index when X is clear");
+    const auto pc = cpu.registers().pc;
+    const auto clocks = cpu.timing().clocks();
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.registers().pc == pc + 1 && cpu.timing().clocks() == clocks + 14,
+          "NOP advances one opcode and one internal cycle");
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.registers().a == 0xA55B,
+          "EOR absolute uses a full accumulator-width operand");
 }
 void test_apu_bus() {
     gameboy::SnesApuBus bus;
@@ -208,6 +224,33 @@ void test_apu_bus() {
     check(bus.has_ipl() && bus.spc_read(0xFFC0) == 0xA9 &&
               bus.host_read_port(0) == 0 && bus.dsp_register(0x0C) == 0,
           "reset clears runtime state without discarding supplied IPL image");
+}
+
+void test_vblank_nmi() {
+    auto image = synthetic_program(0x40000, 0x20);
+    constexpr std::array<std::uint8_t, 9> wait{
+        0x78, 0xA9, 0x80, 0x8D, 0x00, 0x42, 0x80, 0xFE, 0xEA};
+    constexpr std::array<std::uint8_t, 8> handler{
+        0xAD, 0x10, 0x42, 0x85, 0x40, 0xE6, 0x41, 0x40};
+    std::copy(wait.begin(), wait.end(), image.begin() + 0x104);
+    std::copy(handler.begin(), handler.end(), image.begin() + 0x200);
+    image[0x7FFA] = 0x00;
+    image[0x7FFB] = 0x82;
+    gameboy::SgbProgramRom rom(std::move(image));
+    gameboy::SnesApuBus apu;
+    gameboy::SnesHostCpu cpu(rom, apu);
+    const auto run_until = [&](unsigned count) {
+        while (cpu.timing().frames() < count) {
+            if (cpu.step().error != gameboy::SnesHostCpu::Error::none) return false;
+        }
+        return true;
+    };
+    check(run_until(1) && cpu.debug_wram_byte(0x40) == 0x82 &&
+              cpu.debug_wram_byte(0x41) == 1 && cpu.registers().s == 0x01FF &&
+              cpu.registers().pc == 0x810A,
+          "VBlank NMI vectors through $FFFA despite SEI and returns to interrupted PC");
+    check(run_until(2) && cpu.debug_wram_byte(0x41) == 2,
+          "One NMI is delivered per VBlank while enabled");
 }
 
 void test_spc_physical_ram_observer() {
@@ -419,6 +462,7 @@ void test_local_programs(const int argc, char** argv) {
 int main(const int argc, char** argv) {
     test_program_mapping();
     test_portable_boot_instructions();
+    test_vblank_nmi();
     test_apu_bus();
     test_spc_physical_ram_observer();
     test_dsp_register_publication();

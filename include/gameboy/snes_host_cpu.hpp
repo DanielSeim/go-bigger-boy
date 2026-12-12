@@ -33,6 +33,7 @@ public:
     [[nodiscard]] std::uint8_t hvbjoy() const noexcept;
     [[nodiscard]] std::uint8_t stat78() noexcept;
     [[nodiscard]] std::uint8_t rdnmi() noexcept;
+    [[nodiscard]] bool vblank_flag() const noexcept { return nmi_latched_; }
     void write_autojoy(std::uint8_t value) noexcept {
         autojoy_enabled_ = (value & 1U) != 0;
     }
@@ -228,6 +229,7 @@ private:
                                                bool branch_crossed) const noexcept;
     void synchronize_apu() noexcept;
     void update_irq() noexcept;
+    void sample_nmi() noexcept;
     void service_ppu_dma(unsigned resumed_bus_clocks) noexcept;
     void rmw_dummy(std::uint8_t bank, std::uint16_t address, std::uint8_t old) noexcept;
 
@@ -295,6 +297,8 @@ private:
     bool h_counter_high_{};
     bool v_counter_high_{};
     bool nmi_was_enabled_{};
+    bool nmi_line_{};
+    bool nmi_pending_{};
     bool branch_taken_{};
     bool branch_crossed_{};
     bool indexed_extra_{};
