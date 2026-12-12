@@ -23,7 +23,8 @@ BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'back
                 'cancel-freeze', 'replace-map')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
-                'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb'}
+                'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
+                'multiplayer': 'multiplayer.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -37,6 +38,7 @@ ENV_GET_CORE_ASSETS_DIRECTORY = 30
 ENV_GET_SAVE_DIRECTORY = 31
 ENV_SET_SUBSYSTEM_INFO = 34
 DEVICE_JOYPAD = 1
+DEVICE_MULTITAP = 257
 XRGB8888 = 1
 
 
@@ -63,7 +65,7 @@ class Subsystem(C.Structure):
                 ('roms', C.POINTER(SubsystemRom)), ('num_roms', C.c_uint), ('id', C.c_uint)]
 
 
-def expected_frame(boot_model, pressed=None, *, command_fixture=False, changed=False):
+def expected_frame(boot_model, pressed=None, *, command_fixture=False, changed=False, players=None):
     expected = bytearray(WIDTH * HEIGHT)
     pressed_column = tuple(BUTTONS).index(pressed) if pressed else None
     for row in range(18):
@@ -71,6 +73,11 @@ def expected_frame(boot_model, pressed=None, *, command_fixture=False, changed=F
             color = (row + column * 3) & 3
             if row == column == 0:
                 color = boot_model
+            elif players is not None and 1 <= row <= 4 and column <= len(BUTTONS):
+                keys = players[row - 1] if row <= len(players) else ()
+                color = 2 if column == len(BUTTONS) and row <= len(players) else 0
+                if column < len(BUTTONS) and tuple(BUTTONS)[column] in keys:
+                    color = 3
             elif not command_fixture and row == 1 and column < len(BUTTONS):
                 color = 3 if column == pressed_column else 0
             elif changed and (row, column) == (2, 1):
@@ -81,14 +88,14 @@ def expected_frame(boot_model, pressed=None, *, command_fixture=False, changed=F
     return expected
 
 
-def verify_frame(frame, boot_model, pressed=None, *, command_fixture=False):
+def verify_frame(frame, boot_model, pressed=None, *, command_fixture=False, players=None):
     """Check every pixel while allowing different cores' RGB color conversion."""
     colors = sorted(set(frame), reverse=True)
     if len(frame) != WIDTH * HEIGHT or len(colors) != 4:
         raise ValueError(f'expected a 256x224 four-shade frame, got {len(frame)} pixels and {len(colors)} shades')
     shade = bytes.maketrans(bytes(colors), bytes(range(4)))
     actual = frame.translate(shade)
-    expected = expected_frame(boot_model, pressed, command_fixture=command_fixture)
+    expected = expected_frame(boot_model, pressed, command_fixture=command_fixture, players=players)
     if actual != expected:
         first = next(i for i, pixel in enumerate(actual) if pixel != expected[i])
         raise ValueError(f'{pressed or "idle"}: pixel ({first % WIDTH},{first // WIDTH}) '
@@ -282,7 +289,7 @@ def verify_rgb(rgb, expected, step):
                              f'has RGB {tuple(rgb[offset:offset+3])}, expected {tuple(expected[offset:offset+3])}')
 
 
-def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None):
+def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None, players=None):
     if witness == 'borders' and step:
         verify_border_frame(rgb, boot_model, step)
         return
@@ -300,10 +307,10 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
         return
     if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
         raise ValueError('framebuffer was not grayscale')
-    verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport')
+    verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport', players=players)
 
 
-def add_witness_options(parser):
+def add_witness_options(parser, *, multiplayer=False):
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--commands', action='store_const', const='commands', dest='witness',
                            help='run the palette and mask command witness')
@@ -315,6 +322,9 @@ def add_witness_options(parser):
                            dest='witness', help='run the attribute file transfer witness')
     selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
                            help='run the game border transfer witness')
+    if multiplayer:
+        selection.add_argument('--multiplayer', action='store_const', const='multiplayer', dest='witness',
+                               help='exercise controller routing with and without a port 2 multitap')
     parser.set_defaults(witness='viewport')
 
 
@@ -337,7 +347,7 @@ class Harness:
         self.subsystem = None
         self.pixel_format = None
         self.video_frame = None
-        self.button = None
+        self.pressed = set()
         self.callbacks = []
         # A frontend may supply a no-op logger. Libretro log arguments are C
         # varargs, so this callback consumes only the fixed argument prefix.
@@ -385,7 +395,7 @@ class Harness:
         return False
 
     def input(self, port, device, index, button):
-        return int(port == index == 0 and device == DEVICE_JOYPAD and button == self.button)
+        return int(index == 0 and device == DEVICE_JOYPAD and (port, button) in self.pressed)
 
     def video(self, data, width, height, pitch):
         if data:
@@ -403,8 +413,11 @@ class Harness:
             raise RuntimeError('core rejected the supplied SGB subsystem content')
         self.core.retro_set_controller_port_device(0, DEVICE_JOYPAD)
 
-    def exercise(self, output, boot_model, name, frames, button=None, *, witness='viewport', step=None):
-        self.button = BUTTONS[button] if button else None
+    def exercise(self, output, boot_model, name, frames, button=None, *,
+                 witness='viewport', step=None, pads=(), players=None):
+        self.pressed = {(player, BUTTONS[key]) for player, keys in enumerate(pads) for key in keys}
+        if button:
+            self.pressed.add((0, BUTTONS[button]))
         for _ in range(frames):
             self.core.retro_run()
         if self.pixel_format != XRGB8888 or self.video_frame is None:
@@ -418,7 +431,47 @@ class Harness:
                 pixel = int.from_bytes(data[offset:offset+4], sys.byteorder)
                 rgb.extend(((pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255))
         (output / f'{name}.ppm').write_bytes(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode() + rgb)
-        verify_picture(rgb, boot_model, button, witness=witness, step=step)
+        verify_picture(rgb, boot_model, button, witness=witness, step=step, players=players)
+
+
+def exercise_multiplayer(harness, output, boot_model):
+    observed = []
+    for tap in (False, True):
+        harness.core.retro_set_controller_port_device(1, DEVICE_MULTITAP if tap else DEVICE_JOYPAD)
+        harness.core.retro_reset()
+        ident = 'tap' if tap else 'direct'
+
+        def capture(name, players, pads=(), frames=36):
+            harness.exercise(output, boot_model, f'{ident}-{name}', frames,
+                             witness='multiplayer', pads=pads, players=players)
+            observed.append(f'{ident}-{name}')
+
+        capture('cold', ((),), frames=150)
+        capture('single', (('a',),), (('a',), ('a',), ('up',), ('down',)))
+        capture('two', (('right',), ('a',)), (('right',), ('a',), ('left',), ('up',)))
+        capture('two-release', ((), ()))
+        extra = (('right', 'b'), ('down', 'a')) if tap else ((), ())
+        four = (('left',), ('left',)) + extra
+        capture('four', four, (('left',), ('left',), ('right', 'b'), ('down', 'a')))
+        capture('four-release', ((), (), (), ()))
+        capture('reserved', (('down',), (), (), ()), (('down',),))
+        capture('back-to-one', (('up',),), (('up',), ('left',), ('right',), ('down',)))
+        harness.core.retro_reset()
+        capture('reset', ((),), frames=150)
+    return observed
+
+
+def exercise_display(harness, output, boot_model, witness):
+    harness.exercise(output, boot_model, 'cold', 150, witness=witness)
+    for button, step in witness_steps(witness):
+        pressed_frames = 32 if witness in ('viewport', 'commands') else 60
+        harness.exercise(output, boot_model, button, pressed_frames, button, witness=witness, step=step)
+        harness.exercise(output, boot_model, f'{button}-released', 20, witness=witness, step=step)
+    harness.core.retro_reset()
+    harness.exercise(output, boot_model, 'reset', 150, witness=witness)
+    if witness in ('transfers', 'attribute-files'):
+        harness.exercise(output, boot_model, 'reset-uninitialized-store', 60, 'right',
+                         witness=witness, step='before-transfer')
 
 
 def main():
@@ -427,7 +480,7 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
-    add_witness_options(parser)
+    add_witness_options(parser, multiplayer=True)
     args = parser.parse_args()
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -444,21 +497,11 @@ def main():
     try:
         harness.load(firmware, cartridge)
         try:
-            harness.exercise(output, boot_model, 'cold', 150, witness=args.witness)
-            for button, step in witness_steps(args.witness):
-                pressed_frames = 32 if args.witness in ('viewport', 'commands') else 60
-                harness.exercise(output, boot_model, button, pressed_frames, button,
-                                 witness=args.witness, step=step)
-                harness.exercise(output, boot_model, f'{button}-released', 20,
-                                 witness=args.witness, step=step)
-            harness.core.retro_reset()
-            harness.exercise(output, boot_model, 'reset', 150, witness=args.witness)
-            if args.witness == 'transfers':
-                harness.exercise(output, boot_model, 'reset-palette-set', 60, 'right',
-                                 witness=args.witness, step='before-transfer')
-            elif args.witness == 'attribute-files':
-                harness.exercise(output, boot_model, 'reset-attribute-set', 60, 'right',
-                                 witness=args.witness, step='before-transfer')
+            if args.witness == 'multiplayer':
+                multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
+            else:
+                multiplayer_steps = []
+                exercise_display(harness, output, boot_model, args.witness)
         finally:
             harness.core.retro_unload_game()
     finally:
@@ -470,6 +513,7 @@ def main():
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
         'buttons_pressed_and_released': list(BUTTONS) if args.witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step], 'reset': 'pass',
+        'multiplayer_steps': multiplayer_steps,
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.core, firmware, cartridge)},
     }

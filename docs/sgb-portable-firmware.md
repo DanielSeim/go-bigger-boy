@@ -334,14 +334,44 @@ IPL retained their prior hashes. All eight selected GBB firmware tests passed.
 | `sgb2.sfc` | `8454800bad28185f6e77baafec142ddc218d038918047bda0416b5e16340da8c` |
 | `border-commands.gb` | `cbcd68d00bec20748a348ff4673a3ef916b6ba41f731b7460b627582db22cbab` |
 
+## Multiplayer controller routing
+
+`MLT_REQ` selects one, two or four players through ICD2 register `$6003`.
+The original clock divider and run state are preserved. The SNES port 1 pad
+is player 1. In two-player mode SNES port 2 can use a standard pad or the first
+slot of a multitap. For four players, connect a multitap to SNES port 2 and
+use its first three slots. The firmware reads the first two tap inputs from
+the SNES autoread registers and clocks the third on the serial port.
+Without a multitap, player positions 3 and 4 report released buttons.
+[ICD2 controller registers](https://gbdev.gg8.se/wiki/articles/ICD2) ·
+[SNES multitap protocol](https://wiki.superfamicom.org/controllers#multi-tap-mp5).
+
+Build the suite with `python3 scripts/build_sgb_portable.py build-sgb-portable/multiplayer`.
+Use the Libretro checker with `--multiplayer` and a fresh output directory.
+The owned cartridge draws eight button markers and a JOYP ID marker for each
+player. The checker exercises one, two and four-player modes with a direct
+pad and with a multitap on port 2. It also checks simultaneous held buttons,
+release, the unused controller request value, and reset.
+
+The previous firmware failed at the two-player step because it did not
+forward port 2. A 65C816 width conversion discovered during integration
+also affected the controller translation table, so the viewport fixture
+was rerun for both models in both emulators.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `9f58a4b43bb21bd51475d969e3b9a592c399f3db9dca19cb0ef4cb5816994177` |
+| `sgb2.sfc` | `fb7f3fa68c234d423ab7ad1f4e769324cad4d56fb9b0438d9964f19c5979342a` |
+| `multiplayer.gb` | `2298377b7d77e5f4da7ae222942f38616533c9dff1743f38df94ade4e45e9e62` |
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
 reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
-one controller, direct display commands, stored palettes and attribute files,
-and game-supplied borders. Menus, cartridge validation, multiplayer, audio, link
+up to four controllers, direct display commands, stored palettes and
+attribute files, and game-supplied borders. Menus, cartridge validation, audio, link
 features and executable transfers remain to be implemented or verified.
 
 The next step is original menus and controller routing, then integration of

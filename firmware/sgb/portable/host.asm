@@ -28,11 +28,16 @@ TSW     = $212F
 CGWSEL  = $2130
 CGADSUB = $2131
 SETINI  = $2133
+JOYSER0 = $4016
+JOYSER1 = $4017
 NMITIMEN = $4200
+WRIO     = $4201
 MDMAEN  = $420B
 HDMAEN  = $420C
 HVBJOY  = $4212
 JOY1    = $4218
+JOY2    = $421A
+JOY4    = $421E
 DMAP    = $4300
 BBAD    = $4301
 A1T     = $4302
@@ -101,6 +106,10 @@ border_active = $CA
 border_phase = $CB             ; Four tile uploads, then one map/palette upload
 border_tile_base = $CC         ; BG12NBA value of the next tile set
 border_chr_dirty = $CD
+controller_mode = $CE          ; ICD2 mode bits, with run and divider separate
+fourth_pad = $D0               ; Word assembled from the multitap serial line
+pad_buttons = $D2              ; Raw SNES buttons with B in bit 15
+multitap_present = $D4
 
 attr_x       = $10
 attr_y       = $11
@@ -149,8 +158,7 @@ reset:
     stz NMITIMEN
     stz HDMAEN
     stz ICD_RUN
-    lda #$FF
-    sta PAD1
+    jsr reset_controllers
     stz frame_ready
     stz in_vblank
     stz mask_mode
@@ -325,7 +333,7 @@ controller:
     lda HVBJOY
     and #1
     bne controller
-    jsr forward_pad
+    jsr forward_pads
     lda attribute_pending
     beq continue_poll
     stz attribute_pending
@@ -453,45 +461,6 @@ black_tile_line:
     bne black_tile_line
     rts
 
-forward_pad:
-    rep #$20
-.a16
-    lda JOY1
-    and #$0F00
-    xba
-    tax
-    sep #$20
-.a8
-    lda directions,x
-    sta pad
-    lda JOY1+1
-    and #$20                  ; Select into ICD bit 6
-    asl a
-    ora pad
-    sta pad
-    lda JOY1+1
-    and #$10                  ; Start into ICD bit 7
-    asl a
-    asl a
-    asl a
-    ora pad
-    sta pad
-    lda JOY1+1
-    and #$80                  ; SNES B into ICD bit 5
-    lsr a
-    lsr a
-    ora pad
-    sta pad
-    lda JOY1
-    and #$80                  ; SNES A into ICD bit 4
-    lsr a
-    lsr a
-    lsr a
-    ora pad
-    eor #$FF                  ; ICD key bits are active low
-    sta PAD1
-    rts
-
 interrupt:
     rti
 
@@ -499,14 +468,11 @@ interrupt:
 .include "attributes.asm"
 .include "transfers.asm"
 .include "border.asm"
+.include "controllers.asm"
 
 .segment "RODATA"
 palette:
     .word $7FFF, $56B5, $294A, $0842
-
-directions:
-    .byte $00,$01,$02,$03,$08,$09,$0A,$0B
-    .byte $04,$05,$06,$07,$0C,$0D,$0E,$0F
 
 row_offsets:
     .repeat ROWS, row

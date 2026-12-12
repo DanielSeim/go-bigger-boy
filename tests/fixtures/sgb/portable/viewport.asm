@@ -54,11 +54,17 @@ IF DEF(GBB_COMMAND_WITNESS)
     ld [previous_keys], a
     ld [change_tile], a
 ENDC
+IF DEF(GBB_MULTIPLAYER_WITNESS)
+    ld [started_polling], a
+ENDC
 
 .sample:
     ldh a, [$FF44]
     cp 144
     jr c, .sample
+IF DEF(GBB_MULTIPLAYER_WITNESS)
+    call sample_players
+ELSE
     ld a, $20
     ldh [$FF00], a
     ldh a, [$FF00]
@@ -92,6 +98,7 @@ ELSE
     dec b
     jr nz, .input_tile
 ENDC
+ENDC
 .wait_visible:
     ldh a, [$FF44]
     cp 144
@@ -122,6 +129,9 @@ IF DEF(GBB_ATTRIBUTE_FILE_WITNESS)
 ENDC
 IF DEF(GBB_BORDER_WITNESS)
     INCLUDE "border_commands.asm"
+ENDC
+IF DEF(GBB_MULTIPLAYER_WITNESS)
+    INCLUDE "multiplayer.asm"
 ENDC
 
 tiles:

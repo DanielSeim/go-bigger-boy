@@ -8,7 +8,9 @@ receive_packet:
 check_packet_ready:
     lda PACKET_READY
     and #1
-    beq packet_done
+    bne begin_packet
+    rts
+begin_packet:
     ldx #0
     lda pending_packets
     beq packet_offset_ready
@@ -50,7 +52,13 @@ queue_attribute_command:
 single_packet:
     ldx command_bytes
     cpx #16
-    bne packet_done
+    beq dispatch_single_packet
+    rts
+dispatch_single_packet:
+    cmp #$89                  ; MLT_REQ
+    bne check_mask_command
+    jmp receive_controller_mode
+check_mask_command:
     cmp #$B9                  ; MASK_EN
     beq receive_mask
     cmp #$59                  ; PAL_TRN
