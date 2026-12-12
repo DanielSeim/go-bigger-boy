@@ -81,7 +81,7 @@ stored_color_zero:
     cpy #32
     bne next_palette_index
     lda #1
-    sta palette_dirty
+    jsr game_palette_changed
     lda packet+9
     bpl palette_set_mask
     jsr apply_attribute_file

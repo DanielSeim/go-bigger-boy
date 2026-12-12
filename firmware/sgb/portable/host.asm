@@ -6,11 +6,14 @@ INIDISP = $2100
 BGMODE  = $2105
 MOSAIC  = $2106
 BG1SC   = $2107
+BG2SC   = $2108
 BG3SC   = $2109
 BG12NBA = $210B
 BG34NBA = $210C
 BG1HOFS = $210D
 BG1VOFS = $210E
+BG2HOFS = $210F
+BG2VOFS = $2110
 BG3HOFS = $2111
 BG3VOFS = $2112
 VMAIN   = $2115
@@ -18,6 +21,9 @@ VMADD   = $2116
 VMDATA  = $2118
 CGADD   = $2121
 CGDATA  = $2122
+SLHV    = $2137
+OPVCT   = $213D
+STAT78  = $213F
 WMDATA  = $2180
 WMADD   = $2181
 WMADDH  = $2183
@@ -82,6 +88,8 @@ BLACK_MAP  = $7800
 BORDER_MAP = $7400
 BORDER_TILES = $2000           ; 256 4bpp tiles in each of two VRAM sets
 BORDER_SECOND_TILES = $3000
+MENU_TILES = $4000
+MENU_MAP = $7000
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
 
@@ -123,6 +131,17 @@ sound_block_length = $DA      ; Word
 sound_block_target = $DC      ; Word
 sound_upload_token = $DE
 sound_block_index = $E0       ; Word
+menu_open = $E2
+menu_dirty = $E3
+menu_row = $E4
+menu_pad_edges = $E5           ; Word
+menu_last_pad = $E7            ; Word
+menu_palette = $E9
+menu_last_palette = $EA
+menu_hide_border = $EB
+menu_mapping = $EC
+icon_disable = $ED
+palette_priority = $EE
 
 attr_x       = $10
 attr_y       = $11
@@ -149,7 +168,9 @@ attribute_pending = $1F
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
-.assert BORDER_SECOND_TILES + $1000 <= BORDER_MAP, error, "border tiles overlap map"
+.assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
+.assert MENU_TILES + $1000 <= MENU_MAP, error, "menu tiles overlap map"
+.assert MENU_MAP + $0400 <= BORDER_MAP, error, "menu and border maps overlap"
 
 .segment "CODE"
 .a8
@@ -218,13 +239,6 @@ reset:
     stz CGADSUB
     stz SETINI
 
-    jsr default_palettes
-    jsr apply_palettes
-    lda #17                   ; BG3 palette 4, shade 1
-    sta CGADD
-    stz CGDATA
-    stz CGDATA
-
     ldx #0
     stx VMADD
 clear_tiles:
@@ -262,6 +276,13 @@ copy_initial_map:
     stz A1B
     jsr copy_vram
     jsr reset_border
+    jsr reset_menu
+    jsr default_palettes
+    jsr apply_palettes
+    lda #17                   ; BG3 palette 4, shade 1
+    sta CGADD
+    stz CGDATA
+    stz CGDATA
     jsr boot_audio
 
     lda #$0F
@@ -298,6 +319,10 @@ palette_ready:
     jsr set_mask_display
     ldx transfer_dest
     bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
+    lda menu_dirty
+    beq menu_ready
+    jsr draw_menu_cursor
+menu_ready:
     lda attributes_dirty
     beq attributes_ready
     jsr publish_attributes     ; Reserve this VBlank for the complete map upload.
@@ -346,9 +371,9 @@ second_half:
     ; VRAM DMA can span several Game Boy rows. Reacquire row zero.
     jsr restart_capture
 controller:
-    lda HVBJOY
-    and #1
-    bne controller
+    jsr wait_pad_read
+    bcc continue_poll
+    jsr read_menu_pad
     jsr forward_pads
     lda sound_transfer_ready
     beq check_attribute_pending
@@ -490,6 +515,7 @@ interrupt:
 .include "border.asm"
 .include "controllers.asm"
 .include "audio.asm"
+.include "menu.asm"
 
 .segment "RODATA"
 palette:

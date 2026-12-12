@@ -37,6 +37,10 @@ setup_freeze:
     call upload_screen_data
     ld hl, select_palettes
     call send_and_wait
+    ; Allow the host to reacquire the restored tilemap and finish its two
+    ; display uploads before requiring the captured picture to freeze.
+    ld b, 6
+    call wait_frames
     ld hl, freeze
     jp send_packet
 

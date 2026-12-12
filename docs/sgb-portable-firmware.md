@@ -427,6 +427,64 @@ sixteen binaries byte for byte.
 | `sgb2.sfc` | `dcda6ddbae98434ca56a3b69bad6352b4ab9c79e5a379e7b89afcfd7a1012771` |
 | `sound-transfers.gb` | `6c083403d45a9ed05381280ec77df24112b3b291f2105c0c66c0139b73462a0a` |
 
+## Settings panel
+
+Press L and R together on SNES controller 1 to open the original settings
+panel. Use Up and Down to move the cursor and A to change a setting. B or
+L+R closes the panel. The panel cycles a set of three authored palettes
+and game colors, toggles the transferred border, and switches between
+SNES A/B and B/Y for Game Boy A/B. X outside the panel switches between
+game colors and the most recently selected built-in palette. While the
+panel is open, controller 1 inputs go to the panel, and other players can
+keep playing. The Game Boy and the SNES APU continue running.
+
+The firmware uses a separate SNES tile layer and authored glyphs. It
+samples controller edges after the automatic SNES latch and updates the
+menu cursor during VBlank. Palette commands retain the game's color data
+while the user palette is active. `PAL_PRI` allows the next game palette
+change to restore game colors. `ICON_EN` can disable palette selection,
+button settings or subsequent packet dispatch. [Palette priority](https://eldred.fr/pandocs/SGB_Command_Palettes.html#sgb-command-19--pal_pri) ·
+[Icon controls](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0e--icon_en).
+
+Use the `settings-final` build and pass `--menu` to the Libretro checker. It
+checks the displayed cursor, color changes, gameplay input suppression,
+alternate controls, game color restoration and reset. The original
+firmware's custom-color/password editor, built-in border art, drawing
+tools, mouse controls and timed attraction mode remain separate milestones.
+
+Both models passed all fourteen menu steps in bsnes and the viewport and
+border regressions in ares. The pre-menu firmware failed when the panel
+should open. The implementation uses the SNES VBlank and controller status
+to avoid reading the preceding frame's pad sample at the VBlank edge.
+The stored-attribute fixture now waits for the restored gameplay image to
+reach the SNES display before asking for a freeze. Its packet and pixel
+expectations stayed the same.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `10ed50213b7bed9f443dbfc3811d796f92d58665bc0b8bb30aecc50aeb503053` |
+| `sgb2.sfc` | `760367b7c079275f504b0563d78cb49d258be36b0fb8fce47e04fc352b6df161` |
+
+## Running the portable program in GBB
+
+The bounded GBB host can boot the exact portable program with the open
+SPC700 IPL and its Game Boy boot image. It executes 65C816 code and checks
+the SPC handoff, ICD2 packets and digital audio. SNES graphics remain
+covered by ares and bsnes.
+
+```sh
+python3 scripts/check_sgb_portable_gbb.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/settings-final \
+  build-sgb-portable/settings-gbb
+```
+
+The test holds a button on Game Boy LCD frames 30 through 57. It verifies
+the resident driver starts at `$0200`, one SOUND packet reaches the host,
+and stereo PCM is written. Both executions reach the normal instruction
+bound with no unresolved ICD access. This path required GBB to implement
+`TCD`, `PHK`, direct-page index stores, and indexed direct-page byte loads
+and stores in its bounded host.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
@@ -434,11 +492,11 @@ reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
 up to four controllers, direct display commands, stored palettes and
-attribute files, game-supplied borders, resident sound and SPC transfers.
-Menus, cartridge validation, the remaining audio behavior and assets, link
+attribute files, game-supplied borders, resident sound, SPC transfers and
+basic settings. Advanced menu functions, cartridge validation, the remaining audio behavior and assets, link
 features and executable transfers remain to be implemented or verified.
 
-The next step is the settings menu, followed by the remaining system and
-executable-transfer commands. The full
+The next step is the RAM and executable-transfer commands, alongside the
+remaining menu and audio features. The full
 compatibility target remains both models with command, title and lifecycle
 coverage through the external emulators.

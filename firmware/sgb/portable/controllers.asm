@@ -1,6 +1,35 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 .segment "CODE"
 
+; Once DMA leaves time for controllers, sample their latch in late VBlank.
+; The S-PPU vertical counter distinguishes pre-latch from post-latch VBlank.
+wait_pad_read:
+    lda HVBJOY
+    bpl pad_sample_missed
+    and #1
+    bne wait_pad_latch
+    ; Read the latched vertical counter to distinguish early and late VBlank.
+    lda SLHV
+    lda STAT78
+    lda OPVCT
+    cmp #229                  ; Non-overscan NTSC, auto-read completed by line 229
+    bcs pad_sample_ready
+wait_pad_start:
+    lda HVBJOY
+    bpl pad_sample_missed
+    and #1
+    beq wait_pad_start
+wait_pad_latch:
+    lda HVBJOY
+    and #1
+    bne wait_pad_latch
+pad_sample_ready:
+    sec
+    rts
+pad_sample_missed:
+    clc
+    rts
+
 reset_controllers:
     stz controller_mode
     lda #$FF
@@ -27,8 +56,14 @@ controller_mode_done:
     rts
 
 forward_pads:
+    lda menu_open
+    bne mute_menu_pad
     ldx JOY1
     jsr translate_pad
+    bra write_primary_pad
+mute_menu_pad:
+    lda #$FF
+write_primary_pad:
     sta PAD1
     lda controller_mode
     beq pads_done
@@ -107,6 +142,20 @@ translate_pad:
     asl a
     ora pad
     sta pad
+    lda menu_mapping
+    beq standard_actions
+    lda pad_buttons+1         ; Alternate layout uses SNES B for A and Y for B.
+    and #$40
+    lsr a
+    ora pad
+    sta pad
+    lda pad_buttons+1
+    and #$80
+    lsr a
+    lsr a
+    lsr a
+    bra translated_actions
+standard_actions:
     lda pad_buttons+1
     and #$80
     lsr a
@@ -118,6 +167,7 @@ translate_pad:
     lsr a
     lsr a
     lsr a
+translated_actions:
     ora pad
     eor #$FF
     rts

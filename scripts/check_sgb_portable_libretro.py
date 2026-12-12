@@ -15,6 +15,7 @@ WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
 BUTTONS = {'right': 7, 'left': 6, 'up': 4, 'down': 5,
            'a': 8, 'b': 0, 'select': 2, 'start': 3}
+SNES_BUTTONS = BUTTONS | {'l': 10, 'r': 11, 'x': 9, 'y': 1}
 ATTR_STEPS = ('palette-pairs', 'vertical-split', 'horizontal-split', 'lines',
               'blocks', 'row-major-360', 'column-major', 'invalid-counts')
 TRANSFER_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-while-frozen',
@@ -338,6 +339,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise the SPC700 SOUND command and check stereo PCM')
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
+        selection.add_argument('--menu', action='store_const', const='menu',
+                               dest='witness', help='exercise the SNES settings panel')
     parser.set_defaults(witness='viewport')
 
 
@@ -437,8 +440,8 @@ class Harness:
         self.core.retro_set_controller_port_device(0, DEVICE_JOYPAD)
 
     def exercise(self, output, boot_model, name, frames, button=None, *,
-                 witness='viewport', step=None, pads=(), players=None):
-        self.pressed = {(player, BUTTONS[key]) for player, keys in enumerate(pads) for key in keys}
+                 witness='viewport', step=None, pads=(), players=None, verifier=None):
+        self.pressed = {(player, SNES_BUTTONS[key]) for player, keys in enumerate(pads) for key in keys}
         if button:
             self.pressed.add((0, BUTTONS[button]))
         for _ in range(frames):
@@ -454,7 +457,10 @@ class Harness:
                 pixel = int.from_bytes(data[offset:offset+4], sys.byteorder)
                 rgb.extend(((pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255))
         (output / f'{name}.ppm').write_bytes(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode() + rgb)
-        verify_picture(rgb, boot_model, button, witness=witness, step=step, players=players)
+        if verifier is None:
+            verify_picture(rgb, boot_model, button, witness=witness, step=step, players=players)
+        else:
+            verifier(rgb)
 
 
 def exercise_multiplayer(harness, output, boot_model):
@@ -495,6 +501,59 @@ def exercise_display(harness, output, boot_model, witness):
     if witness in ('transfers', 'attribute-files'):
         harness.exercise(output, boot_model, 'reset-uninitialized-store', 60, 'right',
                          witness=witness, step='before-transfer')
+
+
+def exercise_menu(harness, output, boot_model):
+    results = []
+    gray = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
+    user = tuple(RGB[key] for key in 'wygr')
+
+    def capture(name, keys=(), *, row=None, palette=gray, game_button=None):
+        def verify_menu(rgb):
+            indices = expected_frame(boot_model, game_button)
+            expected = b''.join(palette[index] for index in indices)
+            if row is None:
+                verify_rgb(rgb, expected, name)
+                return
+            width = WIDTH * 3
+            for y in range(HEIGHT):
+                start = y * width
+                if 64 <= y < 144:
+                    for left, right in ((0, 56), (200, 256)):
+                        offset, end = start + left * 3, start + right * 3
+                        verify_rgb(rgb[offset:end], expected[offset:end], name)
+                else:
+                    verify_rgb(rgb[start:start + width], expected[start:start + width], name)
+            ink = bytes((255, 255, 255))
+            for item in range(4):
+                offset = ((80 + 16 * item + 4) * WIDTH + 64 + 2) * 3
+                color = rgb[offset:offset+3]
+                if (color == ink) != (row == item):
+                    raise ValueError(f'{name}: incorrect cursor at row {item}: {tuple(color)}')
+            panel = (64 * WIDTH + 56) * 3
+            if max(rgb[panel:panel+3]) > 120:
+                raise ValueError(f'{name}: settings panel is missing')
+
+        harness.exercise(output, boot_model, name, 150 if name in ('cold', 'reset') else 24,
+                         pads=(keys,), verifier=verify_menu)
+        results.append(name)
+
+    capture('cold')
+    capture('open', ('l', 'r'), row=0)
+    capture('palette', ('a',), row=0, palette=user)
+    capture('border-item', ('down',), row=1, palette=user)
+    capture('border-toggle', ('a',), row=1, palette=user)
+    capture('mapping-item', ('down',), row=2, palette=user)
+    capture('mapping-toggle', ('a',), row=2, palette=user)
+    capture('close', ('l', 'r'), palette=user)
+    capture('alternate-buttons', ('b',), palette=user, game_button='a')
+    capture('game-color', ('x',))
+    capture('user-color', ())
+    capture('restore-user-color', ('x',), palette=user)
+    harness.core.retro_reset()
+    capture('reset')
+    capture('standard-mapping', ('b',), game_button='b')
+    return results
 
 
 def exercise_audio(harness, output, boot_model, witness):
@@ -586,7 +645,7 @@ def main():
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
-    cartridge = suite / WITNESS_ROMS[args.witness]
+    cartridge = suite / WITNESS_ROMS['viewport' if args.witness == 'menu' else args.witness]
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -598,12 +657,17 @@ def main():
     try:
         harness.load(firmware, cartridge)
         try:
+            menu_steps = []
             if args.witness == 'multiplayer':
                 multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
                 audio_results = {}
             elif args.witness in ('audio', 'sound-transfers'):
                 multiplayer_steps = []
                 audio_results = exercise_audio(harness, output, boot_model, args.witness)
+            elif args.witness == 'menu':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_menu(harness, output, boot_model)
             else:
                 multiplayer_steps = []
                 audio_results = {}
@@ -621,6 +685,7 @@ def main():
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step], 'reset': 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
+        'menu_steps': menu_steps,
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.core, firmware, cartridge)},
     }

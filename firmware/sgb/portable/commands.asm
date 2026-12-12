@@ -36,13 +36,20 @@ read_packet_byte:
 packet_start:
     lda packet
     cmp #$F0                  ; Drain the boot header and reserved command range.
-    bcs packet_done
+    bcc normal_packet
+    rts
+normal_packet:
     and #7
-    beq packet_done
+    beq packet_ignored
     dec a
     sta pending_packets
-    bne packet_done
+    beq dispatch_command
+packet_ignored:
+    rts
 dispatch_command:
+    lda icon_disable
+    and #4
+    bne packet_done
     lda packet
     cmp #$20
     bcc single_packet
@@ -58,6 +65,18 @@ single_packet:
     beq dispatch_single_packet
     rts
 dispatch_single_packet:
+    cmp #$71                  ; ICON_EN
+    bne check_priority_command
+    lda packet+1
+    jmp disable_menu_icons
+check_priority_command:
+    cmp #$C9                  ; PAL_PRI
+    bne check_sound_command
+    lda packet+1
+    and #1
+    sta palette_priority
+    rts
+check_sound_command:
     cmp #$41                  ; SOUND
     bne check_multiplayer_command
     jmp receive_sound
@@ -143,8 +162,7 @@ receive_palette_pair:
     ldy palette_pair           ; X now points to the second color group.
     jsr copy_palette_colors
     lda #1
-    sta palette_dirty
-    rts
+    jmp game_palette_changed
 
 copy_palette_colors:
     lda #3
@@ -180,6 +198,10 @@ default_color_byte:
 
 apply_palettes:
     stz CGADD
+    lda menu_palette
+    beq apply_game_palettes
+    jmp apply_user_palette
+apply_game_palettes:
     ldx #0
 publish_palette_byte:
     lda palettes,x
@@ -203,11 +225,25 @@ black_map:
 select_map:
     sta BG3SC
     lda #4
-    ora border_active
-    sta TM
-    rts
+    bra add_display_layers
 backdrop_only:
-    lda border_active
+    lda #0
+add_display_layers:
+    pha
+    lda menu_hide_border
+    bne select_menu_layer
+    pla
+    ora border_active
+    pha
+select_menu_layer:
+    lda menu_open
+    beq write_display_layers
+    pla
+    ora #2
+    bra publish_display_layers
+write_display_layers:
+    pla
+publish_display_layers:
     sta TM
     rts
 
