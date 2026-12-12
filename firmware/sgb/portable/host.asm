@@ -88,6 +88,12 @@ legacy_capture_active = $037E
 editor_undo_index = $037F
 editor_undo_color = $0380       ; Word
 editor_still = $0382
+mouse_buttons = $0383
+mouse_edges = $0384
+mouse_motion = $0385           ; Menu direction bits, in JOY1 high-byte order
+mouse_connected = $0386
+mouse_remainder = $0387        ; Signed remainders for Y and X
+mouse_serial = $0389
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
 MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
@@ -583,6 +589,7 @@ interrupt:
 .include "transfers.asm"
 .include "border.asm"
 .include "controllers.asm"
+.include "mouse.asm"
 .include "audio.asm"
 .include "menu.asm"
 .include "palette_editor.asm"

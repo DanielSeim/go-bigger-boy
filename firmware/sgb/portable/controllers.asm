@@ -32,6 +32,7 @@ pad_sample_missed:
 
 reset_controllers:
     stz controller_mode
+    jsr reset_mouse
     lda #$FF
     sta WRIO
     sta PAD1
@@ -67,8 +68,14 @@ write_primary_pad:
     sta PAD1
     lda controller_mode
     beq pads_done
+    lda mouse_connected
+    bne release_second_pad
     ldx JOY2
     jsr translate_pad
+    bra write_second_pad
+release_second_pad:
+    lda #$FF
+write_second_pad:
     sta PAD1+1
     lda controller_mode
     cmp #$30

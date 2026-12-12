@@ -71,6 +71,13 @@ read_menu_pad:
     sep #$20
 .a8
     jsr read_attraction_pad
+    jsr sample_menu_mouse
+    lda mouse_buttons
+    cmp #$C0
+    bne check_menu_chord
+    lda mouse_edges
+    bne handle_menu_chord
+check_menu_chord:
     rep #$20
 .a16
     lda menu_pad_edges
@@ -82,6 +89,7 @@ read_menu_pad:
     bne menu_no_chord
     sep #$20
 .a8
+handle_menu_chord:
     lda palette_editor
     beq toggle_menu
     jsr close_palette_editor
@@ -103,6 +111,7 @@ menu_no_chord:
     beq menu_input_done
     jmp toggle_user_palette
 open_menu_input:
+    jsr merge_mouse_menu_input
     lda palette_editor
     beq read_settings_input
     jmp read_palette_editor

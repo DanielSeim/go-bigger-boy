@@ -47,6 +47,7 @@ ENV_GET_CORE_ASSETS_DIRECTORY = 30
 ENV_GET_SAVE_DIRECTORY = 31
 ENV_SET_SUBSYSTEM_INFO = 34
 DEVICE_JOYPAD = 1
+DEVICE_MOUSE = 2
 DEVICE_MULTITAP = 257
 XRGB8888 = 1
 
@@ -382,6 +383,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='restore the whole SGB with active sound')
         selection.add_argument('--palette-still', action='store_const', const='palette-still',
                                dest='witness', help='test the palette editor still preview and resume')
+        selection.add_argument('--mouse', action='store_const', const='mouse',
+                               dest='witness', help='drive the settings panel with a port-2 SNES mouse')
     parser.set_defaults(witness='viewport')
 
 
@@ -409,6 +412,7 @@ class Harness:
         self.pixel_format = None
         self.video_frame = None
         self.pressed = set()
+        self.mouse = (0, 0, 0, 0)
         self.samples = None
         self.callbacks = []
         # A frontend may supply a no-op logger. Libretro log arguments are C
@@ -462,6 +466,8 @@ class Harness:
         return False
 
     def input(self, port, device, index, button):
+        if port == 1 and device == DEVICE_MOUSE and index == 0 and button < len(self.mouse):
+            return self.mouse[button]
         return int(index == 0 and device == DEVICE_JOYPAD and (port, button) in self.pressed)
 
     def video(self, data, width, height, pitch):
@@ -723,6 +729,41 @@ def exercise_palette_still(harness, output, boot_model):
     return {name: list(rgb) for name, rgb in observed.items()}
 
 
+def exercise_mouse(harness, output, boot_model):
+    observed = {}
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+
+    def observe(name, mouse=(0, 0, 0, 0), frames=18):
+        def verify(rgb):
+            cursor = [(80 + 16 * item + 4) * WIDTH * 3 + (64 + 2) * 3 for item in range(4)]
+            observed[name] = [item for item, offset in enumerate(cursor)
+                              if rgb[offset:offset + 3] == RGB['w']]
+        harness.mouse = mouse
+        harness.exercise(output, boot_model, name, frames, verifier=verify)
+        harness.mouse = (0, 0, 0, 0)
+
+    observe('cold', frames=150)
+    observe('both-buttons', (0, 0, 1, 1))
+    observe('release')
+    observe('move-down', (0, 9, 0, 0), 1)
+    observe('border-selected')
+    observe('move-up', (0, -9, 0, 0), 1)
+    observe('palette-selected')
+    observe('left-click', (0, 0, 1, 0))
+    observe('release-again')
+    observe('close', (0, 0, 1, 1))
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    for name, expected in (('both-buttons', [0]), ('border-selected', [1]),
+                           ('palette-selected', [0]), ('left-click', [0])):
+        if observed[name] != expected:
+            raise ValueError(f'{name}: mouse selected rows {observed[name]}, expected {expected}')
+    closed = (output / 'close.ppm').read_bytes().split(b'\n', 3)[3]
+    colors = tuple(RGB[key] for key in ('w', 'y', 'g', 'r'))
+    expected = b''.join(colors[index] for index in expected_frame(boot_model))
+    verify_rgb(closed, expected, 'mouse selected palette after closing')
+    return observed
+
+
 def exercise_attraction(harness, output, boot_model):
     results = {}
 
@@ -956,7 +997,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio',
-                   'palette-still': 'lcd'}.get(witness, witness)
+                   'palette-still': 'lcd', 'mouse': 'viewport'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
@@ -996,6 +1037,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_still(harness, output, boot_model)
+            elif args.witness == 'mouse':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_mouse(harness, output, boot_model)
             elif args.witness == 'attraction':
                 multiplayer_steps = []
                 audio_results = {}
@@ -1020,7 +1065,7 @@ def main():
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
-        'reset': 'not exercised' if replay is not None or witness == 'palette-still' else 'pass',
+        'reset': 'not exercised' if replay is not None or witness in ('palette-still', 'mouse') else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,

@@ -717,6 +717,35 @@ sample count. The check reports both PCM lengths, active peaks and the first
 differing sample. It establishes recovery of active sound and picture, with
 sample-exact Libretro replay still unverified.
 
+GBB's bounded whole-host runner restored the same portable audio fixture
+five times per model and reproduced byte-identical WAV and the final GB state
+hash. The 1,150,000-instruction runs produced 48,517 stereo frames on SGB1 and
+48,737 on SGB2, including 19,566 and 19,355 nonzero frames respectively. This
+runner exercises the real firmware and ICD transport. It has no SNES video
+renderer.
+
+## Mouse in the settings panel
+
+The firmware detects a SNES Mouse on port 2 from the automatic controller
+word and reads its signed Y and X movement from the remaining serial bits.
+Click both buttons to open or close settings. Motion moves the selected row
+or shade, left click selects or increases a value, and right click selects the
+previous choice or decreases an RGB value. Port 1 remains the game controller.
+The host leaves the second Game Boy pad released when a mouse is connected.
+This replacement panel uses row and field selection. The original interface
+uses a free-moving pointer. [SNES Mouse serial format](https://snes.nesdev.org/wiki/Mouse).
+[Super Game Boy user guide, page 16](https://world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/mouse-v2 sgb2 build-sgb-portable/mouse-bsnes --mouse
+```
+
+In bsnes v115 both board profiles opened the panel using the mouse chord,
+moved down and back up, applied a palette by clicking, closed the panel and
+matched the full expected game image. Separate settings and two/four-player
+multitap checks also passed on both models.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
