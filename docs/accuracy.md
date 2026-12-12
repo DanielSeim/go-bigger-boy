@@ -7111,8 +7111,10 @@ Mealybug HALT remains 40/40 per profile, the separate timing table remains
 41/48, and the Gambatte HDMA/HALT selection remains 56/73 per profile with the
 same values. All fourteen bounded commercial captures are byte-identical to
 the previous local comparison. The public conformance selection passes 168/168.
-The established native selection passes 331/331 and Linux SDL checks pass
-10/10. CGB Acid2 is pixel-exact. The selected ASan/UBSan contracts pass 37/37
+The established native selection passes 331/331, Linux SDL checks pass 10/10,
+and the seven title-audio and replay tests pass 7/7. The witness generator
+contract brings the local qualification union to 349/349. CGB Acid2 is
+pixel-exact. The selected ASan/UBSan contracts pass 37/37
 with leak detection enabled after an isolated VBlank probe rerun. Its initial
 120-second timeout is preserved in the first log. The rerun completes in 53
 seconds with the original limit.
