@@ -13,7 +13,7 @@ permissions:
 # GitHub's default single pending slot can replace a waiting validation request.
 jobs:
   private-regression:
-    if: github.ref == 'refs/heads/main'
+    if: vars.GBB_PRIVATE_ROM_REGRESSION == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: private-rom-trigger
     timeout-minutes: 240

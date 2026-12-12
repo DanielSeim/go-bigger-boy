@@ -420,6 +420,20 @@ class NasTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_release_skip_is_tied_to_explicit_private_pause(self):
+        release = (ROOT / '.github/workflows/release.yml').read_text()
+        pushes = (ROOT / '.github/workflows/private-rom-tests.yml').read_text()
+        tag_job, private_job = release.split('\n  validate-private:\n', 1)
+        private_job, publish = private_job.split('\n  publish:\n', 1)
+        self.assertIn('verify_tag(Api(', tag_job)
+        self.assertNotIn('private-rom-trigger', tag_job)
+        self.assertIn('needs: validate-tag', private_job)
+        self.assertIn("if: vars.GBB_PRIVATE_ROM_REGRESSION == 'true'", private_job)
+        self.assertIn("if: vars.GBB_PRIVATE_ROM_REGRESSION == 'true'", pushes)
+        self.assertIn("!cancelled() && needs.validate-tag.result == 'success'", publish)
+        self.assertIn("needs.validate-private.result == 'success'", publish)
+        self.assertIn("vars.GBB_PRIVATE_ROM_REGRESSION != 'true' && needs.validate-private.result == 'skipped'", publish)
+
     def test_queue_and_timeout_contract(self):
         private = (ROOT / 'docs/private-rom-validation/gbb-validation.yml').read_text()
         release = (ROOT / '.github/workflows/release.yml').read_text()

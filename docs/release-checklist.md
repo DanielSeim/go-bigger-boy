@@ -113,6 +113,10 @@ assuming a transport handshake proves a trade or battle completed.
       success, downloads their artifacts, and runs asset preflight before
       creating/uploading the GitHub Release. Its dependent Play job then uploads
       the published AAB with update news derived from that release's description.
+      The run summary records a private ROM regression pause if the repository
+      Actions variable `GBB_PRIVATE_ROM_REGRESSION` is unset or `false`. When
+      set to `true`, it requires a passing result for the exact tagged commit.
+      See [private ROM validation](private-rom-validation/README.md).
       Play configuration must be ready before pushing the tag; WIF restrictions
       must allow the **Publish release** workflow and its default-branch ref
       for automatic publication.

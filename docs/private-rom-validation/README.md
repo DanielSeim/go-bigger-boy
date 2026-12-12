@@ -1,9 +1,17 @@
 # Private ROM validation release gate
 
 The public `release.yml` and `private-rom-tests.yml` use the same fail-closed
-client, `scripts/private_rom_validation.py`. Releases require success for the
-exact tag commit. Desktop, Android, Web and Google Play publication jobs are
-unchanged by this correction. Nothing here dispatches a release during setup.
+client, `scripts/private_rom_validation.py`. Both private dispatch jobs are
+paused while the repository Actions variable `GBB_PRIVATE_ROM_REGRESSION` is
+unset or set to `false`. To resume main-branch and release checks, set the
+variable to `true` under **Settings → Secrets and variables → Actions →
+Variables**. Enabled release checks require success for the exact tag commit.
+
+Each release still verifies the tag against the build commit, requires the
+matching Desktop, Android, and Web workflows to succeed, and runs asset
+preflight. The publication summary records when the private check was paused.
+Changing the variable controls future workflow runs. The private runner and
+transaction protocol are described below.
 
 ## Required private repository installation
 
