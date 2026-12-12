@@ -1,5 +1,11 @@
 # CGB IO-stack investigation continuation
 
+**2026-12-12:** SameBoy now guides the arbitration fix while new physical
+measurements are pending. The unchanged V1 suite passes all twenty primary and
+both POST observations on each emulated profile. See [the fix and validation](accuracy.md#2026-12-12--cgb-interrupt-stack-and-vram-dma-arbitration).
+The sections below preserve the pre-fix state, original observations, and
+commands for reproducing the earlier failure.
+
 **Resumed on 2026-10-26 at the user's explicit instruction.** This supersedes
 the 2026-10-25 release-preparation pause. Release preparation remains blocked on
 the strict physical contracts. No experimental IRQ/DMA schedule is applied.

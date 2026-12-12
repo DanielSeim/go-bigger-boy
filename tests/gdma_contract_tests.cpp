@@ -178,10 +178,56 @@ void test_mid_instruction_wait_and_replacement_reset() {
     check(cold.bus().read8(0xff55)==0xff && cold.cpu().registers().pc==0 && cold.step()!=0,
           "replacement boot reset clears the partial DMA engine");
 }
+
+void test_stack_push_relocates_gdma_before_first_byte() {
+    for (bool fast : {false, true}) {
+        auto image = rom(fast);
+        image[0x110] = 0xc5; // PUSH BC with SP=FF56 writes 01 to FF55, then C0 to FF54.
+        gameboy::Emulator e{gameboy::Cartridge{image}, gameboy::HardwareModel::cgb_e};
+        auto& bus = e.bus();
+        bus.write8(0xff40, 0);
+        if (fast) {
+            bus.write8(0xff00, 0x30);
+            bus.write8(0xff4d, 1);
+            (void)e.step();
+            while (e.cpu().debug_speed_switch_cycles_remaining()) (void)e.step();
+            (void)e.step();
+        }
+        auto regs = e.cpu().registers();
+        regs.pc = 0x110;
+        regs.sp = 0xff56;
+        regs.b = 0x01;
+        regs.c = 0xc0;
+        e.set_cpu_registers(regs);
+        bus.write8(0xc000, 0x5a);
+        bus.write8(0xc010, 0x6b);
+        bus.debug_write_vram(0, 0x1000, 0);
+        bus.write8(0xff51, 0xc0);
+        bus.write8(0xff52, 0);
+        bus.write8(0xff53, 0x10);
+        bus.write8(0xff54, 0);
+
+        check(e.step() == 16 && e.cpu().registers().pc == 0x111 &&
+              e.cpu().registers().sp == 0xff54 && bus.read8(0xff55) == 1,
+              "PUSH retires both stack writes before the GDMA hold");
+        gameboy::Emulator replay{gameboy::Cartridge{image}, gameboy::HardwareModel::cgb_e};
+        replay.load_state(e.save_state());
+        const unsigned hold_cycles = fast ? 132U : 68U;
+        for (unsigned elapsed = 0; elapsed < hold_cycles; elapsed += 4) {
+            const auto cycles = e.step();
+            check(cycles == 4 && replay.step() == cycles && e.save_state() == replay.save_state() &&
+                  e.cpu().registers().pc == 0x111,
+                  "relocated GDMA holds the CPU and replays exactly after save/load");
+        }
+        check(bus.read8(0xff55) == 0xff && bus.debug_read_vram(0, 0x1000) == 0 &&
+              bus.debug_read_vram(0, 0x10c0) == 0x5a && bus.debug_read_vram(0, 0x10d0) == 0x6b,
+              "GDMA stores both source blocks at the destination set by the low stack write");
+    }
+}
 }
 int main() {
     test_timing_data_and_no_fetch(); test_byte_visibility_and_latch();
     test_save_restore_and_atomic_rejection(); test_peripherals_and_pending_interrupt();
-    test_mid_instruction_wait_and_replacement_reset();
+    test_mid_instruction_wait_and_replacement_reset(); test_stack_push_relocates_gdma_before_first_byte();
     return failures ? 1 : 0;
 }

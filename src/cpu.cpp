@@ -189,8 +189,8 @@ unsigned Cpu::execute_instruction(MemoryBus& bus) {
         // immediate fetch therefore repeats that byte (the HALT bug).
     }
     // A HALT-deferred HBlank request may seize the bus after the resumed
-    // fetch, before that opcode executes. Interrupt entry retains its normal
-    // clocks and stack accesses; its handler fetch reaches this same point.
+    // fetch, before that opcode executes. Interrupt entry handles its own
+    // wake boundary before pushing the return address.
     bus.resume_hblank_dma();
     wait_for_gdma(bus);
     // This core samples memory at the end of the fetch cycle. Native CGB
@@ -682,9 +682,18 @@ unsigned Cpu::service_interrupt(MemoryBus& bus,
     speed_switch_cycles_ = 0;
     speed_switch_resume_ = false;
     halt_bug_ = false;
-    idle(bus, opcode_fetched ? 4 : 8);
+    if (from_halt && bus.hdma_resume_pending_) {
+        // The first entry cycle occupies the same slot as the resumed
+        // opcode fetch. Consume the qualified HBlank request at that boundary.
+        idle(bus, 4);
+        bus.resume_hblank_dma();
+        if (!opcode_fetched) idle(bus, 4);
+    } else {
+        idle(bus, opcode_fetched ? 4 : 8);
+    }
     --registers_.sp;
     write8(bus, registers_.sp, static_cast<std::uint8_t>(registers_.pc >> 8));
+    const bool start_gdma = defer_paired_write_gdma(bus);
     --registers_.sp;
     idle(bus, 4);
 
@@ -693,6 +702,7 @@ unsigned Cpu::service_interrupt(MemoryBus& bus,
     // different interrupt, while a low-byte write to IE is already too late.
     const auto dispatched = pending_interrupts(bus);
     bus.cpu_write8(registers_.sp, static_cast<std::uint8_t>(registers_.pc));
+    if (start_gdma) bus.gdma_phase_ = 1;
 
     unsigned interrupt = 0;
     const auto late_stat_ack = (dispatched & 0x03U) == 0x02U &&
@@ -741,8 +751,6 @@ bool Cpu::condition(const unsigned index) const noexcept {
 }
 
 void Cpu::wait_for_gdma(MemoryBus& bus) noexcept {
-    // A two-write instruction (e.g. LD [a16],SP starting at FF55) can arm
-    // GDMA before its final bus cycle. Finish the wait before that access.
     while (bus.gdma_phase_ != 0) {
         bus.tick(4);
         dma_wait_cycles_ += 4;
@@ -820,8 +828,19 @@ void Cpu::push(MemoryBus& bus, const std::uint16_t value) noexcept {
     idle(bus, 4);
     --registers_.sp;
     write8(bus, registers_.sp, static_cast<std::uint8_t>(value >> 8));
+    const bool start_gdma = defer_paired_write_gdma(bus);
     --registers_.sp;
     write8(bus, registers_.sp, static_cast<std::uint8_t>(value));
+    if (start_gdma) bus.gdma_phase_ = 1;
+}
+
+bool Cpu::defer_paired_write_gdma(MemoryBus& bus) noexcept {
+    // The high stack write can request GDMA. Let the low stack write reach
+    // the bus before the controller starts reading the source. Both writes
+    // complete in one step, so the deferral is local to the stack push.
+    if (bus.gdma_phase_ != 1 || bus.hdma_active_) return false;
+    bus.gdma_phase_ = 0;
+    return true;
 }
 
 std::uint16_t Cpu::pop(MemoryBus& bus) noexcept {

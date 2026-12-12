@@ -76,11 +76,12 @@ void resume(gameboy::Emulator& e, bool ime, bool transfer,
             gameboy::HardwareModel model = gameboy::HardwareModel::cgb_e) {
     const bool fast = e.bus().double_speed();
     if (ime) {
-        check(step(e) == 20 && e.cpu().registers().pc == 0x50, "deferred HBlank does not alter the existing IRQ entry sequence");
-        replay(e, model); // Qualified grant survives save/load after IRQ entry, before handler fetch.
         const auto n = step(e);
-        check(n == 16 + (transfer ? (fast ? 68U : 36U) : 0U) && e.cpu().registers().pc == 0x801,
-              "handler fetch consumes at most one deferred block before RETI executes");
+        check(n == 20 + (transfer ? (fast ? 68U : 36U) : 0U) && e.cpu().registers().pc == 0x50,
+              "IRQ entry retains its nominal clocks and consumes at most one deferred block");
+        replay(e, model);
+        check(step(e) == 16 && e.cpu().registers().pc == 0x801,
+              "handler RETI restores the original return PC without a second DMA wait");
     } else {
         const auto n = step(e);
         if (n != 4 + (transfer ? (fast ? 68U : 36U) : 0U) || e.cpu().registers().pc != 0x802) std::cerr << "resume cycles=" << n << " pc=" << e.cpu().registers().pc << " expected_transfer=" << transfer << " ly=" << +e.bus().debug_ppu_scanline() << " dot=" << e.bus().debug_ppu_dot() << "\n";

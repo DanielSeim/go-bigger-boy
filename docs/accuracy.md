@@ -7057,3 +7057,63 @@ New production behavior is blocked on the discriminating physical measurement;
 release qualification remains blocked, not waived. No candidate, push, tag,
 deployment, baseline change or remote workflow is created. Diagnostic/evidence
 work is preserved separately from unqualified production hypotheses.
+
+## 2026-12-12 — CGB interrupt stack and VRAM DMA arbitration
+
+SameBoy 1.0.3 (`208ba4afabffab9edde416f2dbb8ae459e34adb8`) guides the
+arbitration change while further console measurements are pending. The previous
+investigation preserved the physical V1 results, including the active FF55 case
+that SameBoy misses. The original ROMs and physical fixture still supply the
+strict acceptance criteria.
+
+When a pending HDMA block survives HALT, interrupt entry now gives it the bus
+after the first entry machine cycle, before the return address reaches the I/O
+registers. This is the slot corresponding to the resumed fetch used in the
+IME-off path. The earlier experiments established that all three tested
+placements produce identical V1 active outcomes. This fix uses the existing
+resume boundary. V1 measurements cannot resolve the exact first DMA read cycle.
+
+A high stack write can request GDMA through FF55. The CPU now lets the low stack
+write complete before the transfer starts, so FF54 can set the destination.
+The two writes share this rule in interrupt entry, PUSH, call and restart.
+Separate stores and the existing `LD [a16],SP` timing retain their individual
+bus behavior. The CPU holds the start locally inside the stack operation. Once
+control returns to the host, the existing DMA state describes the entire pending
+transfer. Save format v49 and all 28 saved v46–48 replay checks pass. The new
+PUSH regression exercises both speeds, distinct source and destination bytes,
+and restoration at the pending GDMA boundary. It fails on the previous core.
+
+| Original V1 case (both speeds and profiles) | GBB before | GBB after / recorded physical result |
+| --- | --- | --- |
+| FF55 IRQ active | `81/00/91` | `81/5A/91` |
+| FF55 IRQ inactive | `FF/5A/91` | `FF/00/91` |
+| LCDC IRQ active | `01/00/01` | `00/5A/01` |
+
+Values are immediate FF55, VRAM[9000] and LCDC reads. Separately, the normal
+inactive IRQ POST reads `00 5A 5A` and double speed reads `00 00 5A` in the
+original order 9000/90A0/90B0. The remaining fourteen primary results per
+profile are unchanged. Both strict contracts pass with the original fixture.
+Full boot reproduces all 20 primary and both POST observations on each emulated
+profile. The recorded physical console revision is unknown.
+
+The V2 suite finishes all 32 full boots on the revised core. Twenty-eight
+ROM/profile pairs agree with SameBoy for the primary and POST fields. The four
+active FF55 IRQ pairs retain GBB's `81/5A/91`; SameBoy produces `FF/00/91`.
+The V2 ROMs have no recorded physical results. The expanded timer/HALT matrix
+improves from 136/144 to 140/144 with the same four active-FF55 differences.
+Mealybug HALT remains 40/40 per profile, the separate timing table remains
+41/48, and the Gambatte HDMA/HALT selection remains 56/73 per profile with the
+same values. All fourteen bounded commercial captures are byte-identical to
+the previous local comparison. The public conformance selection passes 168/168.
+
+Reproduce the strict contracts and the stack write regression with:
+
+```sh
+ctest --test-dir build-cgb-io-stack-fix --output-on-failure -R '^gameboy_(cgb_io_stack_physical_cgb-[ce]_contract|gdma_contract|hdma_eligibility_contract)$'
+```
+
+Full-boot reports, probe comparisons, CTest logs and raw measurements are under
+`build-cgb-io-stack-fix/`. The public workflow pause is independent of the CGB
+contracts. `GBB_PRIVATE_ROM_REGRESSION=true` enables private dispatch for main
+and releases. With the variable unset, the release workflow records the pause,
+verifies the tag commit and checks all matching platform builds and assets.

@@ -82,6 +82,7 @@ private:
                                      std::uint16_t address) noexcept;
     void write8(MemoryBus& bus, std::uint16_t address,
                 std::uint8_t value) noexcept;
+    [[nodiscard]] bool defer_paired_write_gdma(MemoryBus& bus) noexcept;
     void push(MemoryBus& bus, std::uint16_t value) noexcept;
     [[nodiscard]] std::uint16_t pop(MemoryBus& bus) noexcept;
     [[nodiscard]] std::uint8_t fetch8(MemoryBus& bus) noexcept;

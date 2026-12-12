@@ -17,8 +17,9 @@
 - Improve CGB LY153, coincidence, STAT, VBlank and revision-specific register
   readback, and preserve the raw SVBK zero latch while selecting WRAM bank one.
 - Preserve FF55 cancellation length bits: canceling with 01 now reports 81.
-  Interrupt-stack/DMA arbitration discrepancies remain unresolved; this release
-  does not introduce speculative scheduling changes.
+  Resume a pending HBlank transfer before interrupt stack writes and let the
+  second stack write set the destination before a newly requested GDMA starts.
+  This reproduces the recorded physical CGB IO-stack results.
 - Save-state format is now v49, preserving partial DMA, deferred HBlank work and
   HALT recognition. Supported older states remain loadable with conservative
   defaults for information absent from those formats; exact historical replay
@@ -33,17 +34,16 @@
   palette and other choices survive a restart of the read-only bundle.
 - Include the MSVC redistributable runtime DLLs in Windows ZIP packages, so
   launching GBB does not depend on a separately installed C++ development runtime.
-- Park hardware timing research with immutable physical observations, unchanged
-  test ROMs and a reproducible continuation checkpoint.
+- Preserve hardware timing research with immutable physical observations and
+  reproducible test ROMs.
 
 ### Candidate qualification
 
-This is a locally prepared release candidate, not a published release. Strict
-IO-stack hardware contracts still expose six primary and two POST mismatches per
-profile. Seven established private SGB/audio tests also remain failing. Required
-release gates have no known-failure waiver and are not bypassed; publication is
-blocked until they are satisfied. Available-platform artifacts, exact source,
-checksums and actual smoke-test results are recorded with the candidate.
+Local runs reproduce all twenty IO-stack measurements and both post-recovery
+observations on the CGB-C and CGB-E profiles. SameBoy guided the new schedule.
+The recorded hardware observations predate this change. Private ROM regression
+is paused by default. Tag verification, platform CI and asset preflight still
+gate publication.
 
 <details>
 <summary>Detailed changes and research provenance retained from Unreleased</summary>

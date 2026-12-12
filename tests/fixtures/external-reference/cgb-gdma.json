@@ -130,9 +130,9 @@
   "repeatable": true,
   "observer_equivalent": true,
   "runtime_source_sha256": {
-    "include/gameboy/cpu.hpp": "7101d7237d3dce29fd990eb116c8e73fc0f64dc1928dcf7b9f77ec1366020069",
+    "include/gameboy/cpu.hpp": "1bd7cd204a5c99d5083c8e6af2683bcdb5b8e50bca5bfe11466ba87a8a22acdc",
     "include/gameboy/memory_bus.hpp": "39885cace80f03db879bee467d64c2182f234735da3d1f86c834057d74fc66ce",
-    "src/cpu.cpp": "9fcb9df4590ba2e40161c2f6e542a3da0b79ff9c714f34ec2c10b370b9efd56c",
+    "src/cpu.cpp": "e4f213d55a0a49c8771c0cc067236aa941ee4cd3588a8b22b16a87f436425b8c",
     "src/memory_bus.cpp": "c08b021486145c2e0f67070c75e9148e2217a16b47f77bdcd048c397a0b16d34",
     "src/save_state.cpp": "db1f9a21041a49b3a090a1ee4d5bb0edc6d673a2919e2ddeb433fb653f909090",
     "src/save_state_bus_read.cpp": "5d8340e53edd01659333793e8b4f407b3dcfd54c7539b05134d459edce3ff07b",
