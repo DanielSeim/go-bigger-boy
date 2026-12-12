@@ -42,6 +42,7 @@ IPL is bundled; see [replacement IPL validation](spc700-ipl-validation.md).
 | [SGB traces](sgb-traces.md) | Command capture/replay, privacy and inventory |
 | [SGB audio engine](sgb-audio-engine.md) | Original SPC700/DSP scheduling, buffering and component states |
 | [SGB firmware host](sgb-host.md) | Opt-in desktop playback, private image setup, whole-host states and qualification tools |
+| [Portable SGB replacement](sgb-portable-firmware.md) | Standalone SGB1/SGB2 program ROMs and external cold-boot, viewport and controller validation |
 | [SGB validation record](sgb-validation.md) | Spec-derived contracts plus historical title/reference investigations |
 
 Test totals depend on configuration and available inputs. A registered case,

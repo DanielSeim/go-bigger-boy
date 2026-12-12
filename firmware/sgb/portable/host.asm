@@ -1,0 +1,364 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; First portable SGB program ROM. All video and input use hardware registers.
+.setcpu "65816"
+
+INIDISP = $2100
+BGMODE  = $2105
+MOSAIC  = $2106
+BG1SC   = $2107
+BG12NBA = $210B
+BG1HOFS = $210D
+BG1VOFS = $210E
+VMAIN   = $2115
+VMADD   = $2116
+VMDATA  = $2118
+CGADD   = $2121
+CGDATA  = $2122
+WMDATA  = $2180
+WMADD   = $2181
+WMADDH  = $2183
+TM      = $212C
+TS      = $212D
+TMW     = $212E
+TSW     = $212F
+CGWSEL  = $2130
+CGADSUB = $2131
+SETINI  = $2133
+NMITIMEN = $4200
+MDMAEN  = $420B
+HDMAEN  = $420C
+HVBJOY  = $4212
+JOY1    = $4218
+DMAP    = $4300
+BBAD    = $4301
+A1T     = $4302
+A1B     = $4304
+DAS     = $4305
+
+LCD_ROW = $6000
+ROW_SELECT = $6001
+ICD_RUN = $6003
+PAD1    = $6004
+LCD_DATA = $7800
+
+ROWS       = 18
+COLS       = 20
+ROW_BYTES  = COLS * 16
+FRAME      = $2000             ; Bank $7E work RAM
+FRAME_SIZE = ROWS * ROW_BYTES
+HALF_FRAME = FRAME_SIZE / 2
+SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
+SECOND_BASE  = SECOND_TILES / $1000
+MAP        = $7C00             ; SNES VRAM word address
+
+old_status   = $00
+new_status   = $01
+next_row     = $02
+row_number   = $03
+frame_ready  = $04
+in_vblank    = $05
+pad          = $06
+tile_base    = $07             ; BG12NBA value of the next tile set
+
+.segment "CODE"
+.a8
+.i16
+reset:
+    sei
+    cld
+    clc
+    xce
+    rep #$38
+.a16
+    ldx #$1FFF
+    txs
+    lda #$0000
+    tcd
+    phk
+    plb
+    sep #$20
+.a8
+    stz NMITIMEN
+    stz HDMAEN
+    stz ICD_RUN
+    lda #$FF
+    sta PAD1
+    stz frame_ready
+    stz in_vblank
+    lda #SECOND_BASE
+    sta tile_base
+    lda #ROWS
+    sta next_row
+    lda #$FF
+    sta old_status
+
+    lda #$80
+    sta INIDISP
+    sta VMAIN                 ; Increment on the high VRAM data port
+    stz BGMODE                ; BG1, 2bpp tiles
+    stz MOSAIC
+    lda #>MAP
+    sta BG1SC
+    stz BG12NBA
+    stz BG1HOFS
+    stz BG1HOFS
+    lda #$FF
+    sta BG1VOFS               ; Rendering starts at scroll + 1
+    sta BG1VOFS
+    lda #1
+    sta TM
+    stz TS
+    stz TMW
+    stz TSW
+    stz CGWSEL
+    stz CGADSUB
+    stz SETINI
+
+    stz CGADD
+    ldx #0
+palette_byte:
+    lda palette,x
+    sta CGDATA
+    inx
+    cpx #8
+    bne palette_byte
+
+    ldx #0
+    stx VMADD
+clear_tiles:
+    stz VMDATA
+    stz VMDATA+1
+    inx
+    cpx #(ROWS * COLS + 1) * 8 ; Includes the empty tile outside the viewport
+    bne clear_tiles
+
+    ldx #MAP
+    stx VMADD
+    ldx #tilemap
+    stx A1T
+    ldx #2048
+    stx DAS
+    stz A1B
+    jsr copy_vram
+
+    lda #$0F
+    sta INIDISP
+    lda #1
+    sta NMITIMEN              ; Standard SNES automatic controller reads
+    lda #$81
+    sta ICD_RUN               ; Release the GB with the board's normal divider
+
+poll:
+    jsr capture_row
+    lda HVBJOY
+    bmi vblank
+    stz in_vblank
+    bra poll
+vblank:
+    lda in_vblank
+    bne poll
+    inc in_vblank
+    lda frame_ready
+    beq controller
+    ; Transfer half the image per SNES VBlank and leave the currently visible
+    ; tile set intact until both halves are ready. Each DMA takes ~17 scanlines.
+    ldx #0
+    lda tile_base
+    beq target_ready
+    ldx #SECOND_TILES
+target_ready:
+    lda frame_ready
+    cmp #1
+    bne second_half
+    stx VMADD
+    ldx #FRAME
+    jsr copy_half_frame
+    inc frame_ready
+    bra controller
+second_half:
+    rep #$20
+.a16
+    txa
+    clc
+    adc #HALF_FRAME / 2
+    sta VMADD
+    sep #$20
+.a8
+    ldx #FRAME + HALF_FRAME
+    jsr copy_half_frame
+    lda tile_base
+    sta BG12NBA
+    eor #SECOND_BASE
+    sta tile_base
+    stz frame_ready
+    ; VRAM DMA can span several Game Boy rows. Reacquire row zero.
+    lda #ROWS
+    sta next_row
+    lda #$FF
+    sta old_status
+controller:
+    lda HVBJOY
+    and #1
+    bne controller
+    jsr forward_pad
+    bra poll
+
+; Watch the ICD write buffer. A change of buffer means the previous row can
+; be read. The LCD row value can saturate at 17 during GB VBlank, so a completed
+; frame stops capture until a new row zero is observed.
+capture_row:
+    lda LCD_ROW
+    and #$FB
+    cmp old_status
+    beq row_return
+    sta new_status
+    lda old_status
+    and #3
+    sta ROW_SELECT
+    eor new_status
+    and #3
+    beq row_advance
+    lda old_status
+    lsr a
+    lsr a
+    lsr a
+    cmp next_row
+    bne row_advance
+    lda frame_ready
+    bne row_advance
+    rep #$20
+.a16
+    lda next_row
+    and #$00FF
+    asl a
+    tax
+    lda row_addresses,x
+    sta WMADD
+    sep #$20
+.a8
+    stz WMADDH
+    ldx #LCD_DATA
+    stx A1T
+    ldx #ROW_BYTES
+    stx DAS
+    stz A1B
+    lda #$08                  ; Fixed A-bus source, one B-bus register
+    sta DMAP
+    lda #<WMDATA
+    sta BBAD
+    lda #1
+    sta MDMAEN
+    inc next_row
+    lda next_row
+    cmp #ROWS
+    bne row_advance
+    inc frame_ready
+row_advance:
+    lda new_status
+    sta old_status
+    and #$F8
+    bne row_return
+    stz next_row
+row_return:
+    rts
+
+copy_vram:
+    lda #1                   ; Incrementing source, alternating $2118/$2119
+    sta DMAP
+    lda #<VMDATA
+    sta BBAD
+    lda #1
+    sta MDMAEN
+    rts
+
+copy_half_frame:
+    stx A1T
+    lda #$7E
+    sta A1B
+    ldx #HALF_FRAME
+    stx DAS
+    jmp copy_vram
+
+forward_pad:
+    rep #$20
+.a16
+    lda JOY1
+    and #$0F00
+    xba
+    tax
+    sep #$20
+.a8
+    lda directions,x
+    sta pad
+    lda JOY1+1
+    and #$20                  ; Select into ICD bit 6
+    asl a
+    ora pad
+    sta pad
+    lda JOY1+1
+    and #$10                  ; Start into ICD bit 7
+    asl a
+    asl a
+    asl a
+    ora pad
+    sta pad
+    lda JOY1+1
+    and #$80                  ; SNES B into ICD bit 5
+    lsr a
+    lsr a
+    ora pad
+    sta pad
+    lda JOY1
+    and #$80                  ; SNES A into ICD bit 4
+    lsr a
+    lsr a
+    lsr a
+    ora pad
+    eor #$FF                  ; ICD key bits are active low
+    sta PAD1
+    rts
+
+interrupt:
+    rti
+
+.segment "RODATA"
+palette:
+    .word $7FFF, $56B5, $294A, $0842
+
+directions:
+    .byte $00,$01,$02,$03,$08,$09,$0A,$0B
+    .byte $04,$05,$06,$07,$0C,$0D,$0E,$0F
+
+row_addresses:
+    .repeat ROWS, row
+        .word FRAME + row * ROW_BYTES
+    .endrepeat
+
+tilemap:
+    .repeat 32, row
+        .repeat 32, column
+            .if (row >= 5) .and (row < 5 + ROWS) .and (column >= 6) .and (column < 6 + COLS)
+                .word (row - 5) * COLS + column - 6
+            .else
+                .word ROWS * COLS
+            .endif
+        .endrepeat
+    .endrepeat
+
+.segment "HEADER"
+    .byte "00"                 ; Extended header, no publisher identity
+.if SGB2
+    .byte "042J"               ; SGB2 board selector in header-based emulators
+.else
+    .byte "GBB1"
+.endif
+    .res 10
+.if SGB2
+    .byte "Super GAMEBOY2       "   ; Board identifier for name-based emulators
+.else
+    .byte "Super GAMEBOY        "
+.endif
+    .byte $20,$E3,8,0,0,$33,0 ; LoROM, SGB hardware, 256 KiB, NTSC
+    .word 0,0                 ; Patched by the reproducible builder
+    .word 0,0,interrupt,interrupt,interrupt,interrupt,0,interrupt
+    .word 0,0,interrupt,0,interrupt,interrupt,reset,interrupt

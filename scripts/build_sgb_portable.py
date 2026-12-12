@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build the portable SGB boot/viewport milestone and its owned cartridge."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from gb_hardware_rom import LOGO, checksums
+
+ROOT = Path(__file__).resolve().parents[1]
+FIRMWARE = ROOT / 'firmware/sgb/portable'
+FIXTURE = ROOT / 'tests/fixtures/sgb/portable/viewport.asm'
+ROM_SIZE = 0x40000
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def validate_program(rom, model):
+    if len(rom) != ROM_SIZE or rom[0x7FD5:0x7FD9] != bytes((0x20, 0xE3, 8, 0)):
+        raise ValueError(f'{model}: invalid SGB LoROM layout')
+    serial = b'042J' if model == 'sgb2' else b'GBB1'
+    title = b'Super GAMEBOY2' if model == 'sgb2' else b'Super GAMEBOY'
+    if (rom[0x7FB2:0x7FB6] != serial or rom[0x7FC0:0x7FD5].rstrip() != title
+            or rom[0x7FDA] != 0x33):
+        raise ValueError(f'{model}: invalid board identification')
+    reset = int.from_bytes(rom[0x7FFC:0x7FFE], 'little')
+    if not 0x8000 <= reset < 0xFFB0 or rom[reset - 0x8000] != 0x78:
+        raise ValueError(f'{model}: invalid reset vector')
+    complement = int.from_bytes(rom[0x7FDC:0x7FDE], 'little')
+    checksum = int.from_bytes(rom[0x7FDE:0x7FE0], 'little')
+    if complement ^ checksum != 0xFFFF or sum(rom) & 0xFFFF != checksum:
+        raise ValueError(f'{model}: invalid LoROM checksum')
+
+
+def build_program(directory, model, tools):
+    obj = directory / 'host.o'
+    linked = directory / 'host.bin'
+    run(tools.ca65, '-D', f'SGB2={int(model == "sgb2")}', '-o', obj, FIRMWARE / 'host.asm')
+    run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
+    rom = bytearray(linked.read_bytes())
+    if len(rom) != 0x8000 or any(rom[0x7FDC:0x7FE0]):
+        raise ValueError('unexpected linked ROM layout or checksum placeholders')
+    rom.extend(bytes(ROM_SIZE - len(rom)))
+    checksum = (sum(rom) + 0x1FE) & 0xFFFF
+    rom[0x7FDC:0x7FE0] = (checksum ^ 0xFFFF).to_bytes(2, 'little') + checksum.to_bytes(2, 'little')
+    validate_program(rom, model)
+    return bytes(rom)
+
+
+def build_fixture(directory, tools):
+    obj = directory / 'viewport.o'
+    linked = directory / 'viewport.gb'
+    run(tools.rgbasm, '-Wall', '-Wextra', '-o', obj, FIXTURE)
+    run(tools.rgblink, '-o', linked, obj)
+    rom = bytearray(linked.read_bytes())
+    if len(rom) > 0x8000 or rom[0x100:0x104] != bytes.fromhex('00 c3 50 01'):
+        raise ValueError('invalid fixture entry or linked size')
+    rom.extend(bytes(0x8000 - len(rom)))
+    if any(rom[0x104:0x150]):
+        raise ValueError('fixture code overlaps cartridge header')
+    rom[0x104:0x134] = LOGO
+    rom[0x134:0x140] = b'GBB SGB TEST'
+    rom[0x144:0x146] = b'00'
+    rom[0x146] = 3               # SGB support
+    rom[0x14B] = 0x33
+    return checksums(rom)
+
+
+def build(tools):
+    files = {}
+    with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
+        directory = Path(scratch)
+        for model in ('sgb1', 'sgb2'):
+            program = build_program(directory, model, tools)
+            boot = directory / f'{model}.boot.rom'
+            run(sys.executable, ROOT / 'scripts/build_dmg_boot_rom.py', '--model',
+                'sgb' if model == 'sgb1' else 'sgb2', '--check', '--output', boot,
+                '--rgbasm', tools.rgbasm, '--rgblink', tools.rgblink)
+            files[f'{model}.program.rom'] = program
+            files[boot.name] = boot.read_bytes()
+            # ares supports the cartridge's SM83 boot image as a 256-byte trailer.
+            files[f'{model}.sfc'] = program + files[boot.name]
+        ipl = directory / 'spc700.rom'
+        run(sys.executable, ROOT / 'scripts/build_spc700_ipl.py', '--check', '--output', ipl)
+        files[ipl.name] = ipl.read_bytes()
+        files['viewport.gb'] = build_fixture(directory, tools)
+    return files
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path, help='new output directory')
+    for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
+        parser.add_argument(f'--{tool}', default=tool)
+    args = parser.parse_args()
+    if args.output.exists():
+        parser.error('output directory already exists')
+    files = build(args)
+    manifest = {
+        'scope': 'portable SGB startup, viewport and controller milestone',
+        'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
+                  for name, image in sorted(files.items())},
+    }
+    args.output.mkdir(parents=True, exist_ok=False)
+    for name, image in files.items():
+        (args.output / name).write_bytes(image)
+    (args.output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    (args.output / 'SHA256SUMS').write_text(''.join(f'{record["sha256"]}  {name}\n'
+                                                 for name, record in manifest['files'].items()))
+
+
+if __name__ == '__main__':
+    main()

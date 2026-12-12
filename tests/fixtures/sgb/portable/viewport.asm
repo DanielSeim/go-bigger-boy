@@ -1,0 +1,117 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Owned GB cartridge. The top-left tile shows the boot model. The first eight
+; tiles of the next row show Right, Left, Up, Down, A, B, Select, Start.
+SECTION "Cartridge entry", ROM0[$0100]
+    nop
+    jp start
+    ds $150 - @, 0
+
+SECTION "Cartridge program", ROM0[$0150]
+start:
+    di
+    ld sp, $FFFE
+    ld d, a
+    ld a, c
+    cp $14
+    jr nz, .unknown
+    ld a, [$C050]
+    cp $FB
+    jr nz, .unknown
+    ld a, d
+    cp $01
+    ld a, 1
+    jr z, .model
+    ld a, d
+    cp $FF
+    ld a, 2
+    jr z, .model
+.unknown:
+    ld a, 3
+.model:
+    push af
+.wait_blank:
+    ldh a, [$FF44]
+    cp 144
+    jr c, .wait_blank
+    xor a
+    ldh [$FF40], a
+    ld hl, tiles
+    ld de, $8000
+    ld bc, 64
+    call copy
+    ld hl, tilemap
+    ld de, $9800
+    ld bc, 32 * 32
+    call copy
+    pop af
+    ld [$9800], a
+    ld a, $E4
+    ldh [$FF47], a
+    ld a, $91
+    ldh [$FF40], a
+
+.sample:
+    ldh a, [$FF44]
+    cp 144
+    jr c, .sample
+    ld a, $20
+    ldh [$FF00], a
+    ldh a, [$FF00]
+    ldh a, [$FF00]
+    cpl
+    and $0F
+    ld d, a
+    ld a, $10
+    ldh [$FF00], a
+    ldh a, [$FF00]
+    ldh a, [$FF00]
+    cpl
+    and $0F
+    swap a
+    or d
+    ld d, a
+    ld a, $30
+    ldh [$FF00], a
+    ld hl, $9820
+    ld b, 8
+.input_tile:
+    xor a
+    srl d
+    jr nc, .store
+    ld a, 3
+.store:
+    ld [hli], a
+    dec b
+    jr nz, .input_tile
+.wait_visible:
+    ldh a, [$FF44]
+    cp 144
+    jr nc, .wait_visible
+    jr .sample
+
+copy:
+    ld a, [hli]
+    ld [de], a
+    inc de
+    dec bc
+    ld a, b
+    or c
+    jr nz, copy
+    ret
+
+tiles:
+    ds 16, 0
+    REPT 8
+        db $FF, 0
+    ENDR
+    REPT 8
+        db 0, $FF
+    ENDR
+    ds 16, $FF
+
+tilemap:
+    FOR row, 32
+        FOR column, 32
+            db (row + column * 3) & 3
+        ENDR
+    ENDR

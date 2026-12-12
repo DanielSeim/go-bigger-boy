@@ -35,6 +35,13 @@ production PCM prefixes with appended endpoints but fails all four measured
 Linux headroom profiles. Earlier Balanced Windows/Android measurements do not
 qualify it; see [performance status](../docs/sgb-host.md#current-evidence-status-audited-2026-10-05).
 
+## Portable SGB1/SGB2 program ROMs
+
+`sgb/portable/` contains the standalone SNES-side boot, viewport and controller
+milestone. The same `.sfc` builds run in ares and bsnes, using an owned Game Boy
+fixture. See [the portable firmware guide](../docs/sgb-portable-firmware.md) for
+build and load commands, compatibility boundaries and validation evidence.
+
 ## SPC700 IPL
 
 `spc700/ipl.asm` implements the original GBB 64-byte port-protocol loader.

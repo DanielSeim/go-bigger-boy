@@ -1,0 +1,146 @@
+# Portable Super Game Boy replacement firmware
+
+The goal is a clean-room firmware set for SGB1 and SGB2 that a Super Nintendo
+emulator can boot in place of the original program and bootstrap ROMs. The same
+program must drive the SNES PPU, ICD2, controllers, and SPC700 through their
+hardware interfaces. Original menus, graphics and sounds can provide the same
+functions with independently authored assets.
+
+The first milestone runs an owned cartridge from a cold start, displays a
+centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
+buttons from SNES controller 1. The source lives in
+[`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing GBB audio
+prototype and frontend firmware selection retain their established behavior.
+
+## Build and load
+
+Install Python 3, cc65 (`ca65`, `ld65`), and RGBDS (`rgbasm`, `rgblink`). The
+first qualification used Ubuntu's cc65 `2.19-2build1` and RGBDS `1.0.1`.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/cold-boot
+(cd build-sgb-portable/cold-boot && sha256sum -c SHA256SUMS)
+```
+
+The builder creates a fresh directory with these files.
+
+| File | Purpose |
+| --- | --- |
+| `sgb1.program.rom`, `sgb2.program.rom` | Raw 256 KiB LoROM program images |
+| `sgb1.boot.rom`, `sgb2.boot.rom` | Existing 256-byte GBB Game Boy-side bootstrap images |
+| `sgb1.sfc`, `sgb2.sfc` | Corresponding program image followed by the 256-byte Game Boy bootstrap |
+| `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
+| `viewport.gb` | Owned 32 KiB monochrome Game Boy fixture with model and button markers |
+| `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
+
+The program headers carry the SGB cartridge type, separate board identifiers,
+reset vectors and checksum/complement. The `042J` SGB2 serial and short title
+strings are cartridge detection fields. The extended maker code is `00`.
+Only the fixture's standard Game Boy cartridge header, including the logo
+validation bytes already used by the project, uses commercial hardware format
+data. The assembly, display pattern and executable images are original.
+
+In **ares v147**, load the `.sfc` as a Super Famicom cartridge, then select
+`viewport.gb` as its Game Boy cartridge. Both paths can also be supplied on the
+command line. ares recognizes the 256-byte trailer as the SM83 boot image.
+Use the standard SNES Gamepad on port 1. The upper-left viewport tile is light
+gray for SGB1, dark gray for SGB2, and nearly black for an unexpected handoff.
+Eight tiles below it respond to Right, Left, Up, Down, A, B, Select, and Start.
+
+```sh
+ares --system 'Super Famicom' --no-file-prompt \
+  build-sgb-portable/cold-boot/sgb2.sfc build-sgb-portable/cold-boot/viewport.gb
+```
+
+Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
+`.sfc` and `viewport.gb`. bsnes selects SGB1 or SGB2 using the program metadata
+and uses its embedded model-specific GB boot routine. Cores that accept
+separate inputs can use the raw program and boot images. IPL selection depends
+on the emulator. This milestone exercises the GB and SNES program startup
+paths and exports the already validated IPL for a later audio milestone.
+
+## Implementation and external validation
+
+The 65C816 reset handler establishes register widths, stack and bank state,
+sets up a 2bpp SNES background, then releases the GB through ICD2. It observes
+completed ICD rows, stages each 320-byte row in WRAM, and only presents a full
+18-row frame. Two VBlanks upload the two halves into an inactive SNES VRAM tile
+set. The firmware switches the visible tile base after the second DMA, keeping
+each transfer within the ordinary NTSC VBlank budget. It maps the SNES auto-read
+joypad bits into the ICD's active-low controller register. The eight-button
+probe uses actual SNES input, GB JOYP reads, and tile updates through the PPU.
+
+The test oracles derive the full 256×224 shade-index picture from the authored
+fixture. They check every pixel, including the model marker, all eight pressed
+and released input states, the viewport placement, and the empty surrounding
+area. RGB differences due to emulator color conversion are handled by mapping
+the four grayscale levels to shade indices. bsnes also resets the subsystem
+and compares the complete cold picture again.
+
+```sh
+suite=build-sgb-portable/cold-boot
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "build-sgb-portable/bsnes-$model"
+  xvfb-run -a python3 scripts/check_sgb_portable_ares.py \
+    /path/to/ares /path/to/ares/Database "$suite" "$model" \
+    "build-sgb-portable/ares-$model"
+done
+```
+
+The ares check uses Pillow, `xvfb-run`, and `xdotool`. It binds keys A–H
+using the v147 Linux keyboard settings format in an isolated data directory.
+Use an executable with its runtime libraries available on the loader path.
+Both runners use fresh output directories and retain captures and a JSON report.
+
+### Qualification record
+
+| Emulator | SGB1 | SGB2 | GB boot source |
+| --- | --- | --- | --- |
+| ares `147+dfsg-3`, Ubuntu x86-64 | Cold boot, exact shade frame, 8/8 press and release | Cold boot, exact shade frame, 8/8 press and release | Supplied GBB trailer |
+| Libretro bsnes `115`, Linux x86-64 | Cold boot, exact shade frame, 8/8 press and release, reset | Cold boot, exact shade frame, 8/8 press and release, reset | Core's embedded routine |
+
+The same `.sfc` files were supplied to both emulators. The ares executable
+SHA-256 was `1fa0db27109a1531de5d80f36132100be42745ccc78a0c2e9d496934ef438323`.
+The bsnes shared object from the Libretro buildbot had SHA-256
+`65ce563f6f16a6e72f0c6b8ddf58b7e0be1e65656a392b956f55aa8072bde345`.
+With the SGB1 bootstrap substituted in the unchanged SGB2 program image, ares
+showed the SGB1 marker and failed the expected SGB2 comparison at `(48,40)`.
+bsnes still showed the SGB2 marker. This distinguishes supplied-bootstrap
+execution from emulator-owned startup. Neither test requires original Nintendo
+ROM files on disk. Neither exercises the external SPC700 IPL.
+
+A second build reproduced all eight binary files byte for byte. All eight
+selected existing GBB boot, IPL, prototype and transfer CTests passed. The
+external checks and build tools remain opt-in for this milestone.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `7cba814edb3b3644afcdef262a86b47f8f739a576bd3472697404ad3100b099a` |
+| `sgb2.sfc` | `82fa4907ddd0022c5f5761d9503623deed6b04397e5f5b60d7695526f5433a5a` |
+| `viewport.gb` | `6308294368d7eebdd535a7a80a36563fec9874fb927e747cd321523663287597` |
+
+References describe the [ICD2 hardware interface](https://gbdev.gg8.se/wiki/articles/ICD2),
+[SNES DMA](https://snes.nesdev.org/wiki/DMA_registers), and
+[Libretro bsnes subsystem](https://docs.libretro.com/library/bsnes/#super-gameboy).
+The external emulators run the firmware as black boxes. Their implementation
+code is independent of the replacement sources.
+
+## Remaining work
+
+The viewport currently uses a fixed four-shade palette and may skip Game Boy
+frames while it transfers a complete image and reacquires the next row zero.
+Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
+titles and save-state behavior remain unqualified. The host currently covers
+one controller and basic execution. Menus, cartridge validation, command
+dispatch, configurable palettes/borders, masking, multiplayer, audio, link
+features and executable transfers remain to be implemented or verified in the
+portable program.
+
+The next step is to consume the six GB boot packets and ordinary JOYP command
+packets, then test SNES palette and mask changes with an owned cartridge on
+both external emulators. Follow with palette/attribute/border screen transfers,
+original menus and controller routing, then integrate the original SPC payload
+and expand the audio and executable-transfer contracts. The full compatibility
+target remains both models with command, title and lifecycle coverage through
+the external emulators.
