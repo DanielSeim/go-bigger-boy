@@ -59,6 +59,17 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('tempo-fade', 'tempo-zero', 'tempo-steady'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0x90] = bytes(48)
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                        0xE7, 96, 16, 0x7F, 0x98, 0x99))
+        if case != 'tempo-steady':
+            events += bytes((0xE8, 32 if case == 'tempo-fade' else 0, 192))
+        events += bytes((0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0))
+        owned[0x60:0x60 + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('transpose', 'tune'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0xC0] = bytes(96)
@@ -124,7 +135,9 @@ def build(case='complete', fault=None):
     if case == 'switch':
         return build_cartridge((score_frame,), ((16,sound(1),None),(4,sound(2),None),(4,sound(3),None)))
     if case == 'stop':
-        return build_cartridge((score_frame,), ((16,sound(1),None),(4,sound(128),None)))
+        # Allow upload completion and one audible onset on either host
+        # clock before asking the driver to stop the active score.
+        return build_cartridge((score_frame,), ((16,sound(1),None),(12,sound(128),None)))
     if case == 'effects':
         begin_effect = bytes((0x41, 0x80, 0x19, 0, 0))
         stop_effect = bytes((0x41, 0x80, 0x80, 0, 0))

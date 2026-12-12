@@ -786,6 +786,29 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/pitch-observations --pitch-controls
 ```
 
+In a single-track score, `E8` adjusts the tempo once per score tick
+until the requested target is reached. The replacement uses a signed
+8.8 step and sets the exact integer target on the final tick.
+An `E7` cancels a fade. A zero-length `E8` cancels it while
+retaining the current tempo.
+
+The owned fixture starts at tempo 96 and requests 192 over 32 ticks.
+Both original program traces shorten four successive onset intervals
+to 69,393–69,395, 49,132–51,645, 42,542–45,055 and 43,008–43,012 SPC
+cycles. The portable profiles produce 71,076–71,143, 51,166–51,190,
+42,969–43,012 and 45,015–45,058. Zero-duration and unchanged controls
+retain the original longer intervals. All six controlled DSP cases pass
+in GBB and both fade PCM cases pass in bsnes v115. GBB needed SPC700
+`SBC A,dp` to complete the original fade capture. Its independent CPU
+contract confirms selected-page reads, flags and three-clock execution.
+[SPC700 subtraction](https://www.sneslab.net/wiki/SBC_%28SPC700%29).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-tempo-fade-suite \
+  build-sgb-portable/tempo-observations --tempo-fade
+```
+
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the

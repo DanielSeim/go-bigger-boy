@@ -100,6 +100,18 @@ def verify_pitch_controls(events, case):
         raise ValueError(f'wrong intervals in {case}: {events}')
 
 
+def verify_tempo_fade(events, case):
+    pitches = (1068, 1132, 1199, 1270, 1346, 1426, 1510)
+    if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in pitches]:
+        raise ValueError(f'wrong pitch sequence in {case}: {events}')
+    intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
+    bounds = [(83000, 93000)] * 6
+    if case == 'tempo-fade':
+        bounds[2:] = [(67500, 74000), (47700, 53500), (41400, 46300), (41400, 46700)]
+    if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
+        raise ValueError(f'wrong tempo progression in {case}: {intervals}')
+
+
 def verify_polyphony(events, case):
     voices = VOICES[case]
     steps = (voices, voices[::2], voices[1::2], voices)
@@ -148,13 +160,17 @@ def main():
     selection.add_argument('--voices', action='store_true', help='verify all eight isolated DSP voices')
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
+    selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.pitch_controls:
+    if args.tempo_fade:
+        witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_tempo_fade(events, case))
+                     for case in ('tempo-fade', 'tempo-zero', 'tempo-steady')]
+    elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
                      for case in ('transpose', 'tune')]

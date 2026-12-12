@@ -119,7 +119,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    jmp vendor_pattern_done\nvendor_resume_call:\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
-                         '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n')
+                         '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
+                         '    mov $6D, #$00\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -130,6 +131,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    cmp a, #$E9\n    beq vendor_global_transpose\n'
                          '    cmp a, #$F4\n    beq vendor_fine_tune\n'
                          '    cmp a, #$ef\n')
+        source = replace(source, '    beq vendor_tempo\n    cmp a, #$ed\n',
+                         '    beq vendor_tempo\n    cmp a, #$E8\n    beq vendor_tempo_fade\n    cmp a, #$ed\n')
+        source = replace(source, '    mov $32, a\n    jmp vendor_track\n',
+                         '    mov $32, a\n    mov $6D, #$00\n    jmp vendor_track\n')
         source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
                          '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
@@ -171,7 +176,8 @@ def build_payload(*, selection_wait=False, portable=False):
         gate_length = 'vendor_gate_length:\n' + body[gate_start:gate_end] + '    ret\n'
         body = body[:gate_start] + '    call vendor_gate_length\n' + body[gate_end:]
         body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
-                       '    bcc vendor_profile_boundary\n    mov a, $AD\n    bne vendor_duration_tick\n'
+                       '    bcc vendor_profile_boundary\n    call vendor_tempo_fade_tick\n'
+                       '    mov a, $AD\n    bne vendor_duration_tick\n'
                        '    mov a, $74\n')
         body = replace(body, '    call vendor_gate_lookup\n',
                        '    call vendor_gate_lookup\n    mov a, $AD\n    beq vendor_hold_gate_ready\n'
@@ -186,6 +192,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
+        source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')

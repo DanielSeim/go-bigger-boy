@@ -380,6 +380,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'multi-async', 'multi-invalid', 'fade',
                                                           'tie', 'tie-rest', 'tie-invalid', 'directory',
                                                           'transpose', 'tune',
+                                                          'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')

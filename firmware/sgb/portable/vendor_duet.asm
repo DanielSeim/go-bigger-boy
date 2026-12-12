@@ -72,6 +72,7 @@ vendor_duet_pulse:
     adc a, $32
     mov $41, a
     bcc vendor_duet_pulse
+    call vendor_tempo_fade_tick
     call vendor_tick_poly_pattern
     mov a, $A0
     and a, $A9
