@@ -1,14 +1,18 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; First portable SGB program ROM. All video and input use hardware registers.
+; Portable SGB program ROM. Video and input use hardware registers.
 .setcpu "65816"
 
 INIDISP = $2100
 BGMODE  = $2105
 MOSAIC  = $2106
 BG1SC   = $2107
+BG3SC   = $2109
 BG12NBA = $210B
+BG34NBA = $210C
 BG1HOFS = $210D
 BG1VOFS = $210E
+BG3HOFS = $2111
+BG3VOFS = $2112
 VMAIN   = $2115
 VMADD   = $2116
 VMDATA  = $2118
@@ -58,10 +62,16 @@ ATTRIBUTE_FILES = $5000        ; Bank $7E, 45 packed attribute maps
 ATTRIBUTE_FILE_COUNT = 45
 ATTRIBUTE_ROW_BYTES = COLS / 4
 ATTRIBUTE_FILE_SIZE = ROWS * ATTRIBUTE_ROW_BYTES
+BORDER_LOW_DATA = $6000        ; Paired 4 KiB banks for completed and incoming data
+BORDER_HIGH_DATA = $8000
+BORDER_PCT_DATA = $A000
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
 BLACK_MAP  = $7800
+BORDER_MAP = $7400
+BORDER_TILES = $2000           ; 256 4bpp tiles in each of two VRAM sets
+BORDER_SECOND_TILES = $3000
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
 
@@ -84,6 +94,13 @@ palettes     = $A0             ; Four little-endian RGB555 palettes
 transfer_dest = $C0            ; Word. Zero when no screen transfer is armed.
 system_palettes_valid = $C2
 attribute_files_valid = $C3
+border_low_data = $C4          ; Three word pointers to completed transfers
+border_high_data = $C6
+border_pct_data = $C8
+border_active = $CA
+border_phase = $CB             ; Four tile uploads, then one map/palette upload
+border_tile_base = $CC         ; BG12NBA value of the next tile set
+border_chr_dirty = $CD
 
 attr_x       = $10
 attr_y       = $11
@@ -102,12 +119,14 @@ attribute_pending = $1F
 
 .assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
 .assert SYSTEM_PALETTES + TRANSFER_SIZE <= ATTRIBUTE_FILES, error, "screen transfer banks overlap"
-.assert ATTRIBUTE_FILES + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
+.assert ATTRIBUTE_FILES + TRANSFER_SIZE <= BORDER_LOW_DATA, error, "screen transfer banks overlap"
+.assert BORDER_PCT_DATA + 2 * TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
-.assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BLACK_MAP, error, "VRAM tile layout overlaps map"
+.assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
+.assert BORDER_SECOND_TILES + $1000 <= BORDER_MAP, error, "border tiles overlap map"
 
 .segment "CODE"
 .a8
@@ -152,17 +171,23 @@ reset:
     lda #$80
     sta INIDISP
     sta VMAIN                 ; Increment on the high VRAM data port
-    stz BGMODE                ; BG1, 2bpp tiles
+    lda #1
+    sta BGMODE                ; Mode 1 gives BG1 4bpp and BG3 2bpp
     stz MOSAIC
     lda #>MAP
-    sta BG1SC
+    sta BG3SC
     stz BG12NBA
+    stz BG34NBA
     stz BG1HOFS
     stz BG1HOFS
+    stz BG3HOFS
+    stz BG3HOFS
     lda #$FF
     sta BG1VOFS               ; Rendering starts at scroll + 1
     sta BG1VOFS
-    lda #1
+    sta BG3VOFS
+    sta BG3VOFS
+    lda #4
     sta TM
     stz TS
     stz TMW
@@ -173,7 +198,7 @@ reset:
 
     jsr default_palettes
     jsr apply_palettes
-    lda #17                   ; Mode 0 BG1 palette 4, shade 1
+    lda #17                   ; BG3 palette 4, shade 1
     sta CGADD
     stz CGDATA
     stz CGDATA
@@ -214,6 +239,7 @@ copy_initial_map:
     stx DAS
     stz A1B
     jsr copy_vram
+    jsr reset_border
 
     lda #$0F
     sta INIDISP
@@ -237,18 +263,27 @@ poll_vblank:
     bra poll
 vblank:
     lda in_vblank
-    bne poll
+    beq begin_vblank
+    jmp poll
+begin_vblank:
     inc in_vblank
     lda palette_dirty
     beq palette_ready
     jsr apply_palettes
 palette_ready:
     jsr set_mask_display
+    ldx transfer_dest
+    bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
     lda attributes_dirty
     beq attributes_ready
     jsr publish_attributes     ; Reserve this VBlank for the complete map upload.
     bra controller
 attributes_ready:
+    lda border_phase
+    beq viewport_ready
+    jsr publish_border
+    bra controller
+viewport_ready:
     lda mask_mode
     bne controller
     lda frame_ready
@@ -280,7 +315,7 @@ second_half:
     ldx #FRAME + HALF_FRAME
     jsr copy_half_frame
     lda tile_base
-    sta BG12NBA
+    sta BG34NBA
     eor #SECOND_BASE
     sta tile_base
     stz frame_ready
@@ -463,6 +498,7 @@ interrupt:
 .include "commands.asm"
 .include "attributes.asm"
 .include "transfers.asm"
+.include "border.asm"
 
 .segment "RODATA"
 palette:

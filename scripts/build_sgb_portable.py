@@ -64,6 +64,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_TRANSFER_WITNESS=1')
     if witness == 'attribute-files':
         defines.append('-DGBB_ATTRIBUTE_FILE_WITNESS=1')
+    if witness == 'borders':
+        defines.append('-DGBB_BORDER_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -75,7 +77,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
     rom[0x104:0x134] = LOGO
     rom[0x134:0x140] = {'viewport': b'GBB SGB TEST', 'commands': b'GBB SGB CMDS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
-                       'attribute-files': b'GBB SGB ATF '}[witness]
+                       'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR '}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -104,6 +106,7 @@ def build(tools):
         files['attribute-commands.gb'] = build_fixture(directory, tools, witness='attributes')
         files['palette-transfer.gb'] = build_fixture(directory, tools, witness='transfers')
         files['attribute-files.gb'] = build_fixture(directory, tools, witness='attribute-files')
+        files['border-commands.gb'] = build_fixture(directory, tools, witness='borders')
     return files
 
 
@@ -117,7 +120,7 @@ def main():
         parser.error('output directory already exists')
     files = build(args)
     manifest = {
-        'scope': 'portable SGB startup, viewport, controllers, palettes and tile attributes',
+        'scope': 'portable SGB startup, viewport, controllers, palettes, tile attributes and borders',
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},
     }

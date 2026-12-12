@@ -9,8 +9,8 @@ functions with independently authored assets.
 The first milestone runs an owned cartridge from a cold start, displays a
 centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
 buttons from SNES controller 1. The current program also receives ICD2 packets
-and executes direct and stored palette and tile attribute commands along
-with screen-mask commands. The source lives in
+and executes palette, tile attribute, screen-mask and game border commands.
+The source lives in
 [`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing
 GBB audio prototype and frontend firmware selection retain their established
 behavior.
@@ -21,8 +21,8 @@ Install Python 3, cc65 (`ca65`, `ld65`), and RGBDS (`rgbasm`, `rgblink`). The
 first qualification used Ubuntu's cc65 `2.19-2build1` and RGBDS `1.0.1`.
 
 ```sh
-python3 scripts/build_sgb_portable.py build-sgb-portable/attribute-files-check
-(cd build-sgb-portable/attribute-files-check && sha256sum -c SHA256SUMS)
+python3 scripts/build_sgb_portable.py build-sgb-portable/game-border-final
+(cd build-sgb-portable/game-border-final && sha256sum -c SHA256SUMS)
 ```
 
 The builder creates a fresh directory with these files.
@@ -38,6 +38,7 @@ The builder creates a fresh directory with these files.
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
+| `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
 The program headers carry the SGB cartridge type, separate board identifiers,
@@ -56,8 +57,8 @@ Eight tiles below it respond to Right, Left, Up, Down, A, B, Select, and Start.
 
 ```sh
 ares --system 'Super Famicom' --no-file-prompt \
-  build-sgb-portable/attribute-files-check/sgb2.sfc \
-  build-sgb-portable/attribute-files-check/viewport.gb
+  build-sgb-portable/game-border-final/sgb2.sfc \
+  build-sgb-portable/game-border-final/viewport.gb
 ```
 
 Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
@@ -70,7 +71,7 @@ paths and exports the already validated IPL for a later audio milestone.
 ## Implementation and external validation
 
 The 65C816 reset handler establishes register widths, stack and bank state,
-sets up a 2bpp SNES background, then releases the GB through ICD2. It observes
+sets up a 2bpp SNES viewport, then releases the GB through ICD2. It observes
 completed ICD rows, stages each 320-byte row in WRAM, and only presents a full
 18-row frame. Two VBlanks upload the two halves into an inactive SNES VRAM tile
 set. The firmware switches the visible tile base after the second DMA, keeping
@@ -86,7 +87,7 @@ the four grayscale levels to shade indices. bsnes also resets the subsystem
 and compares the complete cold picture again.
 
 ```sh
-suite=build-sgb-portable/attribute-files-check
+suite=build-sgb-portable/game-border-final
 for model in sgb1 sgb2; do
   python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
     "$suite" "$model" "build-sgb-portable/bsnes-$model"
@@ -298,19 +299,53 @@ images and IPL retained their prior hashes.
 | `sgb2.sfc` | `7476687fb37ae3d99002cf59962b23189c329b14a3ac71a361c11217730224ef` |
 | `attribute-files.gb` | `c476a5ad23ac905c24ec8d3511f2c1a7e7d1c6cf980ae6acf683ff1bcc7d21f4` |
 
+## Game-supplied borders
+
+`CHR_TRN` supplies either half of the 256-tile, 4bpp border. `PCT_TRN`
+supplies the map and three RGB555 palettes. Both use the shared screen reader.
+Mode 1 puts the border on BG1 and the viewport on BG3. Border pixels with
+color index zero expose the viewport or backdrop. Other border pixels can
+cover the viewport, including while it is masked. [Border command formats](https://eldred.fr/pandocs/SGB_Command_Border.html).
+
+The host retains the last complete transfer for each tile half and the map.
+It uploads changed tiles into an inactive VRAM tile set over four VBlanks,
+then publishes the map, palettes and tile base together. An uninitialized
+half is transparent. Map-only changes use a single VBlank, and a pending
+border update yields to an active screen capture. The viewport and border
+both align their first tile row with the top of the output. The original
+firmware's one-line border scroll and forced-blank timing remain outside
+this qualification. OBJ-layer transfers and `OBJ_TRN` remain open.
+
+Add `--borders` to each emulator checker and use a new output directory.
+The fixture exercises both tile halves, tile indices 127, 128 and 255,
+three palettes, horizontal and vertical mirroring, foreground overlap,
+transparency, all four viewport mask modes, and replacement of a displayed
+border. Libretro also checks that reset returns to the plain viewport.
+
+The previous firmware failed at the first map upload in bsnes, leaving
+pixel `(0,0)` white where the fixture expects red. The updated images passed
+all 24 combinations of emulator, model and fixture. Two builds reproduced
+all thirteen binaries byte for byte. The previous fixtures, boot images and
+IPL retained their prior hashes. All eight selected GBB firmware tests passed.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `c2fe73c75243cab5e37dd6f741cccbb4e60e31d38145ea0a07cfe38d7e560c76` |
+| `sgb2.sfc` | `8454800bad28185f6e77baafec142ddc218d038918047bda0416b5e16340da8c` |
+| `border-commands.gb` | `cbcd68d00bec20748a348ff4673a3ef916b6ba41f731b7460b627582db22cbab` |
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
 reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
-one controller, direct display commands, stored palettes and attribute files.
-Menus, cartridge validation, border transfers, multiplayer, audio, link
+one controller, direct display commands, stored palettes and attribute files,
+and game-supplied borders. Menus, cartridge validation, multiplayer, audio, link
 features and executable transfers remain to be implemented or verified.
 
-The next step is to reuse the screen reader for `CHR_TRN` and `PCT_TRN`
-to display game-supplied borders. Follow with original menus and controller
-routing, then integrate the original SPC payload and expand the audio and
+The next step is original menus and controller routing, then integration of
+the original SPC payload and expansion of the audio and
 executable-transfer contracts. The full
 compatibility target remains both models with command, title and lifecycle
 coverage through the external emulators.

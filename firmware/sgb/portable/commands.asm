@@ -3,7 +3,9 @@
 
 receive_packet:
     lda attribute_pending
-    bne packet_done
+    beq check_packet_ready
+    rts
+check_packet_ready:
     lda PACKET_READY
     and #1
     beq packet_done
@@ -61,6 +63,13 @@ check_attribute_transfer:
 check_attribute_set:
     cmp #$B1                  ; ATTR_SET
     beq queue_attribute_command
+    cmp #$99                  ; CHR_TRN
+    bne check_border_map
+    jmp receive_border_chr
+check_border_map:
+    cmp #$A1                  ; PCT_TRN
+    bne check_palette_set
+    jmp receive_border_pct
 check_palette_set:
     cmp #$51                  ; PAL_SET
     bne check_palette_pair
@@ -173,12 +182,14 @@ set_mask_display:
 black_map:
     lda #>BLACK_MAP
 select_map:
-    sta BG1SC
-    lda #1
+    sta BG3SC
+    lda #4
+    ora border_active
     sta TM
     rts
 backdrop_only:
-    stz TM
+    lda border_active
+    sta TM
     rts
 
 .segment "RODATA"

@@ -21,7 +21,10 @@ finish_screen_transfer:
     bra clear_screen_transfer
 finish_attribute_transfer:
     cpy #ATTRIBUTE_FILES
-    bne clear_screen_transfer
+    bcc clear_screen_transfer
+    beq mark_attribute_transfer
+    jmp finish_border_data
+mark_attribute_transfer:
     inc attribute_files_valid
 clear_screen_transfer:
     stz transfer_dest

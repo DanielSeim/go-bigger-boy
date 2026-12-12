@@ -120,6 +120,9 @@ ENDC
 IF DEF(GBB_ATTRIBUTE_FILE_WITNESS)
     INCLUDE "attribute_files.asm"
 ENDC
+IF DEF(GBB_BORDER_WITNESS)
+    INCLUDE "border_commands.asm"
+ENDC
 
 tiles:
     ds 16, 0

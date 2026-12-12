@@ -19,9 +19,11 @@ TRANSFER_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-whil
                   'cancel-freeze', 'black-transfer', 'set-replacement', 'unmasked-transfer')
 ATTRIBUTE_FILE_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-last-file',
                         'reject-invalid-files', 'set-first-file', 'replace-and-apply', 'palettes-only')
+BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'backdrop',
+                'cancel-freeze', 'replace-map')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
-                'attribute-files': 'attribute-files.gb'}
+                'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -221,6 +223,54 @@ def verify_attribute_file_frame(rgb, boot_model, step):
     verify_tile_palettes(rgb, boot_model, step, palettes, grid, changed=changed)
 
 
+def verify_border_frame(rgb, boot_model, step):
+    if step == 'low-tiles':
+        verify_picture(rgb, boot_model, witness='borders')
+        return
+    expected = bytearray(RGB['w'] * WIDTH * HEIGHT)
+    if step != 'backdrop':
+        if step == 'black':
+            shades = (bytes(3),) * 4
+        else:
+            shades = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
+        indices = expected_frame(boot_model, command_fixture=True,
+                                 changed=step in ('cancel-freeze', 'replace-map'))
+        for y in range(TOP, TOP + 144):
+            for x in range(LEFT, LEFT + 160):
+                position = y * WIDTH + x
+                expected[3 * position:3 * position + 3] = shades[indices[position]]
+    palettes = ({1: 'r', 2: 'g', 3: 'c', 12: 'm', 15: 'w'},
+                {1: 'y', 2: 'c', 3: 'r', 12: 'b', 15: 'w'},
+                {1: 'm', 2: 'y', 3: 'g', 12: 'b', 15: 'y'})
+    if step == 'replace-map':
+        palettes = palettes[1:] + palettes[:1]
+    for row in range(HEIGHT // 8):
+        for col in range(WIDTH // 8):
+            if (row, col) == (5, 6):
+                tile, palette, flip_x, flip_y = 1, 2, False, False
+            elif (row, col) == (12, 12) or (row == 27 and col not in (0, 31)):
+                tile, palette, flip_x, flip_y = 128, 1, False, False
+            elif 5 <= row < 23 and 6 <= col < 26:
+                continue
+            elif col in (0, 31):
+                tile, palette, flip_x, flip_y = (127, 1, False, False) if col == 0 else (255, 2, False, False)
+            else:
+                tile, palette, flip_x, flip_y = 1, col % 3, col % 2, row % 2
+            if tile >= 128 and step == 'first-map':
+                continue
+            for y in range(8):
+                for x in range(8):
+                    if tile == 1:
+                        if bool(y >= 4) != bool(flip_y):
+                            continue
+                        color = 2 if bool(x >= 4) != bool(flip_x) else 1
+                    else:
+                        color = {127: 3, 128: 12, 255: 15}[tile]
+                    offset = ((row * 8 + y) * WIDTH + col * 8 + x) * 3
+                    expected[offset:offset+3] = RGB[palettes[palette][color]]
+    verify_rgb(rgb, expected, step)
+
+
 def verify_rgb(rgb, expected, step):
     if len(rgb) != len(expected):
         raise ValueError(f'{step}: unexpected RGB framebuffer size')
@@ -233,6 +283,9 @@ def verify_rgb(rgb, expected, step):
 
 
 def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None):
+    if witness == 'borders' and step:
+        verify_border_frame(rgb, boot_model, step)
+        return
     if witness == 'attribute-files' and step:
         verify_attribute_file_frame(rgb, boot_model, step)
         return
@@ -260,6 +313,8 @@ def add_witness_options(parser):
                            help='run the palette transfer witness')
     selection.add_argument('--attribute-files', action='store_const', const='attribute-files',
                            dest='witness', help='run the attribute file transfer witness')
+    selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
+                           help='run the game border transfer witness')
     parser.set_defaults(witness='viewport')
 
 
@@ -270,6 +325,8 @@ def witness_steps(witness):
         return zip(BUTTONS, TRANSFER_STEPS)
     if witness == 'attribute-files':
         return zip(BUTTONS, ATTRIBUTE_FILE_STEPS)
+    if witness == 'borders':
+        return zip(BUTTONS, BORDER_STEPS)
     return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 
@@ -389,7 +446,7 @@ def main():
         try:
             harness.exercise(output, boot_model, 'cold', 150, witness=args.witness)
             for button, step in witness_steps(args.witness):
-                pressed_frames = 60 if args.witness in ('attributes', 'transfers', 'attribute-files') else 32
+                pressed_frames = 32 if args.witness in ('viewport', 'commands') else 60
                 harness.exercise(output, boot_model, button, pressed_frames, button,
                                  witness=args.witness, step=step)
                 harness.exercise(output, boot_model, f'{button}-released', 20,
