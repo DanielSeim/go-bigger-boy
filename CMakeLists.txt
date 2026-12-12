@@ -974,6 +974,11 @@ if(GAMEBOY_BUILD_TESTS)
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/cgb_vram_tail_probe_tests.py
                          $<TARGET_FILE:gameboy_pixel_access_trace>)
         set_tests_properties(gameboy_cgb_vram_tail_probe_contract PROPERTIES TIMEOUT 90)
+        if(GAMEBOY_ENABLE_SANITIZERS)
+            # The pixel-access contract runs many bounded trace/control pairs.
+            # Allow for instrumented execution and leak checks in each process.
+            set_tests_properties(gameboy_cgb_pixel_access_probe_contract PROPERTIES TIMEOUT 240)
+        endif()
         if(GAMEBOY_ENABLE_THREAD_SANITIZER)
             # These execute bounded ROMs and compare complete serialized states
             # across many fresh processes. TSan instrumentation makes that work
