@@ -73,7 +73,7 @@ void test_program_mapping() {
 
 void test_portable_boot_instructions() {
     auto image = synthetic_program(0x40000, 0x20);
-    constexpr std::array<std::uint8_t, 43> program{
+    constexpr std::array<std::uint8_t, 59> program{
         0x18, 0xFB,                   // CLC / XCE: enter native mode.
         0xC2, 0x30,                   // REP #$30
         0xA9, 0x01, 0x00, 0x5B,       // LDA #$0001 / TCD
@@ -86,6 +86,11 @@ void test_portable_boot_instructions() {
         0xA9, 0xEF, 0xBE, 0x5B,       // LDA #$BEEF / TCD
         0xE2, 0x20, 0x0B, 0x2B,       // SEP #$20 / PHD / PLD
         0x18,                         // CLC
+        0xC2, 0x20,                   // REP #$20
+        0xA9, 0x01, 0x00, 0x5B,       // Restore direct page $0001.
+        0xA2, 0x00, 0x81,             // LDX #$8100
+        0xA0, 0x5A, 0xA5,             // LDY #$A55A
+        0xE4, 0x20, 0xC4, 0x22,       // CPX $20 / CPY $22
     };
     std::copy(program.begin(), program.end(), image.begin() + 0x104);
     gameboy::SgbProgramRom rom(std::move(image));
@@ -114,6 +119,13 @@ void test_portable_boot_instructions() {
               cpu.debug_wram_byte(stack) == 0xBE &&
               cpu.debug_wram_byte(stack - 1) == 0xEF,
           "PHD and PLD use a 16-bit operand and preserve stack depth");
+    for (unsigned step = 0; step < 5; ++step) (void)cpu.step();
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              (cpu.registers().p & 0x83U) == 0x80,
+          "CPX direct page compares the native index width");
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              (cpu.registers().p & 0x83U) == 0x03,
+          "CPY direct page compares the native index width");
 }
 void test_apu_bus() {
     gameboy::SnesApuBus bus;

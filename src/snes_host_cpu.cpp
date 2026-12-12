@@ -332,6 +332,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x85: case 0xA5:
     case 0xC5: case 0xE5:
         return 3 + m + dp;
+    case 0xC4: case 0xE4: return 3 + x + dp;
     case 0x84: case 0x86: case 0xA4: case 0xA6: return 3 + x + dp;
     case 0xC6: case 0xE6: return 5 + 2 * m + dp;
     case 0x04: return 5 + 2 * m + dp;
@@ -1773,22 +1774,20 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         }
         break;
     }
-    case 0xE0: { // CPX #imm
-        const auto value = index_8() ? fetch8() : fetch16();
-        const auto difference = static_cast<std::uint16_t>(r_.x - value);
+    case 0xC0: case 0xC4: case 0xE0: case 0xE4: { // CPY/CPX #imm or dp
+        const auto reg = opcode >= 0xE0 ? r_.x : r_.y;
+        std::uint16_t value;
+        if (opcode & 4U) {
+            const auto address = static_cast<std::uint16_t>(r_.d + fetch8());
+            value = index_8() ? read8(0, address) : read16(0, address);
+        } else {
+            value = index_8() ? fetch8() : fetch16();
+        }
+        const auto difference = static_cast<std::uint16_t>(reg - value);
         if (index_8()) set_nz8(static_cast<std::uint8_t>(difference));
         else set_nz16(difference);
         r_.p = static_cast<std::uint8_t>((r_.p & ~carry) |
-            (r_.x >= value ? carry : 0));
-        break;
-    }
-    case 0xC0: { // CPY #imm
-        const auto value = index_8() ? fetch8() : fetch16();
-        const auto difference = static_cast<std::uint16_t>(r_.y - value);
-        if (index_8()) set_nz8(static_cast<std::uint8_t>(difference));
-        else set_nz16(difference);
-        r_.p = static_cast<std::uint8_t>((r_.p & ~carry) |
-            (r_.y >= value ? carry : 0));
+            (reg >= value ? carry : 0));
         break;
     }
     case 0x30: branch((r_.p & negative) != 0); break; // BMI
