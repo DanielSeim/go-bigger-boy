@@ -689,6 +689,37 @@ staggered sequence agrees with both original programs. GBB intervals are
 uses explicit portable bounds for this milestone. Original-level timing and
 PCM qualification remain open. [Original multi-event evidence](sgb-native-score-multi.md).
 
+Single-track scores can now use `C8` to extend the sounding note without
+starting it again. The silent pass marks every event followed by a tie,
+including ties reached through finite calls, so playback can suppress the
+preceding gate before it expires. The final tie has its own duration and
+gate. A tie before a note or immediately after a rest fails validation.
+Paired-track ties and ties across pattern boundaries still need a playback
+and reference contract. [N-SPC tie and rest format](https://sneslab.net/wiki/N-SPC_Engine#Tie_(VCMD_$C8)).
+
+Against both original programs, the owned note/rest control released the
+short first gate at 35,028–35,071 SPC cycles. Changing only the rest opcode
+to a tie delayed the first release to 123,089–123,139 cycles, with two
+KON writes separated by 173,872–173,918 cycles. The portable profiles
+release at 44,525–44,533 and 130,478–130,486 cycles for the two cases.
+Both preserve two onsets and reject a first-event tie before audio.
+The portable timing still uses its approximate articulation curve.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-tie-suite \
+  build-sgb-portable/score-tie-observations --tie
+```
+
+In GBB all six checks pass. Both previous profiles reject the valid tie,
+while the rest and invalid controls pass on both revisions. bsnes v115
+independently passes all six PCM checks, including sustained output
+where the rest control is quiet. For a retail trace, use the same local
+program/boot/IPL inputs and timed options as the fade comparison.
+`uploaded-music-tie.gb` and `uploaded-music-tie-rest.gb` have SHA-256
+`0a95f808b4efc77f4b109116816a9f144625b030c034df91eb82434a53f3a76a` and
+`4c002c5f05009f937e8e42a589bb089287b2e14fdd4646bfbc8a8ccd3984c1dd`.
+
 The paired renderer supports initial shared tempo, volume and echo commands.
 It rejects later shared controls during silent validation because lookahead
 would otherwise apply them too early. Rendering clipped-peer envelope

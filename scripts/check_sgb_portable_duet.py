@@ -71,6 +71,23 @@ def verify_invalid(events):
         raise ValueError(f'a malformed later track played a valid prefix: {events}')
 
 
+def verify_tie(events, trace, *, rest):
+    expected = [(4, {2: 1199}), (4, {2: 1695})]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong key-ons across tie or rest: {events}')
+    first, after = (event[0] for event in events)
+    if not 171000 <= after - first <= 181000:
+        raise ValueError(f'wrong total note and continuation duration: {after - first}')
+    with trace.open() as stream:
+        keyoffs = [int(row['spc_cycle']) - first for row in csv.DictReader(stream)
+                   if row['kind'] == 'D' and int(row['address']) == 0x5C
+                   and int(row['value']) & 4 and first <= int(row['spc_cycle']) < after]
+    start, end = (30000, 49000) if rest else (115000, 135000)
+    if not keyoffs or not start <= keyoffs[0] <= end:
+        raise ValueError(f'wrong first key-off during tie or rest: {keyoffs}')
+    return {'first_keyoff_offset': keyoffs[0], 'onset_interval': after - first}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -80,13 +97,17 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
     selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
+    selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.multi:
+    if args.tie:
+        witnesses = [(f'uploaded-music-{variant}.gb', verify_invalid)
+                     for variant in ('tie', 'tie-rest', 'tie-invalid')]
+    elif args.multi:
         witnesses = [
             ('uploaded-music-multi.gb', verify_multi),
             ('uploaded-music-multi-async.gb', lambda events: verify_multi(events, asynchronous=True)),
@@ -120,7 +141,10 @@ def main():
             report[name] = {'keyons': events, 'sha256': {
                 path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (rom, program)}}
             try:
-                verify(events)
+                if args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
+                    report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
+                else:
+                    verify(events)
             except ValueError as error:
                 failures.append(f'{name}: {error}')
     result = {'runs': report, 'failures': failures}

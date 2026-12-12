@@ -60,6 +60,16 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 def build(case='complete', fault=None):
     score = bank(fault=fault, echo=case != 'dry')
+    if case in ('tie', 'tie-rest', 'tie-invalid'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0x90] = bytes(48)
+        first = 0xC8 if case == 'tie-invalid' else 0x9A
+        continuation = 0xC9 if case == 'tie-rest' else 0xC8
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                       16, 0x2F, first, 16, 0x2F, continuation, 16, 0x7F, 0xA0, 0))
+        owned[0x60:0x60 + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     score_frame = payload(((0x2B00, score),))
     # Authored instrument-2 binding and looping BRR, different from residents.
     asset_frame = payload(assets())

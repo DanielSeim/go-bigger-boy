@@ -377,7 +377,8 @@ def add_witness_options(parser, *, libretro=False):
                                                           'calls', 'duet', 'duet-rest-0',
                                                           'duet-rest-4', 'duet-rest-8',
                                                           'solo-2', 'solo-3', 'multi',
-                                                          'multi-async', 'multi-invalid', 'fade'),
+                                                          'multi-async', 'multi-invalid', 'fade',
+                                                          'tie', 'tie-rest', 'tie-invalid'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
@@ -1158,7 +1159,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     intervals = [(index // 2, max(map(abs, samples[index:index + 2048])))
                  for index in range(first_score_sample * 2, len(samples), 2048)]
     active = [index for index, peak in intervals if peak >= 32]
-    if variant in ('invalid', 'multi-invalid'):
+    if variant in ('invalid', 'multi-invalid', 'tie-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:
@@ -1167,6 +1168,13 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:
         raise ValueError('finite calls did not produce the repeated body and continuation')
+    if variant in ('tie', 'tie-rest'):
+        # Near the middle of the first note and its successor. At the
+        # core's 48 kHz rate these samples precede the second key-on.
+        center = active[0] + 4400
+        sustained = max(map(abs, samples[center*2:(center+512)*2]))
+        if (sustained >= 32) != (variant == 'tie'):
+            raise ValueError(f'{variant}: wrong PCM during the first gate, peak {sustained}')
     if variant == 'fade':
         regions = [active[0]]
         for before, after in zip(active, active[1:]):

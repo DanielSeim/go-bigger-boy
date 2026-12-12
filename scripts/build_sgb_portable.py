@@ -150,6 +150,8 @@ def build(tools):
         files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
+        for variant in ('tie', 'tie-rest', 'tie-invalid'):
+            files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         files['uploaded-music-calls.gb'] = build_subroutine_fixture('thrice')
         files['uploaded-music-duet.gb'] = build_phrase_fixture('short-first')

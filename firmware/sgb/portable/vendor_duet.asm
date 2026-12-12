@@ -153,6 +153,11 @@ vendor_select_tracks:
 vendor_duet_note:
     mov a, $96
     beq vendor_duet_single
+    mov a, $42
+    cmp a, #$C8
+    bne vendor_duet_non_tie
+    jmp vendor_bad            ; Paired tie timing needs its own qualification.
+vendor_duet_non_tie:
     call vendor_duet_mask
     or a, $A5
     mov $A5, a
@@ -262,10 +267,7 @@ vendor_duet_mask_first:
     mov a, #$04
     ret
 vendor_duet_single:
-    mov a, $3d
-    beq vendor_track
-    call vendor_play
-    jmp vendor_track
+    jmp vendor_single_event
 
 vendor_duet_keyon:
     mov a, $96
