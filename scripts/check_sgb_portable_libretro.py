@@ -377,7 +377,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'calls', 'duet', 'duet-rest-0',
                                                           'duet-rest-4', 'duet-rest-8',
                                                           'solo-2', 'solo-3', 'multi',
-                                                          'multi-async', 'multi-invalid'),
+                                                          'multi-async', 'multi-invalid', 'fade'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
@@ -1140,6 +1140,13 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:
         raise ValueError('finite calls did not produce the repeated body and continuation')
+    if variant == 'fade':
+        regions = [active[0]]
+        for before, after in zip(active, active[1:]):
+            if after - before > 4096:
+                regions.append(after)
+        if len(regions) != 2 or not 32000 <= regions[1] - regions[0] <= 60000:
+            raise ValueError(f'expected audible fade, muted interval and resumption: {regions}')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
     with (output / 'uploaded-music.pcm').open('wb') as stream:

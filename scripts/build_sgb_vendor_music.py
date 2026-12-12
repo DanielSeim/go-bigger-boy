@@ -58,6 +58,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $f5\n    or a, $f6\n    bne vendor_bad\n',
             '    call vendor_effects\n')
         source = replace(source, 'vendor_stage:\n', 'vendor_stage:\n    mov a, $f5\n    mov $86, a\n')
+        stage_volume = source.index('    mov $df, #$7f\n', source.index('vendor_stage:\n'))
+        stage_volume_end = source.index('    mov a, $f6\n', stage_volume)
+        source = source[:stage_volume] + '    call vendor_fade_target\n' + source[stage_volume_end:]
         source = replace(source, '    cmp a, #$80\n    beq vendor_stop\n    cmp a, #$04\n',
                          '    cmp a, #$80\n    beq vendor_stage_stop\n    cmp a, #$04\n')
         source = replace(source, '    mov $d1, a\nvendor_ack:\n',
@@ -71,6 +74,11 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_bad:\n    call vendor_release\n    mov $d1, #$00\n')
         source = replace(source, 'vendor_prepare:\n    call vendor_mute\n',
                          'vendor_prepare:\n    call vendor_release\n')
+        source = replace(source, '    mov a, $0508\n    mov $df, a\n',
+                         '    call vendor_restore_gain\n')
+        echo_volume = source.index('    mov $f2, #$2c\n', source.index('vendor_echo_apply:\n'))
+        echo_parameters = source.index('    mov $f2, #$7d\n', echo_volume)
+        source = source[:echo_volume] + '    call vendor_echo_volume\n' + source[echo_parameters:]
         source = replace(source, 'vendor_release:\n    mov $f1, #$80\n    mov $f2, #$4c\n'
                          '    mov $f3, #$00\n    mov $f2, #$5c\n    mov $f3, #$ff\n',
                          'vendor_release:\n    mov $f1, #$84\n    mov $f2, #$5c\n    mov $f3, #$04\n')
@@ -150,6 +158,7 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    jmp vendor_duet_keyon\n')
         source = source[:score_body_start] + body + source[score_body_end:]
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
+        source += '\n' + (effects / 'vendor_fade.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')

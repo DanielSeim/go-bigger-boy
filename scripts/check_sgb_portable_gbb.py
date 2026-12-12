@@ -4,6 +4,7 @@
 
 import argparse
 from array import array
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -40,6 +41,36 @@ def measure_effects_during_music(wav, log, model):
     return {'event_stereo_frames': starts, 'window_peaks': peaks}
 
 
+def measure_fade(path, wav, log):
+    with path.open() as stream:
+        writes = [row for row in csv.DictReader(stream)
+                  if row['kind'] == 'D' and int(row['address']) in (0x0C, 0x1C)]
+    left = [(int(row['spc_cycle']), int(row['value'])) for row in writes if int(row['address']) == 0x0C]
+    right = [int(row['value']) for row in writes if int(row['address']) == 0x1C]
+    expected = list(range(119, 0, -8)) + [0] + list(range(8, 121, 8)) + [127]
+    matching = [index for index in range(len(left) - len(expected) + 1)
+                if [gain for _, gain in left[index:index+len(expected)]] == expected]
+    if len(matching) != 1 or right != [gain for _, gain in left]:
+        raise ValueError(f'wrong stereo fade edges: {left}, {right}')
+    gains = left[matching[0]:matching[0]+len(expected)]
+    for direction in (gains[:16], gains[16:]):
+        if any(not 15800 <= after[0]-before[0] <= 17000 for before, after in zip(direction, direction[1:])):
+            raise ValueError(f'fade is not paced by the effect clock: {direction}')
+    starts = [int(sample) for sample in re.findall(r'host SOUND delivery.*?PCM_sample=(\d+)', log)]
+    if len(starts) != 4:
+        raise ValueError('missing fade or sustained effect requests')
+    samples = array('h')
+    samples.frombytes(wav.readframes(wav.getnframes()))
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    windows = ((starts[1]-3000, starts[1]), (starts[2]-3000, starts[2]),
+               (starts[3]-3000, starts[3]), (starts[3]+2048, len(samples)//2))
+    peaks = [max(map(abs, samples[begin*2:end*2]), default=0) for begin, end in windows]
+    if peaks[0] < 128 or peaks[1] > 4 or peaks[2] < 128 or peaks[3] > 4:
+        raise ValueError(f'expected sustained, silent, resumed and stopped PCM: {peaks}')
+    return {'events': gains, 'window_peaks': peaks}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path, help='gameboy_snes_65c816_apu_trace executable')
@@ -51,6 +82,9 @@ def main():
                            help='play A30 and B19 simultaneously')
     selection.add_argument('--uploaded-effects', action='store_true',
                            help='check music and effect onset, overlap and independent stops')
+    selection.add_argument('--uploaded-fade', action='store_true',
+                           help='check physical left and right master volume ramps')
+    parser.add_argument('--firmware', type=Path, help='compare with other portable binaries')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     button = 'start' if args.extended_effects else 'right'
@@ -61,19 +95,30 @@ def main():
         witness = 'uploaded-music-effects.gb'
         events = [(0, 'none')]
         instruction_limit = '2400000'
+    if args.uploaded_fade:
+        witness = 'uploaded-music-fade.gb'
+        events = [(0, 'none')]
+        instruction_limit = '3000000'
     held = args.output / 'input.txt'
     held.write_text('GBB SGB input v1\n' + ''.join(f'{frame} {button}\n' for frame, button in events))
     results = {}
+    source = args.firmware or args.suite
     for model in ('sgb1', 'sgb2'):
-        firmware = args.suite / f'{model}.program.rom'
+        firmware = source / f'{model}.program.rom'
         output = args.output / f'{model}.{"wram" if args.wram else "wav"}'
         cartridge = args.suite / witness
-        command = [str(args.trace), str(firmware), str(args.suite / 'spc700.rom'),
-                   f'--sync-gb-{model}', str(cartridge), str(args.suite / f'{model}.boot.rom'),
+        command = [str(args.trace), str(firmware), str(source / 'spc700.rom'),
+                   f'--sync-gb-{model}', str(cartridge), str(source / f'{model}.boot.rom'),
                    '--instruction-limit', instruction_limit,
-                   '--ppu-dma-timing', '--core-apu-engine', '--allow-unanchored-pcm',
+                   '--ppu-dma-timing',
                    '--native-gb-input', '--input-script', str(held),
                    '--host-wram-output' if args.wram else '--pcm-output', str(output)]
+        if args.uploaded_fade:
+            events_output = args.output / f'{model}.csv'
+            command += ['--fractional-apu-sync', '--host-bus-timing', '--sound-event-trace-output',
+                        str(events_output)]
+        else:
+            command += ['--core-apu-engine', '--allow-unanchored-pcm']
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
         log = result.stdout + result.stderr
         (args.output / f'{model}.log').write_text(log)
@@ -101,7 +146,7 @@ def main():
             results[model]['wram_markers'] = {f'{0x7E0000 + offset:06X}': f'{value:02X}'
                                              for offset, value in actual.items()}
             continue
-        expected_sounds = 4 if args.uploaded_effects else 1
+        expected_sounds = 4 if args.uploaded_effects or args.uploaded_fade else 1
         if sounds != expected_sounds or frames < 58 or nonzero < 1000:
             raise RuntimeError(f'{model}: expected {expected_sounds} SOUND and audible PCM, got {counters.groups()}')
         if args.extended_effects and 'first SOUND packet= 41 30 19 00 80 ' not in log:
@@ -111,6 +156,8 @@ def main():
                 raise ValueError(f'{model}: invalid stereo PCM artifact')
             if args.uploaded_effects:
                 results[model].update(measure_effects_during_music(wav, log, model))
+            if args.uploaded_fade:
+                results[model]['fade'] = measure_fade(events_output, wav, log)
         results[model].update(sound_packets_delivered=sounds, nonzero_pcm_samples=nonzero)
     report = json.dumps(results, indent=2)
     (args.output / 'report.json').write_text(report + '\n')

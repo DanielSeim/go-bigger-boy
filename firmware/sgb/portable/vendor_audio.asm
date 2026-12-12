@@ -155,7 +155,9 @@ finish_vendor_transfer:
     lda #2
     sta APU3
     jsr start_vendor_block
-    bcc vendor_transfer_failed
+    bcs begin_vendor_program
+    rts
+begin_vendor_program:
     ldx #0
 upload_vendor_program:
     lda f:$018000+(vendor_spc-resident_spc),x
@@ -179,6 +181,17 @@ send_vendor_descriptor:
     sta APU3
     jsr start_vendor_block
     bcc vendor_transfer_failed
+    ; A first install supplies default gain at descriptor byte 5. A
+    ; replacement of our own resident driver preserves its current fade.
+    lda audio_version
+    cmp #$DB
+    beq descriptor_keep_gain
+    lda #$7F
+    bra descriptor_set_gain
+descriptor_keep_gain:
+    lda #$FF
+descriptor_set_gain:
+    sta vendor_descriptor+5
     ldx #0
 upload_vendor_descriptor:
     lda vendor_descriptor,x
@@ -188,7 +201,7 @@ upload_vendor_descriptor:
     jsr wait_audio_echo
     bcc vendor_transfer_failed
     inx
-    cpx #5
+    cpx #6
     bne upload_vendor_descriptor
     stz APU1
     stz APU2

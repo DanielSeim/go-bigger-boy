@@ -21,7 +21,7 @@ WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
 HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',
-         'multi', 'multi-async', 'multi-invalid')
+         'multi', 'multi-async', 'multi-invalid', 'fade')
 
 
 def verify_inventory(suite):

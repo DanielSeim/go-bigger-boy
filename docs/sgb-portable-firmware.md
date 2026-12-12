@@ -43,6 +43,7 @@ The builder creates a fresh directory with these files.
 | `uploaded-music-duet*.gb` | Owned two-track scores covering notes, rests and the first-ending-track rule |
 | `uploaded-music-solo-*.gb` | Owned scores for either solo channel, inherited timing and finite calls |
 | `uploaded-music-multi*.gb` | Owned same-tick and independent voice changes, plus a late malformed track |
+| `uploaded-music-fade.gb` | Captures fade-out, silence and fade-in after a native-format upload |
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
@@ -158,7 +159,7 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
-boot trailers and SHA-256 inventory before running the 39 owned witnesses per
+boot trailers and SHA-256 inventory before running the 40 owned witnesses per
 board. Each witness gets a separate report or a failure log.
 
 ```sh
@@ -554,10 +555,29 @@ the effect stopped. Multichannel phrase
 scheduling, full song control, instrument coverage and soundtrack-wide
 validation remain open.
 
+The uploaded-score driver also handles `SOUND` fade-out and fade-in on its
+SPC effect timer. It uses the independently authored resident policy of
+eight-level steps every 16,384 SPC cycles. The dry master and signed echo
+return volumes follow the same envelope. A new request changes the target
+from the current level. The change replaces the earlier instantaneous
+127→0→127 master writes while keeping note timing on the separate score timer.
+
+The owned fixture sustains B19, mutes it, restores it, then stops it.
+`--uploaded-fade` checks both DSP master volume registers, their write
+intervals, and four PCM windows. The old driver fails with the two
+instantaneous writes. The corrected driver produces sixteen steps in each
+direction. bsnes checks the two audible regions and the final silent tail.
+This documents the replacement's fade behavior. The original effect's
+waveform, fade curve and exact timing require separate qualification.
+[SOUND mute semantics](https://eldred.fr/pandocs/SGB_Command_Sound.html).
+
 ```sh
 python3 scripts/check_sgb_portable_gbb.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/vendor-duet-v6 \
   build-sgb-portable/gbb-uploaded-effects --uploaded-effects
+python3 scripts/check_sgb_portable_gbb.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/vendor-fade-descriptor \
+  build-sgb-portable/gbb-uploaded-fade --uploaded-fade
 ```
 
 The portable SPC parser now follows finite `EF` calls and returns to the

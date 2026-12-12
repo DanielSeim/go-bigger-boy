@@ -149,6 +149,7 @@ def build(tools):
         files['uploaded-music.gb'] = build_vendor_fixture('split-assets')
         files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
+        files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         files['uploaded-music-calls.gb'] = build_subroutine_fixture('thrice')
         files['uploaded-music-duet.gb'] = build_phrase_fixture('short-first')
