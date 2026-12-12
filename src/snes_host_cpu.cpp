@@ -342,7 +342,8 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0xC4: case 0xE4: return 3 + x + dp;
     case 0x84: case 0x86: case 0xA4: case 0xA6: return 3 + x + dp;
     case 0xC6: case 0xE6: return 5 + 2 * m + dp;
-    case 0x04: return 5 + 2 * m + dp;
+    case 0x04: case 0x14: return 5 + 2 * m + dp;
+    case 0x0C: case 0x1C: return 6 + 2 * m;
     case 0xCE: case 0xEE: return 6 + 2 * m;
     case 0xFE: return 7 + 2 * m;
     case 0x74: case 0x95: case 0xB5: return 4 + m + dp;
@@ -1043,15 +1044,17 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         cmp(accumulator_8() ? read8(r_.db, address) : read16(r_.db, address));
         break;
     }
-    case 0x04: { // TSB dp: Z from A & old, then set A bits
-        const auto address = static_cast<std::uint16_t>(r_.d + fetch8());
-        const auto old = accumulator_8() ? read8(0, address) : read16(0, address);
-        const auto mask = accumulator_8() ? (r_.a & 0xFFU) : r_.a;
+    case 0x04: case 0x0C: case 0x14: case 0x1C: { // TSB/TRB dp and abs
+        const bool absolute = (opcode & 8U) != 0;
+        const auto bank = absolute ? r_.db : std::uint8_t{0};
+        const auto address = absolute ? fetch16() : static_cast<std::uint16_t>(r_.d + fetch8());
+        const auto old = memory8 ? read8(bank, address) : read16(bank, address);
+        const auto mask = memory8 ? (r_.a & 0xFFU) : r_.a;
         r_.p = static_cast<std::uint8_t>(
             (r_.p & ~zero) | ((old & mask) == 0 ? zero : 0));
-        if (accumulator_8()) write8(0, address,
-            static_cast<std::uint8_t>(old | mask));
-        else write16(0, address, static_cast<std::uint16_t>(old | mask));
+        const auto value = static_cast<std::uint16_t>((opcode & 0x10U) ? old & ~mask : old | mask);
+        if (memory8) write8(bank, address, static_cast<std::uint8_t>(value));
+        else write16(bank, address, value);
         break;
     }
     case 0x69: { // ADC #imm (binary mode only in this bounded trace)

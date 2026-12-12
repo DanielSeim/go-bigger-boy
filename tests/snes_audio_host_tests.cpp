@@ -73,7 +73,7 @@ void test_program_mapping() {
 
 void test_portable_boot_instructions() {
     auto image = synthetic_program(0x40000, 0x20);
-    constexpr std::array<std::uint8_t, 69> program{
+    constexpr std::array<std::uint8_t, 79> program{
         0x18, 0xFB,                   // CLC / XCE: enter native mode.
         0xC2, 0x30,                   // REP #$30
         0xA9, 0x01, 0x00, 0x5B,       // LDA #$0001 / TCD
@@ -95,6 +95,10 @@ void test_portable_boot_instructions() {
         0xBE, 0x00, 0x00,             // LDX $0000,Y
         0xEA,                         // NOP
         0x4D, 0x23, 0x00,             // EOR $0023
+        0xA9, 0x80, 0x01,             // LDA #$0180
+        0x0C, 0x23, 0x00,             // TSB $0023
+        0x14, 0x22,                   // TRB $22
+        0xC2, 0x02,                   // REP #$02
     };
     std::copy(program.begin(), program.end(), image.begin() + 0x104);
     gameboy::SgbProgramRom rom(std::move(image));
@@ -142,6 +146,13 @@ void test_portable_boot_instructions() {
     check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
               cpu.registers().a == 0xA55B,
           "EOR absolute uses a full accumulator-width operand");
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.debug_wram_byte(0x23) == 0xDA && (cpu.registers().p & 2U) == 0,
+          "TSB absolute sets accumulator bits and tests the old word");
+    check(cpu.step().error == gameboy::SnesHostCpu::Error::none &&
+              cpu.debug_wram_byte(0x23) == 0x5A && cpu.debug_wram_byte(0x24) == 0xA4,
+          "TRB direct clears accumulator bits across a 16-bit operand");
 }
 void test_apu_bus() {
     gameboy::SnesApuBus bus;
