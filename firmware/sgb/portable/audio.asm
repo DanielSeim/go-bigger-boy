@@ -75,11 +75,17 @@ receive_sound:
     cmp #1
     bne sound_done
     lda packet+1
-    jsr valid_effect
+    cmp #$80
+    beq check_effect_b
+    cmp #$31
     bcs sound_done
+check_effect_b:
     lda packet+2
-    jsr valid_effect
+    cmp #$80
+    beq check_sound_attributes
+    cmp #$1A
     bcs sound_done
+check_sound_attributes:
     lda packet+3
     cmp #$C0
     bcs sound_done
@@ -112,15 +118,6 @@ stage_sound:
     stz APU3
     jsr send_audio_command
     bcc audio_offline
-    rts
-
-valid_effect:
-    cmp #$80
-    bne effect_range
-    clc
-    rts
-effect_range:
-    cmp #6
     rts
 
 send_audio_command:

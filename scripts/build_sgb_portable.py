@@ -70,8 +70,10 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_BORDER_WITNESS=1')
     if witness == 'multiplayer':
         defines.append('-DGBB_MULTIPLAYER_WITNESS=1')
-    if witness == 'audio':
+    if witness in ('audio', 'all-effects'):
         defines.append('-DGBB_AUDIO_WITNESS=1')
+    if witness == 'all-effects':
+        defines.append('-DGBB_EFFECT_WITNESS=1')
     if witness == 'sound-transfers':
         defines.append('-DGBB_SOUND_TRANSFER_WITNESS=1')
     if witness == 'wram':
@@ -89,6 +91,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
                        'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
+                       'all-effects': b'GBB SGB FX  ',
                        'sound-transfers': b'GBB SGB SONG', 'wram': b'GBB SGB WRAM'}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
@@ -100,7 +103,7 @@ def build(tools):
     files = {}
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
-        (directory / 'resident-spc.bin').write_bytes(build_spc_payload())
+        (directory / 'resident-spc.bin').write_bytes(build_spc_payload(portable_effects=True))
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools)
@@ -123,6 +126,7 @@ def build(tools):
         files['border-commands.gb'] = build_fixture(directory, tools, witness='borders')
         files['multiplayer.gb'] = build_fixture(directory, tools, witness='multiplayer')
         files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')
+        files['all-effects.gb'] = build_fixture(directory, tools, witness='all-effects')
         files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
         files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
         # Use the same command witness with each independent header condition.

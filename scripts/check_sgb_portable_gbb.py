@@ -25,17 +25,22 @@ def main():
     parser.add_argument('trace', type=Path, help='gameboy_snes_65c816_apu_trace executable')
     parser.add_argument('suite', type=Path, help='portable firmware build output')
     parser.add_argument('output', type=Path, help='fresh report directory')
-    parser.add_argument('--wram', action='store_true', help='exercise cartridge code and check WRAM markers')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--wram', action='store_true', help='exercise cartridge code and check WRAM markers')
+    selection.add_argument('--extended-effects', action='store_true',
+                           help='play A30 and B19 simultaneously')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    events = WRAM_EVENTS if args.wram else [(30, 'right'), (58, 'none')]
+    button = 'start' if args.extended_effects else 'right'
+    events = WRAM_EVENTS if args.wram else [(30, button), (58, 'none')]
+    witness = 'wram-commands.gb' if args.wram else 'all-effects.gb' if args.extended_effects else 'audio-commands.gb'
     held = args.output / 'input.txt'
     held.write_text('GBB SGB input v1\n' + ''.join(f'{frame} {button}\n' for frame, button in events))
     results = {}
     for model in ('sgb1', 'sgb2'):
         firmware = args.suite / f'{model}.program.rom'
         output = args.output / f'{model}.{"wram" if args.wram else "wav"}'
-        cartridge = args.suite / ('wram-commands.gb' if args.wram else 'audio-commands.gb')
+        cartridge = args.suite / witness
         command = [str(args.trace), str(firmware), str(args.suite / 'spc700.rom'),
                    f'--sync-gb-{model}', str(cartridge), str(args.suite / f'{model}.boot.rom'),
                    '--instruction-limit', '3100000' if args.wram else '1150000',
@@ -71,6 +76,8 @@ def main():
             continue
         if sounds != 1 or frames < 58 or nonzero < 1000:
             raise RuntimeError(f'{model}: expected one delivered SOUND and audible PCM, got {counters.groups()}')
+        if args.extended_effects and 'first SOUND packet= 41 30 19 00 80 ' not in log:
+            raise RuntimeError(f'{model}: expected simultaneous A30 and B19')
         with wave.open(str(output), 'rb') as wav:
             if wav.getnchannels() != 2 or wav.getsampwidth() != 2 or wav.getnframes() < nonzero:
                 raise ValueError(f'{model}: invalid stereo PCM artifact')

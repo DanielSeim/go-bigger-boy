@@ -269,6 +269,13 @@ retrigger_a:
     mov a, $15
     beq effect_b
 start_a:
+.if portable_effects
+    cmp a, #$06
+    bcc basic_effect_a
+    call $0800
+    bra keyon_a
+basic_effect_a:
+.endif
     mov x, a
     mov a, $d7+x
     mov $f2, #$64
@@ -278,6 +285,9 @@ start_a:
     mov $14, #$60
     mov $f2, #$67
     mov $f3, #$60
+.if portable_effects
+keyon_a:
+.endif
     mov $11, #$40
     bra effect_b
 stop_a:
@@ -297,6 +307,13 @@ retrigger_b:
     mov a, $18
     beq apply
 start_b:
+.if portable_effects
+    cmp a, #$06
+    bcc basic_effect_b
+    call $0880
+    bra keyon_b
+basic_effect_b:
+.endif
     mov x, a
     mov a, $e0+x
     mov $f2, #$54
@@ -304,6 +321,9 @@ start_b:
     mov $27, #$00
     mov $f2, #$57
     mov $f3, #$60
+.if portable_effects
+keyon_b:
+.endif
     mov a, $11
     or a, #$20
     mov $11, a

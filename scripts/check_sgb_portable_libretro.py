@@ -30,7 +30,8 @@ WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
-                'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb'}
+                'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
+                'all-effects': 'all-effects.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -355,6 +356,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise controller routing with and without a port 2 multitap')
         selection.add_argument('--audio', action='store_const', const='audio', dest='witness',
                                help='exercise the SPC700 SOUND command and check stereo PCM')
+        selection.add_argument('--all-effects', action='store_const', const='all-effects', dest='witness',
+                               help='exercise every documented resident effect index')
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
         selection.add_argument('--menu', action='store_const', const='menu',
@@ -734,6 +737,53 @@ def exercise_audio(harness, output, boot_model, witness):
     return results
 
 
+def exercise_all_effects(harness, output, boot_model):
+    results = {}
+
+    def observe(button, frames):
+        pcm = array('h')
+        harness.samples = pcm
+        harness.pressed = {(0, BUTTONS[button])} if button else set()
+        try:
+            for _ in range(frames):
+                harness.core.retro_run()
+        finally:
+            harness.samples = None
+        if not pcm or len(pcm) % 2:
+            raise ValueError('missing stereo PCM')
+        return pcm
+
+    def silent(button, frames=30):
+        peak = max(map(abs, observe(button, frames)[-8000:]))
+        if peak > 128:
+            raise ValueError(f'{button}: expected silence, peak={peak}')
+
+    def effect(button, label, decays):
+        pcm = observe(button, 85 if decays else 30)
+        peak = max(map(abs, pcm))
+        tail_peak = max(map(abs, pcm[-8000:]))
+        if peak < 256 or (tail_peak > 128 if decays else tail_peak < 256):
+            raise ValueError(f'{label}: unexpected sound envelope {peak}/{tail_peak}')
+        results[label] = {'peak': peak, 'tail_peak': tail_peak,
+                          'sha256': hashlib.sha256(pcm.tobytes()).hexdigest()}
+        observe(None, 4)
+
+    harness.exercise(output, boot_model, 'cold', 150, witness='all-effects')
+    for channel, button, last in (('A', 'right', 0x30), ('B', 'left', 0x19)):
+        harness.core.retro_reset()
+        silent(None, 150)
+        for number in range(1, last + 1):
+            effect(button, f'{channel}{number:02X}', channel == 'A')
+
+    silent('up')
+    silent('a')
+    silent('b')
+    effect('start', 'A30-B19', False)
+    effect('down', 'retrigger', False)
+    silent('up')
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -770,6 +820,9 @@ def main():
             elif args.witness in ('audio', 'sound-transfers'):
                 multiplayer_steps = []
                 audio_results = exercise_audio(harness, output, boot_model, args.witness)
+            elif args.witness == 'all-effects':
+                multiplayer_steps = []
+                audio_results = exercise_all_effects(harness, output, boot_model)
             elif args.witness == 'menu':
                 multiplayer_steps = []
                 audio_results = {}

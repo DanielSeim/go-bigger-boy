@@ -397,6 +397,27 @@ Both models also passed the ares viewport and border checks.
 | `sgb2.sfc` | `48a893c6813d291d016674a3a7c20e7e163c3c084feb1f560d386973fdc40eba` |
 | `audio-commands.gb` | `11e201a33895c0fd43d5919e78fa7c26016bf062a9e7676ab83498e0afb0fcf4` |
 
+## Full effect index range
+
+The portable SPC driver accepts effect A codes `01–30` and effect B codes
+`01–19`, with hexadecimal endpoints. The original waveform presets use
+authored pitch offsets, gains and BRR samples. A decays and B sustains. Both
+can play concurrently and support the documented stop and retrigger codes.
+The closely related bounded GBB audio prototype retains its prior binary.
+[SOUND command and effect indices](https://eldred.fr/pandocs/SGB_Command_Sound.html).
+
+Run the Libretro checker with `--all-effects` and the `effects-fixture`
+build. The GB fixture advances the requested index with each Right or Left
+edge, from a fresh reset for each channel. The checker observes PCM for
+all 73 individual effects, checks decay or sustain, exercises concurrent
+playback and retrigger, and tests silence on stop and on two out-of-range
+packets. Both models passed in bsnes 115, along with the prior audio and
+sound-transfer witnesses. The GBB host with the open IPL delivered A30
+and B19 together and produced 19,588 and 18,993 nonzero PCM samples for
+SGB1 and SGB2 respectively. Use `--extended-effects` in the GBB checker
+for that case. These checks establish command coverage. Waveform and voice-allocation
+equivalence against every original effect remain unqualified.
+
 ## SPC700 screen transfers
 
 `SOU_TRN` captures the display block into WRAM and checks the entire

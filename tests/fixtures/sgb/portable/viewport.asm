@@ -57,6 +57,9 @@ ENDC
 IF DEF(GBB_MULTIPLAYER_WITNESS)
     ld [started_polling], a
 ENDC
+IF DEF(GBB_EFFECT_WITNESS)
+    ld [effect_index], a
+ENDC
 
 .sample:
     ldh a, [$FF44]

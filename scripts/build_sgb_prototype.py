@@ -14,7 +14,7 @@ PAYLOAD_ADDRESS = 0x0200
 DRIVER_OFFSET = DRIVER_ADDRESS - PAYLOAD_ADDRESS
 
 
-def assemble(source, cpu, origin, constants=None):
+def assemble(source, cpu, origin, constants=None, *, features=()):
     """Strict two-pass subset; all instruction widths are explicit/fixed here."""
     implied = ({'sei': 0x78, 'clc': 0x18, 'xce': 0xfb, 'txa': 0x8a,
                 'inx': 0xe8, 'dey': 0x88, 'tax': 0xaa, 'tya': 0x98,
@@ -24,6 +24,7 @@ def assemble(source, cpu, origin, constants=None):
                 else {'bne': 0xd0, 'beq': 0xf0, 'bmi': 0x30, 'bra': 0x2f, 'bcs': 0xb0, 'bcc': 0x90})
     labels = dict(constants or {})
     code, fixups = bytearray(), []
+    active = [True]
 
     def operand(text, width, relative=False):
         offset = len(code)
@@ -33,6 +34,16 @@ def assemble(source, cpu, origin, constants=None):
     for number, raw in enumerate(source.splitlines(), 1):
         line = raw.split(';', 1)[0].strip().lower()
         if not line:
+            continue
+        if line.startswith('.if '):
+            active.append(active[-1] and line[4:] in features)
+            continue
+        if line == '.endif':
+            if len(active) == 1:
+                raise ValueError(f'unmatched .endif on line {number}')
+            active.pop()
+            continue
+        if not active[-1]:
             continue
         if line.endswith(':'):
             name = line[:-1]
@@ -151,6 +162,8 @@ def assemble(source, cpu, origin, constants=None):
                 raise ValueError(f'unsupported SPC instruction {number}: {line}')
         else:
             raise ValueError(f'unsupported instruction: {line}')
+    if len(active) != 1:
+        raise ValueError('missing .endif')
     for offset, value, width, relative in fixups:
         resolved = int(value[1:], 16) if value.startswith('$') else labels[value]
         if relative:
@@ -164,9 +177,11 @@ def assemble(source, cpu, origin, constants=None):
     return bytes(code)
 
 
-def build_spc_payload():
+def build_spc_payload(*, portable_effects=False):
     entries = assemble((FIRMWARE / 'entries.asm').read_text(), 'spc', PAYLOAD_ADDRESS)
-    driver = assemble((FIRMWARE / 'driver.asm').read_text(), 'spc', DRIVER_ADDRESS)
+    features = ('portable_effects',) if portable_effects else ()
+    driver = assemble((FIRMWARE / 'driver.asm').read_text(), 'spc', DRIVER_ADDRESS,
+                      features=features)
     samples = assemble((FIRMWARE / 'samples.asm').read_text(), 'spc', 0x500)
     if len(entries) > 0x300 or len(driver) > 0x1b00:
         raise ValueError('resident entries or driver overlap reserved sections')
@@ -177,6 +192,11 @@ def build_spc_payload():
     payload = entries + bytes(0x300-len(entries)) + samples
     payload += bytes(0x440-len(payload)) + effects
     payload += bytes(0x500-len(payload)) + music
+    if portable_effects:
+        effects_extension = assemble((FIRMWARE / 'portable/effect_presets.asm').read_text(), 'spc', 0x800)
+        if 0x800 + len(effects_extension) > DRIVER_ADDRESS:
+            raise ValueError('portable effect presets overlap the resident driver')
+        payload += bytes(0x600-len(payload)) + effects_extension
     payload += bytes(DRIVER_OFFSET-len(payload)) + driver
     score = assemble((FIRMWARE / 'uploaded_score.asm').read_text(), 'spc', 0x1400)
     pitches = [round(440 * 2 ** ((note-21)/12) * 4096 * 16 / 32000) for note in range(32)]
