@@ -8,6 +8,9 @@ reset_palette_editor:
     stz editor_cursor_dirty
     stz editor_color
     stz editor_component
+    stz editor_still
+    lda #$FF
+    sta editor_undo_index
     ldx #7
 init_custom_colors:
     lda palette,x
@@ -33,6 +36,7 @@ palette_editor_enabled:
 close_palette_editor:
     stz palette_editor
     stz editor_cursor_dirty
+    stz editor_still
     lda #1
     sta editor_dirty
     sta menu_dirty
@@ -41,6 +45,14 @@ close_palette_editor:
 read_palette_editor:
     lda menu_pad_edges+1
     bmi close_palette_editor    ; B returns to settings.
+    bit #$10
+    beq check_editor_undo
+    jmp toggle_editor_still     ; Start previews a still picture.
+check_editor_undo:
+    bit #$20
+    beq check_editor_shade
+    jmp undo_palette_edit       ; Select recovers the last change.
+check_editor_shade:
     and #$03                    ; Left and right select the shade.
     beq select_editor_component
     and #$02
@@ -119,13 +131,44 @@ increase_component:
     clc
     adc editor_step
 store_custom_color:
+    pha
+    lda CUSTOM_PALETTE,x
+    sta editor_undo_color
+    pla
     sta CUSTOM_PALETTE,x
+    sep #$20
+    .a8
+    txa
+    sta editor_undo_index
+    jmp mark_palette_dirty
 finish_edit:
     sep #$20
 .a8
-    jmp mark_palette_dirty
 editor_input_done:
     rts
+
+toggle_editor_still:
+    lda editor_still
+    eor #1
+    sta editor_still
+    ldx transfer_dest
+    bne editor_input_done        ; An in-progress cartridge transfer retains ownership.
+    jmp restart_capture
+
+undo_palette_edit:
+    lda editor_undo_index
+    bmi editor_input_done
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    lda editor_undo_color
+    sta CUSTOM_PALETTE,x
+    sep #$20
+.a8
+    lda #$FF
+    sta editor_undo_index
+    jmp mark_palette_dirty
 
 draw_palette_editor:
     stz editor_dirty
@@ -216,7 +259,7 @@ component_masks:
 editor_tilemap:
     .res 8 * 32 * 2, 0
     menu_label_row "CUSTOM PALETTE"
-    menu_label_row ""
+    menu_label_row "START STILL"
     .res 7 * 2, 0
     .repeat 4
         .word $3C01
@@ -225,7 +268,7 @@ editor_tilemap:
     .res 7 * 2, $00
     .res 7 * 2, 0
     menu_label_row ""
-    menu_label_row ""
+    menu_label_row "SELECT UNDO"
     menu_label_row "RED A+ X-"
     menu_label_row "GREEN"
     menu_label_row "BLUE"

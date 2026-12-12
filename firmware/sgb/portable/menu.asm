@@ -360,17 +360,21 @@ menu_tiles:
             .byte $FF,0          ; Palette 7 colors 4 through 7
         .endrepeat
     .endrepeat
+    glyph $10,$10,$10,$10,$10,$10,$10 ; I
 menu_tiles_end:
 
 .macro menu_label_row row_text
     .res 7 * 2, 0
     .word $3C01,$3C01,$3C01
     .repeat .strlen(row_text), letter
-        .repeat 20, index
+        .repeat .strlen("ABCDELMNOPRSTUYGW+-X"), index
             .if .strat(row_text, letter) = .strat("ABCDELMNOPRSTUYGW+-X", index)
                 .word $3C03 + index
             .endif
         .endrepeat
+        .if .strat(row_text, letter) = 'I'
+            .word $3C1B
+        .endif
         .if .strat(row_text, letter) = ' '
             .word $3C01
         .endif

@@ -60,6 +60,10 @@ ENDC
 IF DEF(GBB_EFFECT_WITNESS)
     ld [effect_index], a
 ENDC
+IF DEF(GBB_LCD_WITNESS)
+    xor a
+    ld [countdown], a
+ENDC
 
 .sample:
     ldh a, [$FF44]

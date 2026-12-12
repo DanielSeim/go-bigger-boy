@@ -684,6 +684,15 @@ automated run uses the shoulder sequence to trigger the animation.
 
 ## LCD lifecycle and save-state recovery
 
+The custom palette editor also supports Select to recover the last RGB edit and
+Start to toggle a still preview. The Game Boy can continue advancing while the
+preview holds the displayed tile set. Palette changes still affect that set,
+and pending screen transfers retain their normal capture path. The checker
+uses an authored Game Boy update queued before the editor opens. Both bsnes
+profiles retained the old tile through the still interval and displayed the
+new tile on resume. The palette editor checker also checks a repeated Select
+after recovering the edit. [Super Game Boy user guide, pages 11–12](https://world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+
 `lcd-lifecycle.gb` disables the Game Boy LCD during VBlank on Right, changes
 two tiles in VRAM, then waits for Left using JOYP while the LCD remains off.
 The host retains the complete old image throughout that interval. Both markers,

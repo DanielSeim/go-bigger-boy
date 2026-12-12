@@ -85,6 +85,9 @@ attract_combo = $037A
 game_border_base = $037B
 legacy_transfer_budget = $037C ; Word
 legacy_capture_active = $037E
+editor_undo_index = $037F
+editor_undo_color = $0380       ; Word
+editor_still = $0382
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
 MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
@@ -353,6 +356,7 @@ poll_game:
     ldx transfer_dest
     bne poll_capture
     lda mask_mode
+    ora editor_still
     bne poll_vblank
 poll_capture:
     jsr capture_row
@@ -398,6 +402,7 @@ attributes_ready:
     bra controller
 viewport_ready:
     lda mask_mode
+    ora editor_still
     bne controller
     lda frame_ready
     beq controller

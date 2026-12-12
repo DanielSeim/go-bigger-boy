@@ -380,6 +380,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise built-in borders and ATRC_EN')
         selection.add_argument('--replay', action='store_const', const='replay',
                                dest='witness', help='restore the whole SGB with active sound')
+        selection.add_argument('--palette-still', action='store_const', const='palette-still',
+                               dest='witness', help='test the palette editor still preview and resume')
     parser.set_defaults(witness='viewport')
 
 
@@ -686,6 +688,9 @@ def exercise_palette_editor(harness, output, boot_model):
     action('increase-green-again', 'a', editor=True, shade=1, component=1)
     colors[1] = bytes((173, 181, 173))
     action('decrease-green', 'x', editor=True, shade=1, component=1)
+    colors[1] = bytes((173, 189, 173))
+    action('undo-decrease', 'select', editor=True, shade=1, component=1)
+    action('repeat-undo', 'select', editor=True, shade=1, component=1)
     action('return-to-settings', 'b', settings=True)
     action('close-settings', 'l', 'r')
     action('restore-game-colors', 'x', effective=gray)
@@ -693,6 +698,29 @@ def exercise_palette_editor(harness, output, boot_model):
     harness.core.retro_reset()
     capture('reset', effective=gray)
     return results
+
+
+def exercise_palette_still(harness, output, boot_model):
+    observed = {}
+    marker = (TOP + 17 * 8) * WIDTH * 3 + (LEFT + 8) * 3
+
+    def observe(name, keys=(), frames=24):
+        harness.exercise(output, boot_model, name, frames, pads=(keys,),
+                         verifier=lambda rgb: observed.update({name: rgb[marker:marker + 3]}))
+
+    observe('cold', frames=150)
+    observe('queue-gb-update', ('up',))
+    observe('open-settings', ('l', 'r'))
+    observe('open-editor', ('y',))
+    observe('freeze', ('start',))
+    observe('hold-frozen', frames=260)
+    observe('resume', ('start',))
+    for name in ('queue-gb-update', 'open-settings', 'open-editor', 'freeze', 'hold-frozen'):
+        if observed[name] != observed['cold']:
+            raise ValueError(f'{name}: still preview did not retain the pre-update pixel')
+    if max(observed['resume']) >= 25 or max(observed['cold']) < 60:
+        raise ValueError('still preview did not resume with the new Game Boy tile')
+    return {name: list(rgb) for name, rgb in observed.items()}
 
 
 def exercise_attraction(harness, output, boot_model):
@@ -927,7 +955,8 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
-    rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio'}.get(witness, witness)
+    rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio',
+                   'palette-still': 'lcd'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
@@ -963,6 +992,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_editor(harness, output, boot_model)
+            elif args.witness == 'palette-still':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_palette_still(harness, output, boot_model)
             elif args.witness == 'attraction':
                 multiplayer_steps = []
                 audio_results = {}
@@ -987,7 +1020,7 @@ def main():
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
-        'reset': 'not exercised' if replay is not None else 'pass',
+        'reset': 'not exercised' if replay is not None or witness == 'palette-still' else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,
