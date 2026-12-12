@@ -1522,6 +1522,35 @@ void test_adc_a_absolute_indexed_x() {
           "ADC A,!abs+X indexes before read and updates NZVHC");
 }
 
+void test_adc_a_direct_indexed_x() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{
+        0x40,             // SETP
+        0xCD, 0x04,       // MOV X,#4
+        0xE8, 0x7F,       // MOV A,#$7f
+        0x80,             // SETC
+        0x94, 0xFE,       // ADC A,$fe+X, wrapping to offset 02 on page one
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0002, 0x20);
+    bus.spc_write(0x0102, 0);
+    bus.spc_write(0x0202, 0x40);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned instruction = 0; instruction < 4; ++instruction)
+        check(cpu.step().supported, "initialize indexed SPC arithmetic");
+    const auto pc = cpu.registers().pc;
+    for (unsigned clock = 0; clock < 3; ++clock) {
+        const auto cycle = cpu.clock();
+        check(cycle.instruction.supported && !cycle.completed && cpu.registers().pc == pc,
+              "SPC ADC dp+X remains pending through its indexing clock");
+    }
+    const auto cycle = cpu.clock();
+    check(cycle.completed && cycle.instruction.supported && cycle.instruction.cycles == 4 &&
+              cpu.registers().a == 0x80 && (cpu.registers().psw & 0xEBU) == 0xE8,
+          "SPC ADC dp+X reads from the wrapped selected page and updates flags in four cycles");
+}
+
 void test_ror_a() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1871,6 +1900,7 @@ int main() {
     test_or_direct_direct();
     test_ror_a();
     test_adc_a_absolute_indexed_x();
+    test_adc_a_direct_indexed_x();
     test_sbc_a_immediate();
     test_or_a_direct();
     test_and_direct_immediate();
