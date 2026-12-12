@@ -1,0 +1,151 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Original SGB command reception and first single-packet display commands.
+
+receive_packet:
+    lda PACKET_READY
+    and #1
+    beq packet_done
+    ldx #0
+read_packet_byte:
+    lda PACKET_DATA,x          ; Reading $7000 pops one packet and latches its bytes.
+    sta packet,x
+    inx
+    cpx #16
+    bne read_packet_byte
+    lda pending_packets
+    beq packet_start
+    dec pending_packets
+    rts
+packet_start:
+    lda packet
+    cmp #$F0                  ; Drain the boot header and reserved command range.
+    bcs packet_done
+    and #7
+    beq packet_done
+    cmp #1
+    beq single_packet
+    dec a                     ; Skip continuation data of unimplemented commands.
+    sta pending_packets
+    rts
+single_packet:
+    lda packet
+    cmp #$B9                  ; MASK_EN
+    beq receive_mask
+    cmp #$20                  ; PAL01, PAL23, PAL03, PAL12
+    bcc receive_palette_pair
+packet_done:
+    rts
+
+receive_mask:
+    lda packet+1
+    and #3
+    cmp mask_mode
+    beq packet_done
+    sta mask_mode
+    ; Freeze preserves the displayed tile set. Discard any partial frame or
+    ; half-written inactive tile set and capture again from row zero on resume.
+    stz frame_ready
+    lda #ROWS
+    sta next_row
+    lda #$FF
+    sta old_status
+    rts
+
+receive_palette_pair:
+    ; Color zero is shared by the four palettes and the SNES backdrop.
+    lda packet+1
+    sta palettes
+    sta palettes+8
+    sta palettes+16
+    sta palettes+24
+    lda packet+2
+    and #$7F
+    sta palettes+1
+    sta palettes+9
+    sta palettes+17
+    sta palettes+25
+    rep #$20
+.a16
+    lda packet
+    and #$0018
+    lsr a
+    tax
+    ldy palette_pairs,x        ; Offsets for shade 1 of each destination palette.
+    lda palette_pairs+2,x
+    sta palette_pair
+    sep #$20
+.a8
+    ldx #3
+    jsr copy_palette_colors
+    ldy palette_pair           ; X now points to the second color group.
+    jsr copy_palette_colors
+    lda #1
+    sta palette_dirty
+    rts
+
+copy_palette_colors:
+    lda #3
+    sta palette_colors_left
+palette_color:
+    lda packet,x
+    sta palettes,y
+    inx
+    iny
+    lda packet,x
+    and #$7F
+    sta palettes,y
+    inx
+    iny
+    dec palette_colors_left
+    bne palette_color
+    rts
+
+default_palettes:
+    ldx #0
+    ldy #0
+default_color_byte:
+    lda palette,x
+    sta palettes,y
+    iny
+    inx
+    cpx #8
+    bne default_color_byte
+    ldx #0
+    cpy #32
+    bne default_color_byte
+    rts
+
+apply_palettes:
+    stz CGADD
+    ldx #0
+publish_palette_byte:
+    lda palettes,x
+    sta CGDATA
+    inx
+    cpx #32
+    bne publish_palette_byte
+    stz palette_dirty
+    rts
+
+set_mask_display:
+    lda mask_mode
+    cmp #3
+    beq backdrop_only
+    cmp #2
+    beq black_map
+    lda #>MAP
+    bra select_map
+black_map:
+    lda #>BLACK_MAP
+select_map:
+    sta BG1SC
+    lda #1
+    sta TM
+    rts
+backdrop_only:
+    stz TM
+    rts
+
+.segment "RODATA"
+palette_pairs:
+    .word 2,10, 18,26, 2,26, 10,18

@@ -49,6 +49,11 @@ start:
     ldh [$FF47], a
     ld a, $91
     ldh [$FF40], a
+IF DEF(GBB_COMMAND_WITNESS)
+    xor a
+    ld [previous_keys], a
+    ld [change_tile], a
+ENDC
 
 .sample:
     ldh a, [$FF44]
@@ -72,6 +77,9 @@ start:
     ld d, a
     ld a, $30
     ldh [$FF00], a
+IF DEF(GBB_COMMAND_WITNESS)
+    call command_input
+ELSE
     ld hl, $9820
     ld b, 8
 .input_tile:
@@ -83,6 +91,7 @@ start:
     ld [hli], a
     dec b
     jr nz, .input_tile
+ENDC
 .wait_visible:
     ldh a, [$FF44]
     cp 144
@@ -98,6 +107,10 @@ copy:
     or c
     jr nz, copy
     ret
+
+IF DEF(GBB_COMMAND_WITNESS)
+    INCLUDE "display_commands.asm"
+ENDC
 
 tiles:
     ds 16, 0

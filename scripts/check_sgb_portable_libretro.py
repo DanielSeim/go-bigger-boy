@@ -13,6 +13,7 @@ WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
 BUTTONS = {'right': 7, 'left': 6, 'up': 4, 'down': 5,
            'a': 8, 'b': 0, 'select': 2, 'start': 3}
+COMMAND_STEPS = ('right', 'left', 'up', 'down', 'a', 'b', 'select', 'start')
 
 ENV_GET_SYSTEM_DIRECTORY = 9
 ENV_SET_PIXEL_FORMAT = 10
@@ -47,7 +48,7 @@ class Subsystem(C.Structure):
                 ('roms', C.POINTER(SubsystemRom)), ('num_roms', C.c_uint), ('id', C.c_uint)]
 
 
-def expected_frame(boot_model, pressed=None):
+def expected_frame(boot_model, pressed=None, *, command_fixture=False, changed=False):
     expected = bytearray(WIDTH * HEIGHT)
     pressed_column = tuple(BUTTONS).index(pressed) if pressed else None
     for row in range(18):
@@ -55,26 +56,62 @@ def expected_frame(boot_model, pressed=None):
             color = (row + column * 3) & 3
             if row == column == 0:
                 color = boot_model
-            elif row == 1 and column < len(BUTTONS):
+            elif not command_fixture and row == 1 and column < len(BUTTONS):
                 color = 3 if column == pressed_column else 0
+            elif changed and (row, column) == (2, 1):
+                color = 3
             for line in range(8):
                 start = (TOP + row * 8 + line) * WIDTH + LEFT + column * 8
                 expected[start:start+8] = bytes([color]) * 8
     return expected
 
 
-def verify_frame(frame, boot_model, pressed=None):
+def verify_frame(frame, boot_model, pressed=None, *, command_fixture=False):
     """Check every pixel while allowing different cores' RGB color conversion."""
     colors = sorted(set(frame), reverse=True)
     if len(frame) != WIDTH * HEIGHT or len(colors) != 4:
         raise ValueError(f'expected a 256x224 four-shade frame, got {len(frame)} pixels and {len(colors)} shades')
     shade = bytes.maketrans(bytes(colors), bytes(range(4)))
     actual = frame.translate(shade)
-    expected = expected_frame(boot_model, pressed)
+    expected = expected_frame(boot_model, pressed, command_fixture=command_fixture)
     if actual != expected:
         first = next(i for i, pixel in enumerate(actual) if pixel != expected[i])
         raise ValueError(f'{pressed or "idle"}: pixel ({first % WIDTH},{first // WIDTH}) '
                          f'has shade {actual[first]}, expected {expected[first]}')
+
+
+def verify_command_frame(rgb, boot_model, step):
+    black, red, green, blue = (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255)
+    yellow, cyan, magenta, white = (255, 255, 0), (0, 255, 255), (255, 0, 255), (255, 255, 255)
+    color_zero = {'b': cyan, 'select': magenta, 'start': white}.get(step, yellow)
+    shades = (color_zero, green, blue, red) if step in ('select', 'start') else (color_zero, red, green, blue)
+    if step in ('up', 'down'):
+        expected = bytearray(bytes(yellow) * WIDTH * HEIGHT)
+        if step == 'up':
+            for row in range(TOP, TOP + 144):
+                start = (row * WIDTH + LEFT) * 3
+                expected[start:start + 160 * 3] = bytes(black) * 160
+    else:
+        changed = step in ('a', 'b', 'select', 'start')
+        indices = expected_frame(boot_model, command_fixture=True, changed=changed)
+        expected = b''.join(bytes(shades[index]) for index in indices)
+    if len(rgb) != len(expected):
+        raise ValueError(f'{step}: unexpected RGB framebuffer size')
+    for channel, (actual, target) in enumerate(zip(rgb, expected)):
+        if abs(actual - target) > 24:
+            pixel = channel // 3
+            offset = pixel * 3
+            raise ValueError(f'{step}: pixel ({pixel % WIDTH},{pixel // WIDTH}) '
+                             f'has RGB {tuple(rgb[offset:offset+3])}, expected {tuple(expected[offset:offset+3])}')
+
+
+def verify_picture(rgb, boot_model, button=None, *, command_fixture=False, step=None):
+    if command_fixture and step:
+        verify_command_frame(rgb, boot_model, step)
+        return
+    if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
+        raise ValueError('framebuffer was not grayscale')
+    verify_frame(rgb[0::3], boot_model, button, command_fixture=command_fixture)
 
 
 class Harness:
@@ -150,7 +187,7 @@ class Harness:
             raise RuntimeError('core rejected the supplied SGB subsystem content')
         self.core.retro_set_controller_port_device(0, DEVICE_JOYPAD)
 
-    def exercise(self, output, boot_model, name, frames, button=None):
+    def exercise(self, output, boot_model, name, frames, button=None, *, command_fixture=False, step=None):
         self.button = BUTTONS[button] if button else None
         for _ in range(frames):
             self.core.retro_run()
@@ -165,9 +202,7 @@ class Harness:
                 pixel = int.from_bytes(data[offset:offset+4], sys.byteorder)
                 rgb.extend(((pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255))
         (output / f'{name}.ppm').write_bytes(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode() + rgb)
-        if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
-            raise ValueError(f'{name}: framebuffer was not grayscale')
-        verify_frame(rgb[0::3], boot_model, button)
+        verify_picture(rgb, boot_model, button, command_fixture=command_fixture, step=step)
 
 
 def main():
@@ -176,11 +211,12 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
+    parser.add_argument('--commands', action='store_true', help='run the display command witness')
     args = parser.parse_args()
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
-    cartridge = suite / 'viewport.gb'
+    cartridge = suite / ('display-commands.gb' if args.commands else 'viewport.gb')
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -192,12 +228,17 @@ def main():
     try:
         harness.load(firmware, cartridge)
         try:
-            harness.exercise(output, boot_model, 'cold', 150)
-            for button in BUTTONS:
-                harness.exercise(output, boot_model, button, 20, button)
-                harness.exercise(output, boot_model, f'{button}-released', 20)
+            harness.exercise(output, boot_model, 'cold', 150, command_fixture=args.commands)
+            if args.commands:
+                for button in COMMAND_STEPS:
+                    harness.exercise(output, boot_model, button, 32, button, command_fixture=True, step=button)
+                    harness.exercise(output, boot_model, f'{button}-released', 16, command_fixture=True, step=button)
+            else:
+                for button in BUTTONS:
+                    harness.exercise(output, boot_model, button, 20, button)
+                    harness.exercise(output, boot_model, f'{button}-released', 20)
             harness.core.retro_reset()
-            harness.exercise(output, boot_model, 'reset', 150)
+            harness.exercise(output, boot_model, 'reset', 150, command_fixture=args.commands)
         finally:
             harness.core.retro_unload_game()
     finally:
@@ -207,7 +248,8 @@ def main():
         'model': args.model, 'expected_boot_marker': boot_model,
         'boot_overlay_source': 'core-dependent; no external system files supplied',
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
-        'buttons_pressed_and_released': list(BUTTONS), 'reset': 'pass',
+        'buttons_pressed_and_released': list(BUTTONS) if not args.commands else [],
+        'display_command_steps': list(COMMAND_STEPS) if args.commands else [], 'reset': 'pass',
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.core, firmware, cartridge)},
     }

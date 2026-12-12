@@ -37,8 +37,10 @@ DAS     = $4305
 
 LCD_ROW = $6000
 ROW_SELECT = $6001
+PACKET_READY = $6002
 ICD_RUN = $6003
 PAD1    = $6004
+PACKET_DATA = $7000
 LCD_DATA = $7800
 
 ROWS       = 18
@@ -50,15 +52,27 @@ HALF_FRAME = FRAME_SIZE / 2
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
+BLACK_MAP  = $7800
+EMPTY_TILE = ROWS * COLS
+BLACK_TILE = EMPTY_TILE + 1
 
 old_status   = $00
 new_status   = $01
 next_row     = $02
-row_number   = $03
+pending_packets = $03
 frame_ready  = $04
 in_vblank    = $05
 pad          = $06
 tile_base    = $07             ; BG12NBA value of the next tile set
+mask_mode    = $08
+palette_dirty = $09
+palette_colors_left = $0A
+palette_pair = $0B
+packet       = $20             ; 16 bytes, consumed in order from the ICD latch
+palettes     = $30             ; Four little-endian RGB555 palettes
+
+.assert FRAME + FRAME_SIZE < $10000, error, "viewport staging exceeds bank $7E"
+.assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BLACK_MAP, error, "VRAM tile layout overlaps map"
 
 .segment "CODE"
 .a8
@@ -85,6 +99,8 @@ reset:
     sta PAD1
     stz frame_ready
     stz in_vblank
+    stz mask_mode
+    stz pending_packets
     lda #SECOND_BASE
     sta tile_base
     lda #ROWS
@@ -114,14 +130,12 @@ reset:
     stz CGADSUB
     stz SETINI
 
-    stz CGADD
-    ldx #0
-palette_byte:
-    lda palette,x
-    sta CGDATA
-    inx
-    cpx #8
-    bne palette_byte
+    jsr default_palettes
+    jsr apply_palettes
+    lda #17                   ; Mode 0 BG1 palette 4, shade 1
+    sta CGADD
+    stz CGDATA
+    stz CGDATA
 
     ldx #0
     stx VMADD
@@ -129,8 +143,19 @@ clear_tiles:
     stz VMDATA
     stz VMDATA+1
     inx
-    cpx #(ROWS * COLS + 1) * 8 ; Includes the empty tile outside the viewport
+    cpx #(EMPTY_TILE + 1) * 8
     bne clear_tiles
+    ; Shade 1 of reserved palette 4 is black. Keep a solid tile in each set.
+    jsr write_black_tile
+    ldx #SECOND_TILES + EMPTY_TILE * 8
+    stx VMADD
+    ldx #8
+clear_second_empty:
+    stz VMDATA
+    stz VMDATA+1
+    dex
+    bne clear_second_empty
+    jsr write_black_tile
 
     ldx #MAP
     stx VMADD
@@ -139,6 +164,13 @@ clear_tiles:
     ldx #2048
     stx DAS
     stz A1B
+    jsr copy_vram
+    ldx #BLACK_MAP
+    stx VMADD
+    ldx #black_tilemap
+    stx A1T
+    ldx #2048
+    stx DAS
     jsr copy_vram
 
     lda #$0F
@@ -149,7 +181,11 @@ clear_tiles:
     sta ICD_RUN               ; Release the GB with the board's normal divider
 
 poll:
+    jsr receive_packet
+    lda mask_mode
+    bne poll_vblank
     jsr capture_row
+poll_vblank:
     lda HVBJOY
     bmi vblank
     stz in_vblank
@@ -158,6 +194,13 @@ vblank:
     lda in_vblank
     bne poll
     inc in_vblank
+    lda palette_dirty
+    beq palette_ready
+    jsr apply_palettes
+palette_ready:
+    jsr set_mask_display
+    lda mask_mode
+    bne controller
     lda frame_ready
     beq controller
     ; Transfer half the image per SNES VBlank and leave the currently visible
@@ -279,6 +322,16 @@ copy_half_frame:
     stx DAS
     jmp copy_vram
 
+write_black_tile:
+    ldx #8
+    lda #$FF                  ; Plane 0 set, plane 1 clear, for every row
+black_tile_line:
+    sta VMDATA
+    stz VMDATA+1
+    dex
+    bne black_tile_line
+    rts
+
 forward_pad:
     rep #$20
 .a16
@@ -321,6 +374,8 @@ forward_pad:
 interrupt:
     rti
 
+.include "commands.asm"
+
 .segment "RODATA"
 palette:
     .word $7FFF, $56B5, $294A, $0842
@@ -340,7 +395,18 @@ tilemap:
             .if (row >= 5) .and (row < 5 + ROWS) .and (column >= 6) .and (column < 6 + COLS)
                 .word (row - 5) * COLS + column - 6
             .else
-                .word ROWS * COLS
+                .word EMPTY_TILE
+            .endif
+        .endrepeat
+    .endrepeat
+
+black_tilemap:
+    .repeat 32, row
+        .repeat 32, column
+            .if (row >= 5) .and (row < 5 + ROWS) .and (column >= 6) .and (column < 6 + COLS)
+                .word BLACK_TILE | (4 << 10)
+            .else
+                .word EMPTY_TILE
             .endif
         .endrepeat
     .endrepeat

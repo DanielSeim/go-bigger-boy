@@ -54,10 +54,11 @@ def build_program(directory, model, tools):
     return bytes(rom)
 
 
-def build_fixture(directory, tools):
+def build_fixture(directory, tools, *, commands=False):
     obj = directory / 'viewport.o'
     linked = directory / 'viewport.gb'
-    run(tools.rgbasm, '-Wall', '-Wextra', '-o', obj, FIXTURE)
+    defines = ['-DGBB_COMMAND_WITNESS=1'] if commands else []
+    run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
     if len(rom) > 0x8000 or rom[0x100:0x104] != bytes.fromhex('00 c3 50 01'):
@@ -66,7 +67,7 @@ def build_fixture(directory, tools):
     if any(rom[0x104:0x150]):
         raise ValueError('fixture code overlaps cartridge header')
     rom[0x104:0x134] = LOGO
-    rom[0x134:0x140] = b'GBB SGB TEST'
+    rom[0x134:0x140] = b'GBB SGB CMDS' if commands else b'GBB SGB TEST'
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -91,6 +92,7 @@ def build(tools):
         run(sys.executable, ROOT / 'scripts/build_spc700_ipl.py', '--check', '--output', ipl)
         files[ipl.name] = ipl.read_bytes()
         files['viewport.gb'] = build_fixture(directory, tools)
+        files['display-commands.gb'] = build_fixture(directory, tools, commands=True)
     return files
 
 
@@ -104,7 +106,7 @@ def main():
         parser.error('output directory already exists')
     files = build(args)
     manifest = {
-        'scope': 'portable SGB startup, viewport and controller milestone',
+        'scope': 'portable SGB startup, viewport, controllers, direct palettes and masks',
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},
     }

@@ -8,7 +8,8 @@ functions with independently authored assets.
 
 The first milestone runs an owned cartridge from a cold start, displays a
 centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
-buttons from SNES controller 1. The source lives in
+buttons from SNES controller 1. The current program also receives ICD2 packets
+and executes direct palette and screen-mask commands. The source lives in
 [`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing GBB audio
 prototype and frontend firmware selection retain their established behavior.
 
@@ -18,8 +19,8 @@ Install Python 3, cc65 (`ca65`, `ld65`), and RGBDS (`rgbasm`, `rgblink`). The
 first qualification used Ubuntu's cc65 `2.19-2build1` and RGBDS `1.0.1`.
 
 ```sh
-python3 scripts/build_sgb_portable.py build-sgb-portable/cold-boot
-(cd build-sgb-portable/cold-boot && sha256sum -c SHA256SUMS)
+python3 scripts/build_sgb_portable.py build-sgb-portable/display-commands
+(cd build-sgb-portable/display-commands && sha256sum -c SHA256SUMS)
 ```
 
 The builder creates a fresh directory with these files.
@@ -31,6 +32,7 @@ The builder creates a fresh directory with these files.
 | `sgb1.sfc`, `sgb2.sfc` | Corresponding program image followed by the 256-byte Game Boy bootstrap |
 | `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
 | `viewport.gb` | Owned 32 KiB monochrome Game Boy fixture with model and button markers |
+| `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
 The program headers carry the SGB cartridge type, separate board identifiers,
@@ -49,7 +51,8 @@ Eight tiles below it respond to Right, Left, Up, Down, A, B, Select, and Start.
 
 ```sh
 ares --system 'Super Famicom' --no-file-prompt \
-  build-sgb-portable/cold-boot/sgb2.sfc build-sgb-portable/cold-boot/viewport.gb
+  build-sgb-portable/display-commands/sgb2.sfc \
+  build-sgb-portable/display-commands/viewport.gb
 ```
 
 Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
@@ -78,7 +81,7 @@ the four grayscale levels to shade indices. bsnes also resets the subsystem
 and compares the complete cold picture again.
 
 ```sh
-suite=build-sgb-portable/cold-boot
+suite=build-sgb-portable/display-commands
 for model in sgb1 sgb2; do
   python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
     "$suite" "$model" "build-sgb-portable/bsnes-$model"
@@ -93,7 +96,44 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 
-### Qualification record
+## Direct palette and mask commands
+
+The host polls `$6002` and consumes each 16-byte ICD2 latch with one read of
+`$7000` followed by the remaining bytes in order. It drains startup header
+packets, reads the packet count of ordinary commands, and consumes continuation
+packets of commands it does not yet support. Header validation is still pending.
+
+`PAL01`, `PAL23`, `PAL03` and `PAL12` update four resident palettes and their
+shared color zero in SNES CGRAM during VBlank. The tilemap still selects
+palette 0 throughout. The current fixture can observe palette 0 and shared
+color-zero changes. Rendering different palette IDs requires attribute command
+support.
+
+`MASK_EN` supports all four modes. Freeze preserves the displayed tile set
+while the Game Boy keeps running. Black selects a separate tilemap that blacks
+out only the viewport, and color-zero fill uses the SNES backdrop. Cancel
+resumes capture at a new frame boundary so the visible image cannot switch to
+a half-written frame. [Palette commands](https://eldred.fr/pandocs/SGB_Command_Palettes.html)
+and [system commands](https://eldred.fr/pandocs/SGB_Command_System.html) define the
+packet formats.
+
+Use the build and emulator commands above with a fresh build directory and add
+`--commands` to each emulator checker. The checker sends the eight inputs in
+order and compares the entire picture after each command and button release.
+The colored checks allow up to 24 channel levels for display conversion.
+
+| Button | Fixture operation | Observable result |
+| --- | --- | --- |
+| Right | `PAL01` | Yellow background and red, green and blue palette-0 shades |
+| Left | `MASK_EN 1` | Picture stays frozen when the GB changes a tile |
+| Up | `MASK_EN 2` | Only the 160×144 viewport is black |
+| Down | `MASK_EN 3` | Color-zero fill |
+| A | `MASK_EN 0` | Viewport returns and shows the tile changed during freeze |
+| B | `PAL23` | Shared color zero changes to cyan |
+| Select | `PAL03` | Palette-0 shades change and shared color zero becomes magenta |
+| Start | `PAL12`, unsupported two-packet command, then `PAL12` | A continuation starting with `MASK_EN 2` is consumed as data. The following palette command changes the backdrop to white and the viewport stays visible. |
+
+## Cold-boot checkpoint qualification
 
 | Emulator | SGB1 | SGB2 | GB boot source |
 | --- | --- | --- | --- |
@@ -120,6 +160,20 @@ external checks and build tools remain opt-in for this milestone.
 | `sgb2.sfc` | `82fa4907ddd0022c5f5761d9503623deed6b04397e5f5b60d7695526f5433a5a` |
 | `viewport.gb` | `6308294368d7eebdd535a7a80a36563fec9874fb927e747cd321523663287597` |
 
+## Display command qualification
+
+The same ares and bsnes builds passed the unchanged viewport fixture and all
+eight command steps against both SGB1 and SGB2 images. bsnes also reset the
+command fixture to the initial grayscale picture. The cold-boot program fails
+the new fixture at its first `PAL01` command and leaves the backdrop white.
+The updated images and both fixtures rebuild byte for byte.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `c9b98dbcafbd798cea2acf6ce8b84dedea8f82f3f534731a920deda053efd649` |
+| `sgb2.sfc` | `e9645b914d996d259943bfe11248f8b1964be5a99a1cee3efd00c525a0dfccde` |
+| `display-commands.gb` | `ec10c1c3d74d8ee48c05dbb1a1ddb457f02e73a98b47f02ec8d689b0fb45c873` |
+
 References describe the [ICD2 hardware interface](https://gbdev.gg8.se/wiki/articles/ICD2),
 [SNES DMA](https://snes.nesdev.org/wiki/DMA_registers), and
 [Libretro bsnes subsystem](https://docs.libretro.com/library/bsnes/#super-gameboy).
@@ -128,19 +182,17 @@ code is independent of the replacement sources.
 
 ## Remaining work
 
-The viewport currently uses a fixed four-shade palette and may skip Game Boy
-frames while it transfers a complete image and reacquires the next row zero.
+The viewport currently uses palette 0 and may skip Game Boy frames while it
+transfers a complete image and reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
-one controller and basic execution. Menus, cartridge validation, command
-dispatch, configurable palettes/borders, masking, multiplayer, audio, link
-features and executable transfers remain to be implemented or verified in the
-portable program.
+one controller and basic display commands. Menus, cartridge validation,
+attribute and border commands, multiplayer, audio, link features and executable
+transfers remain to be implemented or verified in the portable program.
 
-The next step is to consume the six GB boot packets and ordinary JOYP command
-packets, then test SNES palette and mask changes with an owned cartridge on
-both external emulators. Follow with palette/attribute/border screen transfers,
-original menus and controller routing, then integrate the original SPC payload
-and expand the audio and executable-transfer contracts. The full compatibility
-target remains both models with command, title and lifecycle coverage through
-the external emulators.
+The next step is attribute commands that place all four palettes on the screen
+and a shared reader for palette, attribute, and border screen transfers. Follow
+with original menus and controller routing, then integrate the original SPC
+payload and expand the audio and executable-transfer contracts. The full
+compatibility target remains both models with command, title and lifecycle
+coverage through the external emulators.

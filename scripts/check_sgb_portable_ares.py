@@ -12,7 +12,7 @@ import time
 
 from PIL import Image, ImageGrab
 
-from check_sgb_portable_libretro import BUTTONS, HEIGHT, WIDTH, verify_frame
+from check_sgb_portable_libretro import BUTTONS, COMMAND_STEPS, HEIGHT, WIDTH, verify_picture
 
 # ares v147 Xlib keyboard group, with A through H at input IDs 35..42.
 # Bind each key to a separate position on the emulated SNES controller.
@@ -20,8 +20,7 @@ ARES_BINDINGS = ('Pad.Right', 'Pad.Left', 'Pad.Up', 'Pad.Down',
                  'B..East', 'A..South', 'Select', 'Start')
 
 
-def viewport(display):
-    screen = ImageGrab.grab(xdisplay=display).convert('RGB')
+def viewport_origin(screen):
     # At 2x integer scale, each edge of the SNES screen is a white strip.
     # Find the top edge by its width instead of relying on window decorations.
     white = b'\xff' * (2 * WIDTH * 3)
@@ -32,25 +31,25 @@ def viewport(display):
             continue
         x = offset // 3
         if screen.getpixel((x, y + 2 * HEIGHT - 1)) == (255, 255, 255):
-            frame = screen.crop((x, y, x + 2 * WIDTH, y + 2 * HEIGHT))
-            return frame.resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
+            return x, y
     raise ValueError('could not locate the 512x448 ares picture')
 
 
-def check(app, display, output, boot_model, name, button=None, max_wait=10):
-    deadline = time.monotonic() + max_wait
+def check(app, display, output, boot_model, name, button=None, *, origin=None,
+          command_fixture=False, step=None):
+    deadline = time.monotonic() + 10
     error = 'no frame captured'
     while time.monotonic() < deadline:
         if app.poll() is not None:
             raise RuntimeError(f'ares exited ({app.returncode}); see ares.log')
         try:
-            frame = viewport(display)
-            red, green, blue = frame.split()
-            if red.tobytes() != green.tobytes() or red.tobytes() != blue.tobytes():
-                raise ValueError('ares picture was not grayscale')
-            verify_frame(red.tobytes(), boot_model, button)
+            screen = ImageGrab.grab(xdisplay=display).convert('RGB')
+            x, y = viewport_origin(screen) if origin is None else origin
+            frame = screen.crop((x, y, x + 2 * WIDTH, y + 2 * HEIGHT))
+            frame = frame.resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
+            verify_picture(frame.tobytes(), boot_model, button, command_fixture=command_fixture, step=step)
             frame.save(output / f'{name}.png')
-            return
+            return x, y
         except ValueError as exc:
             error = str(exc)
         time.sleep(0.1)
@@ -65,6 +64,7 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
+    parser.add_argument('--commands', action='store_true', help='run the display command witness')
     args = parser.parse_args()
     if not os.environ.get('DISPLAY'):
         parser.error('run in an isolated X11 display, for example xvfb-run -a')
@@ -82,7 +82,7 @@ def main():
     env = dict(os.environ, XDG_DATA_HOME=str(data.parent), XDG_CONFIG_HOME=str(output / 'config'),
                SDL_AUDIODRIVER='dummy')
     firmware = args.suite.resolve() / f'{args.model}.sfc'
-    cart = args.suite.resolve() / 'viewport.gb'
+    cart = args.suite.resolve() / ('display-commands.gb' if args.commands else 'viewport.gb')
     boot = args.suite.resolve() / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -95,17 +95,23 @@ def main():
     with (output / 'ares.log').open('w') as log:
         app = subprocess.Popen(command, env=env, cwd=output, stdout=log, stderr=subprocess.STDOUT)
         try:
-            check(app, display, output, boot_model, 'cold')
+            origin = check(app, display, output, boot_model, 'cold', command_fixture=args.commands)
             window, = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid',
                                                str(app.pid)], text=True, timeout=5).splitlines()
             subprocess.run(['xdotool', 'windowfocus', window], check=True, timeout=5)
             for button, key in zip(BUTTONS, 'abcdefgh'):
+                options = {'origin': origin, 'command_fixture': args.commands,
+                           'step': button if args.commands else None}
                 subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
                 try:
-                    check(app, display, output, boot_model, button, button)
+                    # The freeze witness must retain the frame across a later GB VRAM
+                    # update. Start transmits two continuation packets after PAL12.
+                    if args.commands:
+                        time.sleep(0.6)
+                    check(app, display, output, boot_model, button, button, **options)
                 finally:
                     subprocess.run(['xdotool', 'keyup', key], check=True, timeout=5)
-                check(app, display, output, boot_model, f'{button}-released')
+                check(app, display, output, boot_model, f'{button}-released', **options)
         finally:
             if app.poll() is None:
                 app.terminate()
@@ -118,7 +124,8 @@ def main():
         'core': 'ares', 'model': args.model, 'expected_boot_marker': boot_model,
         'boot_overlay_source': '256-byte SFC trailer', 'cold_boot': 'pass',
         'native_snes_viewport': 'pixel-exact shade pattern',
-        'buttons_pressed_and_released': list(BUTTONS),
+        'buttons_pressed_and_released': list(BUTTONS) if not args.commands else [],
+        'display_command_steps': list(COMMAND_STEPS) if args.commands else [],
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.ares, firmware, cart, boot)},
     }
