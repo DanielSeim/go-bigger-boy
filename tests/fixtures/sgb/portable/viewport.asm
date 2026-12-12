@@ -133,6 +133,9 @@ ENDC
 IF DEF(GBB_MULTIPLAYER_WITNESS)
     INCLUDE "multiplayer.asm"
 ENDC
+IF DEF(GBB_AUDIO_WITNESS)
+    INCLUDE "audio_commands.asm"
+ENDC
 
 tiles:
     ds 16, 0

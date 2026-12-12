@@ -1,0 +1,166 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Boot the independently authored resident driver over the hardware IPL ports.
+.segment "CODE"
+
+boot_audio:
+    stz audio_state
+    stz audio_token
+    stz audio_version
+    jsr wait_audio_ipl
+    bcc sound_done
+    stz APU2
+    lda #2
+    sta APU3
+    lda #1
+    sta APU1
+    lda #$CC
+    sta APU0
+    jsr wait_audio_echo
+    bcc sound_done
+    ldx #0
+upload_resident_byte:
+    lda resident_spc,x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc sound_done
+    inx
+    cpx #resident_spc_end - resident_spc
+    bne upload_resident_byte
+    stz APU1
+    stz APU2
+    lda #2
+    sta APU3
+    lda #(((resident_spc_end - resident_spc + 2) | 1) & $FF)
+    sta APU0
+    jsr wait_audio_echo
+    bcc sound_done
+    lda #2
+    sta audio_state            ; Driver starts on the SPC while the GB boots.
+sound_done:
+    rts
+
+check_audio_owner:
+    lda audio_state
+    cmp #2
+    bne sound_done
+    lda APU3
+    cmp #$A5
+    bne sound_done
+    lda APU1
+    cmp #$C4
+    bcc sound_done
+    cmp #$CB
+    bcs sound_done
+    sta audio_version
+    lda APU0
+    cmp #$5A
+    bne sound_done
+    stz APU1
+    stz APU2
+    stz APU3
+    stz APU0
+    lda #0
+    jsr wait_audio_echo
+    bcc audio_offline
+    stz audio_token
+    lda #1
+    sta audio_state
+    rts
+
+receive_sound:
+    lda audio_state
+    cmp #1
+    bne sound_done
+    lda packet+1
+    jsr valid_effect
+    bcs sound_done
+    lda packet+2
+    jsr valid_effect
+    bcs sound_done
+    lda packet+3
+    cmp #$C0
+    bcs sound_done
+    lda packet+4
+    cmp #$80
+    beq stage_sound
+    lda audio_version
+    cmp #$C4
+    beq resident_score_check
+    lda packet+4
+    cmp #2
+    bcs sound_done
+    bra stage_sound
+resident_score_check:
+    lda packet+4
+    cmp #3
+    bcs sound_done
+stage_sound:
+    sta APU2
+    lda packet+3
+    sta APU1
+    lda #2
+    sta APU3
+    jsr send_audio_command
+    bcc audio_offline
+    lda packet+1
+    sta APU1
+    lda packet+2
+    sta APU2
+    stz APU3
+    jsr send_audio_command
+    bcc audio_offline
+    rts
+
+valid_effect:
+    cmp #$80
+    bne effect_range
+    clc
+    rts
+effect_range:
+    cmp #6
+    rts
+
+send_audio_command:
+    inc audio_token
+    lda audio_token
+    sta APU0
+    bra wait_audio_echo
+audio_offline:
+    stz audio_state
+    rts
+
+wait_audio_ipl:
+    ldy #$FFFF
+check_ipl_signature:
+    lda APU0
+    cmp #$AA
+    bne retry_ipl
+    lda APU1
+    cmp #$BB
+    beq audio_acknowledged
+retry_ipl:
+    dey
+    bne check_ipl_signature
+    clc
+    rts
+
+; A = expected token. X is retained for upload and length loops.
+wait_audio_echo:
+    ldy #$FFFF
+check_audio_echo:
+    cmp APU0
+    beq audio_acknowledged
+    dey
+    bne check_audio_echo
+    clc
+    rts
+audio_acknowledged:
+    sec
+    rts
+
+.segment "RODATA"
+resident_spc:
+    .incbin "resident-spc.bin"
+resident_spc_end:

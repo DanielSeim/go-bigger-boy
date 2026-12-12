@@ -55,6 +55,10 @@ single_packet:
     beq dispatch_single_packet
     rts
 dispatch_single_packet:
+    cmp #$41                  ; SOUND
+    bne check_multiplayer_command
+    jmp receive_sound
+check_multiplayer_command:
     cmp #$89                  ; MLT_REQ
     bne check_mask_command
     jmp receive_controller_mode

@@ -364,6 +364,38 @@ was rerun for both models in both emulators.
 | `sgb2.sfc` | `fb7f3fa68c234d423ab7ad1f4e769324cad4d56fb9b0438d9964f19c5979342a` |
 | `multiplayer.gb` | `2298377b7d77e5f4da7ae222942f38616533c9dff1743f38df94ade4e45e9e62` |
 
+## Resident SPC700 sound
+
+The portable ROM builds the same original SPC700 payload as the diagnostic
+audio host. The 65C816 uploads it through the SNES APU ports and arms the
+driver after it advertises readiness. The host can still release the Game
+Boy and run the display if the IPL or resident driver fails to acknowledge.
+Unrecognized effect and music codes leave the current sound and game running.
+
+`SOUND` uses the project's original presets `01–05` on both effect
+channels, retrigger `00`, stop `80`, pitch and volume controls, global mute
+and fade, and two original resident scores. [SOUND packet format](https://eldred.fr/pandocs/SGB_Command_Sound.html) ·
+[Resident driver and asset provenance](sgb-original-firmware.md#original-sound-instruments-and-controls).
+
+Build the suite with `python3 scripts/build_sgb_portable.py build-sgb-portable/resident-audio`
+and use the Libretro checker with `--audio`. The cartridge leaves the Game
+Boy sound chip silent during the test and sends commands through JOYP. The
+checker keeps PCM for each step and checks sustained playback, pitch change,
+score playback, stop, decaying effect A, mute and unmute, and reset. The
+bsnes run uses the core's IPL. The separately exported open IPL has its own
+GBB contracts.
+
+Both models passed the eleven PCM observations in bsnes at its reported
+48 kHz output rate. The previous firmware failed at the first sustained
+effect, with peak magnitude 1 against amplitude 1048 on the replacement.
+Both models also passed the ares viewport and border checks.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `3f9192e1e87ec540a67e6139a046f620e4980675d859bcd08f06badda8aa435a` |
+| `sgb2.sfc` | `48a893c6813d291d016674a3a7c20e7e163c3c084feb1f560d386973fdc40eba` |
+| `audio-commands.gb` | `11e201a33895c0fd43d5919e78fa7c26016bf062a9e7676ab83498e0afb0fcf4` |
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
@@ -371,11 +403,12 @@ reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
 up to four controllers, direct display commands, stored palettes and
-attribute files, and game-supplied borders. Menus, cartridge validation, audio, link
+attribute files, game-supplied borders, and a resident sound subset.
+Menus, cartridge validation, the remaining audio commands and assets, link
 features and executable transfers remain to be implemented or verified.
 
-The next step is original menus and controller routing, then integration of
-the original SPC payload and expansion of the audio and
-executable-transfer contracts. The full
+The audio transport next needs `SOU_TRN` using the shared screen reader.
+Original menus and the remaining system and executable-transfer commands
+also need coverage. The full
 compatibility target remains both models with command, title and lifecycle
 coverage through the external emulators.

@@ -164,7 +164,7 @@ def assemble(source, cpu, origin, constants=None):
     return bytes(code)
 
 
-def build():
+def build_spc_payload():
     entries = assemble((FIRMWARE / 'entries.asm').read_text(), 'spc', PAYLOAD_ADDRESS)
     driver = assemble((FIRMWARE / 'driver.asm').read_text(), 'spc', DRIVER_ADDRESS)
     samples = assemble((FIRMWARE / 'samples.asm').read_text(), 'spc', 0x500)
@@ -186,6 +186,11 @@ def build():
     if DRIVER_ADDRESS + len(driver) > 0x1400 or len(score) > 0x1700:
         raise ValueError('resident driver/score sections overlap')
     payload += bytes(0x1200-len(payload)) + score
+    return payload
+
+
+def build():
+    payload = build_spc_payload()
     host = assemble((FIRMWARE / 'host.asm').read_text(), 'host', 0x8000,
                     {'payload_size': len(payload), 'entry_token': ((len(payload)+2) | 1) & 255})
     if len(host) > 0x1000 or len(payload) > 0x6fc0:

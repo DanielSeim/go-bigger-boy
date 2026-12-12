@@ -28,6 +28,10 @@ TSW     = $212F
 CGWSEL  = $2130
 CGADSUB = $2131
 SETINI  = $2133
+APU0    = $2140
+APU1    = $2141
+APU2    = $2142
+APU3    = $2143
 JOYSER0 = $4016
 JOYSER1 = $4017
 NMITIMEN = $4200
@@ -110,6 +114,9 @@ controller_mode = $CE          ; ICD2 mode bits, with run and divider separate
 fourth_pad = $D0               ; Word assembled from the multitap serial line
 pad_buttons = $D2              ; Raw SNES buttons with B in bit 15
 multitap_present = $D4
+audio_state = $D5              ; Zero until the resident SPC handshake succeeds
+audio_token = $D6
+audio_version = $D7
 
 attr_x       = $10
 attr_y       = $11
@@ -248,6 +255,7 @@ copy_initial_map:
     stz A1B
     jsr copy_vram
     jsr reset_border
+    jsr boot_audio
 
     lda #$0F
     sta INIDISP
@@ -257,6 +265,7 @@ copy_initial_map:
     sta ICD_RUN               ; Release the GB with the board's normal divider
 
 poll:
+    jsr check_audio_owner
     jsr receive_packet
     ldx transfer_dest
     bne poll_capture
@@ -469,6 +478,7 @@ interrupt:
 .include "transfers.asm"
 .include "border.asm"
 .include "controllers.asm"
+.include "audio.asm"
 
 .segment "RODATA"
 palette:

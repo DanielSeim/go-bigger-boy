@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from gb_hardware_rom import LOGO, checksums
+from build_sgb_prototype import build_spc_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
@@ -42,7 +43,8 @@ def validate_program(rom, model):
 def build_program(directory, model, tools):
     obj = directory / 'host.o'
     linked = directory / 'host.bin'
-    run(tools.ca65, '-D', f'SGB2={int(model == "sgb2")}', '-o', obj, FIRMWARE / 'host.asm')
+    run(tools.ca65, '--bin-include-dir', directory, '-D', f'SGB2={int(model == "sgb2")}', '-o', obj,
+        FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
     if len(rom) != 0x8000 or any(rom[0x7FDC:0x7FE0]):
@@ -68,6 +70,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_BORDER_WITNESS=1')
     if witness == 'multiplayer':
         defines.append('-DGBB_MULTIPLAYER_WITNESS=1')
+    if witness == 'audio':
+        defines.append('-DGBB_AUDIO_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -80,7 +84,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
     rom[0x134:0x140] = {'viewport': b'GBB SGB TEST', 'commands': b'GBB SGB CMDS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
                        'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
-                       'multiplayer': b'GBB SGB PADS'}[witness]
+                       'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE'}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -91,6 +95,7 @@ def build(tools):
     files = {}
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
+        (directory / 'resident-spc.bin').write_bytes(build_spc_payload())
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools)
             boot = directory / f'{model}.boot.rom'
@@ -111,6 +116,7 @@ def build(tools):
         files['attribute-files.gb'] = build_fixture(directory, tools, witness='attribute-files')
         files['border-commands.gb'] = build_fixture(directory, tools, witness='borders')
         files['multiplayer.gb'] = build_fixture(directory, tools, witness='multiplayer')
+        files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')
     return files
 
 

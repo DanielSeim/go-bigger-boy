@@ -3,11 +3,13 @@
 """Run the owned SGB viewport/cartridge witness through a Libretro SNES core."""
 
 import argparse
+from array import array
 import ctypes as C
 import hashlib
 import json
 from pathlib import Path
 import sys
+import wave
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -24,7 +26,7 @@ BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'back
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
-                'multiplayer': 'multiplayer.gb'}
+                'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -51,6 +53,12 @@ class SystemInfo(C.Structure):
     _fields_ = [('name', C.c_char_p), ('version', C.c_char_p),
                 ('extensions', C.c_char_p), ('need_fullpath', C.c_bool),
                 ('block_extract', C.c_bool)]
+
+
+class SystemAvInfo(C.Structure):
+    _fields_ = [('base_width', C.c_uint), ('base_height', C.c_uint),
+                ('max_width', C.c_uint), ('max_height', C.c_uint), ('aspect_ratio', C.c_float),
+                ('fps', C.c_double), ('sample_rate', C.c_double)]
 
 
 class SubsystemRom(C.Structure):
@@ -310,7 +318,7 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport', players=players)
 
 
-def add_witness_options(parser, *, multiplayer=False):
+def add_witness_options(parser, *, libretro=False):
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--commands', action='store_const', const='commands', dest='witness',
                            help='run the palette and mask command witness')
@@ -322,9 +330,11 @@ def add_witness_options(parser, *, multiplayer=False):
                            dest='witness', help='run the attribute file transfer witness')
     selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
                            help='run the game border transfer witness')
-    if multiplayer:
+    if libretro:
         selection.add_argument('--multiplayer', action='store_const', const='multiplayer', dest='witness',
                                help='exercise controller routing with and without a port 2 multitap')
+        selection.add_argument('--audio', action='store_const', const='audio', dest='witness',
+                               help='exercise the SPC700 SOUND command and check stereo PCM')
     parser.set_defaults(witness='viewport')
 
 
@@ -348,14 +358,15 @@ class Harness:
         self.pixel_format = None
         self.video_frame = None
         self.pressed = set()
+        self.samples = None
         self.callbacks = []
         # A frontend may supply a no-op logger. Libretro log arguments are C
         # varargs, so this callback consumes only the fixed argument prefix.
         self.log_callback = C.CFUNCTYPE(None, C.c_int, C.c_char_p)(lambda level, message: None)
         self.callback('environment', C.c_bool, (C.c_uint, C.c_void_p), self.environment)
         self.callback('video_refresh', None, (C.c_void_p, C.c_uint, C.c_uint, C.c_size_t), self.video)
-        self.callback('audio_sample', None, (C.c_int16, C.c_int16), lambda left, right: None)
-        self.callback('audio_sample_batch', C.c_size_t, (C.c_void_p, C.c_size_t), lambda data, frames: frames)
+        self.callback('audio_sample', None, (C.c_int16, C.c_int16), self.audio_sample)
+        self.callback('audio_sample_batch', C.c_size_t, (C.c_void_p, C.c_size_t), self.audio_batch)
         self.callback('input_poll', None, (), lambda: None)
         self.callback('input_state', C.c_int16, (C.c_uint,) * 4, self.input)
         self.core.retro_load_game_special.argtypes = (C.c_uint, C.POINTER(Game), C.c_size_t)
@@ -400,6 +411,15 @@ class Harness:
     def video(self, data, width, height, pitch):
         if data:
             self.video_frame = (C.string_at(data, height * pitch), width, height, pitch)
+
+    def audio_sample(self, left, right):
+        if self.samples is not None:
+            self.samples.extend((left, right))
+
+    def audio_batch(self, data, frames):
+        if self.samples is not None:
+            self.samples.frombytes(C.string_at(data, 4 * frames))
+        return frames
 
     def load(self, firmware, cartridge):
         if self.subsystem is None:
@@ -474,13 +494,73 @@ def exercise_display(harness, output, boot_model, witness):
                          witness=witness, step='before-transfer')
 
 
+def exercise_audio(harness, output, boot_model):
+    results = {}
+    info = SystemAvInfo()
+    harness.core.retro_get_system_av_info(C.byref(info))
+    sample_rate = round(info.sample_rate)
+    if sample_rate <= 0:
+        raise ValueError(f'core reported an invalid PCM rate {info.sample_rate}')
+
+    def capture(name, button=None, frames=90):
+        harness.samples = array('h')
+        harness.exercise(output, boot_model, name, frames, button, witness='audio')
+        samples, harness.samples = harness.samples, None
+        if len(samples) < 40000 or len(samples) % 2:
+            raise ValueError(f'{name}: unexpected PCM sample count {len(samples)}')
+        channel = samples[-sample_rate::2]
+        result = {
+            'sample_rate': sample_rate,
+            'sample_frames': len(samples) // 2,
+            'peak': max(map(abs, channel)),
+            'rising_crossings': sum(a <= 0 < b for a, b in zip(channel, channel[1:])),
+            'first_half_peak': max(map(abs, samples[:len(samples)//2])),
+        }
+        results[name] = result
+        if sys.byteorder == 'big':
+            samples.byteswap()
+        with wave.open(str(output / f'{name}.wav'), 'wb') as wav:
+            wav.setparams((2, 2, sample_rate, 0, 'NONE', 'not compressed'))
+            wav.writeframes(samples.tobytes())
+        return result
+
+    def silent(name, **options):
+        peak = capture(name, **options)['peak']
+        if peak > 128:
+            raise ValueError(f'{name}: expected silence, peak={peak}')
+
+    def audible(name, **options):
+        result = capture(name, **options)
+        if result['peak'] < 512:
+            raise ValueError(f'{name}: expected audible PCM, got {result}')
+        return result['rising_crossings']
+
+    silent('cold', frames=150)
+    low = audible('effect-b-low', button='right')
+    high = audible('effect-b-high', button='left')
+    if high < 2 * low or low < 8:
+        raise ValueError(f'pitch did not increase: low={low}, high={high}')
+    audible('score', button='up')
+    silent('stop', button='down')
+    effect = capture('effect-a-decay', button='a')
+    if effect['first_half_peak'] < 512 or effect['peak'] > 128:
+        raise ValueError(f'effect A failed to decay: {effect}')
+    audible('effect-b-restart', button='b')
+    silent('mute', button='select')
+    audible('unmute', button='start')
+    harness.core.retro_reset()
+    silent('reset', frames=150)
+    audible('after-reset', button='right')
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
-    add_witness_options(parser, multiplayer=True)
+    add_witness_options(parser, libretro=True)
     args = parser.parse_args()
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -499,8 +579,13 @@ def main():
         try:
             if args.witness == 'multiplayer':
                 multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
+                audio_results = {}
+            elif args.witness == 'audio':
+                multiplayer_steps = []
+                audio_results = exercise_audio(harness, output, boot_model)
             else:
                 multiplayer_steps = []
+                audio_results = {}
                 exercise_display(harness, output, boot_model, args.witness)
         finally:
             harness.core.retro_unload_game()
@@ -514,6 +599,7 @@ def main():
         'buttons_pressed_and_released': list(BUTTONS) if args.witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step], 'reset': 'pass',
         'multiplayer_steps': multiplayer_steps,
+        'audio_results': audio_results,
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.core, firmware, cartridge)},
     }
