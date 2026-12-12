@@ -159,10 +159,19 @@ token:
     bne command
     bra poll
 command:
+.if portable_effects
+    ; The legacy SPC interface uses FE to request the IPL directly.
+    cmp a, #$fe
+    bne mailbox_command
+    mov $10, a
+    bra return_to_ipl
+mailbox_command:
+.endif
     mov $10, a
     mov a, $f7
     cmp a, #$01
     bne check_stage
+return_to_ipl:
 ; Loader return stops voices and timer, clears all readiness fields.
     mov $f2, #$5c
     mov $f3, #$ff

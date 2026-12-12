@@ -46,6 +46,27 @@ void test_half_bus() {
           "reset clears partial-half state and permits full-clock execution");
 }
 
+void test_interrupt_enable_flag() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{0x80, 0xA0, 0xC0}; // SETC, EI, DI.
+    bus.install_ipl(ipl);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported, "SETC establishes an unrelated flag");
+    const auto flags = cpu.registers().psw;
+    for (unsigned clock = 0; clock < 2; ++clock) {
+        const auto result = cpu.clock();
+        check(result.instruction.supported && !result.completed &&
+                  cpu.registers().psw == flags, "EI is resumable before its last clock");
+    }
+    const auto enabled = cpu.clock();
+    check(enabled.completed && enabled.instruction.cycles == 3 &&
+              cpu.registers().psw == (flags | 4U), "EI sets only the I flag");
+    const auto disabled = cpu.step();
+    check(disabled.supported && disabled.cycles == 3 && cpu.registers().psw == flags,
+          "DI clears only the I flag");
+}
+
 void test_resumable_bus() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1774,6 +1795,7 @@ void test_push_y() {
 } // namespace
 
 int main() {
+    test_interrupt_enable_flag();
     test_resumable_bus();
     test_half_bus();
     test_write_cycle_observation();

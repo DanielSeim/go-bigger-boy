@@ -144,11 +144,24 @@ unmask:
 
 far_code:
     db $AF, $FF, $FF, $7F        ; LDA $7FFFFF: require the last transfer byte.
-    db $C9, $A6, $D0, $11       ; CMP #$A6 / BNE return
+    db $C9, $A6, $D0, far_return - far_validate_end
+far_validate_end:
+    db $A9, $FE, $8D, $40, $21  ; Request IPL using the resident driver's legacy port.
+    db $A2, $00, $00            ; LDX #0: bound the wait for the $AA/$BB signature.
+far_poll:
+    db $AD, $40, $21, $C9, $AA, $D0, far_poll_next - far_check_bb
+far_check_bb:
+    db $AD, $41, $21, $C9, $BB, $F0, far_play_marker - far_poll_next
+far_poll_next:
+    db $CA, $D0, (far_poll - far_poll_end) & $FF
+far_poll_end:
+    db $80, far_return - far_play_marker
+far_play_marker:
     db $9C, $21, $21             ; STZ $2121
     db $9C, $22, $21             ; Low byte of blue RGB555
     db $A9, $7C, $8D, $22, $21  ; High byte
     db $A9, $B4, $8F, $10, $F1, $7F
+far_return:
     db $6B                      ; RTL to the firmware.
     ds $0FFF - (@ - far_code), 0
     db $A6

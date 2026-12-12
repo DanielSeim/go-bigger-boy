@@ -9,6 +9,7 @@ constexpr std::uint8_t negative = 0x80;
 constexpr std::uint8_t page = 0x20;
 constexpr std::uint8_t zero = 0x02;
 constexpr std::uint8_t carry = 0x01;
+constexpr std::uint8_t interrupt_enable = 0x04;
 constexpr std::uint8_t half_carry = 0x08;
 constexpr std::uint8_t overflow = 0x40;
 } // namespace
@@ -173,6 +174,7 @@ std::uint8_t SnesSpc700::read_load_operand(const std::uint16_t address,
 void SnesSpc700::begin_bus_instruction() noexcept {
     switch (opcode_) {
     case 0x00: case 0x20: case 0x40: case 0x60: case 0x80: case 0xED:
+    case 0xA0: case 0xC0:
     case 0x7D: case 0xBD: case 0xDD: case 0xFD: case 0x5D:
     case 0x1C: case 0x5C: case 0x7C: case 0x9F: case 0xCF: case 0x9E:
     case 0x1D: case 0x3D: case 0xBC: case 0xFC: case 0xDC:
@@ -501,6 +503,9 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     case 0x20: registers_.psw &= static_cast<std::uint8_t>(~page);
                cycles = 2; break; // CLRP: select direct page zero
     case 0x80: registers_.psw |= carry; cycles = 2; break; // SETC
+    case 0xA0: registers_.psw |= interrupt_enable; cycles = 3; break; // EI
+    case 0xC0: registers_.psw &= static_cast<std::uint8_t>(~interrupt_enable);
+               cycles = 3; break; // DI
     case 0x60: registers_.psw &= static_cast<std::uint8_t>(~carry);
                cycles = 2; break; // CLRC
     case 0xED: registers_.psw ^= carry; cycles = 3; break; // NOTC

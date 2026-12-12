@@ -584,6 +584,22 @@ also remained on a black viewport. GBB can observe the
 upload and handoff, and its bounded host does not render the standalone
 SNES program. Commercial captures and packet dumps remain local.
 
+The resident driver now interprets `$FE` on SPC input port 0 as a return
+to IPL. The firmware's ordinary mailbox skips that token. An independently
+authored JUMP program requests the IPL, waits for `AA BB`, and changes the
+display color and WRAM marker only after the handshake. Both models passed
+this case in bsnes and GBB using the `arcade-ipl-final` build.
+[APU boot request used by cartridge programs](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-12--jump).
+
+In the private bsnes run, all fifteen 4 KiB regions at `$7F:0100–F0FF`
+matched the corresponding regions in a state made with the original
+firmware at host frame 1450. The black viewport persisted with IPL re-entry
+support, so the picture failure occurs after delivery of the bulk program.
+In GBB, the same IPL change let the cartridge leave the initial audio wait
+and exposed the SPC700 `EI` opcode in its newly loaded program. GBB now
+supports `EI` and `DI` with three-cycle flag tests.
+[SPC700 instruction reference](https://snes.nesdev.org/wiki/SPC-700_instruction_set).
+
 ## Cartridge start-up checks
 
 The SNES program assembles the six boot packets in order and checks each

@@ -123,6 +123,11 @@ stage_sound:
 send_audio_command:
     inc audio_token
     lda audio_token
+    cmp #$FE
+    bne send_audio_token
+    inc audio_token
+send_audio_token:
+    lda audio_token
     sta APU0
     bra wait_audio_echo
 audio_offline:
