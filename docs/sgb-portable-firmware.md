@@ -505,6 +505,20 @@ produced 2140. The repeated notes used pitch 1068 and 1132 on both.
 Both bsnes profiles also passed the full three-repeat PCM check using
 `--uploaded-music calls`. [Original reference evidence](sgb-subroutine-fixtures.md).
 
+The bounded two-track path handles the original one-note-per-track,
+first-ending-track witnesses on channels 2 and 3. It validates both
+tracks before audio, prepares the two DSP voices and starts them with one
+`KON=0C`. The two asymmetric fixtures advance at the short track's end,
+independently of which track is shorter. The equal-duration control
+advances later. GBB produced pitches 1068/1132 followed by 2136/2136,
+where the original fallback comparison uses 2140 for the final pair.
+GBB's interval is about 96,200 SPC cycles for either asymmetric case
+and 184,300 for the control. This is roughly 8,000–9,000 cycles later
+than the original reference. The trace shows most of the excess after the
+first pattern's duration ends, while the serial parser prepares the next
+two voice setups. General polyphony and cycle-accurate pattern transitions
+remain open. [Reference timing and fixture hashes](sgb-phrase-fixtures.md).
+
 ## Settings panel
 
 Press L and R together on SNES controller 1 to open the original settings

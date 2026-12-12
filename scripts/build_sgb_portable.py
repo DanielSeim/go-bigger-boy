@@ -15,6 +15,7 @@ from build_sgb_prototype import build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import build as build_vendor_fixture
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture
+from build_sgb_phrase_fixture import build as build_phrase_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
@@ -146,6 +147,7 @@ def build(tools):
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         files['uploaded-music-calls.gb'] = build_subroutine_fixture('thrice')
+        files['uploaded-music-duet.gb'] = build_phrase_fixture('short-first')
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)

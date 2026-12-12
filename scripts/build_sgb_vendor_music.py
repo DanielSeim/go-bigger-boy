@@ -104,6 +104,40 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    cmp a, #$ed\n    beq vendor_track_volume\n'
                          '    cmp a, #$ef\n    beq vendor_call_enter\n')
         source += '\n' + (effects / 'vendor_calls.asm').read_text()
+        source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n    mov $9a, #$00\n')
+        source = replace(source, '    mov $47, #$00\nvendor_table:\n',
+                         '    mov $47, #$00\n    mov $9c, #$00\n    mov $9d, #$00\nvendor_table:\n')
+        source = replace(source, '    cmp a, #$02\n    beq vendor_channel\n',
+                         '    cmp a, #$02\n    beq vendor_channel\n'
+                         '    cmp a, #$03\n    beq vendor_peer_channel\n')
+        source = replace(source, 'vendor_table_next:\n',
+                         '    bra vendor_table_next\nvendor_peer_channel:\n'
+                         '    mov a, $43\n    mov $9c, a\n    mov a, $44\n    mov $9d, a\nvendor_table_next:\n')
+        source = replace(source, '    bne vendor_table\n    mov a, $24\n',
+                         '    bne vendor_table\n    mov a, $9c\n    or a, $9d\n'
+                         '    bne vendor_duet_begin\nvendor_single_start:\n    mov a, $24\n')
+        source = replace(source, '    mov $f2, #$5c\n    mov $f3, #$04\n    ; Hold across',
+                         '    mov $f2, #$5c\n    mov $f3, #$0c\n    ; Hold across')
+        source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
+                         '    jmp vendor_duet_note\n')
+        score_body_start = source.index('vendor_play:\n')
+        score_body_end = source.index('vendor_fir_addresses:\n')
+        body = source[score_body_start:score_body_end]
+        body = re.sub(r'    mov \$f2, #(\$2[0-7])\n', r'    mov a, #\1\n    call vendor_select_voice\n', body)
+        body = replace(body, 'vendor_play:\n    mov a, $4f\n',
+                       'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
+        body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
+                       '    mov a, $96\n    bne vendor_duet_setup_note\n    mov $f2, #$5c\n'
+                       '    mov $f3, #$04\nvendor_duet_setup_note:\n    mov a, $42\n')
+        body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$00\n    mov $f2, #$4c\n'
+                       '    mov $f3, #$04\n    inc $d7\n    mov a, $d7\n    bne vendor_wait\n'
+                       '    inc $d8\n    bra vendor_wait\n',
+                       '    jmp vendor_duet_keyon\n')
+        body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
+                       '    bcc vendor_profile_boundary\n    mov a, $96\n    beq vendor_single_gate\n'
+                       '    call vendor_duet_gate\n    bra vendor_duration_tick\nvendor_single_gate:\n    mov a, $74\n')
+        source = source[:score_body_start] + body + source[score_body_end:]
+        source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')

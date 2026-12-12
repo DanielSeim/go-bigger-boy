@@ -373,7 +373,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise every documented resident effect index')
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
-        selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects', 'calls'),
+        selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects',
+                                                          'calls', 'duet'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
