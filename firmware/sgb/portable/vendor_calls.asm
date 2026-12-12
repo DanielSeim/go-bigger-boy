@@ -2,7 +2,7 @@
 ; A finished subroutine retains duration/articulation for its caller. The
 ; bounded interpreter supports one call level. All reads and repetitions use
 ; the existing traversal budgets, including the validation pass.
-.org $1a00
+.org $1a40
 vendor_call_enter:
     mov a, $90
     bne vendor_bad

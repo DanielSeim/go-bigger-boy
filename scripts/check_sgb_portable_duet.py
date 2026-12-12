@@ -77,6 +77,14 @@ def verify_directory(events):
         raise ValueError(f'wrong sounds for requests 4, 8, 15 and 16: {events}')
 
 
+def verify_voice(events, voice):
+    expected = [(1 << voice, {voice: pitch}) for pitch in (1068, 1132, 2136)]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong pitches or voice {voice}: {events}')
+    if any(not 84000 <= after[0] - before[0] <= 92000 for before, after in zip(events, events[1:])):
+        raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
+
+
 def verify_tie(events, trace, *, rest):
     expected = [(4, {2: 1199}), (4, {2: 1695})]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -105,13 +113,17 @@ def main():
     selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
     selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
     selection.add_argument('--directory', action='store_true', help='check high score IDs')
+    selection.add_argument('--voices', action='store_true', help='verify all eight isolated DSP voices')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.directory:
+    if args.voices:
+        witnesses = [(f'uploaded-music-voice-{voice}.gb',
+                      lambda events, voice=voice: verify_voice(events, voice)) for voice in range(8)]
+    elif args.directory:
         witnesses = [('uploaded-music-directory.gb', verify_directory)]
     elif args.tie:
         witnesses = [(f'uploaded-music-{variant}.gb', verify_invalid)

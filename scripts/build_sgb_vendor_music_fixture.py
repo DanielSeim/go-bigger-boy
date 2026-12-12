@@ -74,6 +74,15 @@ def build(case='complete', fault=None):
             directory[track:track + len(events)] = events
         requests = tuple((32, bytes((0x41, 0, 0, 0, song)), None) for song in songs)
         return build_cartridge((payload(((0x2B00, bytes(directory)),)),), requests)
+    if case.startswith('voice-'):
+        voice = int(case.removeprefix('voice-'))
+        if not 0 <= voice < 8:
+            raise ValueError('voice index must be 0..7')
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x24, 0)
+        struct.pack_into('<H', owned, 0x20 + 2 * voice, 0x2B60)
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     score = bank(fault=fault, echo=case != 'dry')
     if case in ('tie', 'tie-rest', 'tie-invalid'):
         owned = bytearray(bank(echo=False))
@@ -100,7 +109,7 @@ def build(case='complete', fault=None):
     if case == 'effects':
         begin_effect = bytes((0x41, 0x80, 0x19, 0, 0))
         stop_effect = bytes((0x41, 0x80, 0x80, 0, 0))
-        return build_cartridge((score_frame,), ((16,sound(1),None), (4,begin_effect,None),
+        return build_cartridge((score_frame,), ((16,sound(1),None), (10,begin_effect,None),
             (8,sound(128),None), (12,stop_effect,None)))
     if case == 'fade':
         start = bytes((0x41, 0, 0x19, 0, 0))

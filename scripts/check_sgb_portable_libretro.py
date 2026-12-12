@@ -378,7 +378,8 @@ def add_witness_options(parser, *, libretro=False):
                                                           'duet-rest-4', 'duet-rest-8',
                                                           'solo-2', 'solo-3', 'multi',
                                                           'multi-async', 'multi-invalid', 'fade',
-                                                          'tie', 'tie-rest', 'tie-invalid', 'directory'),
+                                                          'tie', 'tie-rest', 'tie-invalid', 'directory')
+                               + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')

@@ -5,7 +5,7 @@
 ; Appended at $1B00 to the portable SPC image.
 vendor_duet_begin:
     mov $96, #$0C
-    mov $9A, #$00             ; Voice register offset
+    mov $9A, #$00             ; Context offset (also used for DSP voice 2).
     mov $A0, #$00             ; Voices whose parsed successor is a terminator
     mov $98, #$00             ; Voice 2 gate in score ticks
     mov $A1, #$00             ; Voice 3 gate in score ticks
@@ -15,6 +15,7 @@ vendor_duet_begin:
     mov $A5, #$00             ; Tracks that have parsed a timed event
     mov a, $3d
     beq vendor_duet_parse_first
+    mov $8F, #$0C
     mov $A8, #$0C
     mov $f2, #$5c
     mov $f3, #$0C
@@ -132,23 +133,6 @@ vendor_duet_finish:
     call vendor_duet_load
     mov $96, #$00
     jmp vendor_pattern_done
-
-vendor_select_tracks:
-    mov $9A, #$00             ; Voice register offset
-    mov $9E, #$04             ; Hardware key mask for a single track
-    mov a, $9C
-    or a, $9D
-    beq vendor_single_start
-    mov a, $24
-    or a, $25
-    bne vendor_duet_begin
-    mov $9A, #$10
-    mov $9E, #$08
-    mov a, $9C
-    mov $24, a
-    mov a, $9D
-    mov $25, a
-    jmp vendor_single_start
 
 vendor_duet_note:
     mov a, $96
@@ -288,6 +272,8 @@ vendor_duet_peer_ready:
     mov $9B, a
     ret
 vendor_single_keyon:
+    mov a, $9E
+    mov $8F, a
     mov $f2, #$5c
     mov $f3, #$00
     mov $f2, #$4c
@@ -359,6 +345,15 @@ vendor_duet_gate_done:
 vendor_select_voice:
     clrc
     adc a, $9A
+    mov $A6, a
+    mov a, $96
+    bne vendor_pair_voice_register
+    mov a, $A6
+    .byte $80,$a8,$20         ; Register number was expressed as voice 2.
+    mov $f2, a
+    ret
+vendor_pair_voice_register:
+    mov a, $A6
     mov $f2, a
     ret
 

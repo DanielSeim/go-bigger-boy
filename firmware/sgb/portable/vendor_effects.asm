@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Effects use DSP voices 6 and 5 while uploaded music uses voice 2. State
+; Effects use DSP voices 6 and 5. State
 ; resides outside the score interpreter's zero-page working set ($20..7C).
 .org $1700
 vendor_effects:
@@ -110,6 +110,17 @@ vendor_effect_keyon:
     mov $f2, #$4c
     mov a, $87
     mov $f3, a
+    ; A newer effect can interrupt the score on a shared DSP voice. It
+    ; preserves ownership until stopped or retriggered by another effect.
+    mov a, $87
+    .byte $48,$FF             ; EOR A,#$FF
+    and a, $8F
+    mov $8F, a
+    mov a, $88
+    .byte $48,$FF
+    and a, $9F
+    or a, $87
+    mov $9F, a
     ret
 
 vendor_effect_tick:
@@ -126,6 +137,12 @@ vendor_effect_tick:
     mov a, #$00
 vendor_effect_decay:
     mov $82, a
+    bne vendor_effect_apply_decay
+    mov a, $9F
+    and a, #$BF
+    mov $9F, a
+    mov a, #$00
+vendor_effect_apply_decay:
     mov $f2, #$67
     mov $f3, a
 vendor_effect_tick_done:
@@ -230,6 +247,8 @@ vendor_effect_clear:
     mov $82, #$00
     mov $83, #$00
     mov $86, #$00
+    mov $8F, #$00
+    mov $9F, #$00
     ret
 
 vendor_init_effect_dsp:

@@ -159,7 +159,7 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
-boot trailers and SHA-256 inventory before running the 40 owned witnesses per
+boot trailers and SHA-256 inventory before running the owned witnesses per
 board. Each witness gets a separate report or a failure log.
 
 ```sh
@@ -684,6 +684,35 @@ notes 26 and 36 are 1199/2136 in this driver and 1200/2140 in the reference.
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/solo-ready-final \
   build-sgb-portable/solo-observations --solo
+```
+
+### Isolated playback on all eight DSP voices
+
+The portable loader reads all eight voice pointers before choosing a
+renderer. Any one populated slot can play through its corresponding DSP
+voice. The existing paired scheduler still covers voices 2 and 3. Other
+paired and larger combinations require a general multichannel scheduler.
+The eight authored single-track cartridges use the same three pitches
+and change only the track position. For voices 0, 1 and 4–7, both original
+programs gave the corresponding key-on mask on all three notes. Their
+onset intervals were 84,569–84,608 and 88,050–88,057 SPC cycles. The
+corresponding portable check uses the measured range and its existing
+authored pitch fallback. All 16 portable DSP trace checks passed in GBB.
+bsnes v115 independently verified all 12 new board/voice PCM runs.
+
+The replacement gives an effect precedence on a shared DSP voice until
+it stops or decays. It continues the score timeline while that voice is
+occupied and avoids keying off the effect at score completion. This is
+an interim ownership policy. In the two original SGB2 collision traces,
+B19 occupies voice 5 and suppresses score onsets, while A19 uses voice 7
+and allows music on voice 6 to continue. The portable A19 still uses
+voice 6. Matching the original allocation requires per-effect voice
+observations and a broader effects renderer.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-eight-single-mix-margin \
+  build-sgb-portable/eight-voice-observations --voices
 ```
 
 ### Multiple events on paired tracks
