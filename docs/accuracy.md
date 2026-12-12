@@ -7096,6 +7096,12 @@ profile are unchanged. Both strict contracts pass with the original fixture.
 Full boot reproduces all 20 primary and both POST observations on each emulated
 profile. The recorded physical console revision is unknown.
 
+A guarded emulator trace places the first resumed HDMA source read at
++644 half-dot ticks in normal speed and +580 in double speed, relative to
+DIV-reset instruction acceptance. In the inactive IRQ case the FF54 write
+moves from +800/+720 to +664/+588. The first subsequent DMA write goes to
+90A0/90B0 at +672/+596. Instrumented and uninstrumented end states agree.
+
 The V2 suite finishes all 32 full boots on the revised core. Twenty-eight
 ROM/profile pairs agree with SameBoy for the primary and POST fields. The four
 active FF55 IRQ pairs retain GBB's `81/5A/91`; SameBoy produces `FF/00/91`.
@@ -7105,6 +7111,11 @@ Mealybug HALT remains 40/40 per profile, the separate timing table remains
 41/48, and the Gambatte HDMA/HALT selection remains 56/73 per profile with the
 same values. All fourteen bounded commercial captures are byte-identical to
 the previous local comparison. The public conformance selection passes 168/168.
+The established native selection passes 331/331 and Linux SDL checks pass
+10/10. CGB Acid2 is pixel-exact. The selected ASan/UBSan contracts pass 37/37
+with leak detection enabled after an isolated VBlank probe rerun. Its initial
+120-second timeout is preserved in the first log. The rerun completes in 53
+seconds with the original limit.
 
 Reproduce the strict contracts and the stack write regression with:
 
