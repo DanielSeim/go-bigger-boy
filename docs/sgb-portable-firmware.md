@@ -803,6 +803,25 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/pan-observations --pan-phase
 ```
 
+Single-track scores apply pan fades (`E2`), song-volume fades (`E6`)
+and voice-volume fades (`EE`) to the sounding DSP voice. The three
+ramps retain independent targets and fractional remainders. Using one
+duration step per two SPC timer pulses fits the measured cases, with
+about 96,600 SPC cycles for the authored 24-unit ramps. Both original
+programs reached their final observable gains at roughly 101,100 cycles
+for panning, 86,800 for song volume and 90,800 for voice volume. A zero
+pan duration leaves the previous pan in place. The ramps keep note
+onsets independent of gain updates. The authored gain magnitudes and
+intermediate ramp samples still differ. The exact ramp clock law and
+concurrent-track fades remain open.
+[N-SPC mixer commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-mix-slide-pulse-suite \
+  build-sgb-portable/mix-slide-observations --mix-slides
+```
+
 In a single-track score, `E8` adjusts the tempo once per score tick
 until the requested target is reached. The replacement uses a signed
 8.8 step and sets the exact integer target on the final tick.

@@ -120,7 +120,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
-                         '    mov $6D, #$00\n    call vendor_reset_vibrato\n')
+                         '    mov $6D, #$00\n    call vendor_reset_vibrato\n    call vendor_reset_mix_slides\n')
         # Permit longer finite lists, with the original read and event
         # budgets still bounding both validation and live parsing.
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
@@ -149,8 +149,17 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
-                         'vendor_pan:\n    mov a, $49\n    and a, #$C0\n    mov $B7, a\n'
+                         'vendor_pan:\n    .byte $cd,$00\n    call vendor_cancel_mix_slide\n'
+                         '    mov a, $49\n    and a, #$C0\n    mov $B7, a\n'
                          '    mov a, $49\n    and a, #$1F\n')
+        source = replace(source, '    beq vendor_pan\n    cmp a, #$e5\n',
+                         '    beq vendor_pan\n    cmp a, #$E2\n    beq vendor_pan_slide\n'
+                         '    cmp a, #$E6\n    beq vendor_song_volume_slide\n'
+                         '    cmp a, #$EE\n    beq vendor_voice_volume_slide\n    cmp a, #$e5\n')
+        source = replace(source, 'vendor_volume:\n    mov a, $49\n',
+                         'vendor_volume:\n    .byte $cd,$06\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
+        source = replace(source, 'vendor_track_volume:\n    mov a, $49\n',
+                         'vendor_track_volume:\n    .byte $cd,$0c\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
         source = replace(source, '    mov $32, a\n    jmp vendor_track\n',
                          '    mov $32, a\n    mov $6D, #$00\n    jmp vendor_track\n')
         source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
@@ -204,13 +213,18 @@ def build_payload(*, selection_wait=False, portable=False):
         gate_end = body.index('    jmp vendor_duet_keyon\n', gate_start)
         gate_length = 'vendor_gate_length:\n' + body[gate_start:gate_end] + '    ret\n'
         body = body[:gate_start] + '    call vendor_gate_length\n' + body[gate_end:]
+        volume_start = body.index('vendor_voice_volume:\n') + len('vendor_voice_volume:\n')
+        volume_end = body.index('    call vendor_gate_length\n', volume_start)
+        volume = 'vendor_publish_volume:\n' + body[volume_start:volume_end] + '    ret\n'
+        body = body[:volume_start] + '    call vendor_publish_volume\n' + body[volume_end:] + volume
         body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
                        '    bcc vendor_profile_boundary\n    call vendor_tempo_fade_tick\n'
                        '    call vendor_vibrato_score_tick\n'
                        '    mov a, $AD\n    bne vendor_duration_tick\n'
                        '    mov a, $74\n')
         body = replace(body, '    call vendor_gate_pulse\n    mov a, $41\n',
-                       '    call vendor_gate_pulse\n    call vendor_vibrato_pulse\n    mov a, $41\n')
+                       '    call vendor_gate_pulse\n    call vendor_vibrato_pulse\n'
+                       '    call vendor_mix_slide_pulse\n    mov a, $41\n')
         body = replace(body, '    call vendor_gate_lookup\n',
                        '    call vendor_gate_lookup\n    mov a, $AD\n    beq vendor_hold_gate_ready\n'
                        '    mov $70, #$00\n    mov $71, #$00\nvendor_hold_gate_ready:\n')
@@ -225,6 +239,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
+        source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()

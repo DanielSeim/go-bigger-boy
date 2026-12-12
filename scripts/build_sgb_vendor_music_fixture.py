@@ -59,6 +59,19 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case.startswith('mix-slide-'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0x90] = bytes(48)
+        command = {'mix-slide-pan': (0xE2, 24, 20),
+                   'mix-slide-voice': (0xEE, 24, 16),
+                   'mix-slide-global': (0xE6, 24, 16),
+                   'mix-slide-pan-zero': (0xE2, 0, 20)}[case]
+        events = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                       0xE3, 0, 0, 0, 16, 127, 0x98, *command,
+                       48, 127, 0x99, 16, 127, 0x9A, 0))
+        owned[0x60:0x60 + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('pan-phase', 'pan-phase-paired'):
         owned = bytearray(bank(echo=False))
         palettes = ((0x0A, 0x8A, 0x4A, 0xCA, 0x80, 0x54, 0x2A),)

@@ -172,6 +172,51 @@ def verify_pan_phase(events, trace, *, paired):
     return {'volumes_at_keyon': observations}
 
 
+def verify_mix_slide(events, trace, *, case):
+    expected = (1068, 1132, 1200)
+    if len(events) != len(expected) or any(
+            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
+            for (_, mask, voices), pitch in zip(events, expected)):
+        raise ValueError(f'wrong notes while sliding mixer gains: {events}')
+    _, middle, final = (event[0] for event in events)
+    levels = {}
+    changes = []
+    initial = None
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            if address in (0x20, 0x21):
+                levels[address] = value
+            if address == 0x4C and value == 4 and time == middle:
+                initial = levels[0x20], levels[0x21]
+            if address == 0x21 and middle < time < final - 3000:
+                pair = levels[0x20], value
+                if not changes or changes[-1][1] != pair:
+                    changes.append((time - middle, pair))
+    if initial is None or initial[0] != 0 or initial[1] < 8:
+        raise ValueError(f'wrong initial pan or gain: {initial}')
+    if case == 'pan-zero':
+        if any(pair != initial for _, pair in changes):
+            raise ValueError('zero-duration pan fade moved the voice')
+        return {'initial_volume': initial, 'changed_writes': 0}
+    pairs = [initial, *(pair for _, pair in changes)]
+    if len(changes) < 8 or not 75000 <= changes[-1][0] <= 110000:
+        raise ValueError(f'wrong volume ramp duration or number of steps: {changes}')
+    if any(left1 < left0 or right1 > right0
+           for (left0, right0), (left1, right1) in zip(pairs, pairs[1:])):
+        raise ValueError(f'nonmonotonic gain trajectory: {changes}')
+    left, right = pairs[-1]
+    if case == 'pan':
+        if (left, right) != (initial[1], 0):
+            raise ValueError(f'pan ramp did not reach the opposite channel: {changes}')
+    elif left or right > initial[1] // 4:
+        raise ValueError(f'volume ramp retained too much gain: {changes}')
+    return {'initial_volume': initial, 'final_volume': pairs[-1],
+            'last_change_offset': changes[-1][0], 'changed_writes': len(changes)}
+
+
 def verify_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: 1068}), (4, {2: 1132})]:
         raise ValueError(f'vibrato changed note onsets: {events}')
@@ -284,13 +329,17 @@ def main():
     selection.add_argument('--long-form', action='store_true', help='check finite scores past eight patterns')
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
+    selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.pan_phase:
+    if args.mix_slides:
+        witnesses = [(f'uploaded-music-mix-slide-{case}.gb', verify_invalid)
+                     for case in ('pan', 'voice', 'global', 'pan-zero')]
+    elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]
     elif args.repeat:
@@ -372,6 +421,9 @@ def main():
                 elif args.pan_phase:
                     report[name].update(verify_pan_phase(
                         events, output, paired=cartridge.endswith('-paired.gb')))
+                elif args.mix_slides:
+                    report[name].update(verify_mix_slide(
+                        events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
                 else:
                     verify(events)
             except ValueError as error:
