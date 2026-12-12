@@ -150,6 +150,9 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
             elif mnemonic == 'cmp' and left == 'a':
                 code.append(0x68 if right.startswith('#') else 0x64)
                 operand(right.removeprefix('#'), 1)
+            elif mnemonic == 'adc' and left == 'a' and right.endswith('+x'):
+                code.append(0x95)
+                operand(right.removesuffix('+x'), 2)
             elif mnemonic == 'adc' and left == 'a' and not right.startswith('#'):
                 code.append(0x84)
                 operand(right, 1)

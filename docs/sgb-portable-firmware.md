@@ -763,6 +763,29 @@ staggered sequence agrees with both original programs. GBB intervals are
 uses explicit portable bounds for this milestone. Original-level timing and
 PCM qualification remain open. [Original multi-event evidence](sgb-native-score-multi.md).
 
+Uploaded scores support signed channel and global transposition (`EA` and
+`E9`) and fractional per-channel tuning (`F4`). Track-local settings
+travel with each parsed event. A global transposition read during
+lookahead is applied in ascending voice order when that event is due.
+The portable renderer bounds the final note index and interpolates its
+authored pitch table for the fine adjustment. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+Both original board programs produced the same pitch pairs. The
+transpose witness starts at 1068/1068, applies independent +3/−2
+semitones, then adds a global +5 before resetting the offsets in two
+steps. The tuning witness holds 1100/1132 across two note onsets after
+using `80` and `FF` fractional settings. Both portable profiles pass
+all four state and pitch checks within five DSP pitch units of these
+references. bsnes v115 independently plays both fixtures on both
+profiles. Later shared tempo, volume and echo commands remain bounded
+by the initial-setup rule below.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-pitch-qualified \
+  build-sgb-portable/pitch-observations --pitch-controls
+```
+
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the

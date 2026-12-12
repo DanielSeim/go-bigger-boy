@@ -32,6 +32,8 @@ vendor_load_first_events:
     call vendor_rewind_voices
 vendor_validate_voice:
     call vendor_load_voice
+    mov a, $9D
+    mov $95, a
 vendor_validate_events:
     mov a, $A0
     and a, $9E
@@ -133,10 +135,16 @@ vendor_prepare_due_voice:
     mov a, $9E
     and a, $A9
     beq vendor_prepare_due_next
+    call vendor_load_voice
+    mov x, $9A
+    mov a, $2702+x
+    beq vendor_prepare_due_pitch
+    mov a, $9D
+    mov $95, a
+vendor_prepare_due_pitch:
     mov a, $9E
     and a, $9F
     bne vendor_prepare_due_next
-    call vendor_load_voice
     mov a, $42
     cmp a, #$C9
     beq vendor_duet_rest
@@ -163,8 +171,11 @@ vendor_prefetch_due_voice:
     and a, $A9
     beq vendor_prefetch_next_voice
     call vendor_load_voice
+    mov $98, #$00             ; Global pitch change for this pending event
+    .byte $fa,$95,$A7         ; Save the current global pitch during lookahead
     call vendor_track
     call vendor_store_voice
+    .byte $fa,$A7,$95
 vendor_prefetch_next_voice:
     call vendor_next_pattern_voice
     bcs vendor_prefetch_due_voice
@@ -314,6 +325,9 @@ vendor_prepare_voice:
     mov $33, #$0A
     mov $34, #$7F
     mov $36, #$02
+    mov $97, #$00
+    mov $9C, #$00
+    mov $98, #$00
     mov $90, #$00
     call vendor_track
     ret
@@ -348,6 +362,14 @@ vendor_store_voice:
     .byte $d5,$8b,$26          ; MOV !$268B+X,A
     mov a, $94
     .byte $d5,$8c,$26          ; MOV !$268C+X,A
+    mov a, $97
+    .byte $d5,$00,$27          ; MOV !$2700+X,A
+    mov a, $9C
+    .byte $d5,$01,$27          ; MOV !$2701+X,A
+    mov a, $95
+    .byte $d5,$03,$27          ; MOV !$2703+X,A
+    mov a, $98
+    .byte $d5,$02,$27          ; MOV !$2702+X,A
     ret
 
 vendor_load_voice:
@@ -378,4 +400,10 @@ vendor_load_voice:
     mov $93, a
     mov a, $268C+x
     mov $94, a
+    mov a, $2700+x
+    mov $97, a
+    mov a, $2701+x
+    mov $9C, a
+    mov a, $2703+x
+    mov $9D, a
     ret

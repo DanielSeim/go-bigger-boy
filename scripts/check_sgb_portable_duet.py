@@ -86,6 +86,20 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
+def verify_pitch_controls(events, case):
+    reference = {
+        'transpose': ((1068, 1068), (1272, 952), (1700, 1272), (1428, 1428), (1068, 1068)),
+        'tune': ((1068, 1068), (1100, 1132), (1100, 1132), (1068, 1068)),
+    }[case]
+    if len(events) != len(reference) or any(
+            mask != 12 or set(voices) != {2, 3}
+            or any(abs(voices[voice] - pitch) > 5 for voice, pitch in zip((2, 3), expected))
+            for (_, mask, voices), expected in zip(events, reference)):
+        raise ValueError(f'wrong per-channel pitches in {case}: {events}')
+    if any(not 83000 <= after[0] - before[0] <= 94000 for before, after in zip(events, events[1:])):
+        raise ValueError(f'wrong intervals in {case}: {events}')
+
+
 def verify_polyphony(events, case):
     voices = VOICES[case]
     steps = (voices, voices[::2], voices[1::2], voices)
@@ -133,13 +147,18 @@ def main():
     selection.add_argument('--directory', action='store_true', help='check high score IDs')
     selection.add_argument('--voices', action='store_true', help='verify all eight isolated DSP voices')
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
+    selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.polyphony:
+    if args.pitch_controls:
+        witnesses = [(f'uploaded-music-{case}.gb',
+                      lambda events, case=case: verify_pitch_controls(events, case))
+                     for case in ('transpose', 'tune')]
+    elif args.polyphony:
         witnesses = [(f'uploaded-music-poly-{case}.gb',
                       lambda events, case=case: verify_polyphony(events, case)) for case in VOICES]
         witnesses.append(('uploaded-music-poly-invalid.gb', verify_invalid))

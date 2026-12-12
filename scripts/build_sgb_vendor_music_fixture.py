@@ -59,6 +59,25 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('transpose', 'tune'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0xC0] = bytes(96)
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        for index in range(2):
+            events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127))
+            if index == 0:
+                events += bytes((0xE5, 160, 0xE7, 96))
+            events += bytes((16, 0x7F, 0x98))
+            if case == 'tune':
+                events += bytes((0xF4, 0xFF if index else 0x80, 0x98, 0x98, 0xF4, 0, 0x98, 0))
+            elif index == 0:
+                events += bytes((0xEA, 3, 0x98, 0xE9, 5, 0x98, 0xEA, 0, 0x98, 0xE9, 0, 0x98, 0))
+            else:
+                events += bytes((0xEA, 0xFE, 0x98, 0x98, 0xEA, 0, 0x98, 0x98, 0))
+            at = 0x60 + 0x30 * index
+            owned[at:at + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case == 'directory':
         songs = (4, 8, 15, 16)
         directory = bytearray(0xB0)

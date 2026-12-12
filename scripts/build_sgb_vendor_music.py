@@ -118,11 +118,18 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $96\n    bne vendor_duet_track_end\n'
                          '    jmp vendor_pattern_done\nvendor_resume_call:\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
-                         '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n')
+                         '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
+                         '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
             '    mov $AF, #$00\n' + source[table_end:]
+        source = replace(source, '    beq vendor_track_volume\n    cmp a, #$ef\n',
+                         '    beq vendor_track_volume\n'
+                         '    cmp a, #$EA\n    beq vendor_channel_transpose\n'
+                         '    cmp a, #$E9\n    beq vendor_global_transpose\n'
+                         '    cmp a, #$F4\n    beq vendor_fine_tune\n'
+                         '    cmp a, #$ef\n')
         source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
                          '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
@@ -139,6 +146,11 @@ def build_payload(*, selection_wait=False, portable=False):
         score_body_end = source.index('vendor_fir_addresses:\n')
         body = source[score_body_start:score_body_end]
         body = re.sub(r'    mov \$f2, #(\$2[0-7])\n', r'    mov a, #\1\n    call vendor_select_voice\n', body)
+        body = replace(body, '    and a, #$7f\n    mov $4c, a\n',
+                       '    call vendor_play_pitch_index\n    mov $4c, a\n')
+        body = replace(body, 'vendor_tuning_ready:\n    call vendor_tuned_pitch\n',
+                       'vendor_tuning_ready:\n    call vendor_apply_fine_pitch\n    call vendor_tuned_pitch\n')
+        body = replace(body, 'vendor_resident_pitch:\n', 'vendor_resident_pitch:\n    call vendor_apply_fine_pitch\n')
         body = replace(body, 'vendor_play:\n    mov a, $4f\n',
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
@@ -173,6 +185,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $2680\n' + '.byte $00\n' * 128
+        source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')
