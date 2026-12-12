@@ -9,6 +9,8 @@ reset_paint:
     stz paint_palette_active
     stz paint_color
     stz paint_whole_screen
+    stz paint_direction
+    stz paint_repeat
     lda #4
     sta paint_x
     lda #3
@@ -18,6 +20,8 @@ reset_paint:
     jmp queue_clear_paint
 
 open_paint:
+    stz paint_direction
+    stz paint_repeat
     lda #1
     sta paint_active
     sta paint_visible
@@ -58,7 +62,44 @@ paint_check_color:
     bcc paint_check_move
     stz paint_color
 paint_check_move:
+    ; A directional press moves the cursor once. Holding A repeats the
+    ; movement to join successive cells into a stroke.
+    lda menu_open
+    cmp #2
+    beq paint_secondary_pad
+    ldx menu_last_pad
+    bra paint_pad_ready
+paint_secondary_pad:
+    ldx menu_last_secondary
+paint_pad_ready:
+    stx paint_pad_buttons
+    lda paint_pad_buttons
+    bmi paint_held_direction
+    stz paint_direction
+    stz paint_repeat
     lda menu_pad_edges+1
+    and #$0F
+    bra paint_merge_directions
+paint_held_direction:
+    lda paint_pad_buttons+1
+    and #$0F
+    beq paint_new_direction
+    cmp paint_direction
+    bne paint_new_direction
+    dec paint_repeat
+    bne paint_mouse_direction
+paint_new_direction:
+    sta paint_direction
+    pha
+    lda #4
+    sta paint_repeat
+    pla
+    bra paint_merge_directions
+paint_mouse_direction:
+    lda #0
+paint_merge_directions:
+    ora mouse_motion
+    sta paint_motion
     bit #1
     beq paint_check_left
     inc paint_x
@@ -88,11 +129,18 @@ paint_bottom_row:
     lda #27
 paint_store_row:
     sta paint_y
+    lda mouse_edges
+    bmi erase_paint_cell
     lda menu_pad_edges
     and #$80
     bne paint_with_color
-    lda mouse_edges
+    lda paint_motion
+    beq paint_input_done
+    lda mouse_buttons
     bmi erase_paint_cell
+    asl a                      ; Left mouse button shares the draw action.
+    ora paint_pad_buttons
+    bmi paint_with_color
 paint_input_done:
     rts
 erase_paint_cell:

@@ -97,6 +97,8 @@ merge_mouse_menu_input:
     sta menu_pad_edges
     lda mouse_edges
     bpl mouse_menu_done
+    lda paint_active
+    bne mouse_menu_done        ; Right button erases at the drawing cursor.
     lda palette_editor
     bne mouse_decrement_color
     ; In the settings panel, right click selects the previous choice.

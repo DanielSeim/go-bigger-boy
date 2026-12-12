@@ -820,17 +820,19 @@ def exercise_mouse(harness, output, boot_model):
 
 def exercise_paint(harness, output, boot_model):
     observed = {}
-    cells = ((4, 3), (6, 5))
+    cells = ((4, 3), (6, 5), (5, 3), (6, 3), (7, 3))
 
-    def observe(name, keys=(), frames=24):
+    def observe(name, keys=(), frames=24, *, mouse=(0, 0, 0, 0)):
         def verify(rgb):
             offsets = [((y * 8 + 4) * WIDTH + x * 8 + 4) * 3 for x, y in cells]
             observed[name] = [tuple(rgb[offset:offset + 3]) for offset in offsets]
+        harness.mouse = mouse
         harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+        harness.mouse = (0, 0, 0, 0)
 
-    def key(name, *keys):
-        observe(f'{name}-pressed', keys)
-        observe(name)
+    def key(name, *keys, frames=24):
+        observe(f'{name}-pressed', keys, frames)
+        observe(name, frames=frames)
 
     observe('cold', frames=150)
     key('menu', 'l', 'r')
@@ -854,14 +856,38 @@ def exercise_paint(harness, output, boot_model):
     key('close-cleared', 'b')
     harness.core.retro_reset()
     observe('reset', frames=150)
-    white, initial = observed['cold']
+    key('stroke-menu', 'l', 'r', frames=8)
+    key('stroke-border', 'down', frames=8)
+    key('stroke-open', 'y', frames=8)
+    observe('hold-draw', ('a',), frames=2)
+    observe('hold-draw-and-move', ('a', 'right'), frames=12)
+    observe('release-stroke', frames=8)
+    key('close-stroke', 'b', frames=8)
+    key('mouse-stroke-menu', 'l', 'r', frames=8)
+    key('mouse-stroke-open', 'y', frames=8)
+    key('clear-stroke', 'select', frames=8)
+    key('mouse-stroke-start', 'left', frames=8)
+    key('mouse-stroke-left', 'left', frames=8)
+    key('mouse-stroke-origin', 'left', frames=8)
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    observe('hold-left-button', frames=3, mouse=(0, 0, 1, 0))
+    for step in range(3):
+        observe(f'mouse-stroke-step-{step}', frames=1, mouse=(9, 0, 1, 0))
+    observe('release-mouse-stroke', frames=8)
+    key('close-mouse-stroke', 'b', frames=8)
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    white, initial = observed['cold'][:2]
+    red = (255, 0, 0)
     if (observed['step-right'][0] != (255, 0, 0) or observed['undo'][0] != white
             or observed['move-towards-game'][0] != (0, 255, 0)
             or observed['restricted'][1] != initial
-            or observed['close'] != [(0, 255, 0), (0, 255, 0)]
-            or observed['close-cleared'] != [white, initial]
-            or observed['reset'] != [white, initial]):
+            or observed['close'][:2] != [(0, 255, 0), (0, 255, 0)]
+            or observed['close-cleared'][:2] != [white, initial]
+            or observed['reset'][:2] != [white, initial]):
         raise ValueError(f'paint observations differ from authored tile and viewport colors: {observed}')
+    for name in ('close-stroke', 'close-mouse-stroke'):
+        if observed[name] != [red, initial, red, red, red]:
+            raise ValueError(f'{name}: drawing stroke did not preserve all four cells: {observed[name]}')
     return observed
 
 
