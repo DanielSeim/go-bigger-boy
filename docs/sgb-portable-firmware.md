@@ -492,6 +492,19 @@ the effect stopped. Multichannel phrase
 scheduling, full song control, instrument coverage and soundtrack-wide
 validation remain open.
 
+The portable SPC parser now follows finite `EF` calls and returns to the
+caller after the requested number of executions. Duration and articulation
+stay live across repeats and return. The parser rejects nested calls and
+zero counts, and uses the same bounded reads in validation and playback.
+The three established one/two/three-repeat fixtures produced 4/6/8 key-ons
+respectively on both GBB profiles, with the expected repeated notes and
+distinct continuation. Intervals were 85,513–88,564 SPC cycles, inside
+the original 84,000–92,000 cycle range. The authored fallback instrument
+produced pitch 2136 for the continuation where the original instrument
+produced 2140. The repeated notes used pitch 1068 and 1132 on both.
+Both bsnes profiles also passed the full three-repeat PCM check using
+`--uploaded-music calls`. [Original reference evidence](sgb-subroutine-fixtures.md).
+
 ## Settings panel
 
 Press L and R together on SNES controller 1 to open the original settings

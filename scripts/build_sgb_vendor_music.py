@@ -97,8 +97,15 @@ def build_payload(*, selection_wait=False, portable=False):
                 row = re.search(rf'^{label}:\n    \.byte [^\n]+\n', source, re.M)[0]
                 source = replace(source, row, row +
                                  '.byte ' + ','.join(f'${value:02x}' for value in values) + '\n')
+        source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $90, #$00\n')
+        source = replace(source, 'vendor_opcode:\n    beq vendor_pattern_done\n',
+                         'vendor_opcode:\n    beq vendor_call_return\n')
+        source = replace(source, '    cmp a, #$ed\n    beq vendor_track_volume\n',
+                         '    cmp a, #$ed\n    beq vendor_track_volume\n'
+                         '    cmp a, #$ef\n    beq vendor_call_enter\n')
+        source += '\n' + (effects / 'vendor_calls.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
-    if len(payload) > 0x1900:
+    if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')
     return payload
 
