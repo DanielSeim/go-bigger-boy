@@ -12,7 +12,11 @@ wait_pad_read:
     lda SLHV
     lda STAT78
     lda OPVCT
-    cmp #229                  ; Non-overscan NTSC, auto-read completed by line 229
+    tax
+    lda OPVCT
+    lsr a                     ; Ninth bit of the non-overscan scanline counter
+    bcs pad_sample_ready
+    cpx #229                  ; Auto-read completed by line 229.
     bcs pad_sample_ready
 wait_pad_start:
     lda HVBJOY

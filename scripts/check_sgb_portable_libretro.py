@@ -395,6 +395,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise custom RGB555 editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
                                dest='witness', help='exercise built-in borders and ATRC_EN')
+        selection.add_argument('--attraction-idle', action='store_const', const='attraction-idle',
+                               dest='witness', help='exercise the seven-minute idle trigger')
         selection.add_argument('--replay', action='store_const', const='replay',
                                dest='witness', help='restore the whole SGB with active sound')
         selection.add_argument('--palette-still', action='store_const', const='palette-still',
@@ -440,6 +442,8 @@ class Harness:
         self.log_callback = C.CFUNCTYPE(None, C.c_int, C.c_char_p)(lambda level, message: None)
         self.callback('environment', C.c_bool, (C.c_uint, C.c_void_p), self.environment)
         self.callback('video_refresh', None, (C.c_void_p, C.c_uint, C.c_uint, C.c_size_t), self.video)
+        self.video_callback = self.callbacks[-1]
+        self.discard_video_callback = type(self.video_callback)(lambda *_: None)
         self.callback('audio_sample', None, (C.c_int16, C.c_int16), self.audio_sample)
         self.callback('audio_sample_batch', C.c_size_t, (C.c_void_p, C.c_size_t), self.audio_batch)
         self.callback('input_poll', None, (), lambda: None)
@@ -927,7 +931,7 @@ def exercise_paint_wram(harness, output, boot_model):
     return {name: list(rgb) for name, rgb in observed.items()}
 
 
-def exercise_attraction(harness, output, boot_model):
+def exercise_attraction(harness, output, boot_model, idle_frames=None):
     results = {}
 
     def observe(name, keys=(), frames=18):
@@ -958,6 +962,29 @@ def exercise_attraction(harness, output, boot_model):
     observe('return-theme-one', ('right',))
     observe('close-menu', ('l', 'r'))
     observe('theme-one-idle')
+    if idle_frames is not None:
+        # Skip rendering/copying to Python while the firmware counts full
+        # emulated SNES frames. Resume the observer near the idle threshold.
+        original_callback = harness.video_callback
+        harness.core.retro_set_video_refresh(harness.discard_video_callback)
+        try:
+            for _ in range(idle_frames - 120):
+                harness.core.retro_run()
+        finally:
+            harness.core.retro_set_video_refresh(original_callback)
+        observe('before-idle-trigger', frames=16)
+        # A core's frontend frame callback need not correspond 1:1 with
+        # a firmware pad sample. Allow up to 3% schedule variance while
+        # still distinguishing 21,000 PAL from 25,200 NTSC samples.
+        for sample in range(1, 21):
+            checkpoint = f'after-idle-trigger-{sample}'
+            observe(checkpoint, frames=40)
+            if results[checkpoint] != results['theme-1']:
+                break
+        base = results['theme-1']
+        if results['before-idle-trigger'] != base or results[checkpoint] == base:
+            raise ValueError(f'wrong idle trigger boundary for {idle_frames} frames')
+        return list(results)
     chord()
     observe('animated', frames=45)
     observe('interrupted', ('a',))
@@ -1219,7 +1246,7 @@ def main():
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
                    'palette-editor': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-wram': 'wram'}.get(witness, witness)
+                   'paint-wram': 'wram', 'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     if args.uploaded_music:
         witness = f'uploaded-music-{args.uploaded_music}'
@@ -1293,6 +1320,11 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_attraction(harness, output, boot_model)
+            elif args.witness == 'attraction-idle':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_attraction(harness, output, boot_model,
+                                                 21000 if region == 'pal' else 25200)
             elif args.witness == 'replay':
                 multiplayer_steps = []
                 audio_results = {}
@@ -1316,7 +1348,7 @@ def main():
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
         'reset': 'not exercised' if replay is not None or args.uploaded_music
-                 or witness in ('palette-still', 'mouse', 'paint-wram') else 'pass',
+                 or witness in ('palette-still', 'mouse', 'paint-wram', 'attraction-idle') else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,

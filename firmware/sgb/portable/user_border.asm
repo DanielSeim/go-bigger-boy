@@ -3,6 +3,12 @@
 ; tile sets and palettes while a user frame is selected.
 .segment "CODE"
 
+.if REGION = 2
+ATTRACTION_IDLE_FRAMES = 7 * 60 * 50
+.else
+ATTRACTION_IDLE_FRAMES = 7 * 60 * 60
+.endif
+
 reset_user_border:
     stz attract_running
     stz attract_disabled
@@ -93,10 +99,10 @@ check_attraction_allowed:
     bne read_attraction_combo
     ldx border_idle
     inx
-    cpx #25201
+    cpx #ATTRACTION_IDLE_FRAMES + 1
     bcs attraction_command_done
     stx border_idle
-    cpx #25200                  ; Approximately seven minutes at 60 Hz.
+    cpx #ATTRACTION_IDLE_FRAMES
     beq begin_attraction
     rts
 read_attraction_combo:

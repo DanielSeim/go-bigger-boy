@@ -1148,6 +1148,26 @@ checker. Both models passed eight distinct theme checks, wraparound,
 manual animation, dismissal, suppression, re-enable and reset. The
 automated run uses the shoulder sequence to trigger the animation.
 
+The idle threshold is 25,200 controller samples for NTSC and 21,000 for
+PAL. The controller poll reads all nine bits of the SNES vertical counter
+so the post-latch interval remains recognizable beyond line 255. Long
+host-frame counts can still include occasional missed controller samples.
+[SNES vertical counter and status registers](https://snes.nesdev.org/wiki/PPU_registers).
+
+On both board profiles a bounded bsnes v115 state probe crossed the PAL
+threshold from 20,998 to 21,000 and the NTSC threshold from 25,198 to 25,200.
+The border stayed static before the threshold and changed afterward. The
+probe changed only the firmware's idle count in a saved state. An earlier
+PAL image with the NTSC count stayed static through count 21,014. Both
+profiles also passed the manual attraction and WRAM cartridge witnesses in
+bsnes, and the cartridge WRAM witness in GBB.
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/attraction-pal-idle-qualified sgb2 \
+  build-sgb-portable/attraction-pal-idle-observation --attraction-idle
+```
+
 ## LCD lifecycle and save-state recovery
 
 The custom palette editor also supports Select to recover the last RGB edit and
