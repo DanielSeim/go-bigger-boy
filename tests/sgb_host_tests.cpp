@@ -35,6 +35,36 @@ bool equal(const std::vector<Host::StereoSample>& a,const std::vector<Host::Ster
     return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),
         [](auto x,auto y){ return x.left==y.left && x.right==y.right; });
 }
+void board_serial_link() {
+    for (auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
+        const bool has_connector = model == gameboy::HardwareModel::sgb2;
+        auto cfg = config(model);
+        // The Game Boy writes SB=A6 and starts an internally clocked transfer.
+        const std::uint8_t game[]{0x3e,0xa6,0xe0,1,0x3e,0x81,0xe0,2,0x18,0xfe};
+        std::copy(std::begin(game),std::end(game),cfg.game_rom.begin()+0x150);
+        gameboy::SgbIcdGbSource source(cfg.game_rom,cfg.gb_boot_rom,model);
+        gameboy::SerialPort peer;
+        gameboy::SerialCable cable;
+        check(source.connect_serial_link(cable,peer)==has_connector,"only SGB2 has a serial connector");
+        for (std::uint64_t clock : {0ULL,40000ULL}) {
+            check(source.write(0x6003,clock,0x01),"ICD resets the Game Boy");
+            peer.write_data(0x39);
+            peer.write_control(0x80);
+            check(source.write(0x6003,clock,0x81),"ICD releases the Game Boy");
+            source.advance_to(clock+40000);
+            const auto& port=source.emulator().bus().serial_port();
+            check(port.transfers_completed()==1 && port.last_transmitted()==0xa6,
+                  "Game Boy completes one internally clocked byte after reset");
+            check(port.last_received()==(has_connector ? 0x39 : 0xff),
+                  "SGB2 receives peer byte and SGB1 reads disconnected pull-up");
+            check((source.diagnostic_io_read(0xff0f)&8)!=0,
+                  "serial completion requests the SM83 interrupt");
+        }
+        check(peer.transfers_completed()==(has_connector ? 2 : 0)
+                  && peer.read_data()==(has_connector ? 0xa6 : 0x39),
+              "only the SGB2 clocks the peer through both launches");
+    }
+}
 void clocked_lcd_rows() {
     struct Event {
         std::uint64_t clock; unsigned x,y; std::uint8_t pixel;
@@ -687,6 +717,7 @@ void batch_fault_phase_oracle() {
 }
 }
 int main() {
+    board_serial_link();
     vblank_nmi_replay();
     clocked_lcd_rows();
     lcd_sink_batch_oracle();

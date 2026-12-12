@@ -1258,3 +1258,18 @@ finishes a complete transfer and reacquires row zero. The bounded GBB host can
 exercise CPU, audio, ICD and DMA behavior independently of external SNES cores.
 Its visual adapter uses the GBB scene and has no SNES video renderer.
 [Legacy command behavior](https://eldred.fr/pandocs/SGB_Command_Prototype.html).
+
+### SGB2 link connector
+
+The link connector is attached to the Game Boy CPU on SGB2. The SNES
+firmware does not relay its serial bytes. GBB's bounded ICD source can
+connect the existing local serial cable to an SGB2 and a peer. SGB1 has
+no connector, and its internal-clock transfers still read a disconnected
+line. [Nintendo board diagram](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=125).
+
+The authored cartridge in `gameboy_sgb_host_contract` sends `A6` after
+the ICD releases reset, receives `39` from the external-clock peer on SGB2
+and raises the Game Boy serial interrupt. SGB1 receives `FF` and leaves the
+peer idle. The contract repeats after an ICD reset. This qualifies the
+local cable through the GBB ICD source. External core link support and
+physical SGB2 cable testing remain separate.

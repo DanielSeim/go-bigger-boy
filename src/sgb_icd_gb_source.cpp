@@ -27,6 +27,12 @@ SgbIcdGbSource::SgbIcdGbSource(gameboy::Cartridge cartridge,
     bind_lcd_sink();
 }
 
+bool SgbIcdGbSource::connect_serial_link(SerialCable& cable, SerialPort& peer) noexcept {
+    if (model_ != HardwareModel::sgb2) return false;
+    cable.connect(gb_->bus().serial_port(), peer);
+    return true;
+}
+
 void SgbIcdGbSource::bind_lcd_sink() noexcept {
     gb_->bus().ppu_.set_sgb_lcd_sink([](void* context, std::uint64_t clock,
                                        unsigned x, unsigned y, std::uint8_t pixel) noexcept {

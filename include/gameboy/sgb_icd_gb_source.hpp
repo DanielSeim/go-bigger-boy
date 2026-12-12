@@ -95,6 +95,9 @@ public:
     void import_battery_ram(const std::vector<std::uint8_t>& bytes) { gb_->import_battery_ram(bytes); }
     [[nodiscard]] const Emulator& emulator() const noexcept { return *gb_; }
     void set_live_button(Button button, bool pressed) noexcept;
+    // The local cable connects directly to the SGB2's SM83. Keep the
+    // cable's lifetime inside this source's lifetime and advance both peers.
+    [[nodiscard]] bool connect_serial_link(SerialCable& cable, SerialPort& peer) noexcept;
 
     [[nodiscard]] bool read(std::uint16_t address, std::uint64_t master_clocks,
                             std::uint8_t& value) noexcept override;
