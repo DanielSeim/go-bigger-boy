@@ -138,6 +138,40 @@ def verify_phrase_repeat(events, *, loop):
         raise ValueError(f'wrong repeat timing: {events}')
 
 
+def verify_pan_phase(events, trace, *, paired):
+    expected_mask = 12 if paired else 4
+    expected = (1068, 1132, 1200, 1272, 1348, 1428, 1512)
+    if len(events) != len(expected) or any(
+            mask != expected_mask or any(abs(value - pitch) > 5 for value in voices.values())
+            for (_, mask, voices), pitch in zip(events, expected)):
+        raise ValueError(f'wrong note sequence while changing pan: {events}')
+    volumes = {}
+    observations = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address in (0x20, 0x21, 0x30, 0x31):
+                volumes[address] = value - 256 if value >= 128 else value
+            if address == 0x4C and value == expected_mask:
+                observations.append((volumes[0x20], volumes[0x21],
+                                     volumes.get(0x30, 0), volumes.get(0x31, 0)))
+    left, right, _, _ = observations[0]
+    if left <= 0 or right <= 0:
+        raise ValueError(f'expected positive center volumes: {observations[0]}')
+    primary = [values[:2] for values in observations]
+    if primary != [(left, right), (-left, right), (left, -right), (-left, -right),
+                   (0, primary[4][1]), (primary[5][0], 0), (left, right)]:
+        raise ValueError(f'wrong center or endpoint panning: {primary}')
+    if primary[4][1] <= right or primary[5][0] <= left:
+        raise ValueError(f'endpoint gain did not rise: {primary}')
+    if paired and [values[2:] for values in observations] != [
+            primary[index] for index in (3, 2, 1, 0, 5, 4, 6)]:
+        raise ValueError(f'pan phase leaked between voices: {observations}')
+    return {'volumes_at_keyon': observations}
+
+
 def verify_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: 1068}), (4, {2: 1132})]:
         raise ValueError(f'vibrato changed note onsets: {events}')
@@ -249,13 +283,17 @@ def main():
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--long-form', action='store_true', help='check finite scores past eight patterns')
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
+    selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.repeat:
+    if args.pan_phase:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('pan-phase', 'pan-phase-paired')]
+    elif args.repeat:
         witnesses = [('uploaded-music-repeat-two.gb',
                       lambda events: verify_phrase_repeat(events, loop=False)),
                      ('uploaded-music-repeat-loop.gb',
@@ -331,6 +369,9 @@ def main():
                 elif args.vibrato:
                     report[name].update(verify_vibrato(
                         events, output, active=cartridge == 'uploaded-music-vibrato.gb'))
+                elif args.pan_phase:
+                    report[name].update(verify_pan_phase(
+                        events, output, paired=cartridge.endswith('-paired.gb')))
                 else:
                     verify(events)
             except ValueError as error:

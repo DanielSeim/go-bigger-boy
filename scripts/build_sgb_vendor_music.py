@@ -135,7 +135,7 @@ def build_payload(*, selection_wait=False, portable=False):
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
-            '    mov $AF, #$00\n' + source[table_end:]
+            '    mov $AF, #$00\n    mov $B7, #$00\n' + source[table_end:]
         source = replace(source, '    beq vendor_track_volume\n    cmp a, #$ef\n',
                          '    beq vendor_track_volume\n'
                          '    cmp a, #$EA\n    beq vendor_channel_transpose\n'
@@ -148,6 +148,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_control:\n    cmp a, #$E4\n    beq vendor_vibrato_off\n    cmp a, #$f6\n')
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
+        source = replace(source, 'vendor_pan:\n    mov a, $49\n',
+                         'vendor_pan:\n    mov a, $49\n    and a, #$C0\n    mov $B7, a\n'
+                         '    mov a, $49\n    and a, #$1F\n')
         source = replace(source, '    mov $32, a\n    jmp vendor_track\n',
                          '    mov $32, a\n    mov $6D, #$00\n    jmp vendor_track\n')
         source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
@@ -186,6 +189,13 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    mov a, $9e\n    mov $f3, a\nvendor_duet_setup_note:\n    mov a, $42\n')
         body = replace(body, 'vendor_gate_off:\n    mov $f2, #$5c\n    mov $f3, #$04\n',
                        'vendor_gate_off:\n    call vendor_score_gate_off\n')
+        body = replace(body, '    call vendor_measured_volume\n',
+                       '    call vendor_measured_volume\n    call vendor_pan_phase\n')
+        # Portable E1 follows the original left-to-right pan convention.
+        # The older diagnostic path used the reverse index for both curves.
+        body = replace(body, 'vendor_pan_left+x', 'vendor_pan_right+x')
+        body = replace(body, '    mov a, vendor_pan_right+x\n    .byte $eb, $4b, $cf, $dd\n    mov $7a, a\n',
+                       '    mov a, vendor_pan_left+x\n    .byte $eb, $4b, $cf, $dd\n    mov $7a, a\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$00\n    mov $f2, #$4c\n'
                        '    mov $f3, #$04\n    inc $d7\n    mov a, $d7\n    bne vendor_wait\n'
                        '    inc $d8\n    bra vendor_wait\n',
@@ -208,7 +218,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
-        source = source.replace('.org $1700\n', phrase_repeat + '\n.org $1700\n')
+        pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
+        source = source.replace('.org $1700\n', phrase_repeat + '\n' + pan_phase + '\n.org $1700\n')
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length

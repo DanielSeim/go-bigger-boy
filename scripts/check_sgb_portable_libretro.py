@@ -385,6 +385,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'long-form', 'long-form-invalid',
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
                                                           'repeat-two', 'repeat-loop', 'repeat-invalid',
+                                                          'pan-phase', 'pan-phase-paired',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')

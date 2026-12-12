@@ -59,6 +59,25 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('pan-phase', 'pan-phase-paired'):
+        owned = bytearray(bank(echo=False))
+        palettes = ((0x0A, 0x8A, 0x4A, 0xCA, 0x80, 0x54, 0x2A),)
+        if case == 'pan-phase-paired':
+            palettes += ((0xCA, 0x4A, 0x8A, 0x0A, 0x54, 0x80, 0x0A),)
+            struct.pack_into('<H', owned, 0x26, 0x2B90)
+        for voice, pans in enumerate(palettes):
+            events = bytes((0xE0, 2, 0xED, 127))
+            if not voice:
+                # This setting precedes the first timed event on both tracks.
+                events = bytes((0xE0, 2, 0xE5, 160, 0xED, 127, 0xE7, 96))
+            events += bytes((16, 127))
+            for index, pan in enumerate(pans):
+                events += bytes((0xE1, pan, 0x98 + index))
+            events += bytes(1)
+            start = 0x60 + voice * 0x30
+            owned[start:start + 0x30] = events.ljust(0x30, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('repeat-two', 'repeat-loop', 'repeat-invalid'):
         owned = bytearray(bank(echo=False))
         struct.pack_into('<5H', owned, 0x10, 0x2B20, 2 if case != 'repeat-loop' else 255,

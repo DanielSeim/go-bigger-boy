@@ -355,6 +355,7 @@ vendor_prepare_voice:
     mov $30, #$00
     mov $31, #$7F
     mov $33, #$0A
+    mov $B7, #$00
     mov $34, #$7F
     mov $36, #$02
     mov $97, #$00
@@ -378,6 +379,8 @@ vendor_store_voice:
     .byte $d5,$83,$26          ; MOV !$2683+X,A
     mov a, $33
     .byte $d5,$84,$26          ; MOV !$2684+X,A
+    mov a, $B7
+    .byte $d5,$04,$27          ; MOV !$2704+X,A
     mov a, $34
     .byte $d5,$85,$26          ; MOV !$2685+X,A
     mov a, $36
@@ -416,6 +419,8 @@ vendor_load_voice:
     mov $31, a
     mov a, $2684+x
     mov $33, a
+    mov a, $2704+x
+    mov $B7, a
     mov a, $2685+x
     mov $34, a
     mov a, $2686+x

@@ -786,6 +786,23 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/pitch-observations --pitch-controls
 ```
 
+The portable score player accepts the two stereo phase bits in `E1` and
+uses the original right-to-left pan index direction. Both retail programs
+produce signed DSP gain pairs `(+7,+7)`, `(-7,+7)`, `(+7,-7)` and
+`(-7,-7)` at center. The other test settings select the right endpoint,
+the left endpoint and center again. Bit 5 leaves the center unchanged.
+The portable player matches the routing and polarity with its authored
+gain curve. The paired fixture selects the opposite phase on the second
+voice and verifies that one track's panning does not overwrite the other.
+GBB passes four register-trace cases after the prior images rejected them.
+Both bsnes profiles play both cartridges. [N-SPC pan format](https://sneslab.net/wiki/N-SPC_Engine#Panning_(VCMD_$E1)).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-pan-orientation-qualified \
+  build-sgb-portable/pan-observations --pan-phase
+```
+
 In a single-track score, `E8` adjusts the tempo once per score tick
 until the requested target is reached. The replacement uses a signed
 8.8 step and sets the exact integer target on the final tick.
