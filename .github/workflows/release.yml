@@ -303,6 +303,9 @@ jobs:
   publish-play:
     name: Publish Android bundle and release news to Google Play
     needs: publish
+    # A paused private gate is an ancestor of this job. Use the actual
+    # release publication result instead of the default success() check.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
 

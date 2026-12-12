@@ -434,6 +434,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("needs.validate-private.result == 'success'", publish)
         self.assertIn("vars.GBB_PRIVATE_ROM_REGRESSION != 'true' && needs.validate-private.result == 'skipped'", publish)
 
+    def test_play_follows_publication_when_private_gate_is_paused(self):
+        release = (ROOT / '.github/workflows/release.yml').read_text()
+        play = release.split('\n  publish-play:\n', 1)[1]
+        self.assertIn('needs: publish\n', play)
+        self.assertIn("if: ${{ !cancelled() && needs.publish.result == 'success' }}", play)
+
     def test_queue_and_timeout_contract(self):
         private = (ROOT / 'docs/private-rom-validation/gbb-validation.yml').read_text()
         release = (ROOT / '.github/workflows/release.yml').read_text()
