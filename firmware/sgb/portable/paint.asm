@@ -120,22 +120,25 @@ store_paint_color:
 paint_target_ready:
     jsr calculate_paint_position
     pla
-    cmp PAINT_CELLS,x
-    beq paint_input_done
     tay
-    lda PAINT_CELLS,x
+    lda f:PAINT_CELLS,x
+    sta paint_previous_cell
+    tya
+    cmp paint_previous_cell
+    beq paint_input_done
+    lda paint_previous_cell
     sta paint_undo_value
     stx paint_undo_cell
     stx paint_dirty_cell
     tya
-    sta PAINT_CELLS,x
+    sta f:PAINT_CELLS,x
     rts
 
 undo_paint_cell:
     ldx paint_undo_cell
     bmi paint_input_done
     lda paint_undo_value
-    sta PAINT_CELLS,x
+    sta f:PAINT_CELLS,x
     stx paint_dirty_cell
     ldx #$FFFF
     stx paint_undo_cell
@@ -151,8 +154,9 @@ queue_clear_paint:
 
 clear_paint_cells:
     ldx #32 * 32 - 1
+    lda #0
 clear_paint_cell:
-    stz PAINT_CELLS,x
+    sta f:PAINT_CELLS,x
     dex
     bpl clear_paint_cell
     rts
@@ -259,7 +263,7 @@ show_standard_menu_map:
 
 publish_paint_tile:
     jsr address_paint_cell
-    lda PAINT_CELLS,x
+    lda f:PAINT_CELLS,x
     beq write_paint_tile
     clc
     adc #(paint_tiles - menu_tiles) / 32 - 1

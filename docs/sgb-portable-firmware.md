@@ -104,12 +104,12 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
-boot trailers and SHA-256 inventory before running the 29 owned witnesses per
+boot trailers and SHA-256 inventory before running the 30 owned witnesses per
 board. Each witness gets a separate report or a failure log.
 
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
-  build-sgb-portable/vendor-duet-v6 build-sgb-portable/qualification --jobs 4
+  build-sgb-portable/paint-wram-fix build-sgb-portable/qualification --jobs 4
 ```
 
 ## Direct palette and mask commands
@@ -850,6 +850,11 @@ In bsnes both profiles passed two color choices, undo, border-only clipping,
 drawing over the game, hiding and recovering the cursor, clearing and reset.
 The palette editor, normal mouse settings navigation and cartridge border
 transfer checks also passed on both profiles.
+The drawing buffer uses `$7E:3800–3BFF` so clearing it preserves cartridge
+code in `$00:1800–1FFF`. The `--paint-wram` witness executes the same
+cartridge-uploaded program before and after the drawing clear. It fails on
+the previous layout and passes on both board profiles with private drawing
+storage.
 
 ## Remaining work
 

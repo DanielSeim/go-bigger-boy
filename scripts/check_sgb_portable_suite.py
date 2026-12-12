@@ -16,7 +16,7 @@ CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--attribute-files',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--palette-editor',), ('--palette-still',), ('--mouse',),
-             ('--paint',), ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
+             ('--paint',), ('--paint-wram',), ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',))
 HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet')

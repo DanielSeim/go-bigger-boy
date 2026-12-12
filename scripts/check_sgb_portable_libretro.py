@@ -390,6 +390,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='drive the settings panel with a port-2 SNES mouse')
         selection.add_argument('--paint', action='store_const', const='paint',
                                dest='witness', help='exercise drawing, restriction, undo and clear')
+        selection.add_argument('--paint-wram', action='store_const', const='paint-wram',
+                               dest='witness', help='ensure drawing preserves uploaded cartridge code')
     parser.set_defaults(witness='viewport')
 
 
@@ -816,6 +818,34 @@ def exercise_paint(harness, output, boot_model):
     return observed
 
 
+def exercise_paint_wram(harness, output, boot_model):
+    observed = {}
+
+    def observe(name, keys=(), frames=32):
+        harness.exercise(output, boot_model, name, frames, pads=(keys,),
+                         verifier=lambda rgb: observed.update({name: rgb[:3]}))
+
+    observe('cold', frames=150)
+    observe('upload', ('right',), 60)
+    observe('release-upload')
+    observe('verify-before-drawing', ('left',), 60)
+    if observed['verify-before-drawing'] != RGB['r']:
+        raise ValueError(f'initial uploaded WRAM code produced {list(observed["verify-before-drawing"])}')
+    observe('release-first-execution')
+    observe('restore-background', ('up',), 60)
+    observe('release-background')
+    observe('open-menu', ('l', 'r'))
+    observe('select-border', ('down',))
+    observe('open-drawing', ('y',))
+    observe('clear-drawing', ('select',))
+    observe('close-drawing', ('l', 'r'))
+    observe('release-menu')
+    observe('execute-uploaded-code', ('left',), 60)
+    if observed['execute-uploaded-code'] != RGB['r']:
+        raise ValueError('drawing clear erased cartridge-owned WRAM code')
+    return {name: list(rgb) for name, rgb in observed.items()}
+
+
 def exercise_attraction(harness, output, boot_model):
     results = {}
 
@@ -1085,7 +1115,8 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio',
-                   'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport'}.get(witness, witness)
+                   'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
+                   'paint-wram': 'wram'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     if args.uploaded_music:
         witness = f'uploaded-music-{args.uploaded_music}'
@@ -1140,6 +1171,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint(harness, output, boot_model)
+            elif args.witness == 'paint-wram':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint_wram(harness, output, boot_model)
             elif args.witness == 'attraction':
                 multiplayer_steps = []
                 audio_results = {}
@@ -1166,7 +1201,7 @@ def main():
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
         'reset': 'not exercised' if replay is not None or args.uploaded_music
-                 or witness in ('palette-still', 'mouse') else 'pass',
+                 or witness in ('palette-still', 'mouse', 'paint-wram') else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,
