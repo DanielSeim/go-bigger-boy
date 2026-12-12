@@ -31,7 +31,7 @@ WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
-                'all-effects': 'all-effects.gb'}
+                'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -364,6 +364,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise the SNES settings panel')
         selection.add_argument('--palette-editor', action='store_const', const='palette-editor',
                                dest='witness', help='exercise custom RGB555 editing')
+        selection.add_argument('--attraction', action='store_const', const='attraction',
+                               dest='witness', help='exercise built-in borders and ATRC_EN')
     parser.set_defaults(witness='viewport')
 
 
@@ -659,6 +661,61 @@ def exercise_palette_editor(harness, output, boot_model):
     return results
 
 
+def exercise_attraction(harness, output, boot_model):
+    results = {}
+
+    def observe(name, keys=(), frames=18):
+        def verify(rgb):
+            # Compare side pixels outside both the editor and game viewport.
+            results[name] = bytes(rgb[:32 * 3])
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+
+    def chord():
+        for key in ('r', 'l', 'l', 'l', 'l', 'r'):
+            harness.pressed = {(0, SNES_BUTTONS[key])}
+            for _ in range(3):
+                harness.core.retro_run()
+            harness.pressed.clear()
+            for _ in range(3):
+                harness.core.retro_run()
+
+    observe('cold', frames=150)
+    observe('open-menu', ('l', 'r'))
+    observe('border-row', ('down',))
+    for theme in range(1, 9):
+        observe(f'theme-{theme}', ('right',), frames=8)
+        harness.pressed.clear()
+        for _ in range(4):
+            harness.core.retro_run()
+    observe('return-theme-one-first', ('right',))
+    observe('return-theme-one-release')
+    observe('return-theme-one', ('right',))
+    observe('close-menu', ('l', 'r'))
+    observe('theme-one-idle')
+    chord()
+    observe('animated', frames=45)
+    observe('interrupted', ('a',))
+    observe('disable', ('select',))
+    chord()
+    observe('remains-static', frames=45)
+    observe('enable', ('start',))
+    chord()
+    observe('animated-again', frames=45)
+    harness.core.retro_reset()
+    observe('reset', frames=150)
+    themes = {results[f'theme-{theme}'] for theme in range(1, 9)}
+    if len(themes) != 8 or results['cold'] in themes:
+        raise ValueError('expected eight visibly distinct user border themes')
+    base = results['theme-1']
+    if any(results[name] != base for name in ('theme-one-idle', 'interrupted', 'remains-static')):
+        raise ValueError('idle theme, stop or ATRC_EN suppression failed')
+    if results['animated'] == base or results['animated-again'] == base:
+        raise ValueError('attraction mode failed to animate')
+    if results['cold'] != results['reset']:
+        raise ValueError('reset did not restore game border selection')
+    return list(results)
+
+
 def exercise_audio(harness, output, boot_model, witness):
     results = {}
     info = SystemAvInfo()
@@ -831,6 +888,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_editor(harness, output, boot_model)
+            elif args.witness == 'attraction':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_attraction(harness, output, boot_model)
             else:
                 multiplayer_steps = []
                 audio_results = {}

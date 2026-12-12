@@ -1,0 +1,233 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Original frame and color themes. The game retains ownership of its BG1 map,
+; tile sets and palettes while a user frame is selected.
+.segment "CODE"
+
+reset_user_border:
+    stz attract_running
+    stz attract_disabled
+    stz attract_combo
+    ldx #0
+    stx border_idle
+    stx border_phase_clock
+    stz user_border
+    stz user_border_dirty
+    stz game_border_base
+    ldx #USER_BORDER_TILES
+    stx VMADD
+    ldx #user_border_tiles
+    stx A1T
+    ldx #user_border_tiles_end - user_border_tiles
+    stx DAS
+    stz A1B
+    jsr copy_vram
+    ldx #USER_BORDER_MAP
+    stx VMADD
+    ldx #user_border_map
+    stx A1T
+    ldx #MAP_SIZE
+    stx DAS
+    stz A1B
+    jmp copy_vram
+
+select_user_border:
+    stz menu_hide_border
+    stz attract_running
+    ldx #0
+    stx border_idle
+    lda menu_pad_edges+1
+    and #1
+    beq select_previous_border
+    lda user_border
+    inc a
+    cmp #9
+    bcc update_border_choice
+    lda #0
+    bra update_border_choice
+select_previous_border:
+    lda user_border
+    bne previous_border
+    lda #9
+previous_border:
+    dec a
+update_border_choice:
+    sta user_border
+    lda #1
+    sta user_border_dirty
+    rts
+
+receive_attraction:
+    lda packet+1
+    and #1
+    sta attract_disabled
+    beq attraction_command_done
+    stz attract_running
+    stz attract_combo
+    lda #1
+    sta user_border_dirty
+attraction_command_done:
+    rts
+
+read_attraction_pad:
+    ldx menu_last_pad
+    beq check_attraction_allowed
+    ldx #0
+    stx border_idle
+    lda attract_running
+    beq check_attraction_allowed
+    ; A completed manual chord leaves R held for part of the current
+    ; input sample. Only a new edge should immediately dismiss it.
+    ldx menu_pad_edges
+    beq check_attraction_allowed
+    stz attract_running
+    lda #1
+    sta user_border_dirty
+check_attraction_allowed:
+    lda user_border
+    beq clear_attraction_combo
+    lda menu_hide_border
+    ora menu_open
+    ora attract_disabled
+    bne clear_attraction_combo
+    ldx menu_last_pad
+    bne read_attraction_combo
+    ldx border_idle
+    inx
+    cpx #25201
+    bcs attraction_command_done
+    stx border_idle
+    cpx #25200                  ; Approximately seven minutes at 60 Hz.
+    beq begin_attraction
+    rts
+read_attraction_combo:
+    lda menu_pad_edges+1
+    bne clear_attraction_combo
+    lda menu_pad_edges
+    and #$30
+    beq attraction_command_done
+    rep #$20
+.a16
+    lda attract_combo
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda menu_pad_edges
+    and #$30
+    cmp attraction_chord,x
+    bne clear_attraction_combo
+    inc attract_combo
+    cpx #5
+    beq begin_attraction
+    rts
+clear_attraction_combo:
+    stz attract_combo
+    rts
+begin_attraction:
+    stz attract_combo
+    ldx #0
+    stx border_phase_clock
+    lda #1
+    sta attract_running
+    sta user_border_dirty
+    rts
+
+update_user_border:
+    lda user_border
+    beq show_game_border_map
+    lda #>USER_BORDER_MAP
+    sta BG1SC
+    lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
+    sta BG12NBA
+    lda attract_running
+    beq select_color_theme
+    ldx border_phase_clock
+    inx
+    stx border_phase_clock
+    txa
+    and #$1F
+    bne select_color_theme
+    inc user_border_dirty
+select_color_theme:
+    lda user_border_dirty
+    bne publish_user_border_colors
+    rts
+show_game_border_map:
+    lda #>BORDER_MAP
+    sta BG1SC
+    lda game_border_base
+    ora #(MENU_TILES / $1000) << 4
+    sta BG12NBA
+    rts
+publish_user_border_colors:
+    stz user_border_dirty
+    rep #$20
+.a16
+    lda user_border
+    and #$00FF
+    dec a
+    tax
+    lda attract_running
+    and #$00FF
+    beq user_border_theme_ready
+    lda border_phase_clock
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #1
+    and #7
+    tax
+user_border_theme_ready:
+    txa
+    asl a
+    asl a
+    asl a
+    tax
+    sep #$20
+.a8
+    lda #48                     ; BG1 palette 3, independent of game border 4–6.
+    sta CGADD
+    .repeat 8
+        lda user_border_colors,x
+        sta CGDATA
+        inx
+    .endrepeat
+    rts
+
+.segment "RODATA"
+attraction_chord:
+    .byte $10,$20,$20,$20,$20,$10 ; R, L four times, R.
+user_border_colors:
+    .word 0,$52EA,$3585,$2142
+    .word 0,$47BE,$2677,$1D08
+    .word 0,$6F1F,$4DB7,$284C
+    .word 0,$5FF1,$3B89,$1A04
+    .word 0,$6EDE,$59B1,$4089
+    .word 0,$631F,$40D5,$282C
+    .word 0,$7BB7,$5ED0,$3D8C
+    .word 0,$777B,$5651,$35EB
+user_border_tiles:
+    .res 32, 0
+    .byte $AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA
+    .res 16, 0
+    .repeat 8
+        .byte $FF,$FF
+    .endrepeat
+    .res 16, 0
+user_border_tiles_end:
+user_border_map:
+    .repeat 32, row
+        .repeat 32, col
+            .if (row >= 5) && (row < 23) && (col >= 6) && (col < 26)
+                .word 0
+            .elseif (row >= 4) && (row <= 23) && (col >= 5) && (col <= 26)
+                .word $0C02
+            .else
+                .word $0C01
+            .endif
+        .endrepeat
+    .endrepeat
+.assert * - user_border_map = MAP_SIZE, error, "user border map size"

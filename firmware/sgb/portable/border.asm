@@ -162,8 +162,7 @@ publish_border_map:
     lda border_chr_dirty
     beq border_map_ready
     lda border_tile_base
-    ora #(MENU_TILES / $1000) << 4
-    sta BG12NBA
+    sta game_border_base
     lda border_tile_base
     eor #((BORDER_TILES / $1000) ^ (BORDER_SECOND_TILES / $1000))
     sta border_tile_base

@@ -145,6 +145,9 @@ ENDC
 IF DEF(GBB_WRAM_WITNESS)
     INCLUDE "wram_commands.asm"
 ENDC
+IF DEF(GBB_ATTRACTION_WITNESS)
+    INCLUDE "attraction_commands.asm"
+ENDC
 
 tiles:
     ds 16, 0

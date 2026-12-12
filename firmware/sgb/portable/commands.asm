@@ -71,6 +71,10 @@ single_packet:
     beq dispatch_single_packet
     rts
 dispatch_single_packet:
+    cmp #$61                  ; ATRC_EN
+    bne check_icon_command
+    jmp receive_attraction
+check_icon_command:
     cmp #$71                  ; ICON_EN
     bne check_priority_command
     lda packet+1
@@ -250,8 +254,15 @@ add_display_layers:
     pha
     lda menu_hide_border
     bne select_menu_layer
+    lda user_border
+    beq select_game_border
+    pla
+    ora #1
+    bra save_border_layers
+select_game_border:
     pla
     ora border_active
+save_border_layers:
     pha
 select_menu_layer:
     lda menu_open

@@ -68,9 +68,15 @@ read_menu_pad:
     and JOY1
     sta menu_pad_edges
     stx menu_last_pad
+    sep #$20
+.a8
+    jsr read_attraction_pad
+    rep #$20
+.a16
+    lda menu_pad_edges
     and #$0030
     beq menu_no_chord
-    txa
+    lda menu_last_pad
     and #$0030
     cmp #$0030
     bne menu_no_chord
@@ -124,6 +130,14 @@ store_menu_row:
     rts
 menu_select_input:
     lda menu_row
+    cmp #1
+    bne check_palette_menu_row
+    lda menu_pad_edges+1
+    and #3
+    beq standard_menu_select
+    jmp select_user_border
+check_palette_menu_row:
+    cmp #0
     bne standard_menu_select
     lda menu_pad_edges+1
     and #$40                  ; Y opens the custom palette editor.

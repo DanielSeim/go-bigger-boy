@@ -75,6 +75,14 @@ editor_dirty = $036B
 editor_step = $036C             ; Word
 editor_color_offset = $036E     ; Word
 editor_cursor_dirty = $0370
+user_border = $0371
+user_border_dirty = $0372
+border_idle = $0374             ; Word, count of SNES VBlanks without input
+border_phase_clock = $0376     ; Word, VBlanks elapsed in attraction mode
+attract_disabled = $0378
+attract_running = $0379
+attract_combo = $037A
+game_border_base = $037B
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
 MAP_COPY   = $0800             ; CPU-visible mirror of the normal SNES tilemap
@@ -102,6 +110,8 @@ BORDER_TILES = $2000           ; 256 4bpp tiles in each of two VRAM sets
 BORDER_SECOND_TILES = $3000
 MENU_TILES = $4000
 MENU_MAP = $7000
+USER_BORDER_TILES = $5000
+USER_BORDER_MAP = $6C00
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
 
@@ -187,6 +197,8 @@ attribute_pending = $1F
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
+.assert MENU_TILES + $1000 <= USER_BORDER_TILES, error, "menu overlaps user border tiles"
+.assert USER_BORDER_MAP + MAP_SIZE / 2 <= MENU_MAP, error, "user border and menu maps overlap"
 .assert MENU_TILES + $1000 <= MENU_MAP, error, "menu tiles overlap map"
 .assert MENU_MAP + $0400 <= BORDER_MAP, error, "menu and border maps overlap"
 
@@ -300,6 +312,7 @@ copy_initial_map:
     stz A1B
     jsr copy_vram
     jsr reset_border
+    jsr reset_user_border
     jsr reset_menu
     jsr default_palettes
     jsr apply_palettes
@@ -344,6 +357,7 @@ begin_vblank:
     beq palette_ready
     jsr apply_palettes
 palette_ready:
+    jsr update_user_border
     jsr set_mask_display
     ldx transfer_dest
     bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
@@ -553,6 +567,7 @@ interrupt:
 .include "audio.asm"
 .include "menu.asm"
 .include "palette_editor.asm"
+.include "user_border.asm"
 .include "wram_commands.asm"
 .include "cartridge.asm"
 

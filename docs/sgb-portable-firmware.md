@@ -590,6 +590,24 @@ models while editing, restoring the game palette, restoring the edited
 palette and resetting. The prior menu and RAM command witnesses still pass.
 Use `editor-first` as the build directory for this milestone.
 
+## User borders and attraction mode
+
+The Border settings row keeps A as the visible/hidden toggle. Right and
+Left cycle through the game border and eight independently authored color
+themes. The themes use a shared geometric 4bpp frame and a separate map,
+so changing the theme preserves the game's uploaded border. A hard reset
+selects the game border again.
+
+The selected theme animates after about seven minutes of inactivity or the
+shoulder sequence R, L, L, L, L, R. The next controller input dismisses it.
+`ATRC_EN` can disable and subsequently re-enable animation. The built-in
+animation cycles colors of the frame. [Attraction command](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0c--atrc_en).
+
+Use the `attraction-verified` build and pass `--attraction` to the bsnes
+checker. Both models passed eight distinct theme checks, wraparound,
+manual animation, dismissal, suppression, re-enable and reset. The
+automated run uses the shoulder sequence to trigger the animation.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
