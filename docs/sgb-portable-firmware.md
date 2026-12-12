@@ -555,20 +555,29 @@ the effect stopped. Multichannel phrase
 scheduling, full song control, instrument coverage and soundtrack-wide
 validation remain open.
 
-The uploaded-score driver also handles `SOUND` fade-out and fade-in on its
-SPC effect timer. It uses the independently authored resident policy of
-eight-level steps every 16,384 SPC cycles. The dry master and signed echo
-return volumes follow the same envelope. A new request changes the target
-from the current level. The change replaces the earlier instantaneous
-127→0→127 master writes while keeping note timing on the separate score timer.
+The uploaded-score driver handles `SOUND` fade-out and fade-in on SPC
+timer 2. A new request changes the target from the current level. The
+separate score timer retains its phase. Dry master volume moves between
+96 and zero in single steps. Signed echo returns follow the same envelope
+as an authored mixing policy.
 
-The owned fixture sustains B19, mutes it, restores it, then stops it.
-`--uploaded-fade` checks both DSP master volume registers, their write
-intervals, and four PCM windows. The old driver fails with the two
-instantaneous writes. The corrected driver produces sixteen steps in each
-direction. bsnes checks the two audible regions and the final silent tail.
-This documents the replacement's fade behavior. The original effect's
-waveform, fade curve and exact timing require separate qualification.
+The owned fixture requests B19, waits for full volume, mutes, restores,
+then stops. On both locally supplied retail programs, the trace records
+96 down writes and 96 up writes on each master register. Most intervals
+are about 12,288 SPC cycles, interspersed with intervals of about 10,240.
+The mean is 11,900–11,922 cycles across boards and directions. The
+replacement alternates waits of six and five timer pulses in a ratio of
+5:1. It produces the same stereo level sequence at a mean of
+11,942–11,944 cycles across both models.
+
+`--uploaded-fade` verifies the two volume registers, adjacent intervals
+and four PCM windows. Both portable profiles gave peaks 865, 0, 865, 0.
+bsnes also verified the two audible regions and the final silent tail.
+The original effect's sound and duration differ from the authored B19
+effect. The trace establishes the master register envelope independently
+of those PCM differences. The GBB reference run uses the retail program
+as an opaque binary through its bus and IPL. The comparisons do not
+establish physical per-step phase or echo response.
 [SOUND mute semantics](https://eldred.fr/pandocs/SGB_Command_Sound.html).
 
 ```sh
@@ -576,9 +585,18 @@ python3 scripts/check_sgb_portable_gbb.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/vendor-duet-v6 \
   build-sgb-portable/gbb-uploaded-effects --uploaded-effects
 python3 scripts/check_sgb_portable_gbb.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/vendor-fade-descriptor \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/vendor-fade-reference-curve \
   build-sgb-portable/gbb-uploaded-fade --uploaded-fade
 ```
+
+For either original, use the same `uploaded-music-fade.gb`
+(SHA-256 `6322ebfb2b9ebbad0ff92779fee7d2ce317ffdf0da17b979edec722b1eb6c6d5`).
+Pass the locally supplied program, IPL and applicable board boot image to
+the trace executable with `--sync-gb-sgb1` or `--sync-gb-sgb2`, plus
+`--ppu-dma-timing --native-gb-input --fractional-apu-sync --host-bus-timing
+--instruction-limit 11500000 --sound-event-trace-output /tmp/original-fade.csv`.
+The master volume addresses are `0C` and `1C`. Bound each ramp between
+successive SOUND packet timestamps from the same run.
 
 The portable SPC parser now follows finite `EF` calls and returns to the
 caller after the requested number of executions. Duration and articulation

@@ -131,27 +131,26 @@ vendor_effect_decay:
 vendor_effect_tick_done:
     ret
 
-; Use the resident driver's eight-unit steps every 16384 SPC cycles. The
-; vendor driver keeps timer 2 available while its score uses timer 0.
+; Two retail programs step by one at about 11900 SPC cycles. Use timer 2
+; without sharing the score clock: five six-pulse waits and one five-pulse
+; wait average 11947 clocks from the 2048-clock timer.
 vendor_fade_tick:
-    inc $8A
-    mov a, $8A
-    and a, #$07
+    dec $8A
     bne vendor_fade_done
+    mov $8A, #$06
+    dec $8E
+    bne vendor_fade_check
+    mov $8E, #$06
+    dec $8A
+vendor_fade_check:
     mov a, $DF
     cmp a, $8B
     beq vendor_fade_done
     bcc vendor_fade_up
-    .byte $80,$a8,$08         ; SETC / SBC A,#8
-    bcs vendor_fade_apply
-    mov a, #$00
+    .byte $9C                 ; DEC A
     bra vendor_fade_apply
 vendor_fade_up:
-    clrc
-    adc a, #$08
-    cmp a, #$7F
-    bcc vendor_fade_apply
-    mov a, #$7F
+    .byte $BC                 ; INC A
 vendor_fade_apply:
     mov $DF, a
     mov $f2, #$0c
@@ -162,9 +161,9 @@ vendor_fade_apply:
 vendor_fade_done:
     ret
 
-; Scale signed echo returns by the unsigned 0..127 mute envelope.
+; Scale signed echo returns by the unsigned 0..96 mute envelope.
 vendor_scale_echo:
-    cmp a, #$7F
+    cmp a, #$60
     beq vendor_echo_full
     .byte $2d                ; PUSH A
     mov a, $8C
@@ -178,8 +177,8 @@ vendor_scale_echo:
 vendor_echo_magnitude:
     mov a, $8C
 vendor_echo_scale:
-    ; Multiply by twice the envelope, so the high byte is magnitude*gain/128.
-    .byte $fd,$ae,$1c,$cf,$dd ; MOV Y,A / POP A / ASL A / MUL YA / MOV A,Y
+    ; The unsigned product fits in YA and Y is below the divisor.
+    .byte $fd,$ae,$cf,$cd,$60,$9e ; MOV Y,A / POP A / MUL YA / MOV X,#96 / DIV YA,X
     mov $8D, a
     mov a, $8C
     and a, #$80
@@ -197,7 +196,7 @@ vendor_echo_full:
     ret
 
 vendor_fade_target:
-    mov $8B, #$7F
+    mov $8B, #$60
     mov a, $f5
     and a, #$0C
     cmp a, #$0C
@@ -234,8 +233,9 @@ vendor_effect_clear:
     ret
 
 vendor_init_effect_dsp:
-    mov $8A, #$00
-    mov $8B, #$7F
+    mov $8A, #$06
+    mov $8E, #$06
+    mov $8B, #$60
     mov a, $DF
     cmp a, #$00
     bne vendor_fade_initial_target

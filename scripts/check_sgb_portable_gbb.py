@@ -47,15 +47,17 @@ def measure_fade(path, wav, log):
                   if row['kind'] == 'D' and int(row['address']) in (0x0C, 0x1C)]
     left = [(int(row['spc_cycle']), int(row['value'])) for row in writes if int(row['address']) == 0x0C]
     right = [int(row['value']) for row in writes if int(row['address']) == 0x1C]
-    expected = list(range(119, 0, -8)) + [0] + list(range(8, 121, 8)) + [127]
+    expected = list(range(95, -1, -1)) + list(range(1, 97))
     matching = [index for index in range(len(left) - len(expected) + 1)
                 if [gain for _, gain in left[index:index+len(expected)]] == expected]
     if len(matching) != 1 or right != [gain for _, gain in left]:
         raise ValueError(f'wrong stereo fade edges: {left}, {right}')
     gains = left[matching[0]:matching[0]+len(expected)]
-    for direction in (gains[:16], gains[16:]):
-        if any(not 15800 <= after[0]-before[0] <= 17000 for before, after in zip(direction, direction[1:])):
-            raise ValueError(f'fade is not paced by the effect clock: {direction}')
+    for direction in (gains[:96], gains[96:]):
+        intervals = [after[0]-before[0] for before, after in zip(direction, direction[1:])]
+        if (min(intervals) < 10000 or max(intervals) > 12600
+                or not 11800 <= sum(intervals) / len(intervals) <= 12050):
+            raise ValueError(f'fade DSP write intervals differ from the reference: {intervals}')
     starts = [int(sample) for sample in re.findall(r'host SOUND delivery.*?PCM_sample=(\d+)', log)]
     if len(starts) != 4:
         raise ValueError('missing fade or sustained effect requests')
@@ -98,7 +100,7 @@ def main():
     if args.uploaded_fade:
         witness = 'uploaded-music-fade.gb'
         events = [(0, 'none')]
-        instruction_limit = '3000000'
+        instruction_limit = '6900000'
     held = args.output / 'input.txt'
     held.write_text('GBB SGB input v1\n' + ''.join(f'{frame} {button}\n' for frame, button in events))
     results = {}

@@ -186,7 +186,7 @@ send_vendor_descriptor:
     lda audio_version
     cmp #$DB
     beq descriptor_keep_gain
-    lda #$7F
+    lda #$60
     bra descriptor_set_gain
 descriptor_keep_gain:
     lda #$FF

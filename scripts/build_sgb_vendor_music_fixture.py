@@ -82,8 +82,8 @@ def build(case='complete', fault=None):
         mute = bytes((0x41, 0, 0, 0x0C, 0))
         unmute = bytes((0x41, 0, 0, 0, 0))
         stop = bytes((0x41, 0, 0x80, 0, 0))
-        return build_cartridge((score_frame,), ((16,start,None), (26,mute,None),
-            (30,unmute,None), (30,stop,None)))
+        return build_cartridge((score_frame,), ((16,start,None), (115,mute,None),
+            (108,unmute,None), (112,stop,None)))
     if case == 'mute':
         return build_cartridge((score_frame,), ((16,sound(1,0x8C),None),))
     if case == 'unmute':

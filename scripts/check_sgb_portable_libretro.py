@@ -1145,7 +1145,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     try:
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
-        harness.exercise(output, boot_model, 'cold', 340, verifier=lambda _: None)
+        harness.exercise(output, boot_model, 'cold', 500 if variant == 'fade' else 340,
+                         verifier=lambda _: None)
     finally:
         harness.samples = None
     if len(samples) < 200000:
@@ -1171,7 +1172,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
         for before, after in zip(active, active[1:]):
             if after - before > 4096:
                 regions.append(after)
-        if len(regions) != 2 or not 32000 <= regions[1] - regions[0] <= 60000:
+        if len(regions) != 2 or not 120000 <= regions[1] - regions[0] <= 210000:
             raise ValueError(f'expected audible fade, muted interval and resumption: {regions}')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
