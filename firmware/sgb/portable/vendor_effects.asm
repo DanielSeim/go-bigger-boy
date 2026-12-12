@@ -1,0 +1,188 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Effects use DSP voices 6 and 5 while uploaded music uses voice 2. State
+; resides outside the score interpreter's zero-page working set ($20..7C).
+.org $1700
+vendor_effects:
+    mov $87, #$00             ; KON bits
+    mov $88, #$00             ; KOF bits
+    mov a, $f5
+    beq vendor_repeat_a
+    bmi vendor_stop_a
+    cmp a, #$31
+    bcs vendor_effect_b
+    mov $80, a
+vendor_repeat_a:
+    mov a, $80
+    beq vendor_effect_b
+    mov x, a
+    mov a, vendor_effect_a_samples+x
+    mov $f2, #$64
+    mov $f3, a
+    mov a, $86
+    and a, #$03
+    mov x, a
+    mov a, vendor_effect_pitch+x
+    mov $89, a
+    mov x, $80
+    mov a, vendor_effect_a_pitch+x
+    clrc
+    adc a, $89
+    and a, #$3F
+    mov $f2, #$63
+    mov $f3, a
+    mov a, vendor_effect_a_gain+x
+    mov $82, a
+    mov $f2, #$67
+    mov $f3, a
+    mov a, $86
+    lsr a
+    lsr a
+    and a, #$03
+    mov x, a
+    mov a, vendor_effect_volume+x
+    mov $f2, #$60
+    mov $f3, a
+    mov $f2, #$61
+    mov $f3, a
+    mov $87, #$40
+    bra vendor_effect_b
+vendor_stop_a:
+    mov $80, #$00
+    mov $82, #$00
+    mov $88, #$40
+vendor_effect_b:
+    mov a, $f6
+    beq vendor_repeat_b
+    bmi vendor_stop_b
+    cmp a, #$1A
+    bcs vendor_effect_latch
+    mov $81, a
+vendor_repeat_b:
+    mov a, $81
+    beq vendor_effect_latch
+    mov x, a
+    mov a, vendor_effect_b_samples+x
+    mov $f2, #$54
+    mov $f3, a
+    mov a, $86
+    xcn a
+    and a, #$03
+    mov x, a
+    mov a, vendor_effect_pitch+x
+    mov $89, a
+    mov x, $81
+    mov a, vendor_effect_b_pitch+x
+    clrc
+    adc a, $89
+    and a, #$3F
+    mov $f2, #$53
+    mov $f3, a
+    mov a, vendor_effect_b_gain+x
+    mov $f2, #$57
+    mov $f3, a
+    mov a, $86
+    xcn a
+    lsr a
+    lsr a
+    and a, #$03
+    mov x, a
+    mov a, vendor_effect_volume+x
+    mov $f2, #$50
+    mov $f3, a
+    mov $f2, #$51
+    mov $f3, a
+    mov a, $87
+    or a, #$20
+    mov $87, a
+    bra vendor_effect_latch
+vendor_stop_b:
+    mov $81, #$00
+    mov a, $88
+    or a, #$20
+    mov $88, a
+vendor_effect_latch:
+    mov a, $88
+    mov $f2, #$5c
+    mov $f3, a
+    beq vendor_effect_keyon
+    call vendor_gate_clear
+vendor_effect_keyon:
+    mov $f2, #$4c
+    mov a, $87
+    mov $f3, a
+    ret
+
+vendor_effect_tick:
+    mov a, $82
+    beq vendor_effect_tick_done
+    inc $83
+    mov a, $83
+    and a, #$07
+    bne vendor_effect_tick_done
+    mov a, $82
+    .byte $80, $a8, $04       ; SETC / SBC A,#$04
+    bcs vendor_effect_decay
+    mov a, #$00
+vendor_effect_decay:
+    mov $82, a
+    mov $f2, #$67
+    mov $f3, a
+vendor_effect_tick_done:
+    ret
+
+vendor_effect_clock:
+    mov a, $ff
+    beq vendor_effect_clock_done
+    mov $84, a
+vendor_effect_clock_tick:
+    call vendor_effect_tick
+    dec $84
+    bne vendor_effect_clock_tick
+vendor_effect_clock_done:
+    ret
+
+vendor_stop_music:
+    call vendor_release
+    mov $d1, #$00
+    mov $d2, #$01
+    mov $f6, #$01
+    .byte $cd, $ef, $bd
+    jmp vendor_poll
+
+vendor_effect_clear:
+    mov $80, #$00
+    mov $81, #$00
+    mov $82, #$00
+    mov $83, #$00
+    mov $86, #$00
+    ret
+
+vendor_init_effect_dsp:
+    mov $f2, #$5d
+    mov $f3, #$06
+    mov $f2, #$6c
+    mov $f3, #$00
+    mov $f2, #$55
+    mov $f3, #$00
+    mov $f2, #$65
+    mov $f3, #$00
+    mov $fc, #$80
+    mov $f1, #$84
+    ret
+
+vendor_effect_pitch:
+    .byte $08,$0C,$10,$18
+vendor_effect_volume:
+    .byte $40,$28,$10,$00
+vendor_effect_a_samples:
+    .byte $10,$11,$12,$13,$13,$11
+vendor_effect_b_samples:
+    .byte $10,$11,$12,$13,$13,$10
+vendor_effect_a_pitch:
+    .byte $00,$00,$00,$00,$00,$00
+vendor_effect_b_pitch:
+    .byte $00,$00,$00,$00,$00,$00
+vendor_effect_a_gain:
+    .byte $60,$60,$60,$60,$60,$60
+vendor_effect_b_gain:
+    .byte $60,$60,$60,$60,$60,$60

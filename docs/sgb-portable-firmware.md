@@ -473,13 +473,24 @@ late-invalid score silent after the GB boot chime. The prior resident sound
 and multi-block `SOU_TRN` selections also passed on both models. The checker
 preserves full PCM and reports the active sample window separately from the
 boot chime. In GBB the native driver also played the authored dry fixture
-and the private Donkey Kong run admitted both of its startup uploads.
+and private Donkey Kong gameplay admitted both startup uploads, bound the
+game's instrument 2, and recorded two song starts, two notes, one completion
+and no rejections on either board profile. The trace used the existing
+`tests/fixtures/sgb/titles/donkey-kong-gameplay.script` with a 44,500,000 host
+instruction bound. The two positive song requests arrived at GB frames
+2472 and 2521. The source ROM, traces and PCM are local private evidence.
 
-The native interpreter currently replaces the resident effect player once a
-compatible bank loads. Concurrent effects, multichannel phrase scheduling,
-full song control, instrument coverage and unsupported-score recovery across
-all titles still require work. A shared SPC engine or a compatible unified
-mailbox is needed for simultaneous score and effect playback.
+The native interpreter also handles the A and B effect fields on separate
+DSP voices while the uploaded music plays. The portable builds share the
+same authored preset data and BRR assets across the two driver paths.
+`--uploaded-music effects` checks that an active effect remains audible after
+a score-only stop and that the following effect stop brings the output back
+to silence. bsnes and GBB passed this sequence on both profiles. In GBB, the
+SGB1/SGB2 peaks were 454/452 with music alone, 1691/1695 with music and
+effect, 1169/1177 with the effect alone after the score stop, and 1/1 after
+the effect stopped. Multichannel phrase
+scheduling, full song control, instrument coverage and soundtrack-wide
+validation remain open.
 
 ## Settings panel
 

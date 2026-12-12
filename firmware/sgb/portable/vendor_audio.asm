@@ -228,8 +228,10 @@ stage_vendor_sound:
     sta APU3
     jsr send_audio_command
     bcc vendor_sound_offline
-    stz APU1
-    stz APU2
+    lda packet+1
+    sta APU1
+    lda packet+2
+    sta APU2
     stz APU3
     jsr send_audio_command
     bcc vendor_sound_offline

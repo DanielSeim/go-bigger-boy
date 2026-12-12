@@ -51,12 +51,52 @@ def build_payload(*, selection_wait=False, portable=False):
         ','.join(f'${byte:02x}' for pitch in measured for byte in pitch.to_bytes(2,'little')) + '\n')
     source += '.byte ' + ','.join(f'${byte:02x}' for pitch in pitches for byte in pitch.to_bytes(2, 'little')) + '\n'
     if portable:
+        source = replace(source, 'vendor_service:\n    mov a, $f4\n',
+            'vendor_service:\n    call vendor_effect_clock\n    mov a, $f4\n')
         source = replace(source, '    mov $d0, a\n    mov a, $f7\n',
             '    mov $d0, a\n    cmp a, #$fe\n    beq vendor_loader\n    mov a, $f7\n')
+        source = replace(source, '    mov a, $f5\n    or a, $f6\n    bne vendor_bad\n',
+            '    call vendor_effects\n')
+        source = replace(source, 'vendor_stage:\n', 'vendor_stage:\n    mov a, $f5\n    mov $86, a\n')
+        source = replace(source, '    cmp a, #$80\n    beq vendor_stop\n    cmp a, #$04\n',
+                         '    cmp a, #$80\n    beq vendor_stage_stop\n    cmp a, #$04\n')
+        source = replace(source, '    mov $d1, a\nvendor_ack:\n',
+                         '    mov $d1, a\n    bra vendor_ack\nvendor_stage_stop:\n'
+                         '    mov a, $d0\n    mov $f4, a\n    jmp vendor_stop_music\nvendor_ack:\n')
+        source = replace(source, 'vendor_restart:\n',
+                         'vendor_restart:\n    call vendor_effect_clear\n')
         source = replace(source, 'vendor_bad_poll:\n    bra vendor_bad_poll\n',
             'vendor_bad_poll:\n    jmp vendor_poll\n')
         source = replace(source, 'vendor_bad:\n    call vendor_mute\n',
-            'vendor_bad:\n    call vendor_mute\n    mov $d1, #$00\n')
+                         'vendor_bad:\n    call vendor_release\n    mov $d1, #$00\n')
+        source = replace(source, 'vendor_prepare:\n    call vendor_mute\n',
+                         'vendor_prepare:\n    call vendor_release\n')
+        source = replace(source, 'vendor_release:\n    mov $f1, #$80\n    mov $f2, #$4c\n'
+                         '    mov $f3, #$00\n    mov $f2, #$5c\n    mov $f3, #$ff\n',
+                         'vendor_release:\n    mov $f1, #$84\n    mov $f2, #$5c\n    mov $f3, #$04\n')
+        source = replace(source, '    mov $f1, #$81\n', '    mov $f1, #$85\n')
+        source = replace(source, '    mov $fa, #$10\n    mov $f1, #$80\n',
+                         '    mov $fa, #$10\n    mov $f1, #$84\n')
+        source = replace(source, '    mov $f4, #$00\nvendor_poll:\n',
+                         '    mov $f4, #$00\n    call vendor_init_effect_dsp\nvendor_poll:\n')
+        source = replace(source, '.org $0700\n',
+                         '.org $0640\n.byte $20,$07,$20,$07,$29,$07,$29,$07,'
+                         '$32,$07,$32,$07,$3b,$07,$3b,$07\n.org $0700\n')
+        authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
+        source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
+        effects = ROOT / 'firmware/sgb/portable'
+        source += '\n' + (effects / 'vendor_effects.asm').read_text()
+        presets = (effects / 'effect_presets.asm').read_text().split('.org $0900\n', 1)[1]
+        for channel in ('a', 'b'):
+            for suffix, name in (('samples', 'samples'), ('pitches', 'pitch'), ('gains', 'gain')):
+                table = re.search(rf'^{channel}_{suffix}:\n((?:    \.byte [^\n]+\n)+)', presets, re.M)[1]
+                values = [int(value, 16) for value in re.findall(r'\$([0-9a-f]{2})', table, re.I)][6:]
+                if suffix == 'samples':
+                    values = [value + 0x10 for value in values]
+                label = f'vendor_effect_{channel}_{name}'
+                row = re.search(rf'^{label}:\n    \.byte [^\n]+\n', source, re.M)[0]
+                source = replace(source, row, row +
+                                 '.byte ' + ','.join(f'${value:02x}' for value in values) + '\n')
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > 0x1900:
         raise ValueError('vendor payload overlaps reserved score space')

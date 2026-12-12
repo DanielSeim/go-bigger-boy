@@ -373,7 +373,7 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise every documented resident effect index')
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
-        selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid'),
+        selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
@@ -1058,6 +1058,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
+    if variant == 'effects' and (not active or active[-1] - active[0] < 14000):
+        raise ValueError('sustained effect did not outlive the music stop')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
     with (output / 'uploaded-music.pcm').open('wb') as stream:

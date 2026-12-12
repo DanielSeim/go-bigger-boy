@@ -142,6 +142,7 @@ def build(tools):
         files['lcd-lifecycle.gb'] = build_fixture(directory, tools, witness='lcd')
         files['uploaded-music.gb'] = build_vendor_fixture('split-assets')
         files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')
+        files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']

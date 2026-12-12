@@ -72,6 +72,11 @@ def build(case='complete', fault=None):
         return build_cartridge((score_frame,), ((16,sound(1),None),(4,sound(2),None),(4,sound(3),None)))
     if case == 'stop':
         return build_cartridge((score_frame,), ((16,sound(1),None),(4,sound(128),None)))
+    if case == 'effects':
+        begin_effect = bytes((0x41, 0x80, 0x19, 0, 0))
+        stop_effect = bytes((0x41, 0x80, 0x80, 0, 0))
+        return build_cartridge((score_frame,), ((16,sound(1),None), (4,begin_effect,None),
+            (8,sound(128),None), (12,stop_effect,None)))
     if case == 'mute':
         return build_cartridge((score_frame,), ((16,sound(1,0x8C),None),))
     if case == 'unmute':
