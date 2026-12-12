@@ -2,19 +2,29 @@
 ; Original SGB command reception and first single-packet display commands.
 
 receive_packet:
+    lda attribute_pending
+    bne packet_done
     lda PACKET_READY
     and #1
     beq packet_done
     ldx #0
+    lda pending_packets
+    beq packet_offset_ready
+    ldx command_bytes
+packet_offset_ready:
+    ldy #0
 read_packet_byte:
-    lda PACKET_DATA,x          ; Reading $7000 pops one packet and latches its bytes.
+    lda PACKET_DATA,y          ; Reading $7000 pops one packet and latches its bytes.
     sta packet,x
     inx
-    cpx #16
+    iny
+    cpy #16
     bne read_packet_byte
+    stx command_bytes
     lda pending_packets
     beq packet_start
     dec pending_packets
+    beq dispatch_command
     rts
 packet_start:
     lda packet
@@ -22,13 +32,22 @@ packet_start:
     bcs packet_done
     and #7
     beq packet_done
-    cmp #1
-    beq single_packet
-    dec a                     ; Skip continuation data of unimplemented commands.
+    dec a
     sta pending_packets
+    bne packet_done
+dispatch_command:
+    lda packet
+    cmp #$20
+    bcc single_packet
+    cmp #$40
+    bcs single_packet
+    lda #1
+    sta attribute_pending
     rts
 single_packet:
-    lda packet
+    ldx command_bytes
+    cpx #16
+    bne packet_done
     cmp #$B9                  ; MASK_EN
     beq receive_mask
     cmp #$20                  ; PAL01, PAL23, PAL03, PAL12

@@ -47,6 +47,8 @@ ROWS       = 18
 COLS       = 20
 ROW_BYTES  = COLS * 16
 FRAME      = $2000             ; Bank $7E work RAM
+MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
+MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
@@ -68,10 +70,29 @@ mask_mode    = $08
 palette_dirty = $09
 palette_colors_left = $0A
 palette_pair = $0B
-packet       = $20             ; 16 bytes, consumed in order from the ICD latch
-palettes     = $30             ; Four little-endian RGB555 palettes
+command_bytes = $0D            ; Word. Assembled command size, including header.
+attributes_dirty = $0F
+packet       = $20             ; Up to seven 16-byte ICD2 packets
+palettes     = $A0             ; Four little-endian RGB555 palettes
+
+attr_x       = $10
+attr_y       = $11
+attr_source  = $12              ; Next ATTR_BLK record offset.
+attr_count   = $14              ; Word. Count or end offset, depending on command.
+attr_flags   = $16
+attr_colors  = $17
+attr_left    = $18
+attr_top     = $19
+attr_right   = $1A
+attr_bottom  = $1B
+attr_bits    = $1C
+attr_groups  = $1D
+attr_value   = $1E              ; Palette bits in the high byte of a BG1 map entry.
+attribute_pending = $1F
 
 .assert FRAME + FRAME_SIZE < $10000, error, "viewport staging exceeds bank $7E"
+.assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
+.assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BLACK_MAP, error, "VRAM tile layout overlaps map"
 
 .segment "CODE"
@@ -101,6 +122,8 @@ reset:
     stz in_vblank
     stz mask_mode
     stz pending_packets
+    stz attributes_dirty
+    stz attribute_pending
     lda #SECOND_BASE
     sta tile_base
     lda #ROWS
@@ -157,20 +180,21 @@ clear_second_empty:
     bne clear_second_empty
     jsr write_black_tile
 
-    ldx #MAP
-    stx VMADD
-    ldx #tilemap
-    stx A1T
-    ldx #2048
-    stx DAS
-    stz A1B
-    jsr copy_vram
+    ldx #0
+copy_initial_map:
+    lda tilemap,x
+    sta MAP_COPY,x
+    inx
+    cpx #MAP_SIZE
+    bne copy_initial_map
+    jsr publish_attributes
     ldx #BLACK_MAP
     stx VMADD
     ldx #black_tilemap
     stx A1T
-    ldx #2048
+    ldx #MAP_SIZE
     stx DAS
+    stz A1B
     jsr copy_vram
 
     lda #$0F
@@ -199,6 +223,11 @@ vblank:
     jsr apply_palettes
 palette_ready:
     jsr set_mask_display
+    lda attributes_dirty
+    beq attributes_ready
+    jsr publish_attributes     ; Reserve this VBlank for the complete map upload.
+    bra controller
+attributes_ready:
     lda mask_mode
     bne controller
     lda frame_ready
@@ -244,7 +273,12 @@ controller:
     and #1
     bne controller
     jsr forward_pad
-    bra poll
+    lda attribute_pending
+    beq continue_poll
+    stz attribute_pending
+    jsr receive_attributes      ; Run long map updates after this frame's pad read.
+continue_poll:
+    jmp poll
 
 ; Watch the ICD write buffer. A change of buffer means the previous row can
 ; be read. The LCD row value can saturate at 17 during GB VBlank, so a completed
@@ -375,6 +409,7 @@ interrupt:
     rti
 
 .include "commands.asm"
+.include "attributes.asm"
 
 .segment "RODATA"
 palette:

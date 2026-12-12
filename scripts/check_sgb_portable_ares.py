@@ -12,7 +12,9 @@ import time
 
 from PIL import Image, ImageGrab
 
-from check_sgb_portable_libretro import BUTTONS, COMMAND_STEPS, HEIGHT, WIDTH, verify_picture
+from check_sgb_portable_libretro import (
+    BUTTONS, HEIGHT, WIDTH, WITNESS_ROMS, add_witness_options, verify_picture, witness_steps,
+)
 
 # ares v147 Xlib keyboard group, with A through H at input IDs 35..42.
 # Bind each key to a separate position on the emulated SNES controller.
@@ -36,7 +38,7 @@ def viewport_origin(screen):
 
 
 def check(app, display, output, boot_model, name, button=None, *, origin=None,
-          command_fixture=False, step=None):
+          witness='viewport', step=None):
     deadline = time.monotonic() + 10
     error = 'no frame captured'
     while time.monotonic() < deadline:
@@ -47,7 +49,7 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
             x, y = viewport_origin(screen) if origin is None else origin
             frame = screen.crop((x, y, x + 2 * WIDTH, y + 2 * HEIGHT))
             frame = frame.resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
-            verify_picture(frame.tobytes(), boot_model, button, command_fixture=command_fixture, step=step)
+            verify_picture(frame.tobytes(), boot_model, button, witness=witness, step=step)
             frame.save(output / f'{name}.png')
             return x, y
         except ValueError as exc:
@@ -64,7 +66,7 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
-    parser.add_argument('--commands', action='store_true', help='run the display command witness')
+    add_witness_options(parser)
     args = parser.parse_args()
     if not os.environ.get('DISPLAY'):
         parser.error('run in an isolated X11 display, for example xvfb-run -a')
@@ -82,7 +84,7 @@ def main():
     env = dict(os.environ, XDG_DATA_HOME=str(data.parent), XDG_CONFIG_HOME=str(output / 'config'),
                SDL_AUDIODRIVER='dummy')
     firmware = args.suite.resolve() / f'{args.model}.sfc'
-    cart = args.suite.resolve() / ('display-commands.gb' if args.commands else 'viewport.gb')
+    cart = args.suite.resolve() / WITNESS_ROMS[args.witness]
     boot = args.suite.resolve() / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -95,18 +97,19 @@ def main():
     with (output / 'ares.log').open('w') as log:
         app = subprocess.Popen(command, env=env, cwd=output, stdout=log, stderr=subprocess.STDOUT)
         try:
-            origin = check(app, display, output, boot_model, 'cold', command_fixture=args.commands)
+            origin = check(app, display, output, boot_model, 'cold', witness=args.witness)
             window, = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid',
                                                str(app.pid)], text=True, timeout=5).splitlines()
             subprocess.run(['xdotool', 'windowfocus', window], check=True, timeout=5)
-            for button, key in zip(BUTTONS, 'abcdefgh'):
-                options = {'origin': origin, 'command_fixture': args.commands,
-                           'step': button if args.commands else None}
+            for (button, step), key in zip(witness_steps(args.witness), 'abcdefgh'):
+                options = {'origin': origin, 'witness': args.witness, 'step': step}
                 subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
                 try:
                     # The freeze witness must retain the frame across a later GB VRAM
                     # update. Start transmits two continuation packets after PAL12.
-                    if args.commands:
+                    if args.witness == 'attributes':
+                        time.sleep(1.0)
+                    elif args.witness == 'commands':
                         time.sleep(0.6)
                     check(app, display, output, boot_model, button, button, **options)
                 finally:
@@ -124,8 +127,8 @@ def main():
         'core': 'ares', 'model': args.model, 'expected_boot_marker': boot_model,
         'boot_overlay_source': '256-byte SFC trailer', 'cold_boot': 'pass',
         'native_snes_viewport': 'pixel-exact shade pattern',
-        'buttons_pressed_and_released': list(BUTTONS) if not args.commands else [],
-        'display_command_steps': list(COMMAND_STEPS) if args.commands else [],
+        'buttons_pressed_and_released': list(BUTTONS) if args.witness == 'viewport' else [],
+        'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.ares, firmware, cart, boot)},
     }

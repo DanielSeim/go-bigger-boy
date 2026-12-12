@@ -9,8 +9,8 @@ functions with independently authored assets.
 The first milestone runs an owned cartridge from a cold start, displays a
 centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
 buttons from SNES controller 1. The current program also receives ICD2 packets
-and executes direct palette and screen-mask commands. The source lives in
-[`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing GBB audio
+and executes direct palette, tile attribute and screen-mask commands. The
+source lives in [`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing GBB audio
 prototype and frontend firmware selection retain their established behavior.
 
 ## Build and load
@@ -19,8 +19,8 @@ Install Python 3, cc65 (`ca65`, `ld65`), and RGBDS (`rgbasm`, `rgblink`). The
 first qualification used Ubuntu's cc65 `2.19-2build1` and RGBDS `1.0.1`.
 
 ```sh
-python3 scripts/build_sgb_portable.py build-sgb-portable/display-commands
-(cd build-sgb-portable/display-commands && sha256sum -c SHA256SUMS)
+python3 scripts/build_sgb_portable.py build-sgb-portable/attributes
+(cd build-sgb-portable/attributes && sha256sum -c SHA256SUMS)
 ```
 
 The builder creates a fresh directory with these files.
@@ -33,6 +33,7 @@ The builder creates a fresh directory with these files.
 | `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
 | `viewport.gb` | Owned 32 KiB monochrome Game Boy fixture with model and button markers |
 | `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
+| `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
 The program headers carry the SGB cartridge type, separate board identifiers,
@@ -51,8 +52,8 @@ Eight tiles below it respond to Right, Left, Up, Down, A, B, Select, and Start.
 
 ```sh
 ares --system 'Super Famicom' --no-file-prompt \
-  build-sgb-portable/display-commands/sgb2.sfc \
-  build-sgb-portable/display-commands/viewport.gb
+  build-sgb-portable/attributes/sgb2.sfc \
+  build-sgb-portable/attributes/viewport.gb
 ```
 
 Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
@@ -81,7 +82,7 @@ the four grayscale levels to shade indices. bsnes also resets the subsystem
 and compares the complete cold picture again.
 
 ```sh
-suite=build-sgb-portable/display-commands
+suite=build-sgb-portable/attributes
 for model in sgb1 sgb2; do
   python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
     "$suite" "$model" "build-sgb-portable/bsnes-$model"
@@ -104,10 +105,9 @@ packets, reads the packet count of ordinary commands, and consumes continuation
 packets of commands it does not yet support. Header validation is still pending.
 
 `PAL01`, `PAL23`, `PAL03` and `PAL12` update four resident palettes and their
-shared color zero in SNES CGRAM during VBlank. The tilemap still selects
-palette 0 throughout. The current fixture can observe palette 0 and shared
-color-zero changes. Rendering different palette IDs requires attribute command
-support.
+shared color zero in SNES CGRAM during VBlank. The display-command fixture
+observes palette 0 and shared color-zero changes. The attribute fixture assigns
+and checks all four resident palettes.
 
 `MASK_EN` supports all four modes. Freeze preserves the displayed tile set
 while the Game Boy keeps running. Black selects a separate tilemap that blacks
@@ -131,7 +131,30 @@ The colored checks allow up to 24 channel levels for display conversion.
 | A | `MASK_EN 0` | Viewport returns and shows the tile changed during freeze |
 | B | `PAL23` | Shared color zero changes to cyan |
 | Select | `PAL03` | Palette-0 shades change and shared color zero becomes magenta |
-| Start | `PAL12`, unsupported two-packet command, then `PAL12` | A continuation starting with `MASK_EN 2` is consumed as data. The following palette command changes the backdrop to white and the viewport stays visible. |
+| Start | `PAL12`, empty two-packet `ATTR_BLK`, then `PAL12` | A continuation starting with `MASK_EN 2` is consumed as data. The following palette command changes the backdrop to white and the viewport stays visible. |
+
+## Direct tile attributes
+
+The host assembles up to seven ICD2 packets before applying a command.
+`ATTR_BLK` assigns palettes to the interior, edge and exterior of rectangles.
+`ATTR_LIN` assigns rows and columns in packet order. `ATTR_DIV` divides the
+viewport along either axis with a separately colored dividing line.
+`ATTR_CHR` walks the viewport in row or column order using packed two-bit
+palette IDs. The decoder bounds coordinates and packet data reads.
+[SGB attribute command formats](https://eldred.fr/pandocs/SGB_Command_Attribute.html)
+describe these commands.
+
+The host edits the palette bits of a WRAM tilemap and uploads it during a
+dedicated VBlank. The map can be updated while the screen is masked and the
+next visible image uses those attributes. Tile data uploads use their own
+VBlanks. The separate black mask tilemap retains its palette selection.
+
+Add `--attributes` to each emulator checker and choose a new output directory.
+The eight-step fixture covers all four palettes, both split directions,
+overlapping rows and columns, rectangle edges and interiors, a rectangle
+record that spans packets, all 360 viewport tiles in six packets, vertical
+traversal across a column boundary and truncated data. The checker compares
+the whole SNES picture after each input.
 
 ## Cold-boot checkpoint qualification
 
@@ -180,18 +203,35 @@ References describe the [ICD2 hardware interface](https://gbdev.gg8.se/wiki/arti
 The external emulators run the firmware as black boxes. Their implementation
 code is independent of the replacement sources.
 
+## Tile attribute qualification
+
+Both ares and Libretro bsnes passed the viewport, display-command and
+attribute fixtures on both models. bsnes reset each fixture to its initial
+grayscale picture. The previous display-command firmware fails the
+vertical-split check in bsnes at pixel `(88,40)`. Two builds reproduced all
+ten binaries byte for byte.
+The boot images, IPL, viewport fixture and display-command fixture retained
+their previous bytes. Six existing GBB boot, build and IPL CTests passed.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `2c771a6137340b68f11d750b6b88ba914246836cb6169a71087906f8263b062a` |
+| `sgb2.sfc` | `0a7cfb04012c5edf4e2c01c5b1fe2a658aff59f8ec5060773f317420dc3ab94c` |
+| `attribute-commands.gb` | `de0ee026db68827e0e85193a3b4d15b8e700d5683ef5c188cc7522ffb4482bff` |
+
 ## Remaining work
 
-The viewport currently uses palette 0 and may skip Game Boy frames while it
-transfers a complete image and reacquires the next row zero.
+The viewport may skip Game Boy frames while it transfers a complete image and
+reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
-one controller and basic display commands. Menus, cartridge validation,
-attribute and border commands, multiplayer, audio, link features and executable
+one controller and direct display commands. Menus, cartridge validation,
+screen transfers, borders, multiplayer, audio, link features and executable
 transfers remain to be implemented or verified in the portable program.
 
-The next step is attribute commands that place all four palettes on the screen
-and a shared reader for palette, attribute, and border screen transfers. Follow
+The next step is a shared 4 KiB screen-transfer reader, first used by
+`PAL_TRN` and `PAL_SET` to load and select stored palettes. Reuse it for
+attribute and border transfers. Follow
 with original menus and controller routing, then integrate the original SPC
 payload and expand the audio and executable-transfer contracts. The full
 compatibility target remains both models with command, title and lifecycle

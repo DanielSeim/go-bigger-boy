@@ -13,7 +13,10 @@ WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
 BUTTONS = {'right': 7, 'left': 6, 'up': 4, 'down': 5,
            'a': 8, 'b': 0, 'select': 2, 'start': 3}
-COMMAND_STEPS = ('right', 'left', 'up', 'down', 'a', 'b', 'select', 'start')
+ATTR_STEPS = ('palette-pairs', 'vertical-split', 'horizontal-split', 'lines',
+              'blocks', 'row-major-360', 'column-major', 'invalid-counts')
+WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
+                'attributes': 'attribute-commands.gb'}
 
 ENV_GET_SYSTEM_DIRECTORY = 9
 ENV_SET_PIXEL_FORMAT = 10
@@ -95,6 +98,74 @@ def verify_command_frame(rgb, boot_model, step):
         changed = step in ('a', 'b', 'select', 'start')
         indices = expected_frame(boot_model, command_fixture=True, changed=changed)
         expected = b''.join(bytes(shades[index]) for index in indices)
+    verify_rgb(rgb, expected, step)
+
+
+def attribute_map(step):
+    grid = [[0] * 20 for _ in range(18)]
+    if step == 'palette-pairs':
+        return grid
+    if step == 'vertical-split':
+        return [[0] * 5 + [1] + [2] * 14 for _ in grid]
+    for row in range(18):
+        grid[row] = [1 if row < 4 else 2 if row == 4 else 3] * 20
+    if step == 'horizontal-split':
+        return grid
+    if step == 'lines':
+        for row in grid:
+            row[0], row[19] = 1, 2
+        grid[0] = [3] * 19 + [2]
+        grid[-1] = [0] * 20
+        return grid
+    if step == 'blocks':
+        for row in range(18):
+            for col in range(20):
+                if 2 < col < 7 and 2 < row < 6:
+                    grid[row][col] = 1
+                elif 2 <= col <= 7 and 2 <= row <= 6:
+                    grid[row][col] = 2
+                else:
+                    grid[row][col] = 3
+                if row <= 1 and col <= 1 or (10 <= row <= 13 and 10 <= col <= 13
+                                            and (row in (10, 13) or col in (10, 13))):
+                    grid[row][col] = 0
+        return grid
+    row_pattern = (0, 1, 2, 3, 3, 2, 1, 0, 0, 3, 2, 1)
+    grid = [[row_pattern[(row * 20 + col) % 12] for col in range(20)] for row in range(18)]
+    if step == 'row-major-360':
+        return grid
+    column_pattern = (3, 2, 1, 0, 0, 3, 1, 2, 3, 0, 2, 1, 1, 2, 3, 0)
+    for i in range(45):
+        col, row = divmod(i + 16, 18)
+        grid[row][col] = column_pattern[i % 16]
+    if step == 'invalid-counts':
+        for row in range(18):
+            for col in range(20):
+                if not (4 < row < 15 and 4 < col < 15):
+                    grid[row][col] = 1
+    return grid
+
+
+def verify_attribute_frame(rgb, boot_model, step):
+    colors = {
+        'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
+        'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
+        'm': bytes((255, 0, 255)),
+    }
+    palettes = ('wrgb', 'wgbr', 'wycm', 'wmyc')
+    indices = expected_frame(boot_model, command_fixture=True)
+    expected = bytearray(colors['w'] * WIDTH * HEIGHT)
+    for row, attributes in enumerate(attribute_map(step)):
+        for col, palette in enumerate(attributes):
+            x, y = LEFT + 8 * col, TOP + 8 * row
+            color = colors[palettes[palette][indices[y * WIDTH + x]]]
+            for line in range(8):
+                start = ((y + line) * WIDTH + x) * 3
+                expected[start:start+24] = color * 8
+    verify_rgb(rgb, expected, step)
+
+
+def verify_rgb(rgb, expected, step):
     if len(rgb) != len(expected):
         raise ValueError(f'{step}: unexpected RGB framebuffer size')
     for channel, (actual, target) in enumerate(zip(rgb, expected)):
@@ -105,13 +176,31 @@ def verify_command_frame(rgb, boot_model, step):
                              f'has RGB {tuple(rgb[offset:offset+3])}, expected {tuple(expected[offset:offset+3])}')
 
 
-def verify_picture(rgb, boot_model, button=None, *, command_fixture=False, step=None):
-    if command_fixture and step:
+def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None):
+    if witness == 'attributes' and step:
+        verify_attribute_frame(rgb, boot_model, step)
+        return
+    if witness == 'commands' and step:
         verify_command_frame(rgb, boot_model, step)
         return
     if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
         raise ValueError('framebuffer was not grayscale')
-    verify_frame(rgb[0::3], boot_model, button, command_fixture=command_fixture)
+    verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport')
+
+
+def add_witness_options(parser):
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--commands', action='store_const', const='commands', dest='witness',
+                           help='run the palette and mask command witness')
+    selection.add_argument('--attributes', action='store_const', const='attributes', dest='witness',
+                           help='run the direct attribute command witness')
+    parser.set_defaults(witness='viewport')
+
+
+def witness_steps(witness):
+    if witness == 'attributes':
+        return zip(BUTTONS, ATTR_STEPS)
+    return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 
 class Harness:
@@ -187,7 +276,7 @@ class Harness:
             raise RuntimeError('core rejected the supplied SGB subsystem content')
         self.core.retro_set_controller_port_device(0, DEVICE_JOYPAD)
 
-    def exercise(self, output, boot_model, name, frames, button=None, *, command_fixture=False, step=None):
+    def exercise(self, output, boot_model, name, frames, button=None, *, witness='viewport', step=None):
         self.button = BUTTONS[button] if button else None
         for _ in range(frames):
             self.core.retro_run()
@@ -202,7 +291,7 @@ class Harness:
                 pixel = int.from_bytes(data[offset:offset+4], sys.byteorder)
                 rgb.extend(((pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255))
         (output / f'{name}.ppm').write_bytes(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode() + rgb)
-        verify_picture(rgb, boot_model, button, command_fixture=command_fixture, step=step)
+        verify_picture(rgb, boot_model, button, witness=witness, step=step)
 
 
 def main():
@@ -211,12 +300,12 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
-    parser.add_argument('--commands', action='store_true', help='run the display command witness')
+    add_witness_options(parser)
     args = parser.parse_args()
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
-    cartridge = suite / ('display-commands.gb' if args.commands else 'viewport.gb')
+    cartridge = suite / WITNESS_ROMS[args.witness]
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -228,17 +317,15 @@ def main():
     try:
         harness.load(firmware, cartridge)
         try:
-            harness.exercise(output, boot_model, 'cold', 150, command_fixture=args.commands)
-            if args.commands:
-                for button in COMMAND_STEPS:
-                    harness.exercise(output, boot_model, button, 32, button, command_fixture=True, step=button)
-                    harness.exercise(output, boot_model, f'{button}-released', 16, command_fixture=True, step=button)
-            else:
-                for button in BUTTONS:
-                    harness.exercise(output, boot_model, button, 20, button)
-                    harness.exercise(output, boot_model, f'{button}-released', 20)
+            harness.exercise(output, boot_model, 'cold', 150, witness=args.witness)
+            for button, step in witness_steps(args.witness):
+                pressed_frames = 60 if args.witness == 'attributes' else 32
+                harness.exercise(output, boot_model, button, pressed_frames, button,
+                                 witness=args.witness, step=step)
+                harness.exercise(output, boot_model, f'{button}-released', 20,
+                                 witness=args.witness, step=step)
             harness.core.retro_reset()
-            harness.exercise(output, boot_model, 'reset', 150, command_fixture=args.commands)
+            harness.exercise(output, boot_model, 'reset', 150, witness=args.witness)
         finally:
             harness.core.retro_unload_game()
     finally:
@@ -248,8 +335,8 @@ def main():
         'model': args.model, 'expected_boot_marker': boot_model,
         'boot_overlay_source': 'core-dependent; no external system files supplied',
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
-        'buttons_pressed_and_released': list(BUTTONS) if not args.commands else [],
-        'display_command_steps': list(COMMAND_STEPS) if args.commands else [], 'reset': 'pass',
+        'buttons_pressed_and_released': list(BUTTONS) if args.witness == 'viewport' else [],
+        'display_command_steps': [step for _, step in witness_steps(args.witness) if step], 'reset': 'pass',
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.core, firmware, cartridge)},
     }

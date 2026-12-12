@@ -4,6 +4,7 @@
 DEF previous_keys EQU $C100
 DEF change_tile EQU $C101
 
+IF !DEF(GBB_ATTRIBUTE_WITNESS)
 command_input:
     ld a, [change_tile]
     and a
@@ -42,12 +43,12 @@ command_input:
     ld a, [hl]
     cp $19
     call send_packet
-    ; Start also sends an unsupported two-packet command whose continuation
+    ; Start also sends an empty two-packet ATTR_BLK whose continuation
     ; looks like MASK_EN black. The continuation must not execute as a command.
     ret nz
     ld b, 4
     call wait_frames
-    ld hl, unsupported_first
+    ld hl, empty_block_first
     call send_packet
     ld b, 4
     call wait_frames
@@ -57,6 +58,7 @@ command_input:
     call wait_frames
     ld hl, final_palette
     jp send_packet
+ENDC
 
 wait_frames:
 .visible:
@@ -120,6 +122,7 @@ pulse_space:
     nop
     ret
 
+IF !DEF(GBB_ATTRIBUTE_WITNESS)
 commands:
     db $01
     dw $03FF, $001F, $03E0, $7C00, $4210, $4631, $6739
@@ -142,10 +145,11 @@ mask_black:
     db $19
     dw $0210, $6739, $4631, $4210, $4210, $4631, $6739
     db 0
-unsupported_first:
+empty_block_first:
     db $22
     ds 15, 0
 final_palette:
     db $19
     dw $7FFF, $6739, $4631, $4210, $4210, $4631, $6739
     db 0
+ENDC

@@ -111,6 +111,9 @@ copy:
 IF DEF(GBB_COMMAND_WITNESS)
     INCLUDE "display_commands.asm"
 ENDC
+IF DEF(GBB_ATTRIBUTE_WITNESS)
+    INCLUDE "attribute_commands.asm"
+ENDC
 
 tiles:
     ds 16, 0
