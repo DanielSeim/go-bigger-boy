@@ -15,8 +15,15 @@ BUTTONS = {'right': 7, 'left': 6, 'up': 4, 'down': 5,
            'a': 8, 'b': 0, 'select': 2, 'start': 3}
 ATTR_STEPS = ('palette-pairs', 'vertical-split', 'horizontal-split', 'lines',
               'blocks', 'row-major-360', 'column-major', 'invalid-counts')
+TRANSFER_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-while-frozen',
+                  'cancel-freeze', 'black-transfer', 'set-replacement', 'unmasked-transfer')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
-                'attributes': 'attribute-commands.gb'}
+                'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb'}
+RGB = {
+    'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
+    'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
+    'm': bytes((255, 0, 255)),
+}
 
 ENV_GET_SYSTEM_DIRECTORY = 9
 ENV_SET_PIXEL_FORMAT = 10
@@ -147,18 +154,41 @@ def attribute_map(step):
 
 
 def verify_attribute_frame(rgb, boot_model, step):
-    colors = {
-        'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
-        'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
-        'm': bytes((255, 0, 255)),
+    verify_tile_palettes(rgb, boot_model, step, ('wrgb', 'wgbr', 'wycm', 'wmyc'),
+                         attribute_map(step))
+
+
+def verify_transfer_frame(rgb, boot_model, step):
+    if step == 'before-transfer':
+        verify_picture(rgb, boot_model, witness='transfers')
+        return
+    if step == 'black-transfer':
+        expected = bytearray(RGB['w'] * WIDTH * HEIGHT)
+        for row in range(TOP, TOP + 144):
+            start = (row * WIDTH + LEFT) * 3
+            expected[start:start + 160 * 3] = bytes(160 * 3)
+        verify_rgb(rgb, expected, step)
+        return
+    palettes = {
+        'setup-freeze': ('wrgb', 'wgbr', 'wycm', 'wmyc'),
+        'first-transfer': ('wrgb', 'wgbr', 'wycm', 'wmyc'),
+        'set-while-frozen': ('ymcg', 'yrgb', 'ybry', 'ycyr'),
+        'cancel-freeze': ('wrgb', 'wmcg', 'wcyr', 'wbry'),
+        'set-replacement': ('mryc', 'mgbr', 'myrg', 'mybc'),
+        'unmasked-transfer': ('ymcg', 'yrgb', 'ybry', 'ycyr'),
     }
-    palettes = ('wrgb', 'wgbr', 'wycm', 'wmyc')
-    indices = expected_frame(boot_model, command_fixture=True)
-    expected = bytearray(colors['w'] * WIDTH * HEIGHT)
-    for row, attributes in enumerate(attribute_map(step)):
+    verify_tile_palettes(rgb, boot_model, step, palettes[step],
+                         [[col // 5 for col in range(20)]] * 18,
+                         changed=step in ('cancel-freeze', 'set-replacement', 'unmasked-transfer'))
+
+
+def verify_tile_palettes(rgb, boot_model, step, palettes, grid, *, changed=False):
+    indices = expected_frame(boot_model, command_fixture=True, changed=changed)
+    expected = bytearray(RGB[palettes[0][0]] * WIDTH * HEIGHT)
+    for row, attributes in enumerate(grid):
         for col, palette in enumerate(attributes):
             x, y = LEFT + 8 * col, TOP + 8 * row
-            color = colors[palettes[palette][indices[y * WIDTH + x]]]
+            color = RGB[palettes[palette][indices[y * WIDTH + x]]]
             for line in range(8):
                 start = ((y + line) * WIDTH + x) * 3
                 expected[start:start+24] = color * 8
@@ -177,6 +207,9 @@ def verify_rgb(rgb, expected, step):
 
 
 def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None):
+    if witness == 'transfers' and step:
+        verify_transfer_frame(rgb, boot_model, step)
+        return
     if witness == 'attributes' and step:
         verify_attribute_frame(rgb, boot_model, step)
         return
@@ -194,12 +227,16 @@ def add_witness_options(parser):
                            help='run the palette and mask command witness')
     selection.add_argument('--attributes', action='store_const', const='attributes', dest='witness',
                            help='run the direct attribute command witness')
+    selection.add_argument('--transfers', action='store_const', const='transfers', dest='witness',
+                           help='run the palette transfer witness')
     parser.set_defaults(witness='viewport')
 
 
 def witness_steps(witness):
     if witness == 'attributes':
         return zip(BUTTONS, ATTR_STEPS)
+    if witness == 'transfers':
+        return zip(BUTTONS, TRANSFER_STEPS)
     return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 
@@ -319,13 +356,16 @@ def main():
         try:
             harness.exercise(output, boot_model, 'cold', 150, witness=args.witness)
             for button, step in witness_steps(args.witness):
-                pressed_frames = 60 if args.witness == 'attributes' else 32
+                pressed_frames = 60 if args.witness in ('attributes', 'transfers') else 32
                 harness.exercise(output, boot_model, button, pressed_frames, button,
                                  witness=args.witness, step=step)
                 harness.exercise(output, boot_model, f'{button}-released', 20,
                                  witness=args.witness, step=step)
             harness.core.retro_reset()
             harness.exercise(output, boot_model, 'reset', 150, witness=args.witness)
+            if args.witness == 'transfers':
+                harness.exercise(output, boot_model, 'reset-palette-set', 60, 'right',
+                                 witness=args.witness, step='before-transfer')
         finally:
             harness.core.retro_unload_game()
     finally:

@@ -60,6 +60,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
     defines = ['-DGBB_COMMAND_WITNESS=1'] if witness != 'viewport' else []
     if witness == 'attributes':
         defines.append('-DGBB_ATTRIBUTE_WITNESS=1')
+    if witness == 'transfers':
+        defines.append('-DGBB_TRANSFER_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -70,7 +72,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
         raise ValueError('fixture code overlaps cartridge header')
     rom[0x104:0x134] = LOGO
     rom[0x134:0x140] = {'viewport': b'GBB SGB TEST', 'commands': b'GBB SGB CMDS',
-                       'attributes': b'GBB SGB ATTR'}[witness]
+                       'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER'}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -97,6 +99,7 @@ def build(tools):
         files['viewport.gb'] = build_fixture(directory, tools)
         files['display-commands.gb'] = build_fixture(directory, tools, witness='commands')
         files['attribute-commands.gb'] = build_fixture(directory, tools, witness='attributes')
+        files['palette-transfer.gb'] = build_fixture(directory, tools, witness='transfers')
     return files
 
 
@@ -110,7 +113,7 @@ def main():
         parser.error('output directory already exists')
     files = build(args)
     manifest = {
-        'scope': 'portable SGB startup, viewport, controllers and direct display commands',
+        'scope': 'portable SGB startup, viewport, controllers, display commands and palette transfers',
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},
     }

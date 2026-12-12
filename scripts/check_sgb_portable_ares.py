@@ -107,7 +107,7 @@ def main():
                 try:
                     # The freeze witness must retain the frame across a later GB VRAM
                     # update. Start transmits two continuation packets after PAL12.
-                    if args.witness == 'attributes':
+                    if args.witness in ('attributes', 'transfers'):
                         time.sleep(1.0)
                     elif args.witness == 'commands':
                         time.sleep(0.6)

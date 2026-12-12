@@ -51,6 +51,9 @@ MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
+TRANSFER_SIZE = $1000
+TRANSFER_ROWS = (TRANSFER_SIZE + ROW_BYTES - 1) / ROW_BYTES
+SYSTEM_PALETTES = $4000        ; Bank $7E, 512 palettes of four RGB555 words
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
@@ -74,6 +77,8 @@ command_bytes = $0D            ; Word. Assembled command size, including header.
 attributes_dirty = $0F
 packet       = $20             ; Up to seven 16-byte ICD2 packets
 palettes     = $A0             ; Four little-endian RGB555 palettes
+transfer_dest = $C0            ; Word. Zero when no screen transfer is armed.
+system_palettes_valid = $C2
 
 attr_x       = $10
 attr_y       = $11
@@ -90,7 +95,8 @@ attr_groups  = $1D
 attr_value   = $1E              ; Palette bits in the high byte of a BG1 map entry.
 attribute_pending = $1F
 
-.assert FRAME + FRAME_SIZE < $10000, error, "viewport staging exceeds bank $7E"
+.assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
+.assert SYSTEM_PALETTES + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BLACK_MAP, error, "VRAM tile layout overlaps map"
@@ -124,6 +130,9 @@ reset:
     stz pending_packets
     stz attributes_dirty
     stz attribute_pending
+    stz transfer_dest
+    stz transfer_dest+1
+    stz system_palettes_valid
     lda #SECOND_BASE
     sta tile_base
     lda #ROWS
@@ -206,8 +215,11 @@ copy_initial_map:
 
 poll:
     jsr receive_packet
+    ldx transfer_dest
+    bne poll_capture
     lda mask_mode
     bne poll_vblank
+poll_capture:
     jsr capture_row
 poll_vblank:
     lda HVBJOY
@@ -264,10 +276,7 @@ second_half:
     sta tile_base
     stz frame_ready
     ; VRAM DMA can span several Game Boy rows. Reacquire row zero.
-    lda #ROWS
-    sta next_row
-    lda #$FF
-    sta old_status
+    jsr restart_capture
 controller:
     lda HVBJOY
     and #1
@@ -287,7 +296,9 @@ capture_row:
     lda LCD_ROW
     and #$FB
     cmp old_status
-    beq row_return
+    bne row_changed
+    rts
+row_changed:
     sta new_status
     lda old_status
     and #3
@@ -309,7 +320,15 @@ capture_row:
     and #$00FF
     asl a
     tax
-    lda row_addresses,x
+    lda row_offsets,x
+    clc
+    ldy transfer_dest
+    bne transfer_row_address
+    adc #FRAME
+    bra row_address_ready
+transfer_row_address:
+    adc transfer_dest
+row_address_ready:
     sta WMADD
     sep #$20
 .a8
@@ -317,6 +336,13 @@ capture_row:
     ldx #LCD_DATA
     stx A1T
     ldx #ROW_BYTES
+    cpy #0
+    beq row_size_ready
+    lda next_row
+    cmp #TRANSFER_ROWS - 1
+    bne row_size_ready
+    ldx #(TRANSFER_SIZE - (TRANSFER_ROWS - 1) * ROW_BYTES)
+row_size_ready:
     stx DAS
     stz A1B
     lda #$08                  ; Fixed A-bus source, one B-bus register
@@ -326,10 +352,19 @@ capture_row:
     lda #1
     sta MDMAEN
     inc next_row
+    cpy #0
+    bne transfer_row_done
     lda next_row
     cmp #ROWS
     bne row_advance
     inc frame_ready
+    bra row_advance
+transfer_row_done:
+    lda next_row
+    cmp #TRANSFER_ROWS
+    bne row_advance
+    jsr finish_screen_transfer
+    bra restart_capture
 row_advance:
     lda new_status
     sta old_status
@@ -337,6 +372,14 @@ row_advance:
     bne row_return
     stz next_row
 row_return:
+    rts
+
+restart_capture:
+    stz frame_ready
+    lda #ROWS
+    sta next_row
+    lda #$FF
+    sta old_status
     rts
 
 copy_vram:
@@ -410,6 +453,7 @@ interrupt:
 
 .include "commands.asm"
 .include "attributes.asm"
+.include "transfers.asm"
 
 .segment "RODATA"
 palette:
@@ -419,9 +463,9 @@ directions:
     .byte $00,$01,$02,$03,$08,$09,$0A,$0B
     .byte $04,$05,$06,$07,$0C,$0D,$0E,$0F
 
-row_addresses:
+row_offsets:
     .repeat ROWS, row
-        .word FRAME + row * ROW_BYTES
+        .word row * ROW_BYTES
     .endrepeat
 
 tilemap:

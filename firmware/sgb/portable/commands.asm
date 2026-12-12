@@ -50,6 +50,14 @@ single_packet:
     bne packet_done
     cmp #$B9                  ; MASK_EN
     beq receive_mask
+    cmp #$59                  ; PAL_TRN
+    bne check_palette_set
+    jmp receive_palette_transfer
+check_palette_set:
+    cmp #$51                  ; PAL_SET
+    bne check_palette_pair
+    jmp receive_palette_set
+check_palette_pair:
     cmp #$20                  ; PAL01, PAL23, PAL03, PAL12
     bcc receive_palette_pair
 packet_done:
@@ -58,17 +66,15 @@ packet_done:
 receive_mask:
     lda packet+1
     and #3
+set_mask_mode:
     cmp mask_mode
     beq packet_done
     sta mask_mode
     ; Freeze preserves the displayed tile set. Discard any partial frame or
     ; half-written inactive tile set and capture again from row zero on resume.
-    stz frame_ready
-    lda #ROWS
-    sta next_row
-    lda #$FF
-    sta old_status
-    rts
+    ldx transfer_dest
+    bne packet_done           ; The receiver keeps reading while masked.
+    jmp restart_capture
 
 receive_palette_pair:
     ; Color zero is shared by the four palettes and the SNES backdrop.
