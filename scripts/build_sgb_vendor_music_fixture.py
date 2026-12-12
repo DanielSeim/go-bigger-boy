@@ -59,6 +59,19 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('vibrato', 'vibrato-steady'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0x90] = bytes(48)
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96))
+        if case == 'vibrato':
+            events += bytes((0xE3, 4, 0x24, 0x38))
+        events += bytes((48, 0x7F, 0x98))
+        if case == 'vibrato':
+            events += bytes((0xE4,))
+        events += bytes((16, 0x7F, 0x99, 0))
+        owned[0x60:0x60 + len(events)] = events
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('tempo-fade', 'tempo-zero', 'tempo-steady'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0x90] = bytes(48)

@@ -809,6 +809,29 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/tempo-observations --tempo-fade
 ```
 
+Single-track uploads accept vibrato on (`E3`) and off (`E4`). Delay
+counts score ticks. The phase advances on SPC timer pulses at a rate
+derived from the score tempo, then a triangle wave adjusts the programmed
+pitch without retriggering the DSP voice. The pitch calculation uses a
+linear approximation to a semitone. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+The authored witness plays a 48-tick note with a four-tick delay and a
+short second note after `E4`. Both original board programs started at
+pitch 1068, began updating it after about 20,900 SPC cycles and traversed
+1056–1084 before the next note. Both portable images began updating after
+about 23,900 cycles and traversed 1056–1080. The portable and original
+intervals between key-ons were about 263,100 and 260,300 SPC cycles
+respectively. The second note uses pitch 1132 on both. The measured
+envelope and note order agree within the checker bounds. Per-pulse phase
+and quantization differ. Independent modulation on concurrent tracks
+remains open.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-vibrato-qualified \
+  build-sgb-portable/vibrato-observations --vibrato
+```
+
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the

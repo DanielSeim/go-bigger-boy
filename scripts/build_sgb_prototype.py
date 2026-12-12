@@ -21,7 +21,7 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
                 'rts': 0x60, 'iny': 0xc8, 'dex': 0xca}
                if cpu == 'host' else {'clrc': 0x60, 'lsr a': 0x5c, 'xcn a': 0x9f, 'ret': 0x6f})
     branches = ({'bne': 0xd0, 'beq': 0xf0, 'bra': 0x80, 'bcs': 0xb0, 'bcc': 0x90} if cpu == 'host'
-                else {'bne': 0xd0, 'beq': 0xf0, 'bmi': 0x30, 'bra': 0x2f, 'bcs': 0xb0, 'bcc': 0x90})
+                else {'bne': 0xd0, 'beq': 0xf0, 'bpl': 0x10, 'bmi': 0x30, 'bra': 0x2f, 'bcs': 0xb0, 'bcc': 0x90})
     labels = dict(constants or {})
     code, fixups = bytearray(), []
     active = [True]

@@ -120,7 +120,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
-                         '    mov $6D, #$00\n')
+                         '    mov $6D, #$00\n    call vendor_reset_vibrato\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -133,6 +133,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    cmp a, #$ef\n')
         source = replace(source, '    beq vendor_tempo\n    cmp a, #$ed\n',
                          '    beq vendor_tempo\n    cmp a, #$E8\n    beq vendor_tempo_fade\n    cmp a, #$ed\n')
+        source = replace(source, 'vendor_control:\n    cmp a, #$f6\n',
+                         'vendor_control:\n    cmp a, #$E4\n    beq vendor_vibrato_off\n    cmp a, #$f6\n')
+        source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
+                         '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, '    mov $32, a\n    jmp vendor_track\n',
                          '    mov $32, a\n    mov $6D, #$00\n    jmp vendor_track\n')
         source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
@@ -154,8 +158,12 @@ def build_payload(*, selection_wait=False, portable=False):
         body = replace(body, '    and a, #$7f\n    mov $4c, a\n',
                        '    call vendor_play_pitch_index\n    mov $4c, a\n')
         body = replace(body, 'vendor_tuning_ready:\n    call vendor_tuned_pitch\n',
-                       'vendor_tuning_ready:\n    call vendor_apply_fine_pitch\n    call vendor_tuned_pitch\n')
-        body = replace(body, 'vendor_resident_pitch:\n', 'vendor_resident_pitch:\n    call vendor_apply_fine_pitch\n')
+                       'vendor_tuning_ready:\n    call vendor_apply_fine_pitch\n    call vendor_tuned_pitch\n'
+                       '    mov a, $66\n    mov $60, a\n    mov a, $67\n    mov $61, a\n'
+                       '    call vendor_begin_vibrato\n'
+                       '    mov a, $60\n    mov $66, a\n    mov a, $61\n    mov $67, a\n')
+        body = replace(body, 'vendor_resident_pitch:\n',
+                       'vendor_resident_pitch:\n    call vendor_apply_fine_pitch\n    call vendor_begin_vibrato\n')
         body = replace(body, 'vendor_play:\n    mov a, $4f\n',
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
@@ -177,8 +185,11 @@ def build_payload(*, selection_wait=False, portable=False):
         body = body[:gate_start] + '    call vendor_gate_length\n' + body[gate_end:]
         body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
                        '    bcc vendor_profile_boundary\n    call vendor_tempo_fade_tick\n'
+                       '    call vendor_vibrato_score_tick\n'
                        '    mov a, $AD\n    bne vendor_duration_tick\n'
                        '    mov a, $74\n')
+        body = replace(body, '    call vendor_gate_pulse\n    mov a, $41\n',
+                       '    call vendor_gate_pulse\n    call vendor_vibrato_pulse\n    mov a, $41\n')
         body = replace(body, '    call vendor_gate_lookup\n',
                        '    call vendor_gate_lookup\n    mov a, $AD\n    beq vendor_hold_gate_ready\n'
                        '    mov $70, #$00\n    mov $71, #$00\nvendor_hold_gate_ready:\n')
@@ -193,6 +204,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
+        source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')

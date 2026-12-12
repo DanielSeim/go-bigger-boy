@@ -23,7 +23,8 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',
          'multi', 'multi-async', 'multi-invalid', 'fade', 'tie', 'tie-rest', 'tie-invalid',
          'directory', 'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid',
-         'transpose', 'tune', 'tempo-fade', 'tempo-zero', 'tempo-steady')
+         'transpose', 'tune', 'tempo-fade', 'tempo-zero', 'tempo-steady',
+         'vibrato', 'vibrato-steady')
 MUSIC += tuple(f'voice-{voice}' for voice in range(8))
 
 

@@ -112,6 +112,38 @@ def verify_tempo_fade(events, case):
         raise ValueError(f'wrong tempo progression in {case}: {intervals}')
 
 
+def verify_vibrato(events, trace, *, active):
+    if [(mask, voices) for _, mask, voices in events] != [(4, {2: 1068}), (4, {2: 1132})]:
+        raise ValueError(f'vibrato changed note onsets: {events}')
+    first, after = (event[0] for event in events)
+    if not 255000 <= after - first <= 267000:
+        raise ValueError(f'vibrato changed note duration: {after - first}')
+    low = 0
+    modulation = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            if address == 0x22:
+                low = value
+            elif address == 0x23 and first < time < after - 3000:
+                modulation.append((time - first, low | value << 8))
+            elif address == 0x23 and time >= after:
+                raise ValueError('vibrato continued past the second key-on')
+    if not active:
+        if modulation:
+            raise ValueError('unchanged note unexpectedly modulated')
+        return {'pitch_writes': 0}
+    if not 110 <= len(modulation) <= 125 or not 19000 <= modulation[0][0] <= 25000:
+        raise ValueError(f'wrong vibrato delay or number of updates: {modulation}')
+    pitches = [pitch for _, pitch in modulation]
+    if not 1052 <= min(pitches) <= 1060 or not 1079 <= max(pitches) <= 1088:
+        raise ValueError(f'wrong pitch excursion: {min(pitches)}..{max(pitches)}')
+    return {'first_pitch_offset': modulation[0][0], 'pitch_writes': len(pitches),
+            'min_pitch': min(pitches), 'max_pitch': max(pitches)}
+
+
 def verify_polyphony(events, case):
     voices = VOICES[case]
     steps = (voices, voices[::2], voices[1::2], voices)
@@ -161,13 +193,17 @@ def main():
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
+    selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.tempo_fade:
+    if args.vibrato:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('vibrato', 'vibrato-steady')]
+    elif args.tempo_fade:
         witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_tempo_fade(events, case))
                      for case in ('tempo-fade', 'tempo-zero', 'tempo-steady')]
     elif args.pitch_controls:
@@ -223,6 +259,9 @@ def main():
             try:
                 if args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
+                elif args.vibrato:
+                    report[name].update(verify_vibrato(
+                        events, output, active=cartridge == 'uploaded-music-vibrato.gb'))
                 else:
                     verify(events)
             except ValueError as error:
