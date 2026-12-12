@@ -83,14 +83,27 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/pal-v1 sgb1 build-sgb-portable/pal-viewport
 ```
 
-bsnes reported 50.00698 Hz for both PAL images. The LCD restart and WRAM
-execution witnesses passed on both. The full viewport/button witness passed
-on SGB2. On SGB1, one capture after releasing Select showed the tile row at
-viewport y=128 with the wrong shade pattern. The PAL image is therefore
-available for qualification, with an open SGB1 scanout defect. A proposed
-sequential-bank check prevented either model from presenting its first
-frame and was discarded. The header choice leaves the NTSC ROM bytes
-unchanged.
+bsnes reported 50.00698 Hz for both PAL images. The initial SGB1 port
+briefly presented an incorrect tile row at viewport y=128 after Select
+was released. All 160×8 pixels in that row were affected. Libretro state
+inspection found the wrong two-plane tiles in WRAM at `$7E:3400`, before
+presentation. Row 17 and the rest of the frame agreed with the cartridge.
+
+The receiver now requires the next physical tile row before reading the
+previous row. If it missed the transition, it keeps the last complete frame
+and waits for the next row zero. The final row still uses the buffer change
+because the ICD LCD row field saturates at 17 during VBlank. The ring bank
+can have a different phase each Game Boy frame, so the receiver does not
+assume a fixed bank for the last row. [ICD2 status and readout](https://gbdev.gg8.se/wiki/articles/ICD2).
+
+```sh
+python3 scripts/check_sgb_portable_scanout.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/pal-rowguard build-sgb-portable/pal-scanout
+```
+
+The regression checks full pixels at release and +1, +2, +3, +4, +8,
++16 and +32 SNES frames. The original PAL build is wrong at the first
+three checkpoints. The guarded receiver passes the same sequence.
 
 ## Implementation and external validation
 
@@ -885,7 +898,7 @@ storage.
 | Game audio | General multichannel scheduling and song controls, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
 | Menu | Interoperable custom-palette passwords, freehand drawing and brush sizes, and the original range of redraw and input behavior. |
 | Cartridge video | Frame throughput during viewport DMA, legacy object transfers by firmware revision, and broader cartridge takeover testing. Public sources describe differences between retail and prototype object commands. |
-| Platform | PAL timing, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
+| Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
 The viewport can omit Game Boy frames between presentation updates while it
 finishes a complete transfer and reacquires row zero. The bounded GBB host can

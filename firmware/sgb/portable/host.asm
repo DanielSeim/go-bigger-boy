@@ -491,9 +491,10 @@ check_attribute_pending:
 continue_poll:
     jmp poll
 
-; Watch the ICD write buffer. A change of buffer means the previous row can
-; be read. The LCD row value can saturate at 17 during GB VBlank, so a completed
-; frame stops capture until a new row zero is observed.
+; Watch the ICD write buffer. A change to the following row releases the
+; previous row for reading. If polling fell behind, discard the partial
+; image rather than reading a buffer that may already have been reused.
+; The final LCD row can saturate at 17 during GB VBlank.
 capture_row:
     lda LCD_ROW
     and #$FB
@@ -507,7 +508,9 @@ row_changed:
     sta ROW_SELECT
     eor new_status
     and #3
-    beq row_advance
+    bne row_bank_changed
+    jmp row_advance
+row_bank_changed:
     lda old_status
     lsr a
     lsr a
@@ -516,6 +519,17 @@ row_changed:
     bne row_advance
     lda frame_ready
     bne row_advance
+    lda next_row
+    cmp #ROWS - 1
+    beq row_capture
+    lda new_status
+    lsr a
+    lsr a
+    lsr a
+    dec a
+    cmp next_row
+    bne row_advance
+row_capture:
     rep #$20
 .a16
     lda next_row
