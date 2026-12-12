@@ -1,0 +1,142 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; SOU_TRN block lists are validated before the SPC is asked to leave its
+; current driver. The IPL consumes data blocks and then a zero-length jump.
+receive_sound_transfer:
+    ldx #SOUND_DATA
+    jmp start_screen_transfer
+
+upload_sound_transfer:
+    stz sound_transfer_ready
+    jsr validate_sound_list
+    bcs sound_list_valid
+    rts
+sound_list_valid:
+    lda audio_state
+    cmp #1
+    bne verify_external_ipl
+    lda #1
+    sta APU3
+    inc audio_token
+    lda audio_token
+    sta APU0                  ; The command exits to IPL without echoing.
+    jsr wait_audio_ipl
+    bcc lose_sound_driver
+    bra sound_ipl_ready
+verify_external_ipl:
+    lda APU0
+    cmp #$AA
+    bne sound_transfer_done
+    lda APU1
+    cmp #$BB
+    bne sound_transfer_done
+sound_ipl_ready:
+    stz audio_state
+    lda #$CC
+    sta sound_upload_token
+    ldx #0
+sound_ipl_block:
+    jsr read_sound_header
+    lda sound_block_target
+    sta APU2
+    lda sound_block_target+1
+    sta APU3
+    ldy sound_block_length
+    beq finish_sound_upload
+    lda #1
+    sta APU1
+    lda sound_upload_token
+    sta APU0
+    jsr wait_audio_echo
+    bcc lose_sound_driver
+    stz sound_block_index
+    stz sound_block_index+1
+sound_ipl_byte:
+    lda f:$7E0000+SOUND_DATA,x
+    sta APU1
+    lda sound_block_index
+    sta APU0
+    jsr wait_audio_echo
+    bcc lose_sound_driver
+    inx
+    inc sound_block_index
+    bne check_sound_block_length
+    inc sound_block_index+1
+check_sound_block_length:
+    ldy sound_block_index
+    cpy sound_block_length
+    bne sound_ipl_byte
+    lda sound_block_index
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    bra sound_ipl_block
+finish_sound_upload:
+    stz APU1
+    lda sound_upload_token
+    sta APU0
+    jsr wait_audio_echo
+    bcc lose_sound_driver
+    lda #2
+    sta audio_state            ; Observe a recognized driver signature if offered.
+sound_transfer_done:
+    rts
+lose_sound_driver:
+    jmp audio_offline
+
+validate_sound_list:
+    ldx #0
+next_sound_header:
+    cpx #TRANSFER_SIZE - 3
+    bcs invalid_sound_list
+    jsr read_sound_header
+    rep #$20
+.a16
+    lda sound_block_target
+    cmp #$0100
+    bcc invalid_sound_word
+    ldy sound_block_length
+    beq validate_sound_entry
+    clc
+    adc sound_block_length
+    bcc validate_sound_span
+    bne invalid_sound_word     ; A sum of $10000 is a legal exclusive end.
+validate_sound_span:
+    txa
+    clc
+    adc sound_block_length
+    bcs invalid_sound_word
+    tax
+    sep #$20
+.a8
+    bra next_sound_header
+.a16
+validate_sound_entry:
+    cmp #$FFC0
+    bcs invalid_sound_word
+    sep #$20
+.a8
+    sec
+    rts
+.a16
+invalid_sound_word:
+    sep #$20
+.a8
+invalid_sound_list:
+    clc
+    rts
+
+read_sound_header:
+    rep #$20
+.a16
+    lda f:$7E0000+SOUND_DATA,x
+    sta sound_block_length
+    lda f:$7E0002+SOUND_DATA,x
+    sta sound_block_target
+    inx
+    inx
+    inx
+    inx
+    sep #$20
+.a8
+    rts

@@ -15,6 +15,12 @@ start_screen_transfer:
     jmp restart_capture
 
 finish_screen_transfer:
+    cpy #SOUND_DATA
+    bne check_palette_transfer_complete
+    lda #1
+    sta sound_transfer_ready
+    bra clear_screen_transfer
+check_palette_transfer_complete:
     cpy #SYSTEM_PALETTES
     bne finish_attribute_transfer
     inc system_palettes_valid

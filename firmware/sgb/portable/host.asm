@@ -74,6 +74,7 @@ ATTRIBUTE_FILE_SIZE = ROWS * ATTRIBUTE_ROW_BYTES
 BORDER_LOW_DATA = $6000        ; Paired 4 KiB banks for completed and incoming data
 BORDER_HIGH_DATA = $8000
 BORDER_PCT_DATA = $A000
+SOUND_DATA = $C000            ; Fully captured list of SPC700 upload blocks
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
@@ -117,6 +118,11 @@ multitap_present = $D4
 audio_state = $D5              ; Zero until the resident SPC handshake succeeds
 audio_token = $D6
 audio_version = $D7
+sound_transfer_ready = $D8
+sound_block_length = $DA      ; Word
+sound_block_target = $DC      ; Word
+sound_upload_token = $DE
+sound_block_index = $E0       ; Word
 
 attr_x       = $10
 attr_y       = $11
@@ -136,7 +142,8 @@ attribute_pending = $1F
 .assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
 .assert SYSTEM_PALETTES + TRANSFER_SIZE <= ATTRIBUTE_FILES, error, "screen transfer banks overlap"
 .assert ATTRIBUTE_FILES + TRANSFER_SIZE <= BORDER_LOW_DATA, error, "screen transfer banks overlap"
-.assert BORDER_PCT_DATA + 2 * TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
+.assert BORDER_PCT_DATA + 2 * TRANSFER_SIZE <= SOUND_DATA, error, "screen transfer banks overlap"
+.assert SOUND_DATA + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
@@ -343,6 +350,10 @@ controller:
     and #1
     bne controller
     jsr forward_pads
+    lda sound_transfer_ready
+    beq check_attribute_pending
+    jsr upload_sound_transfer
+check_attribute_pending:
     lda attribute_pending
     beq continue_poll
     stz attribute_pending

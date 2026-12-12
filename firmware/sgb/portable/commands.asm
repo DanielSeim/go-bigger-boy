@@ -2,8 +2,11 @@
 ; Original SGB command reception and first single-packet display commands.
 
 receive_packet:
+    lda sound_transfer_ready
+    bne packet_receiver_busy
     lda attribute_pending
     beq check_packet_ready
+packet_receiver_busy:
     rts
 check_packet_ready:
     lda PACKET_READY
@@ -59,6 +62,10 @@ dispatch_single_packet:
     bne check_multiplayer_command
     jmp receive_sound
 check_multiplayer_command:
+    cmp #$49                  ; SOU_TRN
+    bne check_mlt_req
+    jmp receive_sound_transfer
+check_mlt_req:
     cmp #$89                  ; MLT_REQ
     bne check_mask_command
     jmp receive_controller_mode

@@ -396,6 +396,37 @@ Both models also passed the ares viewport and border checks.
 | `sgb2.sfc` | `48a893c6813d291d016674a3a7c20e7e163c3c084feb1f560d386973fdc40eba` |
 | `audio-commands.gb` | `11e201a33895c0fd43d5919e78fa7c26016bf062a9e7676ab83498e0afb0fcf4` |
 
+## SPC700 screen transfers
+
+`SOU_TRN` captures the display block into WRAM and checks the entire
+size/destination list before asking the resident driver to return to IPL.
+The loader supports multiple blocks, byte-token rollover and a final
+zero-length entry. It re-arms a compatible driver when the new program
+advertises its mailbox. An external program that supplies no matching
+advertisement keeps the SPC ports. A later upload can proceed if that
+program returns to IPL. [Sound transfer format](https://eldred.fr/pandocs/SGB_Command_Sound.html#sgb-command-09--sou_trn).
+
+Use the `sound-transfers` build and pass `--sound-transfers` to the Libretro
+checker. The fixture uploads a 257-byte block followed by resident score
+data, rejects a list with an invalid entry, and uploads a second score split
+across two blocks. The tests distinguish the scores by captured PCM,
+verify the invalid list leaves the first upload intact, and exercise reset.
+Vendor score formats and re-entry conventions still require separate
+compatibility work.
+
+Both models passed the nine PCM observations in bsnes and the direct
+attribute fixture in ares. On SGB1, the first and second uploaded scores
+produced 253 and 1504 rising crossings in the selected half-second windows.
+The invalid list retained the first score. The previous firmware produced
+220 crossings after each attempted upload. Two builds reproduced all
+sixteen binaries byte for byte.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `34b0b06b0604fa6e4248398bf1da1325950470fddb6dc99ef903484e122a44dc` |
+| `sgb2.sfc` | `dcda6ddbae98434ca56a3b69bad6352b4ab9c79e5a379e7b89afcfd7a1012771` |
+| `sound-transfers.gb` | `6c083403d45a9ed05381280ec77df24112b3b291f2105c0c66c0139b73462a0a` |
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
@@ -403,12 +434,11 @@ reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
 up to four controllers, direct display commands, stored palettes and
-attribute files, game-supplied borders, and a resident sound subset.
-Menus, cartridge validation, the remaining audio commands and assets, link
+attribute files, game-supplied borders, resident sound and SPC transfers.
+Menus, cartridge validation, the remaining audio behavior and assets, link
 features and executable transfers remain to be implemented or verified.
 
-The audio transport next needs `SOU_TRN` using the shared screen reader.
-Original menus and the remaining system and executable-transfer commands
-also need coverage. The full
+The next step is the settings menu, followed by the remaining system and
+executable-transfer commands. The full
 compatibility target remains both models with command, title and lifecycle
 coverage through the external emulators.

@@ -136,6 +136,9 @@ ENDC
 IF DEF(GBB_AUDIO_WITNESS)
     INCLUDE "audio_commands.asm"
 ENDC
+IF DEF(GBB_SOUND_TRANSFER_WITNESS)
+    INCLUDE "sound_transfer.asm"
+ENDC
 
 tiles:
     ds 16, 0

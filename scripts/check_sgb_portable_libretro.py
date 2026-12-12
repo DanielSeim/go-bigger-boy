@@ -26,7 +26,8 @@ BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'back
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
-                'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb'}
+                'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
+                'sound-transfers': 'sound-transfers.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -335,6 +336,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise controller routing with and without a port 2 multitap')
         selection.add_argument('--audio', action='store_const', const='audio', dest='witness',
                                help='exercise the SPC700 SOUND command and check stereo PCM')
+        selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
+                               dest='witness', help='exercise SOU_TRN uploads and score playback')
     parser.set_defaults(witness='viewport')
 
 
@@ -494,7 +497,7 @@ def exercise_display(harness, output, boot_model, witness):
                          witness=witness, step='before-transfer')
 
 
-def exercise_audio(harness, output, boot_model):
+def exercise_audio(harness, output, boot_model, witness):
     results = {}
     info = SystemAvInfo()
     harness.core.retro_get_system_av_info(C.byref(info))
@@ -504,7 +507,7 @@ def exercise_audio(harness, output, boot_model):
 
     def capture(name, button=None, frames=90):
         harness.samples = array('h')
-        harness.exercise(output, boot_model, name, frames, button, witness='audio')
+        harness.exercise(output, boot_model, name, frames, button, witness=witness)
         samples, harness.samples = harness.samples, None
         if len(samples) < 40000 or len(samples) % 2:
             raise ValueError(f'{name}: unexpected PCM sample count {len(samples)}')
@@ -534,6 +537,24 @@ def exercise_audio(harness, output, boot_model):
         if result['peak'] < 512:
             raise ValueError(f'{name}: expected audible PCM, got {result}')
         return result['rising_crossings']
+
+    if witness == 'sound-transfers':
+        silent('cold', frames=150)
+        default = audible('resident-score', button='right', frames=180)
+        low = audible('first-upload', button='left', frames=180)
+        retained = audible('invalid-upload', button='up', frames=180)
+        high = audible('second-upload', button='down', frames=180)
+        if abs(low - retained) > 4 or high < low * 4 or default < low * 1.1:
+            raise ValueError(f'unexpected score pitches: resident={default}, first={low}, '
+                             f'invalid={retained}, second={high}')
+        silent('stop-score', button='a')
+        restored = audible('restore-score', button='b', frames=180)
+        if restored > low * 2.5:
+            raise ValueError(f'resident score recovery failed: first={low}, restored={restored}')
+        harness.core.retro_reset()
+        silent('reset', frames=150)
+        audible('after-reset', button='right', frames=180)
+        return results
 
     silent('cold', frames=150)
     low = audible('effect-b-low', button='right')
@@ -580,9 +601,9 @@ def main():
             if args.witness == 'multiplayer':
                 multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
                 audio_results = {}
-            elif args.witness == 'audio':
+            elif args.witness in ('audio', 'sound-transfers'):
                 multiplayer_steps = []
-                audio_results = exercise_audio(harness, output, boot_model)
+                audio_results = exercise_audio(harness, output, boot_model, args.witness)
             else:
                 multiplayer_steps = []
                 audio_results = {}

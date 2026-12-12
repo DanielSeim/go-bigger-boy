@@ -6,6 +6,7 @@ boot_audio:
     stz audio_state
     stz audio_token
     stz audio_version
+    stz sound_transfer_ready
     jsr wait_audio_ipl
     bcc sound_done
     stz APU2
@@ -159,6 +160,8 @@ check_audio_echo:
 audio_acknowledged:
     sec
     rts
+
+.include "sound_transfer.asm"
 
 .segment "RODATA"
 resident_spc:

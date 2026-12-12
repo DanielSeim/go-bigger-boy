@@ -72,6 +72,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_MULTIPLAYER_WITNESS=1')
     if witness == 'audio':
         defines.append('-DGBB_AUDIO_WITNESS=1')
+    if witness == 'sound-transfers':
+        defines.append('-DGBB_SOUND_TRANSFER_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -84,7 +86,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
     rom[0x134:0x140] = {'viewport': b'GBB SGB TEST', 'commands': b'GBB SGB CMDS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
                        'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
-                       'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE'}[witness]
+                       'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
+                       'sound-transfers': b'GBB SGB SONG'}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -117,6 +120,7 @@ def build(tools):
         files['border-commands.gb'] = build_fixture(directory, tools, witness='borders')
         files['multiplayer.gb'] = build_fixture(directory, tools, witness='multiplayer')
         files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')
+        files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
     return files
 
 
