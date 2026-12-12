@@ -1,79 +1,54 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Two independent timing/parser contexts share the song clock and controls.
-; The silent pass validates both streams to their terminators. Live playback
-; keeps one parsed successor per voice and only programs a due note.
-; Appended at $1B00 to the portable SPC image.
+; The portable scheduler stores one parser context and one timed lookahead
+; event per DSP voice. Sixteen-byte slots are indexed by the DSP voice
+; register offset. Duration and gate countdowns use the shared score clock.
+; Voice record at $2680: cursor lo/hi, duration, articulation, pan, gain,
+; instrument, event, call count/target/return, duration left, gate left, mask.
+
 vendor_duet_begin:
-    mov $96, #$0C
-    mov $9A, #$00             ; Context offset (also used for DSP voice 2).
-    mov $A0, #$00             ; Voices whose parsed successor is a terminator
-    mov $98, #$00             ; Voice 2 gate in score ticks
-    mov $A1, #$00             ; Voice 3 gate in score ticks
-    mov $A2, #$00             ; Voice 2 duration remaining
-    mov $A3, #$00             ; Voice 3 duration remaining
+    mov $A0, #$00             ; Parsed track terminators
+    mov $A5, #$00             ; Tracks with at least one event
     mov $9B, #$00             ; Pending key-on mask
-    mov $A5, #$00             ; Tracks that have parsed a timed event
-    mov a, $3d
-    beq vendor_duet_parse_first
-    mov $8F, #$0C
-    mov $A8, #$0C
-    mov $f2, #$5c
-    mov $f3, #$0C
-vendor_duet_parse_first:
-    mov a, $24
-    mov $20, a
-    mov a, $25
-    mov $21, a
-    mov $30, #$00
-    mov $90, #$00
-    call vendor_track
-    call vendor_duet_store
-    mov $9A, #$10
-    mov a, $9C
-    mov $20, a
-    mov a, $9D
-    mov $21, a
-    mov $30, #$00
-    mov $31, #$7F
-    mov $33, #$0A
-    mov $34, #$7F
-    mov $36, #$02
-    mov $90, #$00
-    call vendor_track
-    call vendor_duet_store
+    mov $A8, #$00             ; Latched key-off mask for the current pattern
+    mov $A9, #$00             ; Due voices
+    call vendor_rewind_voices
+vendor_load_first_events:
+    call vendor_prepare_voice
+    mov a, $A0
+    and a, $9E
+    bne vendor_bad
+    call vendor_store_voice
+    mov a, $30
+    .byte $d5,$8d,$26         ; MOV !$268D+X,A
+    mov a, #$00
+    .byte $d5,$8e,$26         ; MOV !$268E+X,A
+    call vendor_next_pattern_voice
+    bcs vendor_load_first_events
     mov a, $3d
     bne vendor_duet_play
-    ; Rehearsal has no sound timing or timer reads. Check every event in
-    ; each stream, including events that can be clipped by an earlier end.
-    mov $9A, #$00
-    call vendor_duet_load
-vendor_duet_validate_first:
+
+    ; Parse each complete track before playback, even tails which will be
+    ; clipped when another track ends the pattern.
+    call vendor_rewind_voices
+vendor_validate_voice:
+    call vendor_load_voice
+vendor_validate_events:
     mov a, $A0
-    and a, #$04
-    bne vendor_duet_validate_peer
+    and a, $9E
+    bne vendor_valid_voice
     call vendor_track
-    bra vendor_duet_validate_first
-vendor_duet_validate_peer:
-    mov $9A, #$10
-    call vendor_duet_load
-vendor_duet_validate_second:
-    mov a, $A0
-    and a, #$08
-    bne vendor_duet_finish
-    call vendor_track
-    bra vendor_duet_validate_second
+    bra vendor_validate_events
+vendor_valid_voice:
+    call vendor_next_pattern_voice
+    bcs vendor_validate_voice
+    jmp vendor_finish_poly_pattern
 
 vendor_duet_play:
-    mov $A9, #$0C
-    mov a, $AB
-    mov $A2, a
-    mov a, $AC
-    mov $A3, a
+    mov a, $96
+    mov $A9, a
     call vendor_duet_prepare_due
     mov a, $4F
     bne vendor_duet_first_onset
-    ; Establish the first phase before publishing KON so the timer can
-    ; count while the key-on and next-event preparation use the SPC bus.
     mov $f1, #$85
     mov a, $fd
     mov $4F, #$01
@@ -95,42 +70,25 @@ vendor_duet_pulse:
     adc a, $32
     mov $41, a
     bcc vendor_duet_pulse
-    call vendor_duet_gate
-    dec $A2
-    dec $A3
-    mov a, $A2
-    bne vendor_duet_check_peer
+    call vendor_tick_poly_pattern
     mov a, $A0
-    and a, #$04
+    and a, $A9
     bne vendor_duet_end_pattern
-    mov a, $AB
-    mov $A2, a
     mov a, $A9
-    or a, #$04
-    mov $A9, a
-vendor_duet_check_peer:
-    mov a, $A3
-    bne vendor_duet_publish
-    mov a, $A0
-    and a, #$08
-    bne vendor_duet_end_pattern
-    mov a, $AC
-    mov $A3, a
-    mov a, $A9
-    or a, #$08
-    mov $A9, a
-vendor_duet_publish:
+    beq vendor_duet_pulse
     call vendor_duet_prepare_due
     call vendor_duet_key_pending
     call vendor_duet_prefetch
     jmp vendor_duet_wait
+
 vendor_duet_end_pattern:
     mov $f2, #$5c
-    mov $f3, #$0C
-vendor_duet_finish:
-    ; Restore the first track's controls for following channel-2 patterns.
-    mov $9A, #$00
-    call vendor_duet_load
+    mov a, $8F
+    mov $f3, a
+    mov $8F, #$00
+vendor_finish_poly_pattern:
+    call vendor_rewind_voices
+    call vendor_load_voice
     mov $96, #$00
     jmp vendor_pattern_done
 
@@ -140,137 +98,90 @@ vendor_duet_note:
     mov a, $42
     cmp a, #$C8
     bne vendor_duet_non_tie
-    jmp vendor_bad            ; Paired tie timing needs its own qualification.
+    jmp vendor_bad            ; Simultaneous tie lookahead is separate work.
 vendor_duet_non_tie:
-    call vendor_duet_mask
+    mov a, $9E
     or a, $A5
     mov $A5, a
-    mov a, $30
-    mov x, $9A
-    cmp x, #$00
-    bne vendor_duet_peer_duration
-    mov $AB, a
     ret
-vendor_duet_peer_duration:
-    mov $AC, a
-    ret
-vendor_duet_rest:
-    mov a, $9A
-    bne vendor_duet_peer_rest
-    mov $98, #$00
-    bra vendor_duet_release_rest
-vendor_duet_peer_rest:
-    mov $A1, #$00
-vendor_duet_release_rest:
-    call vendor_duet_mask
-    or a, $A8
-    mov $A8, a
-    mov $f2, #$5c
-    mov $f3, a
-    ret
+vendor_duet_single:
+    jmp vendor_single_event
 
-vendor_duet_prepare_due:
-    mov a, $A9
-    and a, #$04
-    beq vendor_duet_prepare_peer
-    mov $9A, #$00
-    call vendor_duet_load
-    call vendor_duet_prepare_event
-vendor_duet_prepare_peer:
-    mov a, $A9
-    and a, #$08
-    beq vendor_duet_prepared
-    mov $9A, #$10
-    call vendor_duet_load
-    call vendor_duet_prepare_event
-vendor_duet_prepared:
-    ret
-
-vendor_duet_prepare_event:
-    mov a, $42
-    cmp a, #$c9
-    beq vendor_duet_rest
-    jmp vendor_play
-
-vendor_duet_prefetch:
-    mov a, $A9
-    and a, #$04
-    beq vendor_duet_prefetch_peer
-    mov $9A, #$00
-    call vendor_duet_load
-    call vendor_track
-    call vendor_duet_store
-vendor_duet_prefetch_peer:
-    mov a, $A9
-    and a, #$08
-    beq vendor_duet_prefetched
-    mov $9A, #$10
-    call vendor_duet_load
-    call vendor_track
-    call vendor_duet_store
-vendor_duet_prefetched:
-    mov $A9, #$00
-    ret
-
-; The current lookahead profile admits ordinary track-local setup and finite
-; calls. Tempo, global volume and echo commands can also occur in the initial
-; setup, but later paired events need independently scheduled shared controls.
+; Later shared controls require parsing at their due tick. This scheduler
+; validates that shared controls occur in initial per-track setup only.
 vendor_duet_shared_control:
     mov a, $96
     beq vendor_duet_control_ready
-    mov a, $9A
-    beq vendor_duet_control_first
-    mov a, $A5
-    and a, #$08
-    bra vendor_duet_control_check
-vendor_duet_control_first:
-    mov a, $A5
-    and a, #$04
-vendor_duet_control_check:
+    mov a, $9E
+    and a, $A5
     bne vendor_bad
 vendor_duet_control_ready:
     ret
 
 vendor_duet_track_end:
-    call vendor_duet_mask
-    mov $A6, a
+    mov a, $9E
     and a, $A5
-    ; A populated track requires at least one event.
     beq vendor_bad
-    mov a, $A6
+    mov a, $9E
     or a, $A0
     mov $A0, a
     ret
 
-vendor_duet_mask:
-    mov a, $9A
-    beq vendor_duet_mask_first
-    mov a, #$08
+vendor_duet_prepare_due:
+    call vendor_rewind_voices
+vendor_prepare_due_voice:
+    mov a, $9E
+    and a, $A9
+    beq vendor_prepare_due_next
+    mov a, $9E
+    and a, $9F
+    bne vendor_prepare_due_next
+    call vendor_load_voice
+    mov a, $42
+    cmp a, #$C9
+    beq vendor_duet_rest
+    call vendor_play
+    bra vendor_prepare_due_next
+vendor_duet_rest:
+    mov a, $9E
+    or a, $A8
+    mov $A8, a
+    mov $f2, #$5c
+    mov $f3, a
+    mov a, #$00
+    mov x, $9A
+    .byte $d5,$8e,$26         ; MOV !$268E+X,A
+vendor_prepare_due_next:
+    call vendor_next_pattern_voice
+    bcs vendor_prepare_due_voice
     ret
-vendor_duet_mask_first:
-    mov a, #$04
+
+vendor_duet_prefetch:
+    call vendor_rewind_voices
+vendor_prefetch_due_voice:
+    mov a, $9E
+    and a, $A9
+    beq vendor_prefetch_next_voice
+    call vendor_load_voice
+    call vendor_track
+    call vendor_store_voice
+vendor_prefetch_next_voice:
+    call vendor_next_pattern_voice
+    bcs vendor_prefetch_due_voice
+    mov $A9, #$00
     ret
-vendor_duet_single:
-    jmp vendor_single_event
 
 vendor_duet_keyon:
     mov a, $96
     beq vendor_single_keyon
-    mov a, $9A
-    bne vendor_duet_peer_ready
     mov a, $40
-    mov $98, a
-    mov a, $9B
-    or a, #$04
+    mov x, $9A
+    .byte $d5,$8e,$26         ; MOV !$268E+X,A
+    mov a, $9E
+    or a, $9B
     mov $9B, a
     ret
-vendor_duet_peer_ready:
-    mov a, $40
-    mov $A1, a
-    mov a, $9B
-    or a, #$08
-    mov $9B, a
-    ret
+
 vendor_single_keyon:
     mov a, $9E
     mov $8F, a
@@ -292,7 +203,10 @@ vendor_echo_mask:
 vendor_duet_key_pending:
     mov a, $9B
     beq vendor_duet_key_ready
-    .byte $48, $FF            ; EOR A,#$FF
+    or a, $8F
+    mov $8F, a
+    mov a, $9B
+    .byte $48,$FF             ; EOR A,#$FF
     and a, $A8
     mov $A8, a
     mov $f2, #$5c
@@ -300,11 +214,15 @@ vendor_duet_key_pending:
     mov $f2, #$4c
     mov a, $9B
     mov $f3, a
+    mov $99, a
+vendor_poly_count_key:
+    lsr a
+    bcc vendor_poly_not_keyed
+    mov $99, a
     call vendor_count_note
-    mov a, $9B
-    cmp a, #$0C
-    bne vendor_duet_key_ready
-    call vendor_count_note
+    mov a, $99
+vendor_poly_not_keyed:
+    bne vendor_poly_count_key
 vendor_duet_key_ready:
     mov $9B, #$00
     ret
@@ -317,105 +235,147 @@ vendor_count_note:
 vendor_note_counted:
     ret
 
-vendor_duet_gate:
-    mov $99, #$00
-    mov a, $98
-    beq vendor_duet_peer_gate
-    dec $98
-    bne vendor_duet_peer_gate
-    mov $99, #$04
-vendor_duet_peer_gate:
-    mov a, $A1
-    beq vendor_duet_gate_ready
-    dec $A1
-    bne vendor_duet_gate_ready
-    mov a, $99
-    or a, #$08
+vendor_tick_poly_pattern:
+    mov $99, #$00             ; Gates ending on this tick
+    call vendor_rewind_voices
+vendor_poly_tick_voice:
+    mov a, $268E+x
+    beq vendor_poly_tick_duration
+    .byte $9C,$d5,$8e,$26     ; DEC A / MOV !$268E+X,A
+    bne vendor_poly_tick_duration
+    mov a, $9E
+    or a, $99
     mov $99, a
-vendor_duet_gate_ready:
-    mov a, $99
-    beq vendor_duet_gate_done
+vendor_poly_tick_duration:
+    mov a, $268D+x
+    .byte $9C,$d5,$8d,$26     ; DEC A / MOV !$268D+X,A
+    bne vendor_poly_tick_next
+    mov a, $2682+x
+    .byte $d5,$8d,$26         ; MOV !$268D+X,A
+    mov a, $9E
+    or a, $A9
+    mov $A9, a
+vendor_poly_tick_next:
+    call vendor_next_pattern_voice
+    bcs vendor_poly_tick_voice
+    mov a, $9F
+    .byte $48,$FF             ; EOR A,#$FF
+    and a, $99
+    beq vendor_poly_tick_done
     or a, $A8
     mov $A8, a
     mov $f2, #$5c
     mov $f3, a
-vendor_duet_gate_done:
+vendor_poly_tick_done:
     ret
 
 vendor_select_voice:
+    .byte $80,$a8,$20         ; Register number was expressed as voice 2.
     clrc
     adc a, $9A
-    mov $A6, a
-    mov a, $96
-    bne vendor_pair_voice_register
-    mov a, $A6
-    .byte $80,$a8,$20         ; Register number was expressed as voice 2.
-    mov $f2, a
-    ret
-vendor_pair_voice_register:
-    mov a, $A6
     mov $f2, a
     ret
 
-; Per-voice parser cursors, timing, instrument, pan, volume and call state.
-; Two 16-byte context slots at $B0 and $C0. Song volume, tempo and echo
-; controls remain shared. $9A also selects the corresponding DSP voice.
-vendor_duet_store:
+vendor_rewind_voices:
+    .byte $cd,$00             ; MOV X,#0
+    bra vendor_find_pattern_voice
+vendor_next_pattern_voice:
+    mov a, $9A
+    clrc
+    adc a, #$10
+    .byte $5d                 ; MOV X,A
+vendor_find_pattern_voice:
+    cmp x, #$80
+    bcs vendor_no_pattern_voice
+    mov a, $268F+x
+    bne vendor_pattern_voice_found
+    .byte $7d                 ; MOV A,X
+    clrc
+    adc a, #$10
+    .byte $5d                 ; MOV X,A
+    bra vendor_find_pattern_voice
+vendor_no_pattern_voice:
+    clrc
+    ret
+vendor_pattern_voice_found:
+    mov $9E, a
+    .byte $d8,$9a             ; MOV $9A,X
+    .byte $80                 ; SETC
+    ret
+
+vendor_prepare_voice:
+    mov x, $9A
+    mov a, $2680+x
+    mov $20, a
+    mov a, $2681+x
+    mov $21, a
+    mov $30, #$00
+    mov $31, #$7F
+    mov $33, #$0A
+    mov $34, #$7F
+    mov $36, #$02
+    mov $90, #$00
+    call vendor_track
+    ret
+
+; Preserve the parser's live fields across voice switches. The DSP state
+; remains in the DSP and countdowns remain in their voice slots.
+vendor_store_voice:
     mov x, $9A
     mov a, $20
-    mov $b0+x, a
+    .byte $d5,$80,$26          ; MOV !$2680+X,A
     mov a, $21
-    mov $b1+x, a
+    .byte $d5,$81,$26          ; MOV !$2681+X,A
     mov a, $30
-    mov $b2+x, a
+    .byte $d5,$82,$26          ; MOV !$2682+X,A
     mov a, $31
-    mov $b3+x, a
+    .byte $d5,$83,$26          ; MOV !$2683+X,A
     mov a, $33
-    mov $b4+x, a
+    .byte $d5,$84,$26          ; MOV !$2684+X,A
     mov a, $34
-    mov $b5+x, a
+    .byte $d5,$85,$26          ; MOV !$2685+X,A
     mov a, $36
-    mov $b6+x, a
+    .byte $d5,$86,$26          ; MOV !$2686+X,A
     mov a, $42
-    mov $b7+x, a
+    .byte $d5,$87,$26          ; MOV !$2687+X,A
     mov a, $90
-    mov $b8+x, a
+    .byte $d5,$88,$26          ; MOV !$2688+X,A
     mov a, $91
-    mov $b9+x, a
+    .byte $d5,$89,$26          ; MOV !$2689+X,A
     mov a, $92
-    mov $ba+x, a
+    .byte $d5,$8a,$26          ; MOV !$268A+X,A
     mov a, $93
-    mov $bb+x, a
+    .byte $d5,$8b,$26          ; MOV !$268B+X,A
     mov a, $94
-    mov $bc+x, a
+    .byte $d5,$8c,$26          ; MOV !$268C+X,A
     ret
 
-vendor_duet_load:
+vendor_load_voice:
     mov x, $9A
-    mov a, $b0+x
+    mov a, $2680+x
     mov $20, a
-    mov a, $b1+x
+    mov a, $2681+x
     mov $21, a
-    mov a, $b2+x
+    mov a, $2682+x
     mov $30, a
-    mov a, $b3+x
+    mov a, $2683+x
     mov $31, a
-    mov a, $b4+x
+    mov a, $2684+x
     mov $33, a
-    mov a, $b5+x
+    mov a, $2685+x
     mov $34, a
-    mov a, $b6+x
+    mov a, $2686+x
     mov $36, a
-    mov a, $b7+x
+    mov a, $2687+x
     mov $42, a
-    mov a, $b8+x
+    mov a, $2688+x
     mov $90, a
-    mov a, $b9+x
+    mov a, $2689+x
     mov $91, a
-    mov a, $ba+x
+    mov a, $268A+x
     mov $92, a
-    mov a, $bb+x
+    mov a, $268B+x
     mov $93, a
-    mov a, $bc+x
+    mov a, $268C+x
     mov $94, a
     ret

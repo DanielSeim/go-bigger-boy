@@ -690,8 +690,7 @@ python3 scripts/check_sgb_portable_duet.py \
 
 The portable loader reads all eight voice pointers before choosing a
 renderer. Any one populated slot can play through its corresponding DSP
-voice. The existing paired scheduler still covers voices 2 and 3. Other
-paired and larger combinations require a general multichannel scheduler.
+voice. The shared-clock scheduler also handles any group of two to eight.
 The eight authored single-track cartridges use the same three pitches
 and change only the track position. For voices 0, 1 and 4–7, both original
 programs gave the corresponding key-on mask on all three notes. Their
@@ -716,6 +715,34 @@ python3 scripts/check_sgb_portable_duet.py \
 ```
 
 ### Multiple events on paired tracks
+
+The shared-clock renderer now keeps one parser context, duration and
+gate countdown for each DSP voice. A nonzero pattern pointer admits
+the corresponding voice. A release only affects voices the score owns,
+and voices occupied by effects keep advancing their score cursors.
+At each score tick the driver collects simultaneous onsets into a single
+DSP write. The first due terminator advances the pattern. The silent pass
+checks the complete score, including clipped tails, before playback.
+
+The authored polyphonic fixtures cover sparse pairs 0/7 and 1/5,
+alternating even/odd groups in an eight-voice pattern, and a malformed
+late event. GBB and both original programs give the same four masks
+for every valid case. The eight-voice case writes `FF, 55, AA, FF`.
+Between these writes the originals take 50,092–50,096, 25,720–26,794,
+and 81,269–82,215 cycles. The portable timing bounds cover up to
+92,000 cycles at the pattern transition. The authored fallback pitches
+differ by up to eight DSP units in these fixtures.
+
+The previous portable images pass only the malformed controls. Both new
+profiles pass all eight DSP-trace cases in GBB and all eight PCM cases in
+bsnes v115. The existing simultaneous, asynchronous, first-rest and
+solo-tie regressions also pass in GBB.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-eight-qualified \
+  build-sgb-portable/poly-observations --polyphony
+```
 
 The SPC now validates both track streams through their terminators. Live
 playback keeps separate cursors, timing, instrument, pan, volume and finite-call
@@ -1119,7 +1146,7 @@ storage.
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | General multichannel scheduling and song controls, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
+| Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
 | Menu | Interoperable custom-palette passwords, freehand drawing and brush sizes, and the original range of redraw and input behavior. |
 | Cartridge video | Frame throughput during viewport DMA, legacy object transfers by firmware revision, and broader cartridge takeover testing. Public sources describe differences between retail and prototype object commands. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |

@@ -17,6 +17,7 @@ from build_sgb_vendor_music_fixture import build as build_vendor_fixture
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture
 from build_sgb_phrase_fixture import build as build_phrase_fixture
 from build_sgb_multi_fixture import build as build_multi_fixture
+from build_sgb_polyphonic_fixture import build as build_polyphonic_fixture
 from build_sgb_sparse_fixture import build as build_sparse_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,6 +166,8 @@ def build(tools):
         files['uploaded-music-multi.gb'] = build_multi_fixture()
         files['uploaded-music-multi-async.gb'] = build_multi_fixture(asynchronous=True)
         files['uploaded-music-multi-invalid.gb'] = build_multi_fixture(invalid=True)
+        for variant in ('outer', 'middle', 'all', 'invalid'):
+            files[f'uploaded-music-poly-{variant}.gb'] = build_polyphonic_fixture(variant)
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)

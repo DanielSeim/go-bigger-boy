@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from build_sgb_polyphonic_fixture import VOICES
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -85,6 +86,23 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
+def verify_polyphony(events, case):
+    voices = VOICES[case]
+    steps = (voices, voices[::2], voices[1::2], voices)
+    notes = (0x98, 0x99, 0x99, 0xA0)
+    pitches = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600,
+               1695, 1796, 1903, 2016, 2136, 2263, 2398, 2540)
+    expected = [(sum(1 << voice for voice in active),
+                 {voice: pitches[note + voice - 0x98] for voice in active})
+                for active, note in zip(steps, notes)]
+    if [(mask, active) for _, mask, active in events] != expected:
+        raise ValueError(f'wrong voice allocation or pitches in {case}: {events}')
+    bounds = ((43000, 54000), (18500, 28000), (65000, 92000))
+    if any(not low <= after[0] - before[0] <= high
+           for (low, high), before, after in zip(bounds, events, events[1:])):
+        raise ValueError(f'wrong sequence intervals in {case}: {events}')
+
+
 def verify_tie(events, trace, *, rest):
     expected = [(4, {2: 1199}), (4, {2: 1695})]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -114,13 +132,18 @@ def main():
     selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
     selection.add_argument('--directory', action='store_true', help='check high score IDs')
     selection.add_argument('--voices', action='store_true', help='verify all eight isolated DSP voices')
+    selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.voices:
+    if args.polyphony:
+        witnesses = [(f'uploaded-music-poly-{case}.gb',
+                      lambda events, case=case: verify_polyphony(events, case)) for case in VOICES]
+        witnesses.append(('uploaded-music-poly-invalid.gb', verify_invalid))
+    elif args.voices:
         witnesses = [(f'uploaded-music-voice-{voice}.gb',
                       lambda events, voice=voice: verify_voice(events, voice)) for voice in range(8)]
     elif args.directory:

@@ -172,6 +172,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
+        source += '\n.org $2680\n' + '.byte $00\n' * 128
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):
         raise ValueError('vendor payload overlaps reserved score space')
