@@ -236,9 +236,12 @@ apply_custom_palette:
     jsr publish_custom_colors
     jsr publish_custom_colors
     jsr publish_custom_colors
+    lda paint_palette_active
+    bne custom_colors_done
     lda #116                   ; Panel palette, swatches use colors 4..7.
     sta CGADD
     jsr publish_custom_colors
+custom_colors_done:
     stz palette_dirty
     rts
 publish_custom_colors:

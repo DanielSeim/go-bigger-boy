@@ -14,6 +14,7 @@ reset_menu:
     stz icon_disable
     stz palette_priority
     jsr reset_palette_editor
+    jsr reset_paint
     lda #1
     sta menu_last_palette
     lda #>MENU_MAP
@@ -35,6 +36,10 @@ reset_menu:
     stz A1B
     jsr copy_vram
     jsr publish_menu_map
+    jsr restore_menu_colors
+    jmp draw_menu_cursor
+
+restore_menu_colors:
     lda #114                  ; Palette 7: plane 1 is the panel fill
     sta CGADD
     lda #$41
@@ -45,7 +50,6 @@ reset_menu:
     sta CGDATA
     lda #$7F
     sta CGDATA
-    jsr draw_menu_cursor
     rts
 
 publish_menu_map:
@@ -90,6 +94,10 @@ check_menu_chord:
     sep #$20
 .a8
 handle_menu_chord:
+    lda paint_active
+    beq check_palette_close_chord
+    jmp close_paint
+check_palette_close_chord:
     lda palette_editor
     beq toggle_menu
     jsr close_palette_editor
@@ -108,10 +116,16 @@ menu_no_chord:
     bne open_menu_input
     lda menu_pad_edges
     and #$40                  ; X toggles the user palette.
-    beq menu_input_done
+    bne toggle_palette_from_game
+    rts
+toggle_palette_from_game:
     jmp toggle_user_palette
 open_menu_input:
     jsr merge_mouse_menu_input
+    lda paint_active
+    beq check_palette_input
+    jmp read_paint
+check_palette_input:
     lda palette_editor
     beq read_settings_input
     jmp read_palette_editor
@@ -141,6 +155,11 @@ menu_select_input:
     lda menu_row
     cmp #1
     bne check_palette_menu_row
+    lda menu_pad_edges+1
+    and #$40                    ; Y opens the drawing surface.
+    beq check_border_direction
+    jmp open_paint
+check_border_direction:
     lda menu_pad_edges+1
     and #3
     beq standard_menu_select
@@ -370,6 +389,18 @@ menu_tiles:
         .endrepeat
     .endrepeat
     glyph $10,$10,$10,$10,$10,$10,$10 ; I
+paint_tiles:
+    .repeat 12, color
+        .repeat 8
+            .byte $FF * ((color + 1) & 1), $FF * (((color + 1) >> 1) & 1)
+        .endrepeat
+        .repeat 8
+            .byte $FF * (((color + 1) >> 2) & 1), $FF * (((color + 1) >> 3) & 1)
+        .endrepeat
+    .endrepeat
+    .repeat 2
+        .byte $FF,$FF,$81,$81,$81,$81,$81,$81,$81,$81,$81,$81,$81,$81,$FF,$FF
+    .endrepeat
 menu_tiles_end:
 
 .macro menu_label_row row_text
@@ -399,7 +430,7 @@ menu_tilemap:
     menu_label_row ""
     menu_label_row "PALETTE"
     menu_label_row ""
-    menu_label_row "BORDER"
+    menu_label_row "BORDER Y PAINT"
     menu_label_row ""
     menu_label_row "BUTTONS"
     menu_label_row ""

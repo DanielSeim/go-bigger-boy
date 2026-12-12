@@ -285,6 +285,7 @@ save_border_layers:
     pha
 select_menu_layer:
     lda menu_open
+    ora paint_visible
     beq write_display_layers
     pla
     ora #2

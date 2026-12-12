@@ -94,6 +94,20 @@ mouse_motion = $0385           ; Menu direction bits, in JOY1 high-byte order
 mouse_connected = $0386
 mouse_remainder = $0387        ; Signed remainders for Y and X
 mouse_serial = $0389
+paint_active = $038A
+paint_visible = $038B
+paint_x = $038C
+paint_y = $038D
+paint_color = $038E
+paint_whole_screen = $038F
+paint_undo_value = $0390
+paint_undo_cell = $0391         ; Word, $FFFF until a tile changes
+paint_clear_pending = $0393
+paint_cursor_cell = $0394       ; Word, most recently displayed cursor
+paint_position = $0396         ; Word
+paint_dirty_cell = $0398        ; Word
+paint_palette_active = $039A
+paint_full_upload = $039B
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
 MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
@@ -128,6 +142,8 @@ MENU_TILES = $4000
 MENU_MAP = $7000
 USER_BORDER_TILES = $5000
 USER_BORDER_MAP = $6C00
+PAINT_MAP = $6800
+PAINT_CELLS = $1800            ; One byte per drawing tile in bank 0 WRAM.
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
 
@@ -210,6 +226,9 @@ attribute_pending = $1F
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps cartridge space"
+.assert PAINT_CELLS >= MAP_COPY + MAP_SIZE, error, "drawing cells overlap the game tilemap"
+.assert PAINT_CELLS + MAP_SIZE / 2 <= FRAME, error, "drawing cells overlap frame staging"
+.assert PAINT_MAP + MAP_SIZE / 2 <= USER_BORDER_MAP, error, "drawing map overlaps border"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
@@ -385,6 +404,8 @@ palette_ready:
     jsr set_mask_display
     ldx transfer_dest
     bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
+    jsr publish_paint
+    bcs controller            ; A map clear takes this frame's DMA budget.
     lda editor_dirty
     beq editor_ready
     jsr draw_palette_editor
@@ -593,6 +614,7 @@ interrupt:
 .include "audio.asm"
 .include "menu.asm"
 .include "palette_editor.asm"
+.include "paint.asm"
 .include "user_border.asm"
 .include "wram_commands.asm"
 .include "cartridge_abi.asm"

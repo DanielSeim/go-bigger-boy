@@ -746,6 +746,28 @@ moved down and back up, applied a palette by clicking, closed the panel and
 matched the full expected game image. Separate settings and two/four-player
 multitap checks also passed on both models.
 
+## Drawing overlay
+
+Open Settings, select the Border row, and press Y. The game continues beneath
+an original 32×28 tile drawing surface. D-pad or mouse motion moves the cursor.
+A or left click paints. Y cycles through twelve colors, X undoes the last
+edited cell, Select clears the drawing, and Start permits drawing over the
+game viewport. A mouse right click erases the selected cell. B or the settings
+chord returns to gameplay with the drawing visible. Selecting a game or system
+border hides the drawing until the drawing surface is reopened. Reset clears
+it. This first drawing surface uses single-tile marks. Freehand strokes,
+brush sizes and the original eraser preview remain open.
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/paint-v1 sgb2 build-sgb-portable/paint-bsnes --paint
+```
+
+In bsnes both profiles passed two color choices, undo, border-only clipping,
+drawing over the game, hiding and recovering the cursor, clearing and reset.
+The palette editor, normal mouse settings navigation and cartridge border
+transfer checks also passed on both profiles.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and

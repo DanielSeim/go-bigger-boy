@@ -385,6 +385,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='test the palette editor still preview and resume')
         selection.add_argument('--mouse', action='store_const', const='mouse',
                                dest='witness', help='drive the settings panel with a port-2 SNES mouse')
+        selection.add_argument('--paint', action='store_const', const='paint',
+                               dest='witness', help='exercise drawing, restriction, undo and clear')
     parser.set_defaults(witness='viewport')
 
 
@@ -764,6 +766,53 @@ def exercise_mouse(harness, output, boot_model):
     return observed
 
 
+def exercise_paint(harness, output, boot_model):
+    observed = {}
+    cells = ((4, 3), (6, 5))
+
+    def observe(name, keys=(), frames=24):
+        def verify(rgb):
+            offsets = [((y * 8 + 4) * WIDTH + x * 8 + 4) * 3 for x, y in cells]
+            observed[name] = [tuple(rgb[offset:offset + 3]) for offset in offsets]
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+
+    def key(name, *keys):
+        observe(f'{name}-pressed', keys)
+        observe(name)
+
+    observe('cold', frames=150)
+    key('menu', 'l', 'r')
+    key('border', 'down')
+    key('open-paint', 'y')
+    key('red', 'a')
+    key('step-right', 'right')
+    key('undo', 'x')
+    key('second-color', 'y')
+    key('step-left', 'left')
+    key('green', 'a')
+    key('move-towards-game', 'right', 'down')
+    key('enter-game', 'right', 'down')
+    key('restricted', 'a')
+    key('allow-game', 'start')
+    key('draw-over-game', 'a')
+    key('close', 'b')
+    key('reopen-menu', 'l', 'r')
+    key('reopen-paint', 'y')
+    key('clear', 'select')
+    key('close-cleared', 'b')
+    harness.core.retro_reset()
+    observe('reset', frames=150)
+    white, initial = observed['cold']
+    if (observed['step-right'][0] != (255, 0, 0) or observed['undo'][0] != white
+            or observed['move-towards-game'][0] != (0, 255, 0)
+            or observed['restricted'][1] != initial
+            or observed['close'] != [(0, 255, 0), (0, 255, 0)]
+            or observed['close-cleared'] != [white, initial]
+            or observed['reset'] != [white, initial]):
+        raise ValueError(f'paint observations differ from authored tile and viewport colors: {observed}')
+    return observed
+
+
 def exercise_attraction(harness, output, boot_model):
     results = {}
 
@@ -997,7 +1046,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio',
-                   'palette-still': 'lcd', 'mouse': 'viewport'}.get(witness, witness)
+                   'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
@@ -1041,6 +1090,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_mouse(harness, output, boot_model)
+            elif args.witness == 'paint':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint(harness, output, boot_model)
             elif args.witness == 'attraction':
                 multiplayer_steps = []
                 audio_results = {}
