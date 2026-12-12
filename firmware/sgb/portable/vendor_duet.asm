@@ -9,9 +9,23 @@ vendor_duet_begin:
     mov $98, #$00             ; First track gate in score ticks
     mov $9A, #$00             ; Voice register offset
     mov $9B, #$00             ; Notes ready to start
+    jmp vendor_single_start
+
+vendor_select_tracks:
+    mov $9A, #$00             ; Voice register offset
+    mov $9E, #$04             ; Hardware key mask for a single track
+    mov a, $9C
+    or a, $9D
+    beq vendor_single_start
     mov a, $24
     or a, $25
-    beq vendor_bad
+    bne vendor_duet_begin
+    mov $9A, #$10
+    mov $9E, #$08
+    mov a, $9C
+    mov $24, a
+    mov a, $9D
+    mov $25, a
     jmp vendor_single_start
 
 vendor_duet_note:
@@ -84,9 +98,17 @@ vendor_single_keyon:
     mov $f2, #$5c
     mov $f3, #$00
     mov $f2, #$4c
-    mov $f3, #$04
+    mov a, $9E
+    mov $f3, a
     call vendor_count_note
     jmp vendor_wait
+
+vendor_echo_mask:
+    mov $37, a
+    mov a, $96
+    or a, $9E
+    and a, $37
+    ret
 
 vendor_duet_start_both:
     mov a, $4F

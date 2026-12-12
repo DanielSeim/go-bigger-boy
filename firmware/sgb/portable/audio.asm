@@ -7,6 +7,8 @@ boot_audio:
     stz audio_token
     stz audio_version
     stz sound_transfer_ready
+    stz pending_sound
+    stz vendor_ready_budget
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
@@ -74,14 +76,25 @@ known_audio_driver:
     jmp audio_offline
 audio_armed:
     stz audio_token
+    stz vendor_ready_budget
     lda #1
     sta audio_state
-    rts
+    lda pending_sound
+    beq sound_done
+    stz pending_sound
+    jmp receive_sound
 
 receive_sound:
     lda audio_state
     cmp #1
+    beq validate_sound_command
+    cmp #2                    ; A known upload may still be starting.
     bne sound_done
+    lda vendor_ready_budget    ; An ordinary executable may own the audio ports.
+    beq sound_done
+    inc pending_sound
+    rts
+validate_sound_command:
     lda packet+1
     cmp #$80
     beq check_effect_b
@@ -110,12 +123,13 @@ resident_sound_request:
     beq resident_score_check
     lda packet+4
     cmp #2
-    bcs sound_done
+    bcs unknown_resident_sound
     bra stage_sound
 resident_score_check:
     lda packet+4
     cmp #3
     bcc stage_sound
+unknown_resident_sound:
     rts
 stage_sound:
     sta APU2
@@ -146,6 +160,8 @@ send_audio_token:
     bra wait_audio_echo
 audio_offline:
     stz audio_state
+    stz pending_sound
+    stz vendor_ready_budget
     rts
 
 wait_audio_ipl:

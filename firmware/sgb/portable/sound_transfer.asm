@@ -78,6 +78,9 @@ finish_sound_upload:
     beq finish_ordinary_upload
     jsr finish_vendor_transfer
     bcc lose_sound_driver
+    ; Bound the post-IPL handshake, including SPC-side asset validation.
+    lda #8
+    sta vendor_ready_budget
     bra complete_sound_upload
 finish_ordinary_upload:
     stz APU1

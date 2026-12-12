@@ -375,7 +375,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
         selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects',
                                                           'calls', 'duet', 'duet-rest-0',
-                                                          'duet-rest-4', 'duet-rest-8'),
+                                                          'duet-rest-4', 'duet-rest-8',
+                                                          'solo-2', 'solo-3'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')

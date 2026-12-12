@@ -114,8 +114,12 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    bra vendor_table_next\nvendor_peer_channel:\n'
                          '    mov a, $43\n    mov $9c, a\n    mov a, $44\n    mov $9d, a\nvendor_table_next:\n')
         source = replace(source, '    bne vendor_table\n    mov a, $24\n',
-                         '    bne vendor_table\n    mov a, $9c\n    or a, $9d\n'
-                         '    bne vendor_duet_begin\nvendor_single_start:\n    mov a, $24\n')
+                         '    bne vendor_table\n    jmp vendor_select_tracks\n'
+                         'vendor_single_start:\n    mov a, $24\n')
+        source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
+                         '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
+        source = replace(source, '    and a, #$04\n    mov $37, a\n',
+                         '    call vendor_echo_mask\n    mov $37, a\n')
         source = replace(source, '    mov $f2, #$5c\n    mov $f3, #$04\n    ; Hold across',
                          '    mov $f2, #$5c\n    mov $f3, #$0c\n    ; Hold across')
         source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
@@ -128,7 +132,9 @@ def build_payload(*, selection_wait=False, portable=False):
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
                        '    mov a, $96\n    bne vendor_duet_setup_note\n    mov $f2, #$5c\n'
-                       '    mov $f3, #$04\nvendor_duet_setup_note:\n    mov a, $42\n')
+                       '    mov a, $9e\n    mov $f3, a\nvendor_duet_setup_note:\n    mov a, $42\n')
+        body = replace(body, 'vendor_gate_off:\n    mov $f2, #$5c\n    mov $f3, #$04\n',
+                       'vendor_gate_off:\n    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$00\n    mov $f2, #$4c\n'
                        '    mov $f3, #$04\n    inc $d7\n    mov a, $d7\n    bne vendor_wait\n'
                        '    inc $d8\n    bra vendor_wait\n',

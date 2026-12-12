@@ -119,6 +119,8 @@ vendor_new_end = $03AB         ; Word.
 paint_previous_cell = $03AD
 menu_secondary_edges = $03AE  ; Word. Newly pressed SNES port-2 buttons.
 menu_last_secondary = $03B0   ; Word. Latest port-2 latch.
+pending_sound = $03B2         ; One ordered SOUND packet waiting for our SPC boot.
+vendor_ready_budget = $03B3   ; SNES VBlanks remaining for the SPC handshake.
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT
 MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
@@ -407,6 +409,12 @@ vblank:
     jmp poll
 begin_vblank:
     inc in_vblank
+    lda vendor_ready_budget
+    beq check_palette_dirty
+    dec vendor_ready_budget
+    bne check_palette_dirty
+    jsr audio_offline
+check_palette_dirty:
     lda palette_dirty
     beq palette_ready
     jsr apply_palettes

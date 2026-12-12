@@ -3,6 +3,7 @@
 
 receive_packet:
     lda sound_transfer_ready
+    ora pending_sound
     bne packet_receiver_busy
     lda attribute_pending
     beq check_packet_ready

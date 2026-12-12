@@ -16,6 +16,7 @@ from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import build as build_vendor_fixture
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture
 from build_sgb_phrase_fixture import build as build_phrase_fixture
+from build_sgb_sparse_fixture import build as build_sparse_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
@@ -152,6 +153,8 @@ def build(tools):
         files['uploaded-music-duet.gb'] = build_phrase_fixture('short-first')
         for mask in (0, 4, 8):
             files[f'uploaded-music-duet-rest-{mask}.gb'] = build_phrase_fixture(first_note_mask=mask)
+        for voice in (2, 3):
+            files[f'uploaded-music-solo-{voice}.gb'] = build_sparse_fixture(case=f'solo-{voice}')
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)

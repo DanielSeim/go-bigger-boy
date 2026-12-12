@@ -41,6 +41,7 @@ The builder creates a fresh directory with these files.
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
 | `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
 | `uploaded-music-duet*.gb` | Owned two-track scores covering notes, rests and the first-ending-track rule |
+| `uploaded-music-solo-*.gb` | Owned scores for either solo channel, inherited timing and finite calls |
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
@@ -140,7 +141,7 @@ using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
-boot trailers and SHA-256 inventory before running the 34 owned witnesses per
+boot trailers and SHA-256 inventory before running the 36 owned witnesses per
 board. Each witness gets a separate report or a failure log.
 
 ```sh
@@ -587,6 +588,29 @@ python3 scripts/check_sgb_portable_duet.py \
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/duet-rest-final sgb2 build-sgb-portable/duet-rest-bsnes \
   --uploaded-music duet-rest-0
+```
+
+The loader also preserves a `SOUND` packet that arrives while its own SPC
+program is starting. Packet reception leaves the command intact until the
+driver publishes readiness, then dispatches it in order. The handshake has an
+eight-VBlank deadline. On timeout, command reception resumes and a
+subsequent upload can recover audio. This bound applies to the host's own
+vendor-format loader and does not claim ownership of arbitrary uploaded SPC code.
+
+The existing [sparse-score reference fixtures](sgb-native-score-sparse.md)
+provide solo streams for channels 2 and 3. Both retain their corresponding
+physical DSP masks, note timings and three call repetitions. The fixture
+also exercises early command delivery after a 2 KiB score upload. The preceding
+build drops the first command before mailbox readiness. With deferred delivery
+and channel-3 routing, the same command sequence produces eight correct
+key-on masks on each board and channel. Relative note spacing stays within
+the fixture's original 84,000–92,000 SPC cycle interval. Fallback pitches for
+notes 26 and 36 are 1199/2136 in this driver and 1200/2140 in the reference.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/solo-ready-final \
+  build-sgb-portable/solo-observations --solo
 ```
 
 ## Settings panel

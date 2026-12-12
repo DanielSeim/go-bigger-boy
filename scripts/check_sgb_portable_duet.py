@@ -30,7 +30,7 @@ def observe(path):
     return events
 
 
-def verify(events, first_mask):
+def verify_phrase(events, first_mask):
     expected = [(12, {2: 2136, 3: 2136})]
     if first_mask:
         expected.insert(0, (first_mask, {voice: pitch for voice, pitch in PITCHES.items()
@@ -41,24 +41,37 @@ def verify(events, first_mask):
         raise ValueError(f'wrong elapsed time between the two patterns: {events}')
 
 
+def verify_solo(events, voice):
+    pitches = (1068, 1132, 1199, 1132, 1199, 1132, 1199, 2136)
+    if [(mask, voices) for _, mask, voices in events] != [
+            (1 << voice, {voice: pitch}) for pitch in pitches]:
+        raise ValueError(f'wrong voice or finite call sequence: {events}')
+    if any(not 84000 <= after[0] - before[0] <= 92000 for before, after in zip(events, events[1:])):
+        raise ValueError(f'wrong elapsed time between solo notes: {events}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
     parser.add_argument('suite', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--firmware', type=Path, help='compare with other portable binaries')
+    parser.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
+    witnesses = [(f'uploaded-music-solo-{voice}.gb', lambda events, voice=voice: verify_solo(events, voice))
+                 for voice in (2, 3)] if args.solo else [
+        ('uploaded-music-duet.gb' if mask == 12 else f'uploaded-music-duet-rest-{mask}.gb',
+         lambda events, mask=mask: verify_phrase(events, mask)) for mask in NOTE_MASKS]
     for model in ('sgb1', 'sgb2'):
         program = firmware / f'{model}.program.rom'
-        for mask in NOTE_MASKS:
-            rom = args.suite / ('uploaded-music-duet.gb' if mask == 12 else
-                                f'uploaded-music-duet-rest-{mask}.gb')
-            name = f'{model}-{mask}'
+        for cartridge, verify in witnesses:
+            rom = args.suite / cartridge
+            name = f'{model}-{rom.stem.removeprefix("uploaded-music-")}'
             output = args.output / f'{name}.csv'
             command = [str(args.trace), str(program), str(firmware / 'spc700.rom'),
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
@@ -75,14 +88,15 @@ def main():
             report[name] = {'keyons': events, 'sha256': {
                 path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (rom, program)}}
             try:
-                verify(events, mask)
+                verify(events)
             except ValueError as error:
                 failures.append(f'{name}: {error}')
     result = {'runs': report, 'failures': failures}
     (args.output / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     for failure in failures:
         print(failure)
-    print(f'{len(NOTE_MASKS) * 2 - len(failures)}/{len(NOTE_MASKS) * 2} cases passed')
+    total = len(witnesses) * 2
+    print(f'{total - len(failures)}/{total} cases passed')
     return bool(failures)
 
 
