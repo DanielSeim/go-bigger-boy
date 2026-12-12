@@ -9,8 +9,9 @@ functions with independently authored assets.
 The first milestone runs an owned cartridge from a cold start, displays a
 centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
 buttons from SNES controller 1. The current program also receives ICD2 packets
-and executes palette, tile attribute and screen-mask commands. The source
-lives in [`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing
+and executes direct and stored palette and tile attribute commands along
+with screen-mask commands. The source lives in
+[`firmware/sgb/portable/`](../firmware/sgb/portable/). The existing
 GBB audio prototype and frontend firmware selection retain their established
 behavior.
 
@@ -20,8 +21,8 @@ Install Python 3, cc65 (`ca65`, `ld65`), and RGBDS (`rgbasm`, `rgblink`). The
 first qualification used Ubuntu's cc65 `2.19-2build1` and RGBDS `1.0.1`.
 
 ```sh
-python3 scripts/build_sgb_portable.py build-sgb-portable/palette-transfers
-(cd build-sgb-portable/palette-transfers && sha256sum -c SHA256SUMS)
+python3 scripts/build_sgb_portable.py build-sgb-portable/attribute-files-check
+(cd build-sgb-portable/attribute-files-check && sha256sum -c SHA256SUMS)
 ```
 
 The builder creates a fresh directory with these files.
@@ -36,6 +37,7 @@ The builder creates a fresh directory with these files.
 | `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
+| `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
 The program headers carry the SGB cartridge type, separate board identifiers,
@@ -54,8 +56,8 @@ Eight tiles below it respond to Right, Left, Up, Down, A, B, Select, and Start.
 
 ```sh
 ares --system 'Super Famicom' --no-file-prompt \
-  build-sgb-portable/palette-transfers/sgb2.sfc \
-  build-sgb-portable/palette-transfers/viewport.gb
+  build-sgb-portable/attribute-files-check/sgb2.sfc \
+  build-sgb-portable/attribute-files-check/viewport.gb
 ```
 
 Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
@@ -84,7 +86,7 @@ the four grayscale levels to shade indices. bsnes also resets the subsystem
 and compares the complete cold picture again.
 
 ```sh
-suite=build-sgb-portable/palette-transfers
+suite=build-sgb-portable/attribute-files-check
 for model in sgb1 sgb2; do
   python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
     "$suite" "$model" "build-sgb-portable/bsnes-$model"
@@ -234,9 +236,9 @@ still needs independent qualification.
 
 `PAL_SET` selects four of the 512 stored palettes by nine-bit index. The first
 selected palette supplies the shared backdrop. Colors are published during
-VBlank. Bit 6 can cancel the mask. The optional attribute-file flag awaits the
-attribute-file commands. A reset invalidates the stored palettes, and
-`PAL_SET` before a completed upload leaves the current display alone.
+VBlank. Bit 6 can cancel the mask. Bit 7 requests a stored attribute file.
+A reset invalidates the stored palettes, and `PAL_SET` before a completed
+palette upload leaves the current display alone.
 See the [palette command formats](https://eldred.fr/pandocs/SGB_Command_Palettes.html).
 
 Add `--transfers` to each emulator checker and use a fresh output directory.
@@ -260,20 +262,55 @@ IPL retained their prior hashes.
 | `sgb2.sfc` | `db07f51fcde817c08699463757469a8c9f5caa58bc4f6b6067aef865c5ea690c` |
 | `palette-transfer.gb` | `171c5d05d7519132350bf828a094e84badf5dcd5f5f7edf551c5ba2f7e0f78d8` |
 
+## Stored attribute files
+
+`ATTR_TRN` uses the 4 KiB screen reader and has a separate WRAM destination.
+Each of the 45 stored files occupies 90 bytes, with five packed bytes per
+viewport row. The remaining 46 transfer bytes do not belong to any file.
+Completing an upload leaves the visible tile attributes alone until the game
+selects a stored file. Reset invalidates the store. [Attribute file formats](https://eldred.fr/pandocs/SGB_Command_Attribute.html#sgb-command-15--attr_trn).
+
+`ATTR_SET` replaces the 360 tile palette assignments and can cancel the mask.
+The low six bits select the file, with valid indices from 0 to 44. An
+unavailable or out-of-range file leaves the tile attributes as they were.
+`PAL_SET` can apply the same file along with the four selected palettes.
+The host processes those changes together before publishing the palette and
+tilemap in the next VBlank.
+
+Add `--attribute-files` to each emulator checker and use a new output
+directory. The fixture checks selection before upload, transfer under a freeze
+without changing the visible tilemap, files 0 and 44, rejection of index 45
+and an invalid packet count, mask cancellation, replacement under a black
+mask, and preservation of the map when `PAL_SET` selects only palettes.
+The bsnes checker also tries selecting a file after reset and before
+re-uploading it.
+
+The previous firmware failed at the first selection of file 44. Pixel
+`(48,40)` stayed red where the stored file called for yellow on SGB1 in
+bsnes. The updated images passed all 20 combinations of emulator, model and
+fixture, and all eight selected GBB firmware tests passed. Two builds
+reproduced all twelve binaries byte for byte. The previous fixtures, boot
+images and IPL retained their prior hashes.
+
+| File | SHA-256 |
+| --- | --- |
+| `sgb1.sfc` | `736c3583867b85a1f69084f5d74de64f5a40a2a3515bcbe39254716a5e0e025c` |
+| `sgb2.sfc` | `7476687fb37ae3d99002cf59962b23189c329b14a3ac71a361c11217730224ef` |
+| `attribute-files.gb` | `c476a5ad23ac905c24ec8d3511f2c1a7e7d1c6cf980ae6acf683ff1bcc7d21f4` |
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
 reacquires the next row zero.
 Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
 titles and save-state behavior remain unqualified. The host currently covers
-one controller, direct display commands and stored palettes. Menus, cartridge
-validation, attribute-file and border transfers, multiplayer, audio, link
+one controller, direct display commands, stored palettes and attribute files.
+Menus, cartridge validation, border transfers, multiplayer, audio, link
 features and executable transfers remain to be implemented or verified.
 
-The next step is to reuse the screen reader for `ATTR_TRN` and apply the
-stored maps through `ATTR_SET` and the attribute-file flag of `PAL_SET`.
-Then use the reader for border transfers. Follow with original menus and
-controller routing, then integrate the original SPC payload and expand
-the audio and executable-transfer contracts. The full
+The next step is to reuse the screen reader for `CHR_TRN` and `PCT_TRN`
+to display game-supplied borders. Follow with original menus and controller
+routing, then integrate the original SPC payload and expand the audio and
+executable-transfer contracts. The full
 compatibility target remains both models with command, title and lifecycle
 coverage through the external emulators.

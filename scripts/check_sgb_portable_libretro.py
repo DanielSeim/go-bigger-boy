@@ -17,8 +17,11 @@ ATTR_STEPS = ('palette-pairs', 'vertical-split', 'horizontal-split', 'lines',
               'blocks', 'row-major-360', 'column-major', 'invalid-counts')
 TRANSFER_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-while-frozen',
                   'cancel-freeze', 'black-transfer', 'set-replacement', 'unmasked-transfer')
+ATTRIBUTE_FILE_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-last-file',
+                        'reject-invalid-files', 'set-first-file', 'replace-and-apply', 'palettes-only')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
-                'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb'}
+                'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
+                'attribute-files': 'attribute-files.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -195,6 +198,29 @@ def verify_tile_palettes(rgb, boot_model, step, palettes, grid, *, changed=False
     verify_rgb(rgb, expected, step)
 
 
+def verify_attribute_file_frame(rgb, boot_model, step):
+    if step == 'before-transfer':
+        verify_picture(rgb, boot_model, witness='attribute-files')
+        return
+    default_palettes = ('wrgb', 'wgbr', 'wycm', 'wmyc')
+    palettes = default_palettes
+    changed = False
+    if step in ('setup-freeze', 'first-transfer'):
+        rows = ('0' * 20,)
+    elif step in ('set-last-file', 'reject-invalid-files'):
+        rows = ('22110123000033331032', '01231111222203213210')
+    elif step == 'set-first-file':
+        rows = ('01233210032110322103',)
+        changed = True
+    else:
+        rows = ('32103333111122220123',)
+        changed = True
+        if step == 'replace-and-apply':
+            palettes = ('ymyc', 'yycm', 'ygbr', 'yrgb')
+    grid = [tuple(map(int, rows[row % len(rows)])) for row in range(18)]
+    verify_tile_palettes(rgb, boot_model, step, palettes, grid, changed=changed)
+
+
 def verify_rgb(rgb, expected, step):
     if len(rgb) != len(expected):
         raise ValueError(f'{step}: unexpected RGB framebuffer size')
@@ -207,6 +233,9 @@ def verify_rgb(rgb, expected, step):
 
 
 def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None):
+    if witness == 'attribute-files' and step:
+        verify_attribute_file_frame(rgb, boot_model, step)
+        return
     if witness == 'transfers' and step:
         verify_transfer_frame(rgb, boot_model, step)
         return
@@ -229,6 +258,8 @@ def add_witness_options(parser):
                            help='run the direct attribute command witness')
     selection.add_argument('--transfers', action='store_const', const='transfers', dest='witness',
                            help='run the palette transfer witness')
+    selection.add_argument('--attribute-files', action='store_const', const='attribute-files',
+                           dest='witness', help='run the attribute file transfer witness')
     parser.set_defaults(witness='viewport')
 
 
@@ -237,6 +268,8 @@ def witness_steps(witness):
         return zip(BUTTONS, ATTR_STEPS)
     if witness == 'transfers':
         return zip(BUTTONS, TRANSFER_STEPS)
+    if witness == 'attribute-files':
+        return zip(BUTTONS, ATTRIBUTE_FILE_STEPS)
     return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 
@@ -356,7 +389,7 @@ def main():
         try:
             harness.exercise(output, boot_model, 'cold', 150, witness=args.witness)
             for button, step in witness_steps(args.witness):
-                pressed_frames = 60 if args.witness in ('attributes', 'transfers') else 32
+                pressed_frames = 60 if args.witness in ('attributes', 'transfers', 'attribute-files') else 32
                 harness.exercise(output, boot_model, button, pressed_frames, button,
                                  witness=args.witness, step=step)
                 harness.exercise(output, boot_model, f'{button}-released', 20,
@@ -365,6 +398,9 @@ def main():
             harness.exercise(output, boot_model, 'reset', 150, witness=args.witness)
             if args.witness == 'transfers':
                 harness.exercise(output, boot_model, 'reset-palette-set', 60, 'right',
+                                 witness=args.witness, step='before-transfer')
+            elif args.witness == 'attribute-files':
+                harness.exercise(output, boot_model, 'reset-attribute-set', 60, 'right',
                                  witness=args.witness, step='before-transfer')
         finally:
             harness.core.retro_unload_game()

@@ -41,6 +41,7 @@ dispatch_command:
     bcc single_packet
     cmp #$40
     bcs single_packet
+queue_attribute_command:
     lda #1
     sta attribute_pending
     rts
@@ -51,11 +52,20 @@ single_packet:
     cmp #$B9                  ; MASK_EN
     beq receive_mask
     cmp #$59                  ; PAL_TRN
-    bne check_palette_set
+    bne check_attribute_transfer
     jmp receive_palette_transfer
+check_attribute_transfer:
+    cmp #$A9                  ; ATTR_TRN
+    bne check_attribute_set
+    jmp receive_attribute_transfer
+check_attribute_set:
+    cmp #$B1                  ; ATTR_SET
+    beq queue_attribute_command
 check_palette_set:
     cmp #$51                  ; PAL_SET
     bne check_palette_pair
+    lda packet+9
+    bmi queue_attribute_command
     jmp receive_palette_set
 check_palette_pair:
     cmp #$20                  ; PAL01, PAL23, PAL03, PAL12

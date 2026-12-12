@@ -6,14 +6,23 @@
 receive_palette_transfer:
     stz system_palettes_valid
     ldx #SYSTEM_PALETTES
+    bra start_screen_transfer
+receive_attribute_transfer:
+    stz attribute_files_valid
+    ldx #ATTRIBUTE_FILES
 start_screen_transfer:
     stx transfer_dest
     jmp restart_capture
 
 finish_screen_transfer:
     cpy #SYSTEM_PALETTES
-    bne clear_screen_transfer
+    bne finish_attribute_transfer
     inc system_palettes_valid
+    bra clear_screen_transfer
+finish_attribute_transfer:
+    cpy #ATTRIBUTE_FILES
+    bne clear_screen_transfer
+    inc attribute_files_valid
 clear_screen_transfer:
     stz transfer_dest
     stz transfer_dest+1
@@ -65,6 +74,10 @@ stored_color_zero:
     lda #1
     sta palette_dirty
     lda packet+9
+    bpl palette_set_mask
+    jsr apply_attribute_file
+    lda packet+9
+palette_set_mask:
     and #$40
     beq palette_set_done
     lda #0

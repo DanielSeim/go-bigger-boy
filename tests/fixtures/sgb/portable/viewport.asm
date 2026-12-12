@@ -117,6 +117,9 @@ ENDC
 IF DEF(GBB_TRANSFER_WITNESS)
     INCLUDE "palette_transfer.asm"
 ENDC
+IF DEF(GBB_ATTRIBUTE_FILE_WITNESS)
+    INCLUDE "attribute_files.asm"
+ENDC
 
 tiles:
     ds 16, 0

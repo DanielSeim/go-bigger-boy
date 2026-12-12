@@ -1,8 +1,18 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Direct Game Boy viewport attribute commands. A8, X/Y16 at entry/exit.
+; Game Boy viewport attribute commands. A8, X/Y16 at entry/exit.
 .segment "CODE"
 receive_attributes:
     lda packet
+    cmp #$B1
+    bne check_palette_attributes
+    jsr receive_attribute_set
+    bra attributes_received
+check_palette_attributes:
+    cmp #$51
+    bne direct_attributes
+    jsr receive_palette_set
+    bra attributes_received
+direct_attributes:
     and #$F8
     cmp #$20
     bne check_attr_lin
@@ -401,6 +411,82 @@ bad_char_count:
 end_chars:
     rts
 
+receive_attribute_set:
+    lda packet+1
+    jsr apply_attribute_file
+    lda packet+1
+    and #$40
+    beq attribute_set_done
+    lda #0
+    jmp set_mask_mode
+attribute_set_done:
+    rts
+
+; A is the command flags byte. X walks the packed source, Y the tilemap.
+apply_attribute_file:
+    and #$3F
+    cmp #ATTRIBUTE_FILE_COUNT
+    bcs invalid_attribute_file
+    sta attr_source
+    lda attribute_files_valid
+    beq invalid_attribute_file
+    rep #$20
+.a16
+    lda attr_source
+    and #$00FF
+    asl a
+    tax
+    lda attribute_file_offsets,x
+    tax
+    sep #$20
+.a8
+    ldy #2 * (5 * 32 + 6)
+    lda #ROWS
+    sta attr_y
+attribute_file_row:
+    lda #ATTRIBUTE_ROW_BYTES
+    sta attr_groups
+attribute_file_group:
+    lda f:$7E0000+ATTRIBUTE_FILES,x
+    sta attr_bits
+    inx
+    lda #4
+    sta attr_x
+attribute_file_cell:
+    lda attr_bits
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    and #$0C
+    sta attr_value
+    lda MAP_COPY+1,y
+    and #$F3
+    ora attr_value
+    sta MAP_COPY+1,y
+    asl attr_bits
+    asl attr_bits
+    iny
+    iny
+    dec attr_x
+    bne attribute_file_cell
+    dec attr_groups
+    bne attribute_file_group
+    rep #$20
+.a16
+    tya
+    clc
+    adc #2 * (32 - COLS)
+    tay
+    sep #$20
+.a8
+    dec attr_y
+    bne attribute_file_row
+    lda #1
+    sta attributes_dirty
+invalid_attribute_file:
+    rts
+
 ; Return the WRAM map offset in X without touching the command cursor in Y.
 map_position:
     rep #$20
@@ -449,4 +535,8 @@ publish_attributes:
 map_rows:
     .repeat ROWS, row
         .word 2 * ((row + 5) * 32 + 6)
+    .endrepeat
+attribute_file_offsets:
+    .repeat ATTRIBUTE_FILE_COUNT, file
+        .word file * ATTRIBUTE_FILE_SIZE
     .endrepeat

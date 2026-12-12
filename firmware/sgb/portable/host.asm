@@ -54,6 +54,10 @@ HALF_FRAME = FRAME_SIZE / 2
 TRANSFER_SIZE = $1000
 TRANSFER_ROWS = (TRANSFER_SIZE + ROW_BYTES - 1) / ROW_BYTES
 SYSTEM_PALETTES = $4000        ; Bank $7E, 512 palettes of four RGB555 words
+ATTRIBUTE_FILES = $5000        ; Bank $7E, 45 packed attribute maps
+ATTRIBUTE_FILE_COUNT = 45
+ATTRIBUTE_ROW_BYTES = COLS / 4
+ATTRIBUTE_FILE_SIZE = ROWS * ATTRIBUTE_ROW_BYTES
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
@@ -79,6 +83,7 @@ packet       = $20             ; Up to seven 16-byte ICD2 packets
 palettes     = $A0             ; Four little-endian RGB555 palettes
 transfer_dest = $C0            ; Word. Zero when no screen transfer is armed.
 system_palettes_valid = $C2
+attribute_files_valid = $C3
 
 attr_x       = $10
 attr_y       = $11
@@ -96,7 +101,10 @@ attr_value   = $1E              ; Palette bits in the high byte of a BG1 map ent
 attribute_pending = $1F
 
 .assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
-.assert SYSTEM_PALETTES + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
+.assert SYSTEM_PALETTES + TRANSFER_SIZE <= ATTRIBUTE_FILES, error, "screen transfer banks overlap"
+.assert ATTRIBUTE_FILES + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
+.assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
+.assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps stack space"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BLACK_MAP, error, "VRAM tile layout overlaps map"
@@ -133,6 +141,7 @@ reset:
     stz transfer_dest
     stz transfer_dest+1
     stz system_palettes_valid
+    stz attribute_files_valid
     lda #SECOND_BASE
     sta tile_base
     lda #ROWS
