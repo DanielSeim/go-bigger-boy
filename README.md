@@ -96,6 +96,8 @@ Known limitations:
   for firmware playback; the SNES program ROM remains caller-owned.
   The opt-in desktop firmware host adds experimental SNES audio, but full SNES graphics/menu
   rendering and unresolved boot/fade/handshake accuracy remain limitations.
+  The separately built [portable SGB1 and SGB2 program images](docs/sgb-portable-firmware.md)
+  run in compatible SNES emulators and have their own compatibility coverage.
 - Firmware playback and voxel performance are not universal 60 FPS guarantees.
   The latest clocked-ICD host benchmark failed the existing headroom gate;
   historical device results do not qualify that newer path. See the

@@ -103,6 +103,14 @@ The ares check uses Pillow, `xvfb-run`, and `xdotool`. It binds keys A–H
 using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
+The single-command Libretro qualification checks the manifest, raw LoROMs,
+boot trailers and SHA-256 inventory before running the 29 owned witnesses per
+board. Each witness gets a separate report or a failure log.
+
+```sh
+python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/vendor-duet-v6 build-sgb-portable/qualification --jobs 4
+```
 
 ## Direct palette and mask commands
 
@@ -492,6 +500,12 @@ the effect stopped. Multichannel phrase
 scheduling, full song control, instrument coverage and soundtrack-wide
 validation remain open.
 
+```sh
+python3 scripts/check_sgb_portable_gbb.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/vendor-duet-v6 \
+  build-sgb-portable/gbb-uploaded-effects --uploaded-effects
+```
+
 The portable SPC parser now follows finite `EF` calls and returns to the
 caller after the requested number of executions. Duration and articulation
 stay live across repeats and return. The parser rejects nested calls and
@@ -839,17 +853,15 @@ transfer checks also passed on both profiles.
 
 ## Remaining work
 
-The viewport may skip Game Boy frames while it transfers a complete image and
-reacquires the next row zero.
-Frame throughput, native SGB hardware, PAL and broad
-commercial title coverage still need qualification. The host currently covers
-up to four controllers, direct display commands, stored palettes and
-attribute files, game-supplied borders, resident sound, SPC transfers and
-basic settings, RAM transfers and cartridge execution. Advanced menu
-functions, the remaining audio behavior and assets,
-link features and OBJ transfers remain to be implemented or verified.
+| Area | Remaining work |
+| --- | --- |
+| Game audio | General multichannel scheduling and song controls, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
+| Menu | Interoperable custom-palette passwords, freehand drawing and brush sizes, and the original range of redraw and input behavior. |
+| Cartridge video | Frame throughput during viewport DMA, legacy object transfers by firmware revision, and broader cartridge takeover testing. Public sources describe differences between retail and prototype object commands. |
+| Platform | PAL timing, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
-The next step is the remaining display and system commands, alongside the
-menu and audio features. The full
-compatibility target remains both models with command, title and lifecycle
-coverage through the external emulators.
+The viewport can omit Game Boy frames between presentation updates while it
+finishes a complete transfer and reacquires row zero. The bounded GBB host can
+exercise CPU, audio, ICD and DMA behavior independently of external SNES cores.
+Its visual adapter uses the GBB scene and has no SNES video renderer.
+[Legacy command behavior](https://eldred.fr/pandocs/SGB_Command_Prototype.html).

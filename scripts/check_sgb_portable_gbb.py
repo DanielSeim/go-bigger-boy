@@ -3,11 +3,13 @@
 """Exercise portable firmware with the bounded GBB diagnostic host."""
 
 import argparse
+from array import array
 import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import wave
 
 
@@ -20,6 +22,24 @@ WRAM_EVENTS = [
 ]
 
 
+def measure_effects_during_music(wav, log, model):
+    landmarks = [(int(sample), bytes.fromhex(packet)) for sample, packet in re.findall(
+        r'host SOUND delivery.*?PCM_sample=(\d+) packet= ([0-9A-Fa-f ]+)', log)]
+    expected = ('41 00 00 00 01', '41 80 19 00 00', '41 00 00 00 80', '41 80 80 00 00')
+    if [packet[:5] for _, packet in landmarks] != [bytes.fromhex(value) for value in expected]:
+        raise ValueError(f'{model}: missing ordered music/effect start and stop')
+    samples = array('h')
+    samples.frombytes(wav.readframes(wav.getnframes()))
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    starts = [index for index, _ in landmarks]
+    peaks = [max(map(abs, samples[(first + 256) * 2:last * 2]), default=0)
+             for first, last in zip(starts, starts[1:] + [len(samples) // 2])]
+    if not (peaks[0] >= 100 and peaks[1] > peaks[0] and peaks[2] >= 100 and peaks[3] <= 8):
+        raise ValueError(f'{model}: incorrect music/effect overlap or stop: {peaks}')
+    return {'event_stereo_frames': starts, 'window_peaks': peaks}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path, help='gameboy_snes_65c816_apu_trace executable')
@@ -29,11 +49,18 @@ def main():
     selection.add_argument('--wram', action='store_true', help='exercise cartridge code and check WRAM markers')
     selection.add_argument('--extended-effects', action='store_true',
                            help='play A30 and B19 simultaneously')
+    selection.add_argument('--uploaded-effects', action='store_true',
+                           help='check music and effect onset, overlap and independent stops')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     button = 'start' if args.extended_effects else 'right'
     events = WRAM_EVENTS if args.wram else [(30, button), (58, 'none')]
     witness = 'wram-commands.gb' if args.wram else 'all-effects.gb' if args.extended_effects else 'audio-commands.gb'
+    instruction_limit = '3100000' if args.wram else '1150000'
+    if args.uploaded_effects:
+        witness = 'uploaded-music-effects.gb'
+        events = [(0, 'none')]
+        instruction_limit = '2400000'
     held = args.output / 'input.txt'
     held.write_text('GBB SGB input v1\n' + ''.join(f'{frame} {button}\n' for frame, button in events))
     results = {}
@@ -43,7 +70,7 @@ def main():
         cartridge = args.suite / witness
         command = [str(args.trace), str(firmware), str(args.suite / 'spc700.rom'),
                    f'--sync-gb-{model}', str(cartridge), str(args.suite / f'{model}.boot.rom'),
-                   '--instruction-limit', '3100000' if args.wram else '1150000',
+                   '--instruction-limit', instruction_limit,
                    '--ppu-dma-timing', '--core-apu-engine', '--allow-unanchored-pcm',
                    '--native-gb-input', '--input-script', str(held),
                    '--host-wram-output' if args.wram else '--pcm-output', str(output)]
@@ -74,13 +101,16 @@ def main():
             results[model]['wram_markers'] = {f'{0x7E0000 + offset:06X}': f'{value:02X}'
                                              for offset, value in actual.items()}
             continue
-        if sounds != 1 or frames < 58 or nonzero < 1000:
-            raise RuntimeError(f'{model}: expected one delivered SOUND and audible PCM, got {counters.groups()}')
+        expected_sounds = 4 if args.uploaded_effects else 1
+        if sounds != expected_sounds or frames < 58 or nonzero < 1000:
+            raise RuntimeError(f'{model}: expected {expected_sounds} SOUND and audible PCM, got {counters.groups()}')
         if args.extended_effects and 'first SOUND packet= 41 30 19 00 80 ' not in log:
             raise RuntimeError(f'{model}: expected simultaneous A30 and B19')
         with wave.open(str(output), 'rb') as wav:
             if wav.getnchannels() != 2 or wav.getsampwidth() != 2 or wav.getnframes() < nonzero:
                 raise ValueError(f'{model}: invalid stereo PCM artifact')
+            if args.uploaded_effects:
+                results[model].update(measure_effects_during_music(wav, log, model))
         results[model].update(sound_packets_delivered=sounds, nonzero_pcm_samples=nonzero)
     report = json.dumps(results, indent=2)
     (args.output / 'report.json').write_text(report + '\n')

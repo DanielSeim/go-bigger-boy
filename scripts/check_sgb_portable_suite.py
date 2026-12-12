@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Verify the checksum inventory and run the complete portable SGB Libretro suite."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from build_sgb_portable import ROM_SIZES, validate_program
+
+CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
+WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
+             ('--attribute-files',), ('--borders',), ('--multiplayer',),
+             ('--menu',), ('--palette-editor',), ('--palette-still',), ('--mouse',),
+             ('--paint',), ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
+             ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',))
+HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')
+MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet')
+
+
+def verify_inventory(suite):
+    manifest = json.loads((suite / 'manifest.json').read_text())['files']
+    if not manifest or set(manifest) != {p.name for p in suite.iterdir() if p.is_file()} - {
+            'manifest.json', 'SHA256SUMS'}:
+        raise ValueError('suite files differ from the manifest inventory')
+    expected_checksums = []
+    for name, record in sorted(manifest.items()):
+        if Path(name).name != name or Path(name).is_absolute():
+            raise ValueError(f'invalid manifest filename {name}')
+        data = (suite / name).read_bytes()
+        if record != {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}:
+            raise ValueError(f'{name} differs from its manifest record')
+        expected_checksums.append(f'{record["sha256"]}  {name}\n')
+    if (suite / 'SHA256SUMS').read_text() != ''.join(expected_checksums):
+        raise ValueError('SHA256SUMS differs from the checked manifest')
+    for model in ROM_SIZES:
+        program = (suite / f'{model}.program.rom').read_bytes()
+        boot = (suite / f'{model}.boot.rom').read_bytes()
+        validate_program(program, model)
+        if len(boot) != 256 or (suite / f'{model}.sfc').read_bytes() != program + boot:
+            raise ValueError(f'{model}: SFC does not contain its matching program and boot images')
+
+
+def case_name(model, options):
+    witness = '-'.join(part.removeprefix('--') for part in options) or 'viewport'
+    return f'{model}-{witness}'
+
+
+def run_case(core, suite, output, model, options):
+    case = output / case_name(model, options)
+    process = subprocess.run([sys.executable, str(CHECKER), str(core), str(suite),
+                              model, str(case), *options], capture_output=True, timeout=600)
+    if process.returncode:
+        (output / f'{case.name}.log').write_bytes(process.stdout + process.stderr)
+        return case.name, False
+    result = json.loads((case / 'report.json').read_text())
+    return case.name, result['cold_boot'] == 'pass'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('core', type=Path)
+    parser.add_argument('suite', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--jobs', type=int, default=2)
+    args = parser.parse_args()
+    if not 1 <= args.jobs <= 16:
+        parser.error('--jobs must be between 1 and 16')
+    suite, core, output = (path.resolve() for path in (args.suite, args.core, args.output))
+    verify_inventory(suite)
+    output.mkdir(parents=True, exist_ok=False)
+    options = WITNESSES + tuple(('--header', case) for case in HEADERS)
+    options += tuple(('--uploaded-music', case) for case in MUSIC)
+    results = {}
+    with ThreadPoolExecutor(max_workers=args.jobs) as executor:
+        jobs = {executor.submit(run_case, core, suite, output, model, case): (model, case)
+                for model in ROM_SIZES for case in options}
+        for job in as_completed(jobs):
+            try:
+                name, passed = job.result()
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                model, case = jobs[job]
+                name = case_name(model, case)
+                (output / f'{name}.log').write_text(f'{error}\n')
+                passed = False
+            results[name] = passed
+            print(f'{"PASS" if passed else "FAIL"} {name}', flush=True)
+    report = {'core_sha256': hashlib.sha256(core.read_bytes()).hexdigest(),
+              'manifest_sha256': hashlib.sha256((suite / 'manifest.json').read_bytes()).hexdigest(),
+              'passed': sum(results.values()), 'total': len(results), 'cases': results}
+    (output / 'report.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+    return 0 if all(results.values()) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
