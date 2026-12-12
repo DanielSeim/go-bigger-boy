@@ -848,6 +848,27 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/long-form-observations --long-form
 ```
 
+Uploaded songs can branch back to their own phrase list. A counted branch
+plays the opening pattern twice more when its count is two, then continues
+to the next pattern. A terminal unconditional branch repeats until the
+cartridge stops or replaces the song. The silent pass traverses the complete
+loop before playback starts. Runtime renews the read and event budgets only
+after a loop containing timed events. Nested and non-root branches are
+still outside the admitted subset. [N-SPC phrase format](https://sneslab.net/wiki/N-SPC_Engine#Phrase_Format).
+
+Both original board programs played twelve notes in the counted-repeat
+witness. With the identical cartridge bytes, GBB plays the same order within
+six DSP pitch units. The loop cartridge sends a score-only stop and the
+originals and GBB play 45 key-ons on SGB1 and 46 on SGB2. The invalid target
+produces no key-ons. bsnes v115 independently plays the valid scores and the
+explicitly stopped loop has a silent tail on both profiles.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-phrase-repeat-qualified \
+  build-sgb-portable/repeat-observations --repeat
+```
+
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the

@@ -384,6 +384,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'vibrato', 'vibrato-steady',
                                                           'long-form', 'long-form-invalid',
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
+                                                          'repeat-two', 'repeat-loop', 'repeat-invalid',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
@@ -1180,7 +1181,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     try:
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
-        harness.exercise(output, boot_model, 'cold', 500 if variant == 'fade' else 340,
+        frames = {'fade': 500, 'repeat-loop': 400}.get(variant, 340)
+        harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
         harness.samples = None
@@ -1194,7 +1196,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
                  for index in range(first_score_sample * 2, len(samples), 2048)]
     active = [index for index, peak in intervals if peak >= 32]
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
-                   'long-form-invalid', 'poly-tie-invalid'):
+                   'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:
@@ -1203,6 +1205,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:
         raise ValueError('finite calls did not produce the repeated body and continuation')
+    if variant == 'repeat-loop' and active[-1] - active[0] < 120000:
+        raise ValueError('persistent phrase stopped before the explicit stop request')
     if variant in ('tie', 'tie-rest'):
         # Near the middle of the first note and its successor. At the
         # core's 48 kHz rate these samples precede the second key-on.

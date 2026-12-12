@@ -154,7 +154,7 @@ def build(tools):
         for variant in ('tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
                         'tempo-fade', 'tempo-zero', 'tempo-steady', 'vibrato', 'vibrato-steady',
                         'long-form', 'long-form-invalid', 'poly-tie', 'poly-tie-rest',
-                        'poly-tie-invalid'):
+                        'poly-tie-invalid', 'repeat-two', 'repeat-loop', 'repeat-invalid'):
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         for voice in range(8):
             variant = f'voice-{voice}'

@@ -59,6 +59,18 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('repeat-two', 'repeat-loop', 'repeat-invalid'):
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<5H', owned, 0x10, 0x2B20, 2 if case != 'repeat-loop' else 255,
+                         0x2B10 if case != 'repeat-invalid' else 0x2B22, 0x2B40, 0)
+        sound = bytes((0x41, 0, 0, 0, 1))
+        requests = ((35, sound, None),)
+        if case == 'repeat-loop':
+            # Request stop late enough to test multiple iterations and
+            # early enough to observe silence after the release.
+            stop = bytes((0x41, 0, 0, 0, 0x80))
+            requests += ((120, sound[:1], None), (120, stop, None))
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),), requests)
     if case in ('poly-tie', 'poly-tie-rest', 'poly-tie-invalid'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0xC0] = bytes(96)

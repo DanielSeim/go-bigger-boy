@@ -122,6 +122,22 @@ def verify_long_form(events):
         raise ValueError(f'wrong spacing for consecutive eight-tick patterns: {events}')
 
 
+def verify_phrase_repeat(events, *, loop):
+    pitches = (1068, 1132, 2140)
+    if loop:
+        if not 24 <= len(events) <= 48:
+            raise ValueError(f'infinite phrase did not run until stop: {events}')
+        expected = [pitches[index % 3] for index in range(len(events))]
+    else:
+        expected = [*pitches, *pitches, *pitches, 1200, 1272, 2404]
+    if len(events) != len(expected) or any(
+            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 6
+            for (_, mask, voices), pitch in zip(events, expected)):
+        raise ValueError(f'wrong score phrase sequence: {events}')
+    if any(not 74000 <= after[0] - before[0] <= 110000 for before, after in zip(events, events[1:])):
+        raise ValueError(f'wrong repeat timing: {events}')
+
+
 def verify_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: 1068}), (4, {2: 1132})]:
         raise ValueError(f'vibrato changed note onsets: {events}')
@@ -232,13 +248,20 @@ def main():
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--long-form', action='store_true', help='check finite scores past eight patterns')
+    selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.long_form:
+    if args.repeat:
+        witnesses = [('uploaded-music-repeat-two.gb',
+                      lambda events: verify_phrase_repeat(events, loop=False)),
+                     ('uploaded-music-repeat-loop.gb',
+                      lambda events: verify_phrase_repeat(events, loop=True)),
+                     ('uploaded-music-repeat-invalid.gb', verify_invalid)]
+    elif args.long_form:
         witnesses = [('uploaded-music-long-form.gb', verify_long_form),
                      ('uploaded-music-long-form-invalid.gb', verify_invalid)]
     elif args.vibrato:
@@ -289,7 +312,7 @@ def main():
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
                        '--native-gb-input', '--input-script', str(inputs), '--ppu-dma-timing',
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
-                       '3300000' if args.directory else '2300000',
+                       '6200000' if args.repeat else '3300000' if args.directory else '2300000',
                        '--sound-event-trace-output', str(output)]
             result = subprocess.run(command, capture_output=True, timeout=180)
             log = result.stdout + result.stderr

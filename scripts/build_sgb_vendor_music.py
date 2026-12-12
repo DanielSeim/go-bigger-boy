@@ -125,6 +125,13 @@ def build_payload(*, selection_wait=False, portable=False):
         # budgets still bounding both validation and live parsing.
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
+        source = replace(source, '    mov $21, a\nvendor_phrase:\n',
+                         '    mov $21, a\n'
+                         '    mov a, $20\n    mov $B5, a\n'
+                         '    mov a, $21\n    mov $B6, a\n'
+                         '    mov $B4, #$00\nvendor_phrase:\n')
+        source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
+                         '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -200,6 +207,8 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n',
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
+        phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
+        source = source.replace('.org $1700\n', phrase_repeat + '\n.org $1700\n')
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
