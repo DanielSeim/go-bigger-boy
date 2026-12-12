@@ -630,7 +630,11 @@ black_tilemap:
 .else
     .byte "Super GAMEBOY        "
 .endif
+.if SGB2
+    .byte $30,$E3,9,0,0,$33,0 ; Fast-capable LoROM, SGB hardware, 512 KiB, NTSC
+.else
     .byte $20,$E3,8,0,0,$33,0 ; LoROM, SGB hardware, 256 KiB, NTSC
+.endif
     .word 0,0                 ; Patched by the reproducible builder
     .word 0,0,interrupt,interrupt,interrupt,cartridge_nmi,0,interrupt
     .word 0,0,interrupt,0,interrupt,cartridge_nmi,reset,interrupt

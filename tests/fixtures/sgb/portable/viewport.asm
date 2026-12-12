@@ -86,7 +86,9 @@ ELSE
     ld d, a
     ld a, $30
     ldh [$FF00], a
-IF DEF(GBB_COMMAND_WITNESS)
+IF DEF(GBB_LCD_WITNESS)
+    call lcd_lifecycle
+ELIF DEF(GBB_COMMAND_WITNESS)
     call command_input
 ELSE
     ld hl, $9820
@@ -147,6 +149,9 @@ IF DEF(GBB_WRAM_WITNESS)
 ENDC
 IF DEF(GBB_ATTRACTION_WITNESS)
     INCLUDE "attraction_commands.asm"
+ENDC
+IF DEF(GBB_LCD_WITNESS)
+    INCLUDE "lcd_lifecycle.asm"
 ENDC
 
 tiles:

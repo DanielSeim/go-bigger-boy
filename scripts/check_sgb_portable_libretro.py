@@ -26,12 +26,14 @@ BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'back
                 'cancel-freeze', 'replace-map')
 WRAM_STEPS = ('send-near-code', 'jump-near', 'palette-after-return', 'transfer-far-code',
               'reject-wrapping-write', 'jump-far', 'transfer-mirror-code', 'jump-mirror')
+LCD_STEPS = (('right', 'lcd-off'), ('left', 'lcd-on'))
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
-                'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb'}
+                'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb',
+                'lcd': 'lcd-lifecycle.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -330,6 +332,14 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if witness == 'commands' and step:
         verify_command_frame(rgb, boot_model, step)
         return
+    if witness == 'lcd' and step == 'lcd-on':
+        shades = (255, 173, 82, 16)
+        expected = expected_frame(boot_model, command_fixture=True, changed=True)
+        for line in range(8):
+            start = (TOP + 17 * 8 + line) * WIDTH + LEFT + 8
+            expected[start:start + 8] = bytes([3]) * 8
+        verify_rgb(rgb, b''.join(bytes([shades[index]]) * 3 for index in expected), step)
+        return
     if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
         raise ValueError('framebuffer was not grayscale')
     verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport', players=players)
@@ -351,6 +361,8 @@ def add_witness_options(parser, *, libretro=False):
                            help='run the game border transfer witness')
     selection.add_argument('--wram', action='store_const', const='wram', dest='witness',
                            help='run the RAM transfer and cartridge code witness')
+    selection.add_argument('--lcd-lifecycle', action='store_const', const='lcd', dest='witness',
+                           help='exercise a stopped and restarted Game Boy LCD')
     if libretro:
         selection.add_argument('--multiplayer', action='store_const', const='multiplayer', dest='witness',
                                help='exercise controller routing with and without a port 2 multitap')
@@ -366,6 +378,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise custom RGB555 editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
                                dest='witness', help='exercise built-in borders and ATRC_EN')
+        selection.add_argument('--replay', action='store_const', const='replay',
+                               dest='witness', help='restore the whole SGB with active sound')
     parser.set_defaults(witness='viewport')
 
 
@@ -380,6 +394,8 @@ def witness_steps(witness):
         return zip(BUTTONS, BORDER_STEPS)
     if witness == 'wram':
         return zip(BUTTONS, WRAM_STEPS)
+    if witness == 'lcd':
+        return LCD_STEPS
     return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 
@@ -404,6 +420,11 @@ class Harness:
         self.callback('input_state', C.c_int16, (C.c_uint,) * 4, self.input)
         self.core.retro_load_game_special.argtypes = (C.c_uint, C.POINTER(Game), C.c_size_t)
         self.core.retro_load_game_special.restype = C.c_bool
+        self.core.retro_serialize_size.restype = C.c_size_t
+        self.core.retro_serialize.argtypes = (C.c_void_p, C.c_size_t)
+        self.core.retro_serialize.restype = C.c_bool
+        self.core.retro_unserialize.argtypes = (C.c_void_p, C.c_size_t)
+        self.core.retro_unserialize.restype = C.c_bool
 
     def callback(self, name, result, args, handler):
         prototype = C.CFUNCTYPE(result, *args)
@@ -465,6 +486,19 @@ class Harness:
         if not self.core.retro_load_game_special(subsystem, games, len(games)):
             raise RuntimeError('core rejected the supplied SGB subsystem content')
         self.core.retro_set_controller_port_device(0, DEVICE_JOYPAD)
+
+    def snapshot(self):
+        size = self.core.retro_serialize_size()
+        if not 0 < size < 16 * 1024 * 1024:
+            raise RuntimeError(f'invalid Libretro state size {size}')
+        data = C.create_string_buffer(size)
+        if not self.core.retro_serialize(data, size):
+            raise RuntimeError('Libretro core did not save its state')
+        return data
+
+    def restore(self, snapshot):
+        if not self.core.retro_unserialize(snapshot, len(snapshot)):
+            raise RuntimeError('Libretro core did not restore its state')
 
     def exercise(self, output, boot_model, name, frames, button=None, *,
                  witness='viewport', step=None, pads=(), players=None, verifier=None):
@@ -841,6 +875,46 @@ def exercise_all_effects(harness, output, boot_model):
     return results
 
 
+def exercise_replay(harness, output, boot_model):
+    harness.exercise(output, boot_model, 'cold', 200, witness='audio')
+    harness.exercise(output, boot_model, 'start-tone', 32, 'right', witness='audio')
+    state = harness.snapshot()
+
+    def sample_interval(label):
+        pcm = array('h')
+        pictures = []
+        harness.samples = pcm
+        try:
+            for name, button in (('held', 'right'), ('released', None), ('pitch', 'left'),
+                                 ('released-again', None), ('stop', 'down')):
+                harness.exercise(output, boot_model, f'{label}-{name}', 25,
+                                 button, witness='audio', verifier=lambda rgb: pictures.append(bytes(rgb)))
+        finally:
+            harness.samples = None
+        if len(pcm) < 40000 or max(map(abs, pcm[:10000])) < 512 or max(map(abs, pcm[-10000:])) > 128:
+            raise ValueError(f'{label}: replay missed the sustained tone or subsequent stop')
+        return pictures, pcm
+
+    original = sample_interval('original')
+    harness.restore(state)
+    restored = sample_interval('restored')
+    if original[0] != restored[0]:
+        raise ValueError('framebuffer diverged after restoring portable SGB state')
+    first_audio, restored_audio = original[1], restored[1]
+    with (output / 'replay-original.pcm').open('wb') as stream:
+        first_audio.tofile(stream)
+    with (output / 'replay-restored.pcm').open('wb') as stream:
+        restored_audio.tofile(stream)
+    first_difference = next((index for index, pair in enumerate(zip(first_audio, restored_audio))
+                             if pair[0] != pair[1]), None)
+    if first_difference is None and len(first_audio) != len(restored_audio):
+        first_difference = min(len(first_audio), len(restored_audio))
+    return {'state_size': len(state), 'framebuffer_checkpoints': len(original[0]),
+            'stereo_frames': [len(pcm) // 2 for pcm in (first_audio, restored_audio)],
+            'active_peak': [max(map(abs, pcm[:10000])) for pcm in (first_audio, restored_audio)],
+            'pcm_first_differing_sample': first_difference, 'pcm_byte_exact': first_audio == restored_audio}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -853,8 +927,8 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
-    cartridge = suite / (f'{witness}.gb' if args.header else
-                         WITNESS_ROMS['viewport' if witness in ('menu', 'palette-editor') else witness])
+    rom_witness = {'menu': 'viewport', 'palette-editor': 'viewport', 'replay': 'audio'}.get(witness, witness)
+    cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
@@ -867,6 +941,7 @@ def main():
         harness.load(firmware, cartridge)
         try:
             menu_steps = []
+            replay = None
             if args.header:
                 multiplayer_steps = []
                 audio_results = {}
@@ -892,6 +967,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_attraction(harness, output, boot_model)
+            elif args.witness == 'replay':
+                multiplayer_steps = []
+                audio_results = {}
+                replay = exercise_replay(harness, output, boot_model)
             else:
                 multiplayer_steps = []
                 audio_results = {}
@@ -907,10 +986,12 @@ def main():
         'boot_overlay_source': 'core-dependent; no external system files supplied',
         'cold_boot': 'pass', 'native_snes_viewport': 'pixel-exact shade pattern',
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
-        'display_command_steps': [step for _, step in witness_steps(args.witness) if step], 'reset': 'pass',
+        'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
+        'reset': 'not exercised' if replay is not None else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,
+        'replay': replay,
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (args.core, firmware, cartridge)},
     }

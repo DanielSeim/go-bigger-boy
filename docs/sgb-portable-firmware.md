@@ -29,7 +29,7 @@ The builder creates a fresh directory with these files.
 
 | File | Purpose |
 | --- | --- |
-| `sgb1.program.rom`, `sgb2.program.rom` | Raw 256 KiB LoROM program images |
+| `sgb1.program.rom`, `sgb2.program.rom` | Raw 256 KiB and 512 KiB LoROM program images |
 | `sgb1.boot.rom`, `sgb2.boot.rom` | Existing 256-byte GBB Game Boy-side bootstrap images |
 | `sgb1.sfc`, `sgb2.sfc` | Corresponding program image followed by the 256-byte Game Boy bootstrap |
 | `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
@@ -39,6 +39,7 @@ The builder creates a fresh directory with these files.
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
+| `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
@@ -586,6 +587,11 @@ same scripted capture point. The GBB host can observe the upload and
 handoff and has no standalone SNES renderer. Commercial captures and
 packet dumps remain local.
 
+Both bsnes board profiles also reached live gameplay via the Arcade mode
+and screen-type menus. The observed progression includes the one-player
+prompt, the opening player animation and a board with invaders, shields
+and the player ship. These are local captures of the caller-owned game.
+
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently
 authored JUMP program requests the IPL, waits for `AA BB`, and changes the
@@ -676,12 +682,38 @@ checker. Both models passed eight distinct theme checks, wraparound,
 manual animation, dismissal, suppression, re-enable and reset. The
 automated run uses the shoulder sequence to trigger the animation.
 
+## LCD lifecycle and save-state recovery
+
+`lcd-lifecycle.gb` disables the Game Boy LCD during VBlank on Right, changes
+two tiles in VRAM, then waits for Left using JOYP while the LCD remains off.
+The host retains the complete old image throughout that interval. Both markers,
+including one on the bottom row, appear after the LCD restarts. bsnes v115
+and ares v147 passed full-picture checks on both board profiles. bsnes also
+passed cold reset after this sequence.
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/lcd-lifecycle sgb2 build-sgb-portable/lcd-bsnes --lcd-lifecycle
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/lcd-lifecycle sgb2 build-sgb-portable/replay-bsnes --replay
+```
+
+The replay test saves the whole Libretro subsystem while effect B is sustaining.
+On both models bsnes restored the active tone, responded to the pitch update
+and stop, and produced five byte-identical framebuffer checkpoints and
+99,840 stereo frames per execution. PCM differed from the first sample.
+A private control with the original program in the same core likewise
+continued playing with a different phase and, in one run, a different
+sample count. The check reports both PCM lengths, active peaks and the first
+differing sample. It establishes recovery of active sound and picture, with
+sample-exact Libretro replay still unverified.
+
 ## Remaining work
 
 The viewport may skip Game Boy frames while it transfers a complete image and
 reacquires the next row zero.
-Frame throughput, LCD-off transitions, native SGB hardware, PAL, commercial
-titles and save-state behavior remain unqualified. The host currently covers
+Frame throughput, native SGB hardware, PAL and broad
+commercial title coverage still need qualification. The host currently covers
 up to four controllers, direct display commands, stored palettes and
 attribute files, game-supplied borders, resident sound, SPC transfers and
 basic settings, RAM transfers and cartridge execution. Advanced menu

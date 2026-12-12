@@ -16,7 +16,7 @@ from build_sgb_prototype import build_spc_payload
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
 FIXTURE = ROOT / 'tests/fixtures/sgb/portable/viewport.asm'
-ROM_SIZE = 0x40000
+ROM_SIZES = {'sgb1': 0x40000, 'sgb2': 0x80000}
 
 
 def run(*args):
@@ -24,7 +24,8 @@ def run(*args):
 
 
 def validate_program(rom, model):
-    if len(rom) != ROM_SIZE or rom[0x7FD5:0x7FD9] != bytes((0x20, 0xE3, 8, 0)):
+    mapping = (0x30, 0xE3, 9, 0) if model == 'sgb2' else (0x20, 0xE3, 8, 0)
+    if len(rom) != ROM_SIZES[model] or rom[0x7FD5:0x7FD9] != bytes(mapping):
         raise ValueError(f'{model}: invalid SGB LoROM layout')
     serial = b'042J' if model == 'sgb2' else b'GBB1'
     title = b'Super GAMEBOY2' if model == 'sgb2' else b'Super GAMEBOY'
@@ -49,7 +50,7 @@ def build_program(directory, model, tools):
     rom = bytearray(linked.read_bytes())
     if len(rom) != 0x10000 or any(rom[0x7FDC:0x7FE0]):
         raise ValueError('unexpected linked ROM layout or checksum placeholders')
-    rom.extend(bytes(ROM_SIZE - len(rom)))
+    rom.extend(bytes(ROM_SIZES[model] - len(rom)))
     checksum = (sum(rom) + 0x1FE) & 0xFFFF
     rom[0x7FDC:0x7FE0] = (checksum ^ 0xFFFF).to_bytes(2, 'little') + checksum.to_bytes(2, 'little')
     validate_program(rom, model)
@@ -59,7 +60,7 @@ def build_program(directory, model, tools):
 def build_fixture(directory, tools, *, witness='viewport'):
     obj = directory / 'viewport.o'
     linked = directory / 'viewport.gb'
-    defines = ['-DGBB_COMMAND_WITNESS=1'] if witness != 'viewport' else []
+    defines = ['-DGBB_COMMAND_WITNESS=1'] if witness not in ('viewport', 'lcd') else []
     if witness == 'attributes':
         defines.append('-DGBB_ATTRIBUTE_WITNESS=1')
     if witness == 'transfers':
@@ -80,6 +81,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_WRAM_WITNESS=1')
     if witness == 'attraction':
         defines.append('-DGBB_ATTRACTION_WITNESS=1')
+    if witness == 'lcd':
+        defines.append('-DGBB_LCD_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -95,7 +98,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
                        'all-effects': b'GBB SGB FX  ',
                        'sound-transfers': b'GBB SGB SONG', 'wram': b'GBB SGB WRAM',
-                       'attraction': b'GBB SGB IDLE'}[witness]
+                       'attraction': b'GBB SGB IDLE', 'lcd': b'GBB SGB LCD '}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -133,6 +136,7 @@ def build(tools):
         files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
         files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
         files['attraction.gb'] = build_fixture(directory, tools, witness='attraction')
+        files['lcd-lifecycle.gb'] = build_fixture(directory, tools, witness='lcd')
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)
