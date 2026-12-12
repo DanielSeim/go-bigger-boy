@@ -543,6 +543,24 @@ and no rejections on either board profile. The trace used the existing
 instruction bound. The two positive song requests arrived at GB frames
 2472 and 2521. The source ROM, traces and PCM are local private evidence.
 
+The portable loader accepts uploaded song IDs 1–15. The SPC reads the
+selected directory word at `$2B00 + 2 × (ID − 1)` within the supplied
+extent and validates the whole selected score before playing it. The
+owned directory fixture requests 4, 8, 15 and 16, with a different note
+for each entry. Both original programs keyed voice 2 for the first
+three requests and stayed silent for 16. Single-request controls for
+42 and 127 also stayed silent. Both portable profiles produce three
+corresponding note onsets, while the previous firmware produces none.
+bsnes v115 independently records three separate audible intervals for
+each profile. This checks uploaded song selection. The original
+resident music catalog is still partial. [BGM flag range, page 184](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=184).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-directory-suite \
+  build-sgb-portable/directory-observations --directory
+```
+
 The native interpreter also handles the A and B effect fields on separate
 DSP voices while the uploaded music plays. The portable builds share the
 same authored preset data and BRR assets across the two driver paths.

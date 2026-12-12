@@ -62,7 +62,7 @@ def build_payload(*, selection_wait=False, portable=False):
         stage_volume_end = source.index('    mov a, $f6\n', stage_volume)
         source = source[:stage_volume] + '    call vendor_fade_target\n' + source[stage_volume_end:]
         source = replace(source, '    cmp a, #$80\n    beq vendor_stop\n    cmp a, #$04\n',
-                         '    cmp a, #$80\n    beq vendor_stage_stop\n    cmp a, #$04\n')
+                         '    cmp a, #$80\n    beq vendor_stage_stop\n    cmp a, #$10\n')
         source = replace(source, '    mov $d1, a\nvendor_ack:\n',
                          '    mov $d1, a\n    bra vendor_ack\nvendor_stage_stop:\n'
                          '    mov a, $d0\n    mov $f4, a\n    jmp vendor_stop_music\nvendor_ack:\n')

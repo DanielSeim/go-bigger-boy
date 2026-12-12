@@ -231,7 +231,7 @@ receive_vendor_sound:
     lda packet+4
     cmp #$80
     beq stage_vendor_sound
-    cmp #4
+    cmp #$10
     bcs vendor_sound_done
 stage_vendor_sound:
     sta APU2

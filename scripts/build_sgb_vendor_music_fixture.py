@@ -59,6 +59,21 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case == 'directory':
+        songs = (4, 8, 15, 16)
+        directory = bytearray(0xB0)
+        for index, song in enumerate(songs):
+            root = 0x20 + index * 4
+            pattern = 0x30 + index * 16
+            track = 0x70 + index * 16
+            struct.pack_into('<H', directory, 2 * (song - 1), 0x2B00 + root)
+            struct.pack_into('<H', directory, root, 0x2B00 + pattern)
+            struct.pack_into('<H', directory, pattern + 4, 0x2B00 + track)
+            events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                           0xE7, 96, 16, 0x7F, 0x98 + index, 0))
+            directory[track:track + len(events)] = events
+        requests = tuple((32, bytes((0x41, 0, 0, 0, song)), None) for song in songs)
+        return build_cartridge((payload(((0x2B00, bytes(directory)),)),), requests)
     score = bank(fault=fault, echo=case != 'dry')
     if case in ('tie', 'tie-rest', 'tie-invalid'):
         owned = bytearray(bank(echo=False))

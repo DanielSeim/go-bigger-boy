@@ -378,7 +378,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'duet-rest-4', 'duet-rest-8',
                                                           'solo-2', 'solo-3', 'multi',
                                                           'multi-async', 'multi-invalid', 'fade',
-                                                          'tie', 'tie-rest', 'tie-invalid'),
+                                                          'tie', 'tie-rest', 'tie-invalid', 'directory'),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
@@ -1182,6 +1182,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
                 regions.append(after)
         if len(regions) != 2 or not 120000 <= regions[1] - regions[0] <= 210000:
             raise ValueError(f'expected audible fade, muted interval and resumption: {regions}')
+    if variant == 'directory':
+        regions = [active[0]] + [after for before, after in zip(active, active[1:])
+                                 if after - before > 4096]
+        if len(regions) != 3:
+            raise ValueError(f'expected three accepted directory selections: {regions}')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
     with (output / 'uploaded-music.pcm').open('wb') as stream:

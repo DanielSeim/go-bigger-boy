@@ -71,6 +71,12 @@ def verify_invalid(events):
         raise ValueError(f'a malformed later track played a valid prefix: {events}')
 
 
+def verify_directory(events):
+    expected = [(4, {2: pitch}) for pitch in (1068, 1132, 1199)]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong sounds for requests 4, 8, 15 and 16: {events}')
+
+
 def verify_tie(events, trace, *, rest):
     expected = [(4, {2: 1199}), (4, {2: 1695})]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -98,13 +104,16 @@ def main():
     selection.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
     selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
     selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
+    selection.add_argument('--directory', action='store_true', help='check high score IDs')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.tie:
+    if args.directory:
+        witnesses = [('uploaded-music-directory.gb', verify_directory)]
+    elif args.tie:
         witnesses = [(f'uploaded-music-{variant}.gb', verify_invalid)
                      for variant in ('tie', 'tie-rest', 'tie-invalid')]
     elif args.multi:
@@ -130,7 +139,8 @@ def main():
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
                        '--native-gb-input', '--input-script', str(inputs), '--ppu-dma-timing',
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
-                       '2300000', '--sound-event-trace-output', str(output)]
+                       '3300000' if args.directory else '2300000',
+                       '--sound-event-trace-output', str(output)]
             result = subprocess.run(command, capture_output=True, timeout=180)
             log = result.stdout + result.stderr
             (args.output / f'{name}.log').write_bytes(log)
