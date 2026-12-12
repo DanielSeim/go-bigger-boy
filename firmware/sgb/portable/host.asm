@@ -515,7 +515,6 @@ row_changed:
     sta new_status
     lda old_status
     and #3
-    sta ROW_SELECT
     eor new_status
     and #3
     bne row_bank_changed
@@ -526,9 +525,12 @@ row_bank_changed:
     lsr a
     lsr a
     cmp next_row
-    bne row_advance
+    bne skip_row_capture
     lda frame_ready
-    bne row_advance
+    beq check_row_successor
+skip_row_capture:
+    jmp row_advance
+check_row_successor:
     lda next_row
     cmp #ROWS - 1
     beq row_capture
@@ -540,6 +542,8 @@ row_bank_changed:
     cmp next_row
     bne row_advance
 row_capture:
+    ; Select the completed ring bank just before DMA. A status transition
+    ; can occur between the first read and programming the DMA registers.
     rep #$20
 .a16
     lda next_row
@@ -575,6 +579,13 @@ row_size_ready:
     sta DMAP
     lda #<WMDATA
     sta BBAD
+    lda LCD_ROW
+    eor new_status
+    and #$FB
+    bne row_advance
+    lda old_status
+    and #3
+    sta ROW_SELECT
     lda #1
     sta MDMAEN
     inc next_row

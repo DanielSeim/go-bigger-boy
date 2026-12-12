@@ -107,6 +107,22 @@ The regression checks full pixels at release and +1, +2, +3, +4, +8,
 +16 and +32 SNES frames. The original PAL build is wrong at the first
 three checkpoints. The guarded receiver passes the same sequence.
 
+The first guard passed all 60 NTSC witnesses and 59 of 60 PAL witnesses.
+The remaining PAL SGB2 `--wram` case exposed a separate race when selecting
+the ICD ring bank. It failed after the bulk cartridge upload, at the far
+jump. A saved state showed the first tile repeated through most of the first
+two staged rows. The leading code bytes and the final sentinel still matched,
+but the repeated tile replaced instructions in the body of the upload.
+The receiver now confirms the status and selects the completed bank only
+after configuring DMA. The same PAL SGB2 cartridge passes the far jump, its
+subsequent mirrored transfer, and reset. The fixture and its assertions are
+the same as in the failing run.
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/pal-row-resample sgb2 build-sgb-portable/pal-wram --wram
+```
+
 ## Implementation and external validation
 
 The 65C816 reset handler establishes register widths, stack and bank state,
