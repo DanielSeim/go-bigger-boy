@@ -1180,6 +1180,13 @@ def main():
         witnesses = [
             ('uploaded-music-duet.gb' if mask == 12 else f'uploaded-music-duet-rest-{mask}.gb',
              lambda events, mask=mask: verify_phrase(events, mask)) for mask in NOTE_MASKS]
+    # Long upload fixtures need time for the first SPC install and all notes.
+    if args.repeat:
+        steps = '6200000'
+    elif args.directory or args.score_range or args.asset_stream:
+        steps = '3300000'
+    else:
+        steps = '2300000'
     for model in ('sgb1', 'sgb2'):
         program = firmware / f'{model}.program.rom'
         for cartridge, verify in witnesses:
@@ -1190,7 +1197,7 @@ def main():
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
                        '--native-gb-input', '--input-script', str(inputs), '--ppu-dma-timing',
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
-                       '6200000' if args.repeat else '3300000' if args.directory else '2300000',
+                       steps,
                        '--sound-event-trace-output', str(output)]
             result = subprocess.run(command, capture_output=True, timeout=180)
             log = result.stdout + result.stderr

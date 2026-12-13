@@ -16,6 +16,13 @@ upload_sound_transfer:
 reject_sound_upload:
     rts
 sound_list_valid:
+    lda vendor_deferred_install
+    beq request_sound_ipl
+    ; The IPL is still waiting for a block header. The previous list's
+    ; next token is valid for another data list or an external executable.
+    ldx #0
+    jmp sound_ipl_block
+request_sound_ipl:
     lda audio_state
     cmp #1
     bne verify_external_ipl
@@ -94,6 +101,14 @@ check_sound_block_length:
 finish_sound_upload:
     lda vendor_loading
     beq finish_ordinary_upload
+    lda audio_version
+    cmp #$DB
+    beq finish_installed_vendor_list
+    lda #1
+    sta vendor_deferred_install
+    jsr remember_vendor_extents
+    rts
+finish_installed_vendor_list:
     jsr finish_vendor_transfer
     bcc lose_sound_driver
     lda vendor_install_phase
@@ -104,6 +119,7 @@ vendor_driver_starting:
     sta vendor_ready_budget
     bra complete_sound_upload
 finish_ordinary_upload:
+    stz vendor_deferred_install
     stz vendor_sample_staged   ; An external program may replace the staged sample bytes.
     stz APU1
     lda sound_upload_token
@@ -117,6 +133,12 @@ sound_transfer_done:
     rts
 lose_sound_driver:
     jmp audio_offline
+
+begin_deferred_vendor_install:
+    stz vendor_deferred_install
+    jsr finish_vendor_transfer
+    bcc lose_sound_driver
+    rts
 
 validate_sound_list:
     ldx #0

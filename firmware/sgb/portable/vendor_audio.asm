@@ -19,9 +19,12 @@ inspect_vendor_list:
     stx vendor_descriptor+20
     stz vendor_score_changed
     stz vendor_score_changed+1
+    lda vendor_deferred_install
+    bne restore_vendor_score_end
     lda audio_version
     cmp #$DB
     bne clear_vendor_masks
+restore_vendor_score_end:
     ldx vendor_bank_end
     cpx #VENDOR_SAMPLE_LEGACY - 8 ; Full payload minus header and jump word.
     bcc clear_vendor_masks
@@ -96,10 +99,6 @@ check_extended_sample_start:
     lda vendor_sample_staged
     and #$00FF
     beq start_extended_span
-    lda audio_version
-    and #$00FF
-    cmp #$DB
-    bne start_extended_span
     lda vendor_score_changed
     bne start_extended_span
     lda vendor_sample_start
@@ -294,9 +293,12 @@ invalid_vendor_list:
     clc
     rts
 require_prior_vendor_bank:
+    lda vendor_deferred_install
+    bne load_prior_vendor_bank
     lda audio_version
     cmp #$DB
     bne invalid_vendor_list
+load_prior_vendor_bank:
     ldx vendor_bank_end
     cpx #VENDOR_SCORE_BASE + 6
     bcc invalid_vendor_list
@@ -500,6 +502,7 @@ upload_vendor_descriptor:
     sta APU0
     jsr wait_audio_echo
     bcc vendor_transfer_failed
+remember_vendor_extents:
     ldx vendor_descriptor
     stx vendor_bank_end
     ldx vendor_descriptor+3

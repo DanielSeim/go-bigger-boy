@@ -142,6 +142,7 @@ vendor_install_phase = $043E ; Zero, program, or extension.
 vendor_install_offset = $043F ; Word. IPL offset in the current driver block.
 vendor_install_slice = $0441
 vendor_sample_staged = $0442  ; Sample bytes present, with no bound catalog.
+vendor_deferred_install = $0443 ; Score bytes loaded, with no installed vendor driver yet.
 VENDOR_SAMPLE_LEGACY = $3B00
 VENDOR_SCORE_BASE = $2B00
 VENDOR_SCORE_END = $4B00
@@ -483,7 +484,14 @@ poll_capture:
     jsr capture_row
 poll_next:
     lda vendor_install_phase
+    bne poll_vendor_install
+    lda vendor_deferred_install
     beq poll_next_packet
+    lda pending_sound
+    beq poll_next_packet
+    jsr begin_deferred_vendor_install
+    bra poll_next_packet
+poll_vendor_install:
     jsr service_vendor_install
 poll_next_packet:
     bra poll

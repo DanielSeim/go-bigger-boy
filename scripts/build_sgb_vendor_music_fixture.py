@@ -71,7 +71,8 @@ SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
-ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid')
+ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
+                      'asset-stream-rapid', 'asset-stream-rapid-invalid')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
@@ -129,7 +130,7 @@ def build(case='complete', fault=None):
         if case in ASSET_STREAM_CASES:
             start = 0x7200
             sample_address = start + 0xFF4
-            loop = sample_address + (10 if case == 'asset-streamed-invalid' else 9)
+            loop = sample_address + (10 if case in ('asset-streamed-invalid', 'asset-stream-rapid-invalid') else 9)
             gap = int(case == 'asset-stream-gap-invalid')
             stream = bytes(sample_address - start) + sample
             catalog = ((0x4B10, struct.pack('<HH', sample_address, loop)), (0x4C5A, patch))
@@ -137,7 +138,8 @@ def build(case='complete', fault=None):
                         payload(((start, stream[:0xFF8]),)),
                         payload(((start + 0xFF8 + gap, stream[0xFF8:]),)),
                         payload(catalog))
-            commands = tuple((30, bytes((0x49,)), index) for index in range(1, len(payloads)))
+            delay = 6 if case.startswith('asset-stream-rapid') else 30
+            commands = tuple((delay, bytes((0x49,)), index) for index in range(1, len(payloads)))
             return build_cartridge(payloads, commands + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
         asset_chunks = ((0x4B10, struct.pack('<HH', start, loop)),
                         (0x4C5A, patch), (start, sample[:7]), (start + 7, sample[7:]))

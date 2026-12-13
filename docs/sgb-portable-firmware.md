@@ -1145,6 +1145,66 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-bsnes-sgb2" --uploaded-music asset-streamed
 ```
 
+#### Letting the first data uploads share one IPL session
+
+GBB's `--apu-upload-trace` adds early CPU and SPC port writes to the
+bounded `--apu-bus-output` trace. With the rapid sample cartridge, the
+first score was already in SPC RAM near SNES field 52. The host spent
+the following 38 fields installing its own player. The next 4,088-byte
+sample block then took about nine fields. The third `SOU_TRN` had stayed
+queued through both operations. By the time the host armed capture, the
+Game Boy was displaying the catalog rather than the continuation bytes.
+A faster byte loop, a three-port receiver, and explicit ICD polling while
+uploading shortened or moved part of this delay. All three still missed
+the continuation screen in the retained trials.
+
+The host now leaves IPL waiting at the block boundary after a qualified
+first score or asset list. Further data lists use the next IPL token.
+The host remembers the admitted extents without exposing them as a ready
+player. The first valid `SOUND` requests the installation, whose original
+sliced upload runs while the host continues polling the ICD. The queued
+packet is delivered once the player advertises readiness. An ordinary
+executable list still transfers through IPL and starts at its own entry.
+After the player is installed, data updates use the existing return and
+restart path.
+
+`asset-stream-rapid` uses the original six-frame wait trial byte for byte.
+The older firmware leaves the partial sample ending at `$81F8`. The revised
+firmware admits the remainder through `$8205` and plays the expected three
+notes and envelope. Both privately supplied original programs play these
+same DSP notes with the same envelope on the exact owned cartridge. In the
+new GBB SGB1 trace, the third packet reaches the host about 11 fields after
+the second, down from about 39. The malformed BRR loop still rejects before
+any note. The first `SOUND` can now wait for the full initial driver install
+where an original program is already ready. Exact onset latency and
+consecutive full-size sample lists remain separate test targets.
+
+```sh
+suite=build-sgb-portable/deferred-spc-install-v3
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-stream" --asset-stream
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-bsnes-rapid" --uploaded-music asset-stream-rapid
+mkdir -p "$suite-upload-trace"
+build/gameboy_snes_65c816_apu_trace "$suite/sgb1.program.rom" "$suite/spc700.rom" \
+  --sync-gb-sgb1 "$suite/uploaded-music-asset-stream-rapid.gb" "$suite/sgb1.boot.rom" \
+  --ppu-dma-timing --fractional-apu-sync --host-bus-timing --instruction-limit 2400000 \
+  --apu-bus-output "$suite-upload-trace/audio.json" --apu-upload-trace --icd-packet-trace \
+  --host-dma-schedule "$suite-upload-trace/dma.csv"
+```
+
+The trace command exits with the expected instruction bound. The manifest
+SHA-256 for `deferred-spc-install-v3` is
+`16fab15b87a8f644d1610dc31789a2808a77e4abc68c84c7184ae206ee17dc7f`.
+An independent rebuild matches that manifest and its complete checksum
+inventory. GBB passes 10 streamed-asset checks, up from eight on the
+preceding program. The 12 score-range, 16 legacy asset and eight polyphony
+checks pass. bsnes v115 passes the rapid sample, bad loop, active
+replacement, stopped-LCD and ordinary upload/reset checks on both NTSC
+boards. Both PAL boards play the rapid sample with manifest SHA-256
+`d59d127b2e3b976d17a1409953b727b4b56d1b4ed71c3d0fe1e48d0d533d4ab7`.
+
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
 and bus clocks with and without a page crossing. A first version left

@@ -12,6 +12,7 @@ boot_audio:
     stz vendor_ready_budget
     stz vendor_install_phase
     stz vendor_sample_staged
+    stz vendor_deferred_install
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
@@ -67,10 +68,15 @@ check_audio_owner:
     cmp #$CB
     bcs sound_done
 known_audio_driver:
-    sta audio_version
+    pha
     lda APU0
     cmp #$5A
-    bne sound_done
+    beq arm_audio_driver
+    pla
+    rts
+arm_audio_driver:
+    pla
+    sta audio_version
     stz APU1
     stz APU2
     stz APU3
@@ -94,25 +100,11 @@ dispatch_queued_sound:
     jmp receive_sound
 
 receive_sound:
-    lda audio_state
-    cmp #1
-    beq validate_sound_command
-    lda vendor_install_phase
-    bne queue_sound_command
-    lda audio_state
-    cmp #2                    ; A known upload may still be starting.
-    bne sound_done
-    lda vendor_ready_budget    ; An ordinary executable may own the audio ports.
-    beq sound_done
-queue_sound_command:
-    inc pending_sound
-    rts
-validate_sound_command:
     lda packet+1
     cmp #$80
     beq check_effect_b
     cmp #$31
-    bcs sound_done
+    bcs invalid_sound_command
 check_effect_b:
     lda packet+2
     cmp #$80
@@ -122,7 +114,20 @@ check_effect_b:
 check_sound_attributes:
     lda packet+3
     cmp #$C0
-    bcc sound_attributes_valid
+    bcs invalid_sound_command
+    lda audio_state
+    cmp #1
+    beq sound_attributes_valid
+    lda vendor_install_phase
+    ora vendor_deferred_install
+    bne queue_sound_command
+    lda audio_state
+    cmp #2                    ; A known upload may still be starting.
+    bne invalid_sound_command
+    lda vendor_ready_budget    ; An ordinary executable may own the audio ports.
+    beq invalid_sound_command
+queue_sound_command:
+    inc pending_sound
 invalid_sound_command:
     rts
 sound_attributes_valid:
@@ -180,6 +185,7 @@ audio_offline:
     stz vendor_ready_budget
     stz vendor_install_phase
     stz vendor_sample_staged
+    stz vendor_deferred_install
     rts
 
 send_commander_mute:
