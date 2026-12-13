@@ -121,7 +121,7 @@ check_low_wram:
 check_low_address:
     cpx #CARTRIDGE_HOOK
     bcc invalid_wram_region
-    cpx #CARTRIDGE_HOOK + 3
+    cpx #CARTRIDGE_HOOK_END
     bcc valid_wram_region
     cpx #CARTRIDGE_CODE
     bcc invalid_wram_region

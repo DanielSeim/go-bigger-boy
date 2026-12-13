@@ -120,6 +120,15 @@ and the checksums in the extracted archives.
 | `sgb-firmware-ntsc.tar.gz` | `2228c5e56f42c99eca7ed68205a626cce9dd384a7bb024f081c44504decc7b8e` |
 | `sgb-firmware-pal.tar.gz` | `1028acf0d4aa7c9a76ae544a673997f0b6638daeb95a5175374b7866e27e91e5` |
 
+The `low-wram-hook-v2-archives/` exports include the expanded cartridge
+hook page. Two independent builds per region produced identical images.
+The seven images in each extracted archive match its full suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `433c5aa610eabcb4d38ab554875b3b6e2a373f8d931a94d2338d74b99f3c985f` |
+| `sgb-firmware-pal.tar.gz` | `b3f105824eb070d15e67df59aba88abfff733671a878694300c1b49ce56e4905` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -3824,7 +3833,7 @@ startup and audio witness still passes with these binaries.
 ## Cartridge-callable SNES routines
 
 The cartridge can install the command hook at `$00:0800` and place its
-routine in `$00:0A00–0AFF`. The hook receives the command ID at `$02C2`
+routine anywhere in `$00:0800–08FF` or `$00:0A00–0AFF`. The hook receives the command ID at `$02C2`
 and the first packet at `$0600`. It can return normally or discard
 its return address to suppress dispatch. Original software also calls
 the packet poll entry points at `$BBED/$BBF0` and the synchronous screen
@@ -3837,6 +3846,37 @@ The authored `--wram` case now installs a hook, observes the command ID
 and verifies cartridge execution, near and far returns, and transfer
 markers on both boards in bsnes and GBB. Its previous version did not
 exercise the hook.
+
+The privately supplied North American Battle Arena Toshinden sends eight
+`DATA_SND` packets for an extended code upload in the low hook page. In
+Mesen 2.1.1 the original SGB2 program stores the cartridge's bytes there.
+The preceding portable build accepts only `$0800–0802` and discards these
+packets. No firmware or cartridge code was taken from the trace. Widening
+the first cartridge window to a page uses previously unallocated firmware
+WRAM and retains the complete-span check at its upper edge. The authored
+WRAM test uploads independent code at `$0860`, checks a byte at `$08FF`,
+tries a two-byte store across `$0900`, and jumps through the command hook.
+The prior build leaves the backdrop white instead of red at the near jump.
+
+This change resolves the rejected writes. Toshinden still shows a held
+picture and silence over the sampled post-Start interval on both boards
+in bsnes v115. The opaque SGB2 reference reaches a different display
+and nonzero PCM under the same input sequence. The trace also shows a
+cartridge write to `$0C4F` with the original program, followed later by
+changes in `$00C9–00CB`. These are observations. Their interfaces and
+the cause of the remaining gameplay difference still need qualification.
+Do not treat the hook-page check as a gameplay compatibility result.
+
+The upgraded `wram-commands.gb` hashes to
+`973ab1895a79a72407098900a3676223f85dead73e9123a0da23b1b3b9734bbf`.
+GBB's bounded host recovers all five WRAM markers on both boards after
+231 and 230 guest frames. The extended packet sequence uses the
+3.8-million-instruction bound and keeps the original marker assertions.
+Both Mesen NTSC startup and input witnesses pass with the open IPL. The
+all-row bsnes sample retains 143 and 150 coherent updates out of 179.
+The `low-wram-hook-v2` NTSC and PAL full suite manifest hashes are
+`9c265d1cbcd77699734301c3b5f96bb2815c7db28186d71d64762fdeab6d0c85` and
+`81241525bc3bf1182524c3282114e8c4a05aa9f1a9f6618e24b5f15c5122c888`.
 
 The North American Space Invaders cartridge with SHA-256
 `1d272eb5ea816c24a6dc8a6c09e3068f1948a636bd9a7e4b7f9cb23aab609d79`

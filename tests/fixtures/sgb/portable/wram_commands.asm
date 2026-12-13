@@ -27,13 +27,19 @@ command_input:
     dw blocked_write, start_far_code, transfer_mirror_code, start_mirror_code
 
 send_near_code:
-    ld hl, send_hook_code
+    ld hl, send_hook_boundary
     call send_and_wait
-    ld hl, install_hook
+    ld hl, reject_hook_overrun
+    call send_and_wait
+    ld hl, send_hook_tail
+    call send_and_wait
+    ld hl, send_hook_code
     call send_and_wait
     ld hl, near_code_1
     call send_and_wait
     ld hl, near_code_2
+    call send_and_wait
+    ld hl, install_hook
     jp send_packet
 start_near_code:
     ld hl, near_jump
@@ -99,13 +105,30 @@ send_hook_code:
     command_address $000A00
     db 11
     db $AD, $C2, $02, $C9, $12  ; Check current command for JUMP.
-    db $D0, $03, $8D, $20, $18  ; Record command in WRAM.
+    db $D0, $03, $4C, $60, $08  ; Continue in the low WRAM hook page on JUMP.
     db $60
+send_hook_tail:
+    db $79
+    command_address $000860
+    db 11
+    db $AE, $FF, $08, $E0, $A6  ; Check the last permitted byte in the hook page.
+    db $D0, $03, $8D, $20, $18  ; Record command only when the overrun was rejected.
+    db $60
+send_hook_boundary:
+    db $79
+    command_address $0008FF
+    db 1, $A6
+    ds 10, 0
+reject_hook_overrun:
+    db $79
+    command_address $0008FF
+    db 2, $00, $00
+    ds 9, 0
 install_hook:
     db $79
     command_address $000800
-    db 3, $4C, $00, $0A        ; Jump to the separately uploaded code.
-    ds 8, 0
+    db 4, $4C, $00, $0A, $EA  ; Jump to the separately uploaded code.
+    ds 7, 0
 near_jump:
     db $91
     command_address $001800

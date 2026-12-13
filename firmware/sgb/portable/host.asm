@@ -258,6 +258,7 @@ USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT + 1
 MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
 CARTRIDGE_HOOK = $0800
+CARTRIDGE_HOOK_END = $0900     ; Legacy cartridge code may live next to its hook.
 CARTRIDGE_CODE = $0A00
 LEGACY_COMMAND = $02C2
 LEGACY_ROW_DATA = $0284        ; Word. DATA_TRN intermediate area in bank $7E.
