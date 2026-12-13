@@ -2,6 +2,7 @@
 ; Original tile drawing surface on BG2. The cells and cursor have separate
 ; lifetimes so closing the editor keeps the drawing without baking in a cursor.
 .segment "CODE"
+VISIBLE_PAINT_TILES = 32 * 28
 
 reset_paint:
     stz paint_active
@@ -84,7 +85,7 @@ paint_check_clear:
     lda #3
     jmp finish_paint_erase
 paint_clear_all:
-    jmp queue_clear_paint
+    jmp save_and_clear_paint
 paint_check_undo:
     lda menu_pad_edges
     and #$40
@@ -93,8 +94,15 @@ paint_check_undo:
     beq paint_undo_draw
     jmp cancel_paint_erase
 paint_undo_draw:
+    lda paint_cleared
+    beq check_stroke_undo
+    stz paint_restore_scan
+    stz paint_restore_scan+1
+    bra schedule_paint_undo
+check_stroke_undo:
     ldx paint_undo_first
     bmi paint_edit_busy
+schedule_paint_undo:
     inc paint_undo_pending
     stz paint_undo_stroke
     rts
@@ -321,6 +329,7 @@ remember_paint_cell:
     phx
     lda paint_undo_stroke
     bne find_paint_undo_bit
+    stz paint_cleared
     jsr clear_paint_undo
     inc paint_undo_stroke
 find_paint_undo_bit:
@@ -433,6 +442,11 @@ paint_stroke_continue:
     rts
 
 queue_clear_paint:
+    stz paint_cleared
+    jsr prepare_clear_paint
+    jmp clear_paint_cells
+
+prepare_clear_paint:
     stz paint_erase_mode
     ldx #0
     stx paint_erase_last
@@ -450,7 +464,32 @@ clear_paint_dirty_bits:
     dex
     bpl clear_paint_dirty_bits
     stx paint_dirty_last
+    rts
+
+save_and_clear_paint:
+    ; Repeated clears keep the original drawing until another edit occurs.
+    lda paint_cleared
+    beq save_before_clear
+    rts
+save_before_clear:
+    jsr clear_paint_undo
+    ldx #VISIBLE_PAINT_TILES - 1
+    ldy #0
+save_clear_row:
+    lda f:PAINT_CELLS,x
+    beq save_clear_next
+    ldy #1
+save_clear_next:
+    sta f:PAINT_UNDO,x
+    dex
+    bpl save_clear_row
+    tya
+    beq clear_empty_paint
+    sta paint_cleared
+    jsr prepare_clear_paint
     jmp clear_paint_cells
+clear_empty_paint:
+    jmp queue_clear_paint
 
 clear_paint_cells:
     ldx #32 * 32 - 1
@@ -632,6 +671,8 @@ paint_bitmap_position:
     rts
 
 publish_paint_undo:
+    lda paint_cleared
+    bne publish_clear_undo
     ldx paint_undo_first
     lda #8
     sta paint_undo_budget
@@ -671,9 +712,46 @@ publish_undo_finished:
     stx paint_undo_first
     rts
 
+publish_clear_undo:
+    ; A dense canvas restores in several VBlanks. Each slice scans at
+    ; most one tile row and writes no more than eight visible tiles.
+    ldx paint_restore_scan
+    ldy #32
+    lda #8
+    sta paint_undo_budget
+    lda #1
+    sta paint_full_upload
+publish_clear_cell:
+    lda f:PAINT_UNDO,x
+    beq publish_clear_advance
+    sta f:PAINT_CELLS,x
+    phy
+    jsr publish_paint_tile
+    ply
+    dec paint_undo_budget
+    beq pause_clear_undo
+publish_clear_advance:
+    inx
+    cpx #VISIBLE_PAINT_TILES
+    bcs finish_clear_undo
+    dey
+    bne publish_clear_cell
+    stx paint_restore_scan
+    rts
+pause_clear_undo:
+    inx
+    stx paint_restore_scan
+    cpx #VISIBLE_PAINT_TILES
+    bcc pending_clear_undo
+finish_clear_undo:
+    stz paint_cleared
+    stz paint_undo_pending
+pending_clear_undo:
+    rts
+
 publish_dirty_paint:
     ldx paint_dirty_cell
-    bmi paint_dirty_done
+    bmi publish_no_dirty_paint
     lda #8
     sta paint_dirty_budget
 publish_dirty_next_byte:
@@ -708,6 +786,7 @@ publish_dirty_finished:
     ldx #$FFFF
     stx paint_dirty_cell
     stx paint_dirty_last
+publish_no_dirty_paint:
     rts
 
 paint_bitmap_tile:

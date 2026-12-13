@@ -2843,9 +2843,38 @@ and zeros both returns by +237. The resize sets EDL 2 at −7,665 or −7,602
 SPC clocks, then adopts the new buffer with the existing write-inhibit
 guard. Controls and clipped voices leave the active ring unchanged.
 Exact intervals and the original SGB1's enabled-ring startup divergence
-remain open. The SGB1 GBB control hits the instruction bound with only
-one late onset. The corresponding bsnes playback observations are
-separate from those register traces.
+remain open at the nominal GBB oscillator. A bounded SPC RAM comparison
+confirms all 2,048 authored score bytes arrived on both originals. At
+the nominal 1,024,000-Hz setting, the SGB1 disable-before case produces
+one late onset. At the existing explicit 1,025,280-Hz comparison
+setting, the same SGB1 cartridge produces all eight onsets and the
+other enabled-ring cases complete. Its disable sets inhibit at +42
+cycles and clears the returns at +192/+242. Its resize writes EDL 2
+at −3,861 or −3,056, as on SGB2. The clipped and control cases retain
+the enabled ring. The oscillator choice changes phase from startup.
+This identifies a sensitive comparison condition, and the exact first
+internal divergence at nominal clock is still unknown.
+
+An independent bsnes v115 PCM capture with the local original programs
+compares the whole first 650 host frames. The SGB1 chime and final intro
+sound end in the same five-frame blocks as an idle cartridge. The
+owned score adds a later region within frames 485–529 sampled in
+five-frame blocks, while SGB2 adds a region within 405–449. The original PCM confirms
+the extra playback on both boards. The DSP write order comes from the
+GBB traces. This uses the
+[explicit reference oscillator already used for title comparisons](sgb-validation.md#sgb1-host-completion-and-independent-audio-check).
+
+```sh
+suite=build-sgb-portable/boundary-echo-ring-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for clock in 1024000 1025280; do
+  "$trace" /path/to/sgb1.program.rom /path/to/spc700.rom \
+    --sync-gb-sgb1 "$suite/uploaded-music-boundary-echo-disable-before.gb" \
+    /path/to/sgb.boot.rom --ppu-dma-timing --fractional-apu-sync \
+    --host-bus-timing --apu-clock-hz "$clock" --instruction-limit 8600000 \
+    --sound-event-trace-output "/tmp/sgb1-echo-$clock.csv"
+done
+```
 
 All 16 enabled-ring register checks pass across the portable profiles,
 up from eight. Six targeted bsnes v115 PCM checks pass. The fixture
@@ -3710,6 +3739,18 @@ save state. The preceding image removes the green tile and leaves the
 red quadrant empty. The `eraser-recover-v1` builds pass on both NTSC
 boards in bsnes v115. The manifest SHA-256 is
 `d5067ac81757207daf3b114ad07eb3881c7bee2152bcfc572c476c41bd26f7a9`.
+
+Select on the drawing canvas now saves the whole visible drawing before
+clearing it. Repeating Clear before a new edit preserves the saved
+canvas. Undo restores up to eight changed tiles and scans at most one
+row per VBlank. The same private journal stores the pre-clear canvas.
+The prior build clears both marked tiles and cannot recover either of
+them. The new eraser witness recovers both, and the large mouse-stroke
+witness recovers all 33 brush positions after a clear. It restores a
+save state taken during Undo and checks the same completed output.
+Both witnesses pass on both NTSC boards in bsnes v115. The
+`paint-clear-recover-v1` manifest SHA-256 is
+`27a248cd4edca6c632df4fecd5292fdbe1b06ffde39284f0daa480e8dd2e7f7d`.
 
 ## Unused retail command slots
 

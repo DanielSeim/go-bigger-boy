@@ -177,6 +177,8 @@ palette_chart_dirty = $05AC
 paint_undo_stroke = $05AD      ; The current press has written to the journal.
 paint_undo_last = $05AE        ; Word, last bitmap byte.
 paint_undo_budget = $05B0
+paint_restore_scan = $05B1     ; Word, next journal cell when recovering a clear.
+paint_cleared = $05B3          ; Canvas bytes cleared with a full-canvas journal.
 VENDOR_MAX_REGIONS = 16
 VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE
@@ -365,7 +367,7 @@ attribute_pending = $1F
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps cartridge space"
 .assert vendor_saved_regions + VENDOR_REGION_BYTES <= paint_mouse_steps, error, "sample regions overlap drawing state"
 .assert paint_dirty_bits + MAP_SIZE / 16 <= palette_chart_open, error, "drawing state overlaps palette chart"
-.assert paint_undo_budget < LEGACY_PACKET, error, "drawing journal overlaps packet storage"
+.assert paint_cleared < LEGACY_PACKET, error, "drawing journal overlaps packet storage"
 .assert .loword(PAINT_CELLS) >= FRAME + FRAME_SIZE, error, "drawing cells overlap frame staging"
 .assert PAINT_CELLS + MAP_SIZE / 2 <= PAINT_ERASE, error, "drawing cells overlap erase marks"
 .assert .loword(PAINT_ERASE) + MAP_SIZE / 2 <= SYSTEM_PALETTES, error, "erase marks overlap palette storage"

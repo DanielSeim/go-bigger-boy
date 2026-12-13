@@ -1297,10 +1297,28 @@ def exercise_mouse_stroke(harness, output, boot_model):
     expected = {(x, 16) for x in range(0, 132, 4)}
     if observed['leave-long-stroke'] != expected:
         raise ValueError(f'long stroke lost or repeated cells: {observed["leave-long-stroke"] ^ expected}')
+    key('clear-long-stroke-menu', 'l', 'r')
+    key('clear-long-stroke-paint', 'y')
+    key('clear-long-stroke', 'select')
+    key('leave-blank', 'b')
+    if observed['leave-blank']:
+        raise ValueError('clear left a portion of the long stroke')
+    key('recover-long-stroke-menu', 'l', 'r')
+    key('recover-long-stroke-paint', 'y')
+    observe('start-clear-undo', ('x',), frames=2)
+    restore_point = harness.snapshot()
+    observe('finish-clear-undo', frames=40)
+    key('leave-recovered', 'b')
+    harness.restore(restore_point)
+    observe('replay-clear-undo', frames=40)
+    key('leave-replayed-undo', 'b')
+    for name in ('leave-recovered', 'leave-replayed-undo'):
+        if observed[name] != expected:
+            raise ValueError(f'{name}: clear Undo lost part of the drawing: {observed[name] ^ expected}')
     harness.core.retro_reset()
     harness.exercise(output, boot_model, 'reset', 150)
     return {'diagonal_cells': sorted(diagonal), 'remaining_after_erase': 0,
-            'long_stroke_cells': len(expected)}
+            'long_stroke_cells': len(expected), 'restored_after_clear': len(expected)}
 
 
 def exercise_paint_eraser(harness, output, boot_model):
@@ -1354,6 +1372,15 @@ def exercise_paint_eraser(harness, output, boot_model):
     key('recover-paint', 'y')
     key('recover-erasure', 'x')
     key('close-recovered', 'b')
+    key('clear-menu', 'l', 'r')
+    key('clear-paint', 'y')
+    key('clear-canvas', 'select')
+    key('clear-again', 'select')
+    key('close-empty', 'b')
+    key('recover-clear-menu', 'l', 'r')
+    key('recover-clear-paint', 'y')
+    key('recover-clear', 'x')
+    key('close-recovered-clear', 'b')
     harness.core.retro_reset()
     observe('reset', frames=150)
 
@@ -1372,6 +1399,10 @@ def exercise_paint_eraser(harness, output, boot_model):
             raise ValueError(f'{name}: wrong result after erasing: {observed[name]}')
     if observed['close-recovered'] != [red, red, green]:
         raise ValueError(f'Undo did not recover the erased quadrant: {observed["close-recovered"]}')
+    if observed['close-empty'] != observed['cold']:
+        raise ValueError('clear retained parts of the drawing')
+    if observed['close-recovered-clear'] != [red, red, green]:
+        raise ValueError(f'Undo did not recover the cleared canvas: {observed["close-recovered-clear"]}')
     if observed['reset'] != observed['cold']:
         raise ValueError('reset retained the eraser or drawing')
     return {name: [sorted(colors) for colors in samples] for name, samples in observed.items()}
