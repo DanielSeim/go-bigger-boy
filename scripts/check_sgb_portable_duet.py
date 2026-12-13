@@ -517,15 +517,20 @@ def verify_percussion(events, trace, *, case):
     if case == 'percussion-paired':
         pitches = [(2140, 3210), (3210, 2140), (1602, 1132)]
         sources = [(4, 5), (5, 4), (5, 4)]
+        voice_list = [(2, 3)] * len(pitches)
+    elif case in ('percussion-late-owner', 'percussion-late-peer'):
+        middle = (4, 2140) if case.endswith('-owner') else (5, 3210)
+        pitches = [(2140, 3210), (middle[1],), (3210, 3210), (3210, 3210)]
+        sources = [(4, 5), (middle[0],), (5, 5), (5, 5)]
+        voice_list = [(2, 3), (3,), (2, 3), (2, 3)]
     else:
         pitches = [(2140,), (3210,), (1602,), (2140,), (1132,)]
         sources = [(4,), (5,), (5,), (4,), (4,)]
-    voices = (2, 3) if case.endswith('-paired') else (2,)
-    mask = sum(1 << voice for voice in voices)
+        voice_list = [(2,)] * len(pitches)
     if len(events) != len(pitches) or any(
-            actual_mask != mask or actual.keys() != set(voices)
+            actual_mask != sum(1 << voice for voice in voices) or actual.keys() != set(voices)
             or any(abs(actual[voice] - pitch) > 5 for voice, pitch in zip(voices, expected))
-            for (_, actual_mask, actual), expected in zip(events, pitches)):
+            for (_, actual_mask, actual), expected, voices in zip(events, pitches, voice_list)):
         raise ValueError(f'wrong percussion or following pitched notes: {events}')
     registers = {}
     instruments = []
@@ -537,7 +542,7 @@ def verify_percussion(events, trace, *, case):
             registers[address] = value
             if address == 0x4C and value:
                 instruments.append(tuple(tuple(registers[voice * 16 + field] for field in range(4, 8))
-                                         for voice in voices))
+                                         for voice in voice_list[len(instruments)]))
     patches = {4: (4, 0x8F, 0x6F, 0x40), 5: (5, 0x8E, 0xAF, 0x60)}
     if instruments != [tuple(patches[source] for source in notes) for notes in sources]:
         raise ValueError(f'wrong percussion samples or envelopes: {instruments}')
@@ -925,7 +930,8 @@ def main():
                                   'echo-paired-send', 'echo-paired-setup')]
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('percussion', 'percussion-paired', 'percussion-invalid')]
+                     for case in ('percussion', 'percussion-paired', 'percussion-invalid',
+                                  'percussion-late-owner', 'percussion-late-peer')]
     elif args.pitch_envelope:
         witnesses = [(f'uploaded-music-pitch-envelope-{direction}.gb', verify_invalid)
                      for direction in ('to', 'from')]

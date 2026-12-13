@@ -188,7 +188,7 @@ vendor_reset_echo_runtime:
 vendor_reset_echo_queue:
     mov a, #$00
     .byte $c5,$81,$4f
-    ret
+    jmp vendor_reset_percussion_pending
 
 vendor_echo_clock:
     call vendor_tick_echo_ring

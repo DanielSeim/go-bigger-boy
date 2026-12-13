@@ -1467,9 +1467,8 @@ program/boot/IPL inputs and timed options as the fade comparison.
 `4c002c5f05009f937e8e42a589bb089287b2e14fdd4646bfbc8a8ccd3984c1dd`.
 
 The paired renderer accepts tempo and song volume changes when their events
-come due. Echo routing, return levels, fades, write inhibition and
-buffer changes also support due events. Percussion base remains restricted
-to initial track setup.
+come due. Echo routing, return levels, fades, write inhibition, buffer
+changes and the shared percussion base also support due events.
 Clipped-peer envelope lifecycle and ordering against a
 same-tick pattern end remain open in the
 [native scheduler research](sgb-native-score-order.md).
@@ -1521,6 +1520,23 @@ of multiple pending buffer commands remain open.
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/echo-ring-v4 \
   build-sgb-portable/echo-ring-dsp --poly-echo
+```
+
+In two paired `FA` witnesses, each voice can change the shared percussion
+base after playback starts. The earlier portable renderer rejected both
+scores. When voice 2 owns the change, voice 3 still uses source 4 for
+its intervening note. When voice 3 owns it, that note uses source 5.
+Both voices use source 5 at their next shared note in both cases.
+The portable renderer keeps the percussion token until the event is due
+and retains the selected patch for subsequent pitched notes.
+Both original profiles and the replacement agree on the key-on masks,
+source IDs, envelopes and pitches. The ten-case GBB regression and the
+ten matching bsnes PCM cases passed.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/percussion-due-v2 \
+  build-sgb-portable/percussion-due-dsp --percussion
 ```
 
 Concurrent tracks use their existing one-event lookahead to keep a tied

@@ -30,6 +30,7 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'ca
          'echo-slide', 'echo-slide-zero', 'echo-slide-off',
          'echo-paired', 'echo-paired-zero', 'echo-paired-off', 'echo-paired-send', 'echo-paired-setup',
          'percussion', 'percussion-paired', 'percussion-invalid',
+         'percussion-late-owner', 'percussion-late-peer',
          'pitch-envelope-to', 'pitch-envelope-from',
          'tempo-fade', 'tempo-zero', 'tempo-steady',
          'tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady',

@@ -156,17 +156,6 @@ poly_forget_note:
 poly_note_single:
     jmp vendor_single_event
 
-; Later shared controls require parsing at their due tick. This scheduler
-; validates that shared controls occur in initial per-track setup only.
-vendor_duet_shared_control:
-    mov a, $96
-    beq vendor_duet_control_ready
-    mov a, $9E
-    and a, $A5
-    bne vendor_bad
-vendor_duet_control_ready:
-    ret
-
 vendor_duet_track_end:
     mov a, $9E
     and a, $A5
@@ -187,6 +176,8 @@ vendor_prepare_due_voice:
     mov a, $BA
     bne poly_prepare_due_pan
 vendor_prepare_due_settings:
+    call vendor_prepare_due_percussion
+    mov x, $9A
     call vendor_remember_voice_settings
     mov a, $2702+x
     beq poly_prepare_due_pitch

@@ -182,6 +182,7 @@ def build(tools):
                         'echo-paired', 'echo-paired-zero', 'echo-paired-off', 'echo-paired-send',
                         'echo-paired-setup',
                         'percussion', 'percussion-paired', 'percussion-invalid',
+                        'percussion-late-owner', 'percussion-late-peer',
                         'pitch-envelope-to', 'pitch-envelope-from',
                         'asset-redirect', 'asset-redirect-invalid', 'asset-pair', 'asset-pair-invalid',
                         'asset-packed', 'asset-packed-invalid', 'asset-extended', 'asset-extended-invalid',

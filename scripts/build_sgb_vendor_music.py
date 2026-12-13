@@ -110,8 +110,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          + echo_queue + '\n.org $0400\n')
         source = replace(source, '.org $0700\n', '\n.org $06A0\n' + gain_sustain
                          + '\n.org $06D1\n' + echo_off + '\n.org $0700\n')
-        source = replace(source, '.org $0600\n',
-                         (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
+        percussion_parse, percussion_live = (effects / 'vendor_percussion.asm').read_text().split('vendor_queue_percussion_base:\n', 1)
+        source = replace(source, '.org $0600\n', percussion_parse + '\n.org $0600\n')
         envelope = (effects / 'vendor_pitch_envelope.asm').read_text()
         envelope_control, envelope_runtime = envelope.split('.org $208F\n', 1)
         envelope_runtime, envelope_offset = envelope_runtime.split('.org $1600\n', 1)
@@ -415,7 +415,8 @@ local_pitch_slide_tick_done:
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.
         echo_address = 0x5000
-        combined = assemble(long_branches(source + '\n' + echo_code), 'spc', 0x0200)
+        combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
+                                          + percussion_live), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         return combined[:0x2900], combined[echo_address - 0x0200:]

@@ -126,7 +126,8 @@ def build(case='complete', fault=None):
         owned[0x60:0x90] = events.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
-    if case in ('percussion', 'percussion-paired', 'percussion-invalid'):
+    if case in ('percussion', 'percussion-paired', 'percussion-invalid',
+                'percussion-late-owner', 'percussion-late-peer'):
         owned = bytearray(bank(echo=False))
         shared = (0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96)
         first = (0xFA, 7, 16, 127, 0xCA, 0xCB, 0x98, 0xFA, 6, 0xCB, 0x99, 0)
@@ -137,6 +138,15 @@ def build(case='complete', fault=None):
             shared = (0xFA, 7, *shared)
             first = (16, 127, 0xCA, 0xCB, 0x98, 0)
             second = bytes((0xE0, 8, 0xE1, 10, 0xED, 127, 16, 127, 0xCB, 0xCA, 0x99, 0))
+            owned[0x90:0xC0] = second.ljust(48, b'\0')
+        if case.startswith('percussion-late-'):
+            struct.pack_into('<H', owned, 0x26, 0x2B90)
+            shared = (0xE0, 7, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96, 0xFA, 7)
+            owner = (0xFA, 8) if case.endswith('-owner') else ()
+            peer = (0xFA, 8) if case.endswith('-peer') else ()
+            first = (16, 127, 0xCA, *owner, 16, 127, 0xCA, 0xCA, 0)
+            second = bytes((0xE0, 8, 0xE1, 20, 0xED, 127, 8, 127, 0xCB,
+                            *peer, 8, 127, 0xCA, 16, 127, 0xCA, 0xCA, 0))
             owned[0x90:0xC0] = second.ljust(48, b'\0')
         owned[0x60:0x90] = bytes((*shared, *first)).ljust(48, b'\0')
         directory = struct.pack('<4H', 0x3B00, 0x3B00, 0x3B09, 0x3B09)
