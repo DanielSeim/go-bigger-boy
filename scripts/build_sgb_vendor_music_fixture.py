@@ -6,6 +6,9 @@ import hashlib
 import struct
 from pathlib import Path
 from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_score_boundary_controls_fixture import (
+    CASES as BOUNDARY_CONTROL_CASES, build as build_boundary_control,
+)
 from build_sgb_score_final_fixture import CASES as PATTERN_FINAL_CASES, build as build_final_pattern
 from build_sgb_score_follow_rest_fixture import build as build_following_rest
 from build_sgb_score_pending_fixture import CASES as PENDING_PATTERN_CASES, build as build_pending_pattern
@@ -121,6 +124,8 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case.startswith('boundary-') and case[9:] in BOUNDARY_CONTROL_CASES:
+        return build_boundary_control(case[9:])
     if case.startswith('pattern-') and case[8:] in BOUNDARY_CASES:
         return build_boundary(127, case[8:])
     if case in PATTERN_HANDOFF_CASES:

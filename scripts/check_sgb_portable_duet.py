@@ -13,7 +13,8 @@ from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
-    BOUNDARY_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
+    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES,
+    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES)
 
 
@@ -279,6 +280,51 @@ def verify_pattern_final(events, trace, *, note):
         raise ValueError('wrong terminal envelope after all ordinary note gates expire')
     return {'final_key_on': note, 'final_key_off_writes': releases,
             'terminal_envx': after_release[-1], 'terminal_envx_samples': len(after_release)}
+
+
+def verify_boundary_control(events, trace, case):
+    control, _, position = case.rpartition('-')
+    applies = position in ('before', 'ending')
+    expected = [(mask, {v: pitch for v in (2, 3) if mask & (1 << v)})
+                for mask, pitch in zip((12, 12, 4, 4, 8, 8, 12, 12),
+                                       (1068, 1132, 1199, 1270, 1346, 1426, 2016, 2136))]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong notes while observing {case}: {events}')
+    intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
+    if control == 'tempo':
+        low, high = (150000, 195000) if applies else (70000, 104000)
+        if not 70000 <= intervals[0] <= 104000 or not all(low <= t <= high for t in intervals[2:]):
+            raise ValueError(f'wrong tempo after the first track terminator: {intervals}')
+        return {'onset_intervals': intervals}
+
+    gains = []
+    registers = {}
+    echo_updates = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            registers[address] = value
+            if address == 0x4D and value and events[1][0] < int(row['spc_cycle']) < events[3][0]:
+                echo_updates.append((int(row['spc_cycle']) - events[2][0], value))
+            if address == 0x4C and value:
+                gains.append({voice: [registers[16 * voice], registers[16 * voice + 1]]
+                              for voice in (2, 3) if value & (1 << voice)})
+    if control == 'echo':
+        if applies and (not echo_updates or echo_updates[0][1] != 4):
+            raise ValueError(f'boundary echo send was lost: {echo_updates}')
+        if not applies and echo_updates:
+            raise ValueError(f'clipped or absent echo command changed routing: {echo_updates}')
+        return {'echo_updates': echo_updates}
+    for onset in gains[2:]:
+        for voice, pair in onset.items():
+            initial = gains[0][voice]
+            if applies and not all(0 < value < original for value, original in zip(pair, initial)):
+                raise ValueError(f'boundary gain was lost: {gains}')
+            if not applies and pair != initial:
+                raise ValueError(f'clipped or absent gain changed the mix: {gains}')
+    return {'gains': gains}
 
 
 def verify_pitch_controls(events, case):
@@ -1219,6 +1265,8 @@ def main():
     selection.add_argument('--pattern-boundary', action='store_true', help='verify simultaneous note and track end ordering')
     selection.add_argument('--pattern-handoff', action='store_true', help='verify pending notes carried into later patterns')
     selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
+    selection.add_argument('--boundary-controls', action='store_true',
+                           help='verify shared controls before and at the first track terminator')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--live-tempo', action='store_true', help='cancel a running tempo fade')
@@ -1270,6 +1318,9 @@ def main():
                      for case in PATTERN_HANDOFF_CASES if case not in PATTERN_FINAL_CASES]
     elif args.pattern_final:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_FINAL_CASES]
+    elif args.boundary_controls:
+        witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid)
+                     for case in BOUNDARY_CONTROL_CASES if case.rsplit('-', 1)[0] in ('tempo', 'gain', 'echo')]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
                       verify_invalid if case.endswith('-invalid') else verify_upper_score)
@@ -1414,6 +1465,9 @@ def main():
                     report[name].update(verify_pattern_handoff(events, output, case))
                 elif args.pattern_final:
                     report[name].update(verify_pattern_final(events, output, note=cartridge.endswith('-note.gb')))
+                elif args.boundary_controls:
+                    case = rom.stem.removeprefix('uploaded-music-boundary-')
+                    report[name].update(verify_boundary_control(events, output, case))
                 elif args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':

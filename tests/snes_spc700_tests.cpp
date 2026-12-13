@@ -1993,6 +1993,32 @@ void test_addw_ya_direct() {
           "ADDW YA,dp propagates low-byte carry into high-byte H");
 }
 
+void test_rol_absolute() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{0x40, 0x80, 0x2C, 0x00, 0x40};
+    bus.install_ipl(ipl);
+    bus.spc_write(0x4000, 0x80);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported, "absolute rotate fixture setup");
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::vector<Access> accesses;
+    accesses.reserve(5);
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                   std::uint16_t address, std::uint8_t value) noexcept {
+        if (kind == 'R' || kind == 'W' || kind == 'I')
+            static_cast<std::vector<Access>*>(context)->emplace_back(cycle, kind, address, value);
+    }, &accesses);
+    const auto result = cpu.step();
+    check(result.supported && result.cycles == 5 && cpu.registers().psw == 0x21 &&
+              bus.spc_read(0x4000) == 1,
+          "ROL !abs rotates the carry into RAM and preserves the page flag");
+    check(accesses == std::vector<Access>{
+              {5, 'R', 0xFFC2, 0x2C}, {6, 'R', 0xFFC3, 0}, {7, 'R', 0xFFC4, 0x40},
+              {8, 'R', 0x4000, 0x80}, {9, 'W', 0x4000, 1}},
+          "ROL !abs commits the new byte on clock five after one read");
+}
+
 void test_rol_direct() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2090,6 +2116,38 @@ void test_dec_direct() {
     check(cpu.step().cycles == 4 && bus.spc_read(0x20) == 0xFF &&
               (cpu.registers().psw & 0x82U) == 0x80,
           "DEC dp wraps and updates N/Z");
+}
+
+void test_cbne_direct() {
+    for (const auto take : {false, true}) {
+        gameboy::SnesApuBus bus;
+        const gameboy::SnesApuBus::IplRom ipl{0x40, 0xE8, 0x16, 0x2E, 0x20, 2};
+        bus.install_ipl(ipl);
+        const auto value = static_cast<std::uint8_t>(take ? 0x17 : 0x16);
+        bus.spc_write(0x0120, value);
+        gameboy::SnesSpc700 cpu(bus);
+        cpu.set_cycle_bus_enabled(true);
+        check(cpu.step().supported && cpu.step().supported, "direct compare branch fixture setup");
+        using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+        std::vector<Access> accesses;
+        accesses.reserve(7);
+        cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                       std::uint16_t address, std::uint8_t data) noexcept {
+            if (kind == 'R' || kind == 'I')
+                static_cast<std::vector<Access>*>(context)->emplace_back(cycle, kind, address, data);
+        }, &accesses);
+        const auto result = cpu.step();
+        check(result.supported && result.cycles == (take ? 7 : 5) && cpu.registers().psw == 0x20 &&
+                  cpu.registers().a == 0x16 && cpu.registers().pc == (take ? 0xFFC8 : 0xFFC6),
+              "CBNE dp takes the branch only when the selected page value differs");
+        std::vector<Access> expected{{5, 'R', 0xFFC3, 0x2E}, {6, 'R', 0xFFC4, 0x20},
+                                     {7, 'R', 0x0120, value}, {8, 'I', 0, 0}, {9, 'R', 0xFFC5, 2}};
+        if (take) {
+            expected.emplace_back(10, 'I', 0, 0);
+            expected.emplace_back(11, 'I', 0, 0);
+        }
+        check(accesses == expected, "CBNE dp reads data before displacement and idles on a taken branch");
+    }
 }
 
 void test_cbne_direct_indexed_x() {
@@ -2245,12 +2303,14 @@ int main() {
     test_dec_absolute();
     test_lsr_absolute();
     test_cbne_direct_indexed_x();
+    test_cbne_direct();
     test_dec_direct();
     test_adc_a_absolute_indexed_y();
     test_sbc_a_absolute_indexed_y();
     test_load_y_direct_indexed_x();
     test_sbc_a_absolute_indexed_x();
     test_rol_direct();
+    test_rol_absolute();
     test_addw_ya_direct();
     test_subw_ya_direct();
     test_div_ya_x();

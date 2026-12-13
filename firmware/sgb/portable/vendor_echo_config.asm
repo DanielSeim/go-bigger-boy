@@ -28,6 +28,7 @@ vendor_key_with_echo_send:
     mov a, $B1
     beq vendor_key_with_echo
     call vendor_key_with_echo
+vendor_apply_due_echo_send:
     call vendor_rewind_voices
 local_echo_send_voice:
     mov a, $B1

@@ -23,7 +23,7 @@ unsigned SnesSpc700::write_cycle_offset() const noexcept {
         return 4;
     case 0x18: case 0x38: case 0x98: case 0x8F: case 0xD4: case 0xFA:
     case 0x9B: case 0xBB: case 0xC5: case 0xC9: case 0xCC:
-    case 0x4C: case 0x8C: return 5;
+    case 0x2C: case 0x4C: case 0x8C: return 5;
     case 0x09: case 0x0E: case 0x4E: case 0xD5: case 0xD6: return 6;
     case 0x99: case 0xB9: return 5;
     case 0xC7: case 0xD7: return 7;
@@ -127,6 +127,7 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
             case 0xF5: case 0xF6: case 0xB5: case 0xB6: case 0x95:
             case 0x96: case 0x75: case 0x15: case 0x16:
             case 0xD5: case 0xD6: case 0x1F:
+            case 0x2E:
             case 0xBA: case 0x7A: case 0x9A: idle_cycle(); break;
             default:
                 if ((opcode_ & 0x1FU) == 3 || (opcode_ & 0x1FU) == 0x13)
@@ -778,16 +779,18 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         cycles = 5;
         break;
     }
-    case 0x2B: { // ROL dp
+    case 0x2B: case 0x2C: { // ROL dp / !abs
         const auto offset = fetch();
-        const auto old = read_direct(offset);
+        const auto address = opcode == 0x2B ? direct_address(offset) :
+            static_cast<std::uint16_t>(offset | (static_cast<unsigned>(fetch()) << 8));
+        const auto old = read_memory(address);
         const auto value = static_cast<std::uint8_t>(
             (old << 1) | ((registers_.psw & carry) != 0 ? 1U : 0U));
         registers_.psw = static_cast<std::uint8_t>(
             (registers_.psw & ~carry) | ((old & 0x80U) != 0 ? carry : 0));
-        write_direct(offset, value);
+        write_memory(address, value);
         set_nz8(value);
-        cycles = 4;
+        cycles = opcode == 0x2B ? 4 : 5;
         break;
     }
     case 0x6B: { // ROR dp
@@ -1018,8 +1021,9 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         }
         break;
     }
-    case 0xDE: { // CBNE dp+X,rel: compare without changing flags
-        const auto offset = static_cast<std::uint8_t>(fetch() + registers_.x);
+    case 0x2E: case 0xDE: { // CBNE dp / dp+X,rel: compare without changing flags
+        const auto index = opcode == 0xDE ? registers_.x : 0U;
+        const auto offset = static_cast<std::uint8_t>(fetch() + index);
         const auto early_displacement = cycle_bus_ ? 0 : fetch();
         const auto take = registers_.a != read_direct(offset);
         const auto displacement = static_cast<std::int8_t>(
@@ -1027,7 +1031,7 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         if (take)
             registers_.pc = static_cast<std::uint16_t>(
                 registers_.pc + displacement);
-        cycles = take ? 8 : 6;
+        cycles = (opcode == 0xDE ? 6U : 5U) + (take ? 2U : 0U);
         break;
     }
     case 0xFA: { // MOV dp,dp: fetch source, read it, then fetch the destination.

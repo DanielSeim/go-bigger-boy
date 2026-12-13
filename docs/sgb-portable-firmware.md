@@ -179,6 +179,10 @@ dedicated rerun with the same firmware, cartridge and core hashes.
 The later `full-samples-v1` images cold boot in ares v147 using their
 own 256-byte boot trailers. Both pass the pixel-exact viewport and
 eight button press and release checks.
+The bsnes `full-samples-v1` inventory passed 334 cases in its first run.
+The other 40 stopped at a missing Python import in the harness. All 40
+passed a targeted rerun with the same core and firmware bytes after the
+import was restored, covering all 374 cases across the two runs.
 
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
@@ -1405,6 +1409,13 @@ The new opcode contract checks both address wraps and the read order.
 All 1,000 SingleStepTests vectors put the indexing wait before the two
 pointer reads for `$17`.
 [SPC700 single-step reference vectors](https://github.com/SingleStepTests/ProcessorTests/blob/bb11756436da8fd16cce86aef63dc6725f48836f/spc700/v1/17.json).
+The separate echo-boundary fixture reaches `ROL !abs` and `CBNE dp,rel`
+in the private program. GBB now executes both with the observed
+read/write and displacement order. The authored CPU contract covers the
+rotate's single data read and fifth-clock write and both branch outcomes
+without changing the processor flags.
+[ROL vectors](https://github.com/SingleStepTests/ProcessorTests/blob/bb11756436da8fd16cce86aef63dc6725f48836f/spc700/v1/2c.json) ·
+[CBNE vectors](https://github.com/SingleStepTests/ProcessorTests/blob/bb11756436da8fd16cce86aef63dc6725f48836f/spc700/v1/2e.json).
 
 #### Full documented sample address band
 
@@ -2696,6 +2707,33 @@ boards. The owned cartridge hash is
 `13c0b7d8fd89813857eb82257019df566e9f157b321d3edc0f17c266d97c1617`.
 Exact sub-tick ordering between simultaneous echo commands and reopening a
 disabled echo buffer during playback still need dedicated cases.
+
+A separate boundary matrix inserts `E7`, `E5` or `F5` on a ready track
+before the first end, on the ending track, or on a higher-numbered
+clipped track. Both original boards carry the first two positions into
+the following pattern. The new portable path applies the same controls
+before clearing the departing pattern's queues. Its first steady
+continuation interval with tempo 48 is about 165,100 SPC cycles, while
+the private originals take 170,582–170,631. In both portable profiles the
+ending gain command reduces the next voices from 19/19 to 9/9. The
+echo cases publish send mask `04` and matching return-level intent.
+The originals publish the mask 92 clocks after KON. The portable
+boundary currently publishes it about 6,600 clocks before KON.
+The explicit control and clipped cases do not apply the command.
+
+```sh
+suite=build-sgb-portable/boundary-controls-v3
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --boundary-controls
+```
+
+Against the same 12 cartridge hashes on both boards, the new images pass
+24/24 GBB checks, up from 14/24. Eight representative playable cases also
+pass bsnes v115 PCM checks. GBB's prior paired timing, pattern-end,
+terminal note, echo, gain and tempo contracts all pass. The manifest
+SHA-256 is `f30456687c33a58b29957a5ecf7348eda96bd209680dca0cb5a4c3627fdefe6d`.
+The F7 and F6 boundary variants remain exploratory.
 
 The echo-routing code loads through the IPL as a separate block at
 `$5000`. This keeps it clear of the active directory at `$0600`,

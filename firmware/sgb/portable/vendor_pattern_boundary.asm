@@ -30,7 +30,7 @@ vendor_boundary_commit_end:
     .byte $AE
     call vendor_load_voice
     mov x, $9A
-    jmp vendor_remember_voice_settings
+    jmp vendor_commit_boundary_tail
 
 .org $1550
 ; $C0 holds carried voices until the returning note/rest. The transient
@@ -88,3 +88,19 @@ vendor_complete_pattern_score:
     jmp vendor_duet_key_pending
 local_score_complete:
     ret
+
+.org $1A28
+vendor_commit_boundary_tail:
+    call vendor_remember_voice_settings
+    mov a, $9E
+    or a, $A9
+    mov $A9, a
+    mov a, $A2
+    and a, $9E
+    beq local_boundary_tempo
+    call vendor_apply_song_gain
+local_boundary_tempo:
+    call vendor_apply_due_tempos
+    ; Publish the departing pattern's sends before its pending queues are
+    ; reset. The next pattern's entries may replace these at its onset.
+    jmp vendor_apply_due_echo_send

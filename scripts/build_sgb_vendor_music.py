@@ -170,6 +170,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
         boundary, handoff = (effects / 'vendor_pattern_boundary.asm').read_text().split('\n.org $1550\n', 1)
         handoff, completion = handoff.split('\n.org $0E48\n', 1)
+        completion, boundary_controls = completion.split('\n.org $1A28\n', 1)
         source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
@@ -195,7 +196,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    cmp a, #$ed\n    beq vendor_track_volume\n',
                          '    cmp a, #$ed\n    beq vendor_track_volume\n'
                          '    cmp a, #$ef\n    beq vendor_call_enter\n')
-        source += '\n' + (effects / 'vendor_calls.asm').read_text()
+        source += '\n.org $1A28\n' + boundary_controls + '\n' + (effects / 'vendor_calls.asm').read_text()
         source = replace(source, 'vendor_call_return:\n    mov a, $90\n    beq vendor_pattern_done\n',
                          'vendor_call_return:\n    mov a, $90\n    bne vendor_resume_call\n'
                          '    mov a, $96\n    bne vendor_duet_track_end\n'
