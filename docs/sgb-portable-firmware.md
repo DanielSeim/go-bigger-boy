@@ -1354,13 +1354,37 @@ approximate. The measured note pitches and key count agree. `EC` leaves the
 third note steady. The preceding images reject both test cases, and bsnes
 plays both through to completion on the current firmware. The eight-voice
 onset bounds were retained after moving the common `E0`–`E3` parser branch
-ahead of the added `EC` check. Concurrent tremolo remains outside the
-currently qualified subset. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+ahead of the added `EC` check.
+[N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/tremolo-v5 \
   build-sgb-portable/tremolo-observations --tremolo
+```
+
+The paired tremolo cartridge sends distinct `EB` delays, rates and depths
+on two voices with opposite pan positions. Both originals begin each
+voice independently, vary just its audible side and leave the third
+note stable after `EC`. The portable renderer latches each voice's
+parameters from the parser at key-on and keeps the delay and phase with
+that voice. It skips gated or effect-owned voices and follows the current
+track pan. The paired and steady cartridges are byte-identical across
+the original and replacement runs.
+
+The original first-note volume writes begin near 18,500 and 41,900 SPC
+clocks. The portable builds begin near 24,600 and 47,600. The normalized
+attenuation and delay ordering agree, with different absolute gain and
+modulation resolution. The choice of panning, clean restart and off
+transition are checked in both GBB profiles. The tremolo suite goes
+from 4/6 to 6/6 in GBB. Its selected mix-slide, vibrato and pitch-slide
+controls also pass 34/34. Both bsnes profiles play and complete the
+solo, paired, steady and pan-slide checks.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/paired-tremolo-v2 \
+  build-sgb-portable/paired-tremolo-observations --tremolo
 ```
 
 An `F9` directly after a single-track pitched note starts a slide after its

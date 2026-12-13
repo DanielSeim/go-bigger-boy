@@ -73,9 +73,7 @@ poly_clock_pulse:
     mov a, $3e
     beq poly_clock_wait
     dec $3e
-    mov a, $5C
-    beq poly_clock_tempo
-    call vendor_poly_pan_pulse
+    call vendor_poly_volume_pulse
 poly_clock_tempo:
     mov a, $41
     clrc
@@ -88,6 +86,7 @@ poly_clock_tempo:
     mov $5A, #$01
     call vendor_poly_pitch_now
 poly_clock_advance:
+    call vendor_tick_poly_tremolo
     mov a, $6D
     beq poly_steady_tempo
     call vendor_tempo_fade_tick
@@ -255,6 +254,7 @@ poly_prefetch_due:
 vendor_duet_keyon:
     mov a, $96
     beq poly_single_keyon
+    call vendor_latch_poly_tremolo
     mov a, $40
     mov x, $9A
     .byte $d5,$8e,$26         ; MOV !$268E+X,A

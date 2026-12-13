@@ -427,7 +427,8 @@ local_pitch_slide_tick_done:
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
         extension_end = 0x5E00  # First byte of live polyphonic pitch state.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
-                                          + percussion_live + '\n' + poly_envelope), 'spc', 0x0200)
+                                          + percussion_live + '\n' + poly_envelope + '\n'
+                                          + (effects / 'vendor_poly_tremolo.asm').read_text()), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:

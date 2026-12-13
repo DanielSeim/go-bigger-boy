@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
-from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES
+from build_sgb_vendor_music_fixture import (
+    LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -864,6 +865,53 @@ def verify_tremolo(events, trace):
     return {'tremolo': measurements}
 
 
+def verify_paired_tremolo(events, trace, *, active):
+    pairs = ((1068, 2138), (1132, 2265), (1200, 2401))
+    if len(events) != 3 or any(
+            mask != 12 or pitches.keys() != {2, 3} or
+            any(abs(pitches[voice] - pitch) > 5 for voice, pitch in zip((2, 3), expected))
+            for (_, mask, pitches), expected in zip(events, pairs)):
+        raise ValueError(f'wrong paired tremolo key-ons: {events}')
+    onsets = [time for time, _, _ in events]
+    writes = [{voice: {0: [], 1: []} for voice in (2, 3)} for _ in onsets]
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            voice, register = divmod(address, 16)
+            if voice not in (2, 3) or register > 3:
+                continue
+            for window, first, end in zip(writes, onsets, onsets[1:] + [onsets[-1] + 80000]):
+                if first + 300 < time < end - 6000:
+                    if register >= 2:
+                        raise ValueError(f'paired tremolo altered voice {voice} pitch at {time}')
+                    window[voice][register].append((time - first, value))
+    measurements = []
+    for index, window in enumerate(writes):
+        samples = []
+        for voice in (2, 3):
+            loud_side = int(voice == 2)
+            silent, modulation = window[voice][1 - loud_side], window[voice][loud_side]
+            if any(value for _, value in silent):
+                raise ValueError(f'paired tremolo changed the panning of voice {voice}')
+            if not active or index == 2:
+                if modulation or silent:
+                    raise ValueError(f'voice {voice} modulated in a steady note: {window}')
+                continue
+            minimum, maximum = ((12000, 27000) if voice == 2 else (33000, 49000))
+            levels = [value for _, value in modulation]
+            if len(levels) < 14 or not minimum <= modulation[0][0] <= maximum:
+                raise ValueError(f'wrong onset or duration of voice {voice} tremolo: {window}')
+            low, high = min(levels), max(levels)
+            if (not 6 <= high <= 127 or
+                    (low * 4 > high if voice == 2 else not 0 < low < high // 2)):
+                raise ValueError(f'wrong depth of voice {voice} tremolo: {low}..{high}')
+            samples.append({'first_update': modulation[0][0], 'level_range': [low, high]})
+        measurements.append(samples)
+    return {'paired_tremolo': measurements}
+
+
 def verify_poly_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: 1068, 3: 1132}), (12, {2: 1199, 3: 1270})]:
@@ -1052,7 +1100,8 @@ def main():
         witnesses = [('uploaded-music-long-form.gb', verify_long_form),
                      ('uploaded-music-long-form-invalid.gb', verify_invalid)]
     elif args.tremolo:
-        witnesses = [('uploaded-music-tremolo.gb', verify_invalid)]
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('tremolo', *PAIRED_TREMOLO_CASES)]
     elif args.vibrato_fade:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired')]
@@ -1133,7 +1182,12 @@ def main():
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.tremolo:
-                    report[name].update(verify_tremolo(events, output))
+                    case = rom.stem.removeprefix('uploaded-music-')
+                    if case in PAIRED_TREMOLO_CASES:
+                        report[name].update(verify_paired_tremolo(
+                            events, output, active=case == PAIRED_TREMOLO_CASES[0]))
+                    else:
+                        report[name].update(verify_tremolo(events, output))
                 elif args.poly_tempo:
                     report[name].update(verify_poly_tempo(events, rom.stem.removeprefix('uploaded-music-')))
                 elif args.poly_gain:

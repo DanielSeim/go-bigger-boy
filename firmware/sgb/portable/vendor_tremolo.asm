@@ -3,7 +3,7 @@
 .org $15A0
 vendor_tremolo_on:
     mov a, $96
-    bne vendor_bad
+    bne vendor_parse_poly_tremolo
     mov a, $49
     .byte $c5,$fa,$05         ; Delay before modulation
     call vendor_read
@@ -12,13 +12,15 @@ vendor_tremolo_on:
     .byte $c5,$fc,$05         ; Attenuation depth
     jmp vendor_track
 vendor_tremolo_off:
+    mov a, $96
+    bne vendor_stop_poly_tremolo
     mov a, #$00
     .byte $c5,$fc,$05
     jmp vendor_track
 vendor_reset_tremolo:
     mov a, #$00
     .byte $c5,$fc,$05,$c5,$fd,$05
-    ret
+    jmp vendor_reset_poly_tremolo
 vendor_begin_tremolo_note:
     mov a, $05FC
     beq local_tremolo_delay_done
@@ -49,6 +51,7 @@ vendor_tremolo_pulse:
     mov a, $9E
     and a, $9F
     bne local_tremolo_done
+vendor_tremolo_oscillate:
     mov a, $05FB
     .byte $eb,$32,$cf,$dd     ; MOV Y,$32 / MUL YA / MOV A,Y
     clrc
