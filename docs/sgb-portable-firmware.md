@@ -261,7 +261,7 @@ in a single request. The six selected host, boot and audio contracts passed,
 as did the 65C816 contract under ASan/UBSan with leak detection disabled.
 [ICD2 row DMA timing](https://gbdev.gg8.se/wiki/articles/ICD2#Timing).
 
-On the current replacement and unchanged all-row cartridge, GBB records
+On `percussion-due-v2` and the unchanged all-row cartridge, GBB records
 complete viewport uploads in 74 and 80 of 150 sampled fields for SGB1 and
 SGB2. The original software requests complete uploads in all 150 sampled
 fields on each board. The samples begin 30 fields after the first 320-byte
@@ -321,6 +321,39 @@ now requires a previously observed row near the end of the frame.
 The unchanged settings witness passes on both boards. The all-row
 witness reaches 117 and 120 complete updates with that guard.
 
+The next build prepares the full transfer's source and count in channels
+6 and 7 when the viewport becomes ready. Channel zero remains available
+for ICD reads. Ordinary play can start the prepared DMA shortly after
+VBlank begins. Mode changes and timing-sensitive input can still use the
+split transfer path. A full upload now tries to recover the ICD rows
+before processing the automatic controller result. GBB's DMA capture
+includes the current physical GB line, selected ICD bank and complete
+bank mask at the request. The annotated trace shows that the previous
+post-upload controller work delayed the first recovered row by several
+thousand master clocks on otherwise comparable uploads.
+
+The recovery path handles a late-row ambiguity when the ICD value
+saturates through Game Boy VBlank. It advances from a previously
+observed row in 14–16 by the modulo-four bank difference. The ordinary
+receiver handles a prior observation outside that range. Each recovered
+row still rechecks the write head before issuing DMA. This preserves the
+capture guard against reusing a stale bank.
+
+The exact NTSC `viewport-prearm-v3` build gives 133/179 on SGB1 and
+131/179 on SGB2, with no mixed rows in the 360 checked frames. Moving the
+late-row deferral one line earlier reduced the rate on both boards.
+Another trial exposed a real WRAM-bank bug in the prearm routine when it
+programmed the second channel with zero instead of `7E`. The all-row
+witness detected the old and corrupted second half, and both PAL button
+checks failed. The final routine explicitly sets the DMA source bank.
+The exact NTSC build passes 22 bsnes checks across both boards, including
+LCD lifecycle, input, menus, credits, borders, cartridge WRAM, sound
+transfers, mouse and framebuffer replay. The bsnes replay still reports
+a PCM difference after restoration. The separate PAL images pass eight
+viewport, LCD, mouse and WRAM checks, and GBB reports all five expected
+WRAM markers on both NTSC images.
+[ICD2 status and readout](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
@@ -334,6 +367,9 @@ python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/viewport-pipeline-v10 sgb2 build-sgb-portable/rate-queued-sgb2 \
   --all-rows --min-updates 100
+python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/viewport-prearm-v3 sgb2 build-sgb-portable/rate-prearm-sgb2 \
+  --all-rows --min-updates 128
 ```
 
 ## Direct palette and mask commands

@@ -362,6 +362,7 @@ int main(int argc, char** argv) {
         struct DmaSchedule {
             std::ofstream output;
             unsigned count{};
+            const gameboy::SgbIcdGbSource* icd{};
         } dma_schedule;
         if (!dma_schedule_path.empty()) {
             if (std::filesystem::exists(dma_schedule_path))
@@ -369,15 +370,19 @@ int main(int argc, char** argv) {
             dma_schedule.output.open(dma_schedule_path);
             if (!dma_schedule.output)
                 throw std::runtime_error("could not create host DMA schedule");
-            dma_schedule.output << "master_clock,channel,mode,b_bus,a_bank,a_address,bytes\n";
+            dma_schedule.output << "master_clock,channel,mode,b_bus,a_bank,a_address,bytes,"
+                                   "icd_ly,icd_bank,icd_complete_banks\n";
             cpu.set_dma_start_observer([](void* context, std::uint64_t clock,
                                           unsigned channel, const std::uint8_t* d) noexcept {
                 auto& schedule = *static_cast<DmaSchedule*>(context);
                 if (schedule.count++ < 262144) {
                     const unsigned bytes = d[5] | (unsigned(d[6]) << 8);
+                    const auto lcd = schedule.icd ? schedule.icd->lcd_diagnostics()
+                                                  : gameboy::SgbIcdGbSource::LcdDiagnostics{};
                     schedule.output << clock << ',' << channel << ',' << unsigned(d[0]) << ','
                         << unsigned(d[1]) << ',' << unsigned(d[4]) << ','
-                        << (d[2] | (unsigned(d[3]) << 8)) << ',' << (bytes ? bytes : 65536U) << '\n';
+                        << (d[2] | (unsigned(d[3]) << 8)) << ',' << (bytes ? bytes : 65536U)
+                        << ',' << lcd.physical_line << ',' << lcd.selected_bank << ',' << lcd.complete_banks << '\n';
                 }
             }, &dma_schedule);
         }
@@ -474,6 +479,7 @@ int main(int argc, char** argv) {
                 std::cerr << "SYNTHETIC SOUND payload substitution enabled;"
                              " not a title-authentic packet\n";
             cpu.set_icd_source(icd.get());
+            dma_schedule.icd = icd.get();
         }
         std::size_t printed = 0;
         std::uint8_t ports[4]{};

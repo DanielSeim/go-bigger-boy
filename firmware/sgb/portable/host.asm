@@ -133,6 +133,7 @@ capture_stage = $03FB          ; Stage being filled by the ICD receiver.
 capture_complete = $03FC       ; Both stages have a complete image.
 viewport_dma_mask = $03FD      ; Local to a single VBlank.
 viewport_pad_due = $03FE       ; Full DMA may finish just after SNES VBlank.
+viewport_prepared = $03FF      ; Channels 6 and 7 hold the next ready upload.
 vendor_descriptor = $0400     ; Eighteen bytes transferred to SPC RAM at $0510.
 vendor_metadata_end = $03CD   ; Word. Exclusive index of a metadata span.
 vendor_new_end = $03B4         ; Word.
@@ -218,6 +219,7 @@ mask_mode    = $08
 palette_dirty = $09
 palette_colors_left = $0A
 palette_pair = $0B
+recover_origin = $0C           ; Previous ICD position at recovery entry
 command_bytes = $0D            ; Word. Assembled command size, including header.
 attributes_dirty = $0F
 packet       = $20             ; Up to seven 16-byte ICD2 packets
@@ -331,6 +333,7 @@ reset:
     jsr restart_capture
     stz viewport_recover
     stz viewport_pad_due
+    stz viewport_prepared
     stz in_vblank
     stz mask_mode
     stz pending_packets
@@ -469,7 +472,7 @@ begin_vblank:
 check_palette_dirty:
     ; A plain viewport can start DMA before the menu and border work.
     ; Changes to those layers still use their regular ordered path.
-    lda frame_ready
+    lda viewport_prepared
     beq update_display_layers
     lda palette_dirty
     ora attributes_dirty
@@ -490,7 +493,29 @@ check_palette_dirty:
     sta TM
     lda #>MAP
     sta BG3SC
-    jmp viewport_target
+    ; The sources and counts were set as soon as the image completed.
+    ; This path only consumes the DMA window and the destination register.
+    ldx #0
+    lda tile_base
+    beq begin_prepared_viewport
+    ldx #SECOND_TILES
+begin_prepared_viewport:
+    lda mouse_connected
+    ora commander_speed_progress
+    ora credits_progress
+    ora attract_combo
+    bne prepared_first_half
+    jsr latch_scanline
+    bcs prepared_first_half
+    cmp #227
+    bcs prepared_first_half
+    stx VMADD
+    lda viewport_prepared
+    inc viewport_pad_due
+    sta MDMAEN
+    jmp viewport_commit
+prepared_first_half:
+    jmp viewport_first_half
 update_display_layers:
     lda palette_dirty
     beq palette_ready
@@ -597,6 +622,7 @@ prepare_viewport:
     sta MDMAEN
     bra viewport_commit
 viewport_first_half:
+    stz viewport_prepared
     stx VMADD
     ldx #FRAME
     lda capture_stage
@@ -631,6 +657,7 @@ second_half_source_ready:
     lda #1
     sta MDMAEN
 viewport_commit:
+    stz viewport_prepared
     lda tile_base
     sta BG34NBA
     eor #SECOND_BASE
@@ -648,6 +675,7 @@ controller:
     ; A full viewport DMA starts before line 227 and takes at least
     ; 33 lines. JOY1–4 already hold this frame's completed auto-read
     ; even if the late CPU access is just outside VBlank.
+    jsr service_viewport_recovery
     bra sample_controller
 wait_for_controller:
     jsr wait_pad_read
@@ -846,6 +874,8 @@ row_return:
 recover_viewport_rows:
     lda capture_complete
     bne row_return
+    lda old_status
+    sta recover_origin
 recover_viewport_next:
     lda LCD_ROW
     and #$FB
@@ -855,9 +885,7 @@ recover_viewport_next:
     lsr a
     cmp #ROWS - 1
     bcc recover_visible_row
-    ; The final row field saturates at 17 during GB VBlank. Only the
-    ; ordinary receiver can confirm that the write bank has advanced.
-    jmp compare_row_status
+    jmp recover_last_visible_row
 recover_visible_row:
     cmp next_row
     bcs recover_row_distance
@@ -875,6 +903,37 @@ recover_visible_row:
     ; frame is discarded here before any rows from the new frame copy.
     stz next_row
     pla
+    bra recover_row_distance
+recover_last_visible_row:
+    ; The high row bits are saturated through GB VBlank. In the final
+    ; visible rows, use the write-bank progression from the last
+    ; unsaturated row to distinguish row 17 from the end of that row.
+    lda recover_origin
+    lsr a
+    lsr a
+    lsr a
+    cmp #14
+    bcc recover_last_row_ordinary
+    cmp #17
+    bcs recover_last_row_ordinary
+    lda new_status
+    sec
+    sbc recover_origin
+    and #3
+    sta old_status
+    lda recover_origin
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc old_status
+    cmp #17
+    bcc invalidate_capture_position
+    cmp #19
+    bcs invalidate_capture_position
+    bra recover_row_distance
+recover_last_row_ordinary:
+    jmp compare_row_status
 recover_row_distance:
     sec
     sbc next_row
@@ -914,9 +973,39 @@ queue_captured_frame:
     sta capture_stage
     lda #1
     sta frame_ready
+    ; Reserve the upper DMA channels for the complete ready image.
+    ; Channel zero remains available to capture ICD rows and update
+    ; other display layers. Reset and screen transfers invalidate this.
+    ldx #1 | (<VMDATA << 8)
+    stx DMAP + $60
+    lda #$7E
+    sta A1B + $60
+    lda capture_stage
+    beq prepare_alternate_viewport
+    ldx #FRAME
+    stx A1T + $60
+    ldx #FRAME_SIZE
+    stx DAS + $60
+    lda #$40
+    sta viewport_prepared
+    rts
+prepare_alternate_viewport:
+    stx DMAP + $70
+    lda #$7E
+    sta A1B + $70
+    ldx #ALTERNATE_FRAME
+    stx A1T + $60
+    ldx #ALTERNATE_TAIL
+    stx A1T + $70
+    ldx #HALF_FRAME
+    stx DAS + $60
+    stx DAS + $70
+    lda #$C0
+    sta viewport_prepared
     rts
 
 restart_capture:
+    stz viewport_prepared
     stz frame_ready
     stz capture_stage
     stz capture_complete
