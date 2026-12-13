@@ -322,7 +322,8 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x0D: case 0x2D: case 0x4D: case 0x8D: case 0x9C: case 0xAD: case 0xCD:
     case 0x2C: case 0x6D: case 0xED:
         return 4 + m;
-    case 0x19: case 0x79: case 0x7D: case 0xB9: case 0xBD: case 0xD9: case 0xDD:
+    case 0x19: case 0x1D: case 0x3C: case 0x79: case 0x7D:
+    case 0xB9: case 0xBD: case 0xD9: case 0xDD:
         return 4 + m + (indexed_extra_ ? 1U : 0U);
     case 0xBC: case 0xBE: return 4 + x + (indexed_extra_ ? 1U : 0U);
     case 0x11: case 0xB1:
@@ -936,9 +937,10 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         }
         break;
     }
-    case 0x19: { // ORA abs,Y
+    case 0x19: case 0x1D: { // ORA abs,Y / abs,X
         const auto base = fetch16();
-        const auto address = static_cast<std::uint16_t>(base + r_.y);
+        const auto index = opcode == 0x19 ? r_.y : r_.x;
+        const auto address = static_cast<std::uint16_t>(base + index);
         indexed_extra_ = !index_8() || ((base ^ address) & 0xFF00U) != 0;
         if (accumulator_8()) {
             r_.a = static_cast<std::uint16_t>(r_.a | read8(r_.db, address));
@@ -965,12 +967,15 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         cmp(accumulator_8() ? fetch8() : fetch16());
         break;
     }
-    case 0x89: case 0x2C: { // BIT immediate or absolute
+    case 0x89: case 0x2C: case 0x3C: { // BIT immediate / abs / abs,X
         std::uint16_t value;
         if (opcode == 0x89) {
             value = memory8 ? fetch8() : fetch16();
         } else {
-            const auto address = fetch16();
+            const auto base = fetch16();
+            const auto address = static_cast<std::uint16_t>(base + (opcode == 0x3C ? r_.x : 0));
+            if (opcode == 0x3C)
+                indexed_extra_ = !index_8() || ((base ^ address) & 0xFF00U) != 0;
             value = memory8 ? read8(r_.db, address) : read16(r_.db, address);
             const auto flags = memory8 ? value : value >> 8U;
             r_.p = static_cast<std::uint8_t>(

@@ -828,6 +828,47 @@ void test_bit_absolute() {
     }
 }
 
+void test_indexed_catalog_flags() {
+    const auto rom = program({
+        0x18, 0xFB,
+        0xC2, 0x30,                   // 16-bit A and X.
+        0xA9, 0x80, 0x40,
+        0x8D, 0x02, 0x03,             // WRAM $0302 = $4080.
+        0xA2, 0x04, 0x00,
+        0x38,
+        0xA9, 0x01, 0x00,
+        0x3C, 0xFE, 0x02,             // BIT $02FE,X: V and Z set.
+        0x1D, 0xFE, 0x02,             // ORA $02FE,X: $4081, Z cleared.
+        0xE2, 0x30,                   // 8-bit A and X.
+        0xA9, 0x80,
+        0x3C, 0xFE, 0x02,             // N set, V and Z cleared.
+        0xA9, 0x02,
+        0x1D, 0xFE, 0x02,             // $4082, N set, Z clear.
+        0x1D, 0x00, 0x03,             // No page crossing.
+    });
+    gameboy::SnesApuBus apu;
+    sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+    for (unsigned instruction = 0; instruction < 15; ++instruction) {
+        const auto before = cpu.timing().clocks();
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "indexed catalog instructions execute");
+        const auto clocks = cpu.timing().clocks() - before;
+        const auto a = cpu.registers().a;
+        const auto flags = cpu.registers().p & 0xC3U;
+        if (instruction == 8)
+            check(a == 1 && flags == 0x43 && clocks == 46, "wide indexed BIT flags and clocks");
+        if (instruction == 9)
+            check(a == 0x4081 && flags == 0x41 && clocks == 46, "wide indexed ORA flags and clocks");
+        if (instruction == 12)
+            check(a == 0x4080 && flags == 0x81 && clocks == 38, "cross-page narrow indexed BIT");
+        if (instruction == 14)
+            check(a == 0x4082 && flags == 0x81 && clocks == 38, "cross-page narrow indexed ORA");
+    }
+    const auto before = cpu.timing().clocks();
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+          cpu.timing().clocks() - before == 32, "narrow indexed ORA within one page");
+}
+
 void test_add_absolute() {
     const auto rom = program({
         0xA9, 0x01,       // LDA #1
@@ -1422,6 +1463,7 @@ int main(int argc, char** argv) {
     test_indexed_indirect_subroutine();
     test_bit_immediate();
     test_bit_absolute();
+    test_indexed_catalog_flags();
     test_add_absolute();
     test_add_absolute_indexed_x();
     test_store_indirect_indexed_y();
