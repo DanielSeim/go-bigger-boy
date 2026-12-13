@@ -460,13 +460,13 @@ local_pitch_slide_tick_done:
         echo_address = 0x5000
         poly_envelope = (effects / 'vendor_poly_envelope.asm').read_text()
         envelope_fields = tuple(range(0x13, 0x1e))
-        store_envelope = ''.join(f'    mov a, ${dp:02x}\n    .byte $d5,${0x10 + index:02x},$5e\n'
+        store_envelope = ''.join(f'    mov a, ${dp:02x}\n    .byte $d5,${0x10 + index:02x},$57\n'
                                  for index, dp in enumerate(envelope_fields))
-        load_envelope = ''.join(f'    mov a, ${0x5E10 + index:04x}+x\n    mov ${dp:02x}, a\n'
+        load_envelope = ''.join(f'    mov a, ${0x5710 + index:04x}+x\n    mov ${dp:02x}, a\n'
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5800  # Phrase validation addresses and event cursors.
+        extension_end = 0x5700  # Per-voice envelope state begins on the next page.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

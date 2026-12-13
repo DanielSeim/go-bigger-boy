@@ -79,7 +79,8 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid',
                       'asset-stream-sparse-reverse', 'asset-stream-sparse-separate',
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
-                      'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo')
+                      'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
+                      'asset-stream-capacity-full')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
@@ -178,12 +179,14 @@ def build(case='complete', fault=None):
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
             if case.startswith('asset-stream-capacity'):
-                # The second sample is beyond the old packed limit ($2700).
-                # Three source screens include a 20-byte directory and instrument catalog.
-                first, second = 0x4DB0, 0x4DB0 + 0x2C00 - 9
+                full = case.endswith('-full')
+                # Cover the full documented band in the banked witness.
+                # The other variants keep their established three-screen form.
+                length = 0xEF00 - 0x4DB0 if full else 0x2C00
+                first, second = 0x4DB0, 0x4DB0 + length - 9
                 sample_a = sample[9:]
                 sample_b = bytes((0xA3,)) + bytes((0x55, 0xFF)) * 4
-                data = sample_a + bytes(0x2C00 - len(sample_a) - len(sample_b)) + sample_b
+                data = sample_a + bytes(length - len(sample_a) - len(sample_b)) + sample_b
                 echo = 15 if case.endswith('-echo') else 0
                 track = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
                                0xF7, echo, 32, 0, 0xF5, 4 if echo else 0, 16, 24,
@@ -193,6 +196,12 @@ def build(case='complete', fault=None):
                            (0x4C5A, patch + bytes((5, 0x8E, 0xAF, 0x60, 6, 0))))
                 chunks = tuple((first + offset, data[offset:offset + 0xFF8])
                                for offset in range(0, len(data), 0xFF8))
+                if full:
+                    return build_cartridge((payload(((0x2B00, bytes(owned)),)),
+                                            *(payload((chunk,)) for chunk in chunks[:-1]),
+                                            payload(catalog + (chunks[-1],))),
+                                           (*((16, bytes((0x49,)), index) for index in range(1, len(chunks) + 1)),
+                                            (35, bytes((0x41, 0, 0, 0, 1)), None)))
                 delay = 6 if case.endswith('-rapid') else 20
                 return build_cartridge((payload(((0x2B00, bytes(owned)),)),
                                         payload((chunks[0],)), payload((chunks[1],)),

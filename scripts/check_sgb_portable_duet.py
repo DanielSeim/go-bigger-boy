@@ -7,6 +7,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import struct
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
@@ -138,6 +139,24 @@ def verify_asset_redirect(events, trace, *, second_source=None, extended=False, 
     if setups != expected_setups:
         raise ValueError(f'wrong SRCN or envelope for uploaded samples: {setups}')
     return {'voice_setups': setups}
+
+
+def verify_full_sample_storage(path):
+    ram = path.read_bytes()
+    if len(ram) != 0x10000:
+        raise ValueError('incomplete SPC RAM snapshot')
+    # One admitted region must cover the whole caller span. A partial set
+    # could still key on the same samples if a rejected chunk contained zeros.
+    region = struct.unpack_from('<3H', ram, 0x5C90)
+    if (ram[0x0524] != 1 or region != (0x4DB0, 0xEF00, 0x1000) or
+            struct.unpack_from('<4H', ram, 0x0610) != (0x5DB0, 0x5DB0, 0xFEF7, 0xFEF7)):
+        raise ValueError('full sample upload did not preserve the complete contiguous region')
+    first = bytes.fromhex('a3 33 33 33 33 dd dd dd dd')
+    last = bytes.fromhex('a3 55 ff 55 ff 55 ff 55 ff')
+    expected = first + bytes(0xA150 - len(first) - len(last)) + last
+    if ram[0x5DB0:0xFF00] != expected:
+        raise ValueError('complete packed BRR span differs from the uploaded bytes')
+    return {'relocated_sample_bytes': len(expected), 'original_sample_range': list(region[:2])}
 
 
 def verify_pitch_controls(events, case):
@@ -1230,12 +1249,17 @@ def main():
             rom = args.suite / cartridge
             name = f'{model}-{rom.stem.removeprefix("uploaded-music-")}'
             output = args.output / f'{name}.csv'
+            full = cartridge.endswith('-capacity-full.gb')
+            instruction_limit = '6100000' if full else steps
+            ram = args.output / f'{name}.ram'
             command = [str(args.trace), str(program), str(firmware / 'spc700.rom'),
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
                        '--native-gb-input', '--input-script', str(inputs), '--ppu-dma-timing',
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
-                       steps,
+                       instruction_limit,
                        '--sound-event-trace-output', str(output)]
+            if full:
+                command.extend(('--apu-ram-output', str(ram)))
             result = subprocess.run(command, capture_output=True, timeout=180)
             log = result.stdout + result.stderr
             (args.output / f'{name}.log').write_bytes(log)
@@ -1336,6 +1360,8 @@ def main():
                                     echo_regs[address] = int(row['value'])
                         if tuple(echo_regs.get(address) for address in (0x6D, 0x7D)) != expected:
                             raise ValueError(f'wrong echo capacity settings: {echo_regs}')
+                    if full:
+                        report[name].update(verify_full_sample_storage(ram))
                 else:
                     verify(events)
             except ValueError as error:

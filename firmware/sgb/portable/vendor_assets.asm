@@ -86,15 +86,15 @@ vendor_locate_sample:
     mov $53, a
     .byte $cd,$00            ; MOV X,#0
 vendor_find_sample_region:
-    mov a, $5F90+x
+    mov a, $5C90+x
     mov $6A, a
-    mov a, $5F91+x
+    mov a, $5C91+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
     bcc vendor_next_sample_region
-    mov a, $5F92+x
+    mov a, $5C92+x
     mov $6A, a
-    mov a, $5F93+x
+    mov a, $5C93+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a
     bcc vendor_found_sample_region
@@ -107,9 +107,9 @@ vendor_next_sample_region:
     bne vendor_find_sample_region
     jmp vendor_bad
 vendor_found_sample_region:
-    mov a, $5F94+x
+    mov a, $5C94+x
     mov $68, a
-    mov a, $5F95+x
+    mov a, $5C95+x
     mov $69, a
     ret
 vendor_legacy_sample:

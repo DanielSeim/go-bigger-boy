@@ -1,31 +1,31 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; $5F00 is the playing-mask. Each slot at $5F10+voice*16 contains
+; $5C00 is the playing-mask. Each slot at $5C10+voice*16 contains
 ; parser delay, rate and depth followed by live delay, rate, depth and phase.
 vendor_parse_poly_tremolo:
     mov x, $9A
     mov a, $49
-    .byte $d5,$10,$5f
+    .byte $d5,$10,$5c
     call vendor_read
     mov x, $9A
-    .byte $d5,$11,$5f
+    .byte $d5,$11,$5c
     call vendor_read
     mov x, $9A
-    .byte $d5,$12,$5f
+    .byte $d5,$12,$5c
     jmp vendor_track
 
 vendor_stop_poly_tremolo:
     mov x, $9A
     mov a, #$00
-    .byte $d5,$12,$5f
+    .byte $d5,$12,$5c
     jmp vendor_track
 
 vendor_reset_poly_tremolo:
     mov a, #$00
-    .byte $c5,$00,$5f
+    .byte $c5,$00,$5c
     .byte $cd,$00
 local_clear_tremolo_slot:
     mov a, #$00
-    .byte $d5,$12,$5f
+    .byte $d5,$12,$5c
     mov a, x
     clrc
     adc a, #$10
@@ -36,33 +36,33 @@ local_clear_tremolo_slot:
 vendor_latch_poly_tremolo:
     mov x, $9A
     mov a, $9E
-    .byte $48,$ff,$25,$00,$5f,$c5,$00,$5f
-    mov a, $5F12+x
+    .byte $48,$ff,$25,$00,$5c,$c5,$00,$5c
+    mov a, $5C12+x
     beq local_poly_tremolo_latched
-    .byte $d5,$15,$5f
-    mov a, $5F11+x
-    .byte $d5,$14,$5f
-    mov a, $5F10+x
-    .byte $d5,$13,$5f
+    .byte $d5,$15,$5c
+    mov a, $5C11+x
+    .byte $d5,$14,$5c
+    mov a, $5C10+x
+    .byte $d5,$13,$5c
     mov a, #$00
-    .byte $d5,$16,$5f
-    mov a, $5F00
+    .byte $d5,$16,$5c
+    mov a, $5C00
     or a, $9E
-    .byte $c5,$00,$5f
+    .byte $c5,$00,$5c
 local_poly_tremolo_latched:
     ret
 
 vendor_tick_poly_tremolo:
-    mov a, $5F00
+    mov a, $5C00
     beq local_poly_tremolo_latched
     call vendor_rewind_voices
 local_tick_tremolo_voice:
-    mov a, $5F00
+    mov a, $5C00
     and a, $9E
     beq local_tick_tremolo_next
-    mov a, $5F13+x
+    mov a, $5C13+x
     beq local_tick_tremolo_next
-    .byte $9c,$d5,$13,$5f
+    .byte $9c,$d5,$13,$5c
 local_tick_tremolo_next:
     call vendor_next_pattern_voice
     bcs local_tick_tremolo_voice
@@ -73,11 +73,11 @@ vendor_poly_volume_pulse:
     beq local_poly_tremolo_pulse
     call vendor_poly_pan_pulse
 local_poly_tremolo_pulse:
-    mov a, $5F00
+    mov a, $5C00
     beq local_poly_tremolo_latched
     call vendor_rewind_voices
 local_poly_tremolo_voice:
-    mov a, $5F00
+    mov a, $5C00
     and a, $9E
     and a, $8F
     beq local_poly_tremolo_next
@@ -85,13 +85,13 @@ local_poly_tremolo_voice:
     or a, $A8
     and a, $9E
     bne local_poly_tremolo_next
-    mov a, $5F13+x
+    mov a, $5C13+x
     bne local_poly_tremolo_next
-    mov a, $5F14+x
+    mov a, $5C14+x
     .byte $c5,$fb,$05
-    mov a, $5F15+x
+    mov a, $5C15+x
     .byte $c5,$fc,$05
-    mov a, $5F16+x
+    mov a, $5C16+x
     .byte $c5,$fe,$05
     mov a, $2707+x
     mov $33, a
@@ -106,7 +106,7 @@ local_poly_tremolo_voice:
     call vendor_tremolo_oscillate
     mov x, $9A
     mov a, $05FE
-    .byte $d5,$16,$5f
+    .byte $d5,$16,$5c
 local_poly_tremolo_next:
     call vendor_next_pattern_voice
     bcs local_poly_tremolo_voice

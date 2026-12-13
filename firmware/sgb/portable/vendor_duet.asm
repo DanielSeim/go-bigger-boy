@@ -81,7 +81,7 @@ poly_clock_tempo:
     mov $41, a
     bcc poly_clock_modulate
     mov a, $5B
-    .byte $05,$00,$5e         ; OR A,!$5E00
+    .byte $05,$00,$57         ; OR A,!$5700
     beq poly_clock_advance
     mov $5A, #$01
     call vendor_poly_pitch_now
@@ -110,7 +110,7 @@ poly_steady_gain:
     bra poly_clock_wait
 poly_clock_modulate:
     mov a, $5B
-    .byte $05,$00,$5e
+    .byte $05,$00,$57
     beq poly_clock_pulse
     mov $5A, #$00
     call vendor_poly_pitch_now

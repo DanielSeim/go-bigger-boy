@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Each sounding voice has its own pitch envelope trajectory. The parser
 ; can prefetch F1/F2/F3 without changing that trajectory.
-; $5E00 holds the active mask. Sixteen-byte slots beginning at $5E10
+; $5700 holds the active mask. Sixteen-byte slots beginning at $5710
 ; hold the fields from $13 through $1D used by the solo interpolator.
 ; Offsets 11–13 hold a prefetched F9 delay, duration and destination.
 ; Offset 14 distinguishes a zero-duration F9 from an absent event.
@@ -10,17 +10,17 @@ vendor_prepare_poly_envelope:
     beq vendor_poly_envelope_idle
     mov a, $9E
     .byte $48,$ff
-    .byte $25,$00,$5e         ; AND A,!$5E00
-    .byte $c5,$00,$5e
+    .byte $25,$00,$57         ; AND A,!$5700
+    .byte $c5,$00,$57
     mov $15, #$00
     mov x, $9A
-    mov a, $5E1E+x
+    mov a, $571E+x
     beq local_poly_use_envelope
-    mov a, $5E1B+x
+    mov a, $571B+x
     mov $14, a
-    mov a, $5E1C+x
+    mov a, $571C+x
     mov $15, a
-    mov a, $5E1D+x
+    mov a, $571D+x
     mov $16, a
     call vendor_play_pitch_slide
     bra local_poly_envelope_prepared
@@ -29,9 +29,9 @@ local_poly_use_envelope:
 local_poly_envelope_prepared:
     mov a, $15
     beq vendor_poly_envelope_idle
-    mov a, $5E00
+    mov a, $5700
     or a, $9E
-    .byte $c5,$00,$5e
+    .byte $c5,$00,$57
 vendor_save_poly_envelope:
     mov x, $9A
     ; STORE_FIELDS
@@ -41,7 +41,7 @@ vendor_poly_envelope_idle:
 vendor_poly_pitch_now:
     mov a, $5A
     beq local_poly_vibrato
-    mov a, $5E00
+    mov a, $5700
     beq local_poly_vibrato
     call vendor_tick_poly_envelopes
 local_poly_vibrato:
@@ -52,7 +52,7 @@ local_poly_vibrato:
 vendor_tick_poly_envelopes:
     call vendor_rewind_voices
 local_poly_envelope_voice:
-    mov a, $5E00
+    mov a, $5700
     and a, $9E
     beq local_poly_envelope_next
     mov a, $A8
@@ -72,7 +72,7 @@ local_poly_envelope_save:
     bne local_poly_envelope_next
 local_poly_envelope_stop:
     mov a, $9E
-    .byte $48,$ff,$25,$00,$5e,$c5,$00,$5e
+    .byte $48,$ff,$25,$00,$57,$c5,$00,$57
 local_poly_envelope_next:
     call vendor_next_pattern_voice
     bcs local_poly_envelope_voice
@@ -94,7 +94,7 @@ local_poly_envelope_publish:
 vendor_prefetch_poly_slide:
     mov x, $9A
     mov a, #$00
-    .byte $d5,$1e,$5e
+    .byte $d5,$1e,$57
     mov a, $21
     cmp a, $27
     bcc local_poly_slide_peek
@@ -109,18 +109,18 @@ local_poly_slide_peek:
     call vendor_read
     call vendor_read
     mov x, $9A
-    .byte $d5,$1b,$5e
+    .byte $d5,$1b,$57
     call vendor_read
     mov x, $9A
-    .byte $d5,$1c,$5e
+    .byte $d5,$1c,$57
     call vendor_read
     cmp a, #$80
     bcc vendor_bad
     cmp a, #$C8
     bcs vendor_bad
     mov x, $9A
-    .byte $d5,$1d,$5e
+    .byte $d5,$1d,$57
     mov a, #$01
-    .byte $d5,$1e,$5e
+    .byte $d5,$1e,$57
     mov $5E, #$01
     ret

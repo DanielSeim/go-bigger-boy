@@ -76,11 +76,11 @@ def payload(kind='full', *, replacement=False):
 
 
 def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
-    if not isinstance(payloads, (tuple, list)) or not 1 <= len(payloads) <= 4 or any(
+    if not isinstance(payloads, (tuple, list)) or not 1 <= len(payloads) <= 12 or any(
             not isinstance(p, bytes) or len(p) != 4096 for p in payloads):
-        raise ValueError('requires 1..4 physical payloads')
-    if not isinstance(commands, (tuple, list)) or not 1 <= len(commands) <= 10:
-        raise ValueError('requires 1..10 commands')
+        raise ValueError('requires 1..12 physical payloads')
+    if not isinstance(commands, (tuple, list)) or not 1 <= len(commands) <= 12:
+        raise ValueError('requires 1..12 commands')
     for command in commands:
         if not isinstance(command, (tuple, list)) or len(command) != 3:
             raise ValueError('command requires delay, packet and optional payload index')
@@ -104,7 +104,8 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
     if not isinstance(spin_delays,(tuple,list)) or len(spin_delays)!=len(commands) or any(
             type(value) is not int or not 0<=value<=2499 for value in spin_delays):
         raise ValueError('requires bounded subframe spin counts 0..2499')
-    rom = bytearray(32768)
+    banked = len(payloads) > 4
+    rom = bytearray(65536 if banked else 32768)
     rom[0x100:0x103] = bytes.fromhex('c35001')
     # Fixed cartridge-header verification signature, already used by
     # src/cartridge.cpp and the mapper fixtures; never copied from a ROM.
@@ -114,6 +115,8 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
     rom[0x134:0x13E] = b'GBB SELECT'
     rom[0x146] = 3
     rom[0x14B] = 0x33
+    if banked:
+        rom[0x147:0x149] = bytes((0x19, 0x01))  # MBC5 without RAM, 64 KiB.
     for index, payload in enumerate(payloads):
         rom[0x4000+4096*index:0x5000+4096*index] = payload
     code = bytearray.fromhex('f3afe0401100402100800100101a22130b78b120f8')
@@ -132,15 +135,28 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
             code.extend(bytes.fromhex('f044fe9030faf044fe9038fa'))
 
     def packet(values):
+        serial = bytearray() if banked else code
+
         def joy(value):
-            code.extend((0x3E, value, 0xE0, 0))
+            serial.extend((0x3E, value, 0xE0, 0))
         joy(0x30); joy(0); joy(0x30)
         for value in bytes(values) + bytes(16 - len(values)):
             for bit in range(8):
                 joy(0x10 if value & (1 << bit) else 0x20)
                 joy(0x30)
         joy(0x20); joy(0x30)
+        if banked:
+            # Share the sparse packet patterns so eleven screen commands
+            # still fit in fixed ROM. Immediate values carry no mapper state.
+            packet_code = bytes(serial) + b'\xC9'
+            target = packet_routines.setdefault(packet_code, 0)
+            calls.append((len(code) + 1, packet_code))
+            code.extend((0xCD, target & 255, target >> 8))
 
+    packet_routines = {}
+    calls = []
+    if banked:
+        code[:0] = bytes.fromhex('3100d0')
     packet([0x49])
     for command_index,(delay, values, index) in enumerate(commands):
         frames(delay)
@@ -148,7 +164,10 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
             # LCD is in VBlank after frames(); upload a different owned payload
             # through actual GB VRAM with LCD disabled, then restart the display.
             code.extend(bytes.fromhex('afe040'))
-            source = 0x4000 + 4096*index
+            if banked:
+                # The fixed code bank stays mapped while selecting a screen.
+                code.extend((0x3E, 1 + index // 4, 0xEA, 0x00, 0x20))
+            source = 0x4000 + 4096*(index % 4)
             code.extend((0x11, source & 255, source >> 8))
             code.extend(bytes.fromhex('2100800100101a22130b78b120f8'))
             code.extend(bytes.fromhex('3e91e040'))
@@ -163,6 +182,11 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
         if values is not None:
             packet(values)
     code.extend(bytes.fromhex('18fe'))
+    for serial in packet_routines:
+        packet_routines[serial] = 0x150 + len(code)
+        code.extend(serial)
+    for offset, serial in calls:
+        struct.pack_into('<H', code, offset, packet_routines[serial])
     if 0x150 + len(code) > 0x4000:
         raise ValueError('fixture code overlaps transfer data')
     rom[0x150:0x150 + len(code)] = code

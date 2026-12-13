@@ -4,13 +4,13 @@ vendor_reset_amplifier:
     mov $f2, #$6C
     mov a, $f3
     and a, #$40
-    .byte $c5,$87,$5f
+    .byte $c5,$87,$5c
     ret
 
 vendor_amplifier_mute:
     mov a, $f5
     and a, #$40
-    .byte $c5,$87,$5f
+    .byte $c5,$87,$5c
     mov $f2, #$6C
     mov a, $f3
     and a, #$BF
@@ -18,7 +18,7 @@ vendor_amplifier_mute:
     jmp vendor_ack
 
 vendor_write_flg:
-    .byte $05,$87,$5f         ; OR A,!$5F87. Preserve the amplifier switch.
+    .byte $05,$87,$5c         ; OR A,!$5C87. Preserve the amplifier switch.
     mov $f3, a
     ret
 

@@ -1356,9 +1356,8 @@ The 11 KiB fixture's requested delay 15 produces `EDL=14` and `ESA=$8F`
 in the replacement and `15/$87` in the original programs. This is a
 compatibility limit of the replacement's RAM layout. The three key-ons
 and their sample IDs agree on both boards. The echo delay and PCM for
-this case still differ. The region table can hold sixteen runs, and the
-documented 40.25 KiB of original sample storage is still beyond the
-available `$9F00` bytes.
+this case still differ. This milestone held sixteen runs and at most
+`$9F00` sample bytes. The next milestone below expands that limit.
 
 | Cartridge | SHA-256 |
 | --- | --- |
@@ -1391,6 +1390,47 @@ With the original SGB1 program, the 9.75 KiB control reaches the
 11 KiB case advances past the old `$0C2D/$06` stop, then stops at
 `$0C1D/$17` in the same SNES instruction. The rapid-case divergence
 in the bounded GBB host remains unresolved.
+
+#### Full documented sample address band
+
+The banked `uploaded-music-asset-stream-capacity-full.gb` fixture uploads
+one score, 41,296 sample bytes in eleven screens, and the directory and
+instrument entries. It fills the documented `$4DB0–EEFF` address band.
+It places distinct looping BRR blocks at the endpoints. Its SHA-256 is
+`5d94880dd162d7845b877b69de2068d44bf05f31b18df1162bfc1ecbe7047745`.
+[Nintendo sample upload ranges](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
+
+The preceding firmware omitted the block beginning at `$DD68` after
+hitting its capacity limit. The final block was still uploaded as a
+separate run. Both pitches remained audible because that hole held
+padding and both endpoint samples still arrived. The new contract
+therefore checks the entire byte span, one uninterrupted admitted
+region, and both DSP directory entries as well as the key-on pitches.
+
+The voice envelope records now occupy `$5700–57FF`, the tremolo and
+amplifier state and region table are in `$5C00–5CEF`, and the packed
+range is `$5DB0–FEFF`. Both GBB profiles retain all 41,296 sample bytes
+and resolve the two sample and loop addresses to `$5DB0/$FEF7`. The
+exact same cartridge completes and falls silent in bsnes v115 on both
+boards. Both private originals store the endpoint samples at their
+original addresses and play the same pitches 1602/1698/1800 and sample
+IDs 4/5/5 as the replacement. This full-span witness uses delay zero.
+Larger allocations still leave less RAM for echo. The NTSC
+`full-samples-v1` manifest SHA-256 is
+`c061b5840fca48677642db2981cd6ac264792c10c700e8c17c03f24192ec3526`.
+The 42 streamed-asset, 10 shared echo, six echo slide, six tremolo and
+eight pitch-envelope checks pass in GBB. Twelve PCM checks covering
+full and large uploads, sparse reverse order, echo, paired pitch envelopes
+and paired tremolo pass in bsnes. A second build reproduces every hash.
+
+```sh
+suite=build-sgb-portable/full-samples-v1
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --asset-stream
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-full" --uploaded-music asset-stream-capacity-full
+```
 
 ### Prepare the uploaded-score player at boot
 

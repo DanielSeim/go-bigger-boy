@@ -1669,7 +1669,13 @@ def uploaded_music_boot_pcm(harness, output, firmware, cartridge):
         raise ValueError('unsupported upload witness entry point')
     idle[0x150:0x152] = bytes.fromhex('18fe')  # JR to itself.
     control = output / 'boot-control.gb'
-    control.write_bytes(checksums(idle))
+    if len(idle) == 32768:
+        control.write_bytes(checksums(idle))
+    else:
+        # The idle control only changes code, so keep its header and mapper.
+        idle[0x14E:0x150] = b'\0\0'
+        idle[0x14E:0x150] = (sum(idle) & 0xFFFF).to_bytes(2, 'big')
+        control.write_bytes(idle)
     samples = array('h')
     harness.load(firmware, control)
     harness.samples = samples
@@ -1692,7 +1698,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     try:
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
-        frames = {'fade': 500, 'repeat-loop': 400}.get(variant, 340)
+        frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500}.get(variant, 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
