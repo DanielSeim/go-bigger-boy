@@ -1658,6 +1658,38 @@ and 4/4. The PAL images pass LCD lifecycle, mouse and cartridge WRAM
 on both boards. Their manifest SHA-256 is
 `423e33ce7001e3666401ab5711082f50723cf0ecf22d89a6f647e35809a29d82`.
 
+The full bsnes run later exposed an SGB1 regression on the same
+six-frame score upload that had already passed. The first two captured
+blocks still extended the score to `$4AF0`. After the second SPC upload,
+the working build armed the third screen at host frame 102 and captured
+its final 16 bytes at frame 103. The faster polling build had no third
+capture and tried to start the incomplete score. A separate trial that
+disabled the fast path only for a masked viewport still missed it.
+
+The current host restores the regular packet/row polling order before
+VBlank. The earlier guard that rejects DMA from a reclaimed ICD bank
+and the bounded full-viewport DMA within VBlank remain in effect. The
+identical six-frame cartridge plays on both boards again in bsnes;
+the truncated upload remains a separate silent control. The time
+spent forwarding a large captured block to IPL can still prevent
+the host from polling ICD. A cooperative upload would need to keep
+the source buffer and next screen capture separate. The observed
+failure establishes a timing dependency on host polling, not a
+hardware limit on the six-frame cartridge. The
+`viewport-transfer-safe-v1` manifest SHA-256 is
+`d2e26654bfd0fbea49ef9d7c6cd76fe1382985d3d0c7752ca3d2ae8b09d6037f`.
+
+```sh
+suite=build-sgb-portable/viewport-transfer-safe-v1
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  for case in score-six-frame-bank score-six-frame-bank-invalid; do
+    python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-$case" --uploaded-music "$case"
+  done
+done
+```
+
 ```sh
 suite=build-sgb-portable/viewport-earliest-v2
 python3 scripts/build_sgb_portable.py "$suite"

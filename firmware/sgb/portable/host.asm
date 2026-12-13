@@ -514,19 +514,6 @@ copy_initial_map:
     jml $800000 + poll
 
 poll:
-    lda HVBJOY
-    bpl poll_service
-    lda in_vblank
-    bne poll_service
-    ; A ready, unchanged viewport can use the first blanking line even
-    ; when packet polling would carry the host past the DMA start window.
-    lda viewport_prepared
-    beq poll_service
-    lda PACKET_READY
-    and #1
-    bne poll_service          ; Apply a waiting mask or transfer first.
-    jmp begin_vblank
-poll_service:
     jsr check_audio_owner
     jsr receive_packet
     rep #$10
