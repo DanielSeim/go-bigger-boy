@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from gb_hardware_rom import LOGO, checksums
-from build_sgb_prototype import build_spc_payload
+from build_sgb_prototype import assemble, build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
@@ -135,6 +135,19 @@ def build(tools):
         vendor, extension = build_vendor_payload(portable=True)
         (directory / 'vendor-spc.bin').write_bytes(vendor)
         (directory / 'vendor-extension.bin').write_bytes(extension)
+        # The resident player keeps DSP echo writes disabled. The cache
+        # survives score and sample uploads but belongs to no external program.
+        extension_source = 0xA000 + len(vendor)
+        if len(vendor) % 256 or extension_source + len(extension) > 0xFFC0:
+            raise ValueError('SPC cache exceeds the page copy or IPL bounds')
+        promote = assemble((FIRMWARE / 'vendor_promote.asm').read_text(), 'spc', 0x4F00,
+                           {'main_size_hi': len(vendor) >> 8,
+                            'extension_source_hi': extension_source >> 8,
+                            'extension_size_lo': len(extension) & 255,
+                            'extension_size_hi': len(extension) >> 8})
+        if len(promote) > 0x80:
+            raise ValueError('SPC promotion routine overlaps the vendor extension')
+        (directory / 'vendor-promote.bin').write_bytes(promote)
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools, tools.region)

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import sys
 import wave
+from gb_hardware_rom import checksums
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
@@ -1538,7 +1539,32 @@ def exercise_replay(harness, output, boot_model):
             'pcm_first_differing_sample': first_difference, 'pcm_byte_exact': first_audio == restored_audio}
 
 
-def exercise_uploaded_music(harness, output, boot_model, variant):
+def uploaded_music_boot_pcm(harness, output, firmware, cartridge):
+    # Keep the cartridge header the boot ROM sees. On handoff this control
+    # stays in a tight loop, so its audible output comes only from startup.
+    idle = bytearray(cartridge.read_bytes())
+    if idle[0x100:0x104] != bytes.fromhex('c3500100'):
+        raise ValueError('unsupported upload witness entry point')
+    idle[0x150:0x152] = bytes.fromhex('18fe')  # JR to itself.
+    control = output / 'boot-control.gb'
+    control.write_bytes(checksums(idle))
+    samples = array('h')
+    harness.load(firmware, control)
+    harness.samples = samples
+    try:
+        for _ in range(120):
+            harness.core.retro_run()
+    finally:
+        harness.samples = None
+        harness.core.retro_unload_game()
+    if len(samples) < 80000 or max(map(abs, samples[-24000:])) >= 32:
+        raise ValueError('upload witness startup control did not reach silence')
+    with (output / 'boot-control.pcm').open('wb') as stream:
+        samples.tofile(stream)
+    return samples
+
+
+def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     samples = array('h')
     harness.samples = samples
     try:
@@ -1551,10 +1577,21 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
         harness.samples = None
     if len(samples) < 200000:
         raise ValueError(f'{variant}: insufficient PCM')
-    # The GB bootstrap chimes well before the test cartridge starts playback.
-    # Exclude it using the post-handoff audio window established by the
-    # copied-screen transfer, then keep the entire unmodified PCM recording.
+    # Match the startup chime against the idle control. Frontend buffering
+    # can start each recording at a different sample within the silent lead.
+    # Keep the original assertion floor when the measured chime ends earlier.
+    def active_edge(pcm, reverse=False):
+        indexes = range(len(pcm) - 1, -1, -1) if reverse else range(len(pcm))
+        return next((index // 2 for index in indexes if abs(pcm[index]) >= 32), None)
+
+    start = active_edge(boot_pcm)
     first_score_sample = 32000
+    if start is not None:
+        end = active_edge(boot_pcm, reverse=True) + 1
+        matching = active_edge(samples)
+        if matching is None or boot_pcm[start*2:end*2] != samples[matching*2:(matching + end - start)*2]:
+            raise ValueError('upload witness startup chime differs from its idle control')
+        first_score_sample = max(first_score_sample, matching + end - start)
     intervals = [(index // 2, max(map(abs, samples[index:index + 2048])))
                  for index in range(first_score_sample * 2, len(samples), 2048)]
     active = [index for index, peak in intervals if peak >= 32]
@@ -1600,6 +1637,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
     return {'variant': variant, 'stereo_frames': len(samples) // 2,
+            'first_score_sample': first_score_sample,
             'peak': max(map(abs, samples)),
             'active_loud_frames': [active[0], active[-1]] if active else []}
 
@@ -1634,6 +1672,12 @@ def main():
     info = SystemInfo()
     harness.core.retro_get_system_info(C.byref(info))
     boot_model = int(args.model[-1])
+    if args.uploaded_music:
+        harness.core.retro_init()
+        try:
+            boot_pcm = uploaded_music_boot_pcm(harness, output, firmware, cartridge)
+        finally:
+            harness.core.retro_deinit()
     harness.core.retro_init()
     try:
         harness.load(firmware, cartridge)
@@ -1649,7 +1693,7 @@ def main():
             replay = None
             if args.uploaded_music:
                 multiplayer_steps = []
-                audio_results = exercise_uploaded_music(harness, output, boot_model, args.uploaded_music)
+                audio_results = exercise_uploaded_music(harness, output, boot_model, args.uploaded_music, boot_pcm)
             elif args.header:
                 multiplayer_steps = []
                 audio_results = {}

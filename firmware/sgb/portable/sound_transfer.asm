@@ -74,7 +74,10 @@ sound_ipl_target:
     lda sound_upload_token
     sta APU0
     jsr wait_audio_echo
-    bcc lose_sound_driver
+    bcs sound_block_started
+sound_upload_error:
+    jmp lose_sound_driver
+sound_block_started:
     stz sound_block_index
     stz sound_block_index+1
 sound_ipl_byte:
@@ -83,7 +86,7 @@ sound_ipl_byte:
     lda sound_block_index
     sta APU0
     jsr wait_audio_echo
-    bcc lose_sound_driver
+    bcc sound_upload_error
     inx
     inc sound_block_index
     bne check_sound_block_length
@@ -107,6 +110,21 @@ finish_sound_upload:
     lda #1
     sta vendor_deferred_install
     jsr remember_vendor_extents
+    lda vendor_cache_valid
+    bne promote_vendor_cache
+    rts
+promote_vendor_cache:
+    stz vendor_cache_valid
+    stz APU1
+    stz APU2
+    lda #$4F
+    sta APU3
+    lda sound_upload_token
+    sta APU0
+    jsr wait_audio_echo
+    bcc lose_sound_driver
+    lda #24                    ; Eight fields beyond the bounded SPC page copy.
+    sta vendor_promoting
     rts
 finish_installed_vendor_list:
     jsr finish_vendor_transfer
@@ -122,6 +140,8 @@ finish_ordinary_upload:
     stz vendor_deferred_install
     stz vendor_staged_catalog
     stz vendor_sample_staged   ; An external program may replace the staged sample bytes.
+    stz vendor_cache_valid
+    stz vendor_cache_active
     stz APU1
     lda sound_upload_token
     sta APU0
@@ -137,8 +157,29 @@ lose_sound_driver:
 
 begin_deferred_vendor_install:
     stz vendor_deferred_install
+    lda vendor_cache_active
+    bne start_promoted_vendor
     jsr finish_vendor_transfer
     bcc lose_sound_driver
+    rts
+start_promoted_vendor:
+    stz vendor_cache_active
+    jsr send_vendor_descriptor
+    bcc lose_sound_driver
+    jmp vendor_driver_starting
+
+service_vendor_promotion:
+    lda APU0
+    cmp #$AA
+    bne vendor_promotion_pending
+    lda APU1
+    cmp #$BB
+    bne vendor_promotion_pending
+    lda #$CC
+    sta sound_upload_token
+    inc vendor_cache_active
+    stz vendor_promoting
+vendor_promotion_pending:
     rts
 
 validate_sound_list:

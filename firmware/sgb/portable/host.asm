@@ -144,6 +144,9 @@ vendor_install_slice = $0441
 vendor_sample_staged = $0442  ; Sample bytes present, with no bound catalog.
 vendor_deferred_install = $0443 ; Score bytes loaded, with no installed vendor driver yet.
 vendor_staged_catalog = $0444  ; Catalog tables already loaded before the first SOUND.
+vendor_cache_valid = $0445    ; The boot-time SPC cache has not been overwritten.
+vendor_cache_active = $0446   ; The promoted player is installed and awaiting descriptor data.
+vendor_promoting = $0447      ; Remaining fields to return from the SPC cache copy.
 VENDOR_SAMPLE_LEGACY = $3B00
 VENDOR_SCORE_BASE = $2B00
 VENDOR_SCORE_END = $4B00
@@ -484,6 +487,11 @@ poll_active:
 poll_capture:
     jsr capture_row
 poll_next:
+    lda vendor_promoting
+    beq poll_vendor_install_ready
+    jsr service_vendor_promotion
+    bra poll_next_packet
+poll_vendor_install_ready:
     lda vendor_install_phase
     bne poll_vendor_install
     lda vendor_deferred_install
@@ -509,6 +517,12 @@ begin_vblank:
     jsr clear_screen_transfer
     jsr restart_capture
 check_driver_start:
+    lda vendor_promoting
+    beq check_driver_signature
+    dec vendor_promoting
+    bne check_driver_signature
+    jsr audio_offline
+check_driver_signature:
     lda vendor_ready_budget
     beq check_palette_dirty
     dec vendor_ready_budget
@@ -745,6 +759,7 @@ check_sound_pending:
     beq check_attribute_pending
     lda vendor_install_phase
     ora vendor_ready_budget
+    ora vendor_promoting
     bne check_attribute_pending
     jsr upload_sound_transfer
 check_attribute_pending:

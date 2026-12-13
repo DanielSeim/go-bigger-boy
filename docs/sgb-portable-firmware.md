@@ -1241,7 +1241,67 @@ viewport and eight-button cold-boot checks on both images with
 `SGB2 uploaded-music-effects` case still fails the sustained-effect window.
 It first fails at `72b932b`, while the exact same cartridge passes with
 `b50a60f`. These results keep the narrower catalog fix qualified and the
-effect timing discrepancy open.
+effect timing discrepancy open at that checkpoint.
+
+### Prepare the uploaded-score player at boot
+
+The host now loads its own score player into unused SPC RAM at `$A000`
+while the Game Boy is held in reset. After the first recognized score list
+arrives, a small SPC routine at `$4F00` copies the player to its execution
+addresses and returns to IPL. The SNES host continues polling the ICD during
+the copy. It can capture the next screen while the SPC is busy and send its
+data when the IPL responds. The first valid `SOUND` publishes the latest
+asset descriptor and starts the player. Ordinary uploads can replace any
+of these RAM areas, so they invalidate the cache and retain the IPL path.
+
+The resident effects and score driver keeps DSP echo writes disabled.
+The portable score player's caller assets occupy `$2B00–4DB0` and
+`$6000–86FF`, below the cache. By the time the score player can enable
+echo and overwrite its cached copy, it has already been moved into
+executable RAM. The build rejects overlap with the IPL or the player's
+scratch area. In the GBB SGB2 trace the copy command runs at SNES master
+clock 26,658,894 and IPL publishes `BB` at 30,659,548. The elapsed time
+is approximately 200,745 SPC clocks or 11.2 NTSC fields. Preloading
+the 11,680-byte image costs about 0.34 seconds of additional cold startup
+in the bounded GBB host.
+
+The unchanged `uploaded-music-effects.gb` now passes its sustained-effect
+window in bsnes. GBB also measures the score alone, the overlapping B19
+effect, B19 after the score stop, and silence after the effect stop on
+both boards. The two score and asset regressions still pass 12/12 and
+18/18 respectively. The late chime from the longer startup initially
+made invalid-score tests report audio. The Libretro checker now boots a
+control with the same cartridge header and an idle entry point. It
+matches the startup PCM, retains both recordings, and keeps the original
+thresholds for score output, effect duration, and final silence.
+
+```sh
+suite=build-sgb-portable/spc-boot-cache-v1
+trace=build/gameboy_snes_65c816_apu_trace
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_gbb.py "$trace" "$suite" "$suite-gbb-effects" --uploaded-effects
+python3 scripts/check_sgb_portable_duet.py "$trace" "$suite" "$suite-gbb-score" --score-range
+python3 scripts/check_sgb_portable_duet.py "$trace" "$suite" "$suite-gbb-stream" --asset-stream
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-bsnes-effects" --uploaded-music effects
+```
+
+The NTSC manifest SHA-256 is
+`bbbd12d655777b211f72b8e475442245aad40bbc81250a3dba2c8cbfb166f573`.
+The PAL manifest SHA-256 is
+`656437287b0f59aa2c170093606b6437af461e58aeb28c3b9a0e6065a5efb579`.
+SGB2 also passes the effect check at 50 Hz in PAL bsnes. Both NTSC
+images boot and pass the viewport and eight input checks in ares v147.
+Exact retail cold-boot latency and behavior on physical hardware remain
+unmeasured for this startup path.
+
+The wider bsnes inventory also caught a rendering regression in SGB1's
+port-2 menu check. Immediately after controller 2 resumes gameplay, eight
+pixels on the first viewport scanline are white where the preceding image
+and test oracle both show yellow. The unchanged multiplayer cartridge and
+the other eight observations in that run agree. This exposed a display
+timing problem under the new cold-start phase and is tracked separately
+from the effect timing repair.
 
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths

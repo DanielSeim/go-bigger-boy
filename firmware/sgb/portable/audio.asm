@@ -14,13 +14,18 @@ boot_audio:
     stz vendor_sample_staged
     stz vendor_deferred_install
     stz vendor_staged_catalog
+    stz vendor_cache_valid
+    stz vendor_cache_active
+    stz vendor_promoting
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
     stx vendor_sample_start
     stx vendor_sample_bias
     jsr wait_audio_ipl
-    bcc sound_done
+    bcs boot_ipl_found
+    rts
+boot_ipl_found:
     stz APU2
     lda #2
     sta APU3
@@ -29,7 +34,9 @@ boot_audio:
     lda #$CC
     sta APU0
     jsr wait_audio_echo
-    bcc sound_done
+    bcs boot_upload_resident
+    rts
+boot_upload_resident:
     ldx #0
 upload_resident_byte:
     lda f:$018000,x           ; SPC_DATA occupies the start of LoROM bank 1.
@@ -37,20 +44,59 @@ upload_resident_byte:
     txa
     sta APU0
     jsr wait_audio_echo
-    bcc sound_done
+    bcc boot_audio_done
     inx
     cpx #resident_spc_end - resident_spc
     bne upload_resident_byte
+    lda #(((resident_spc_end - resident_spc + 2) | 1) & $FF)
+    sta sound_upload_token
+    stz APU2
+    lda #$A0
+    sta APU3
+    jsr start_vendor_block
+    bcc boot_audio_done
+    ldx #0
+upload_vendor_cache:
+    lda f:$018000+(vendor_cache-resident_spc),x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc boot_audio_done
+    inx
+    cpx #vendor_cache_end - vendor_cache
+    bne upload_vendor_cache
+    lda #(((vendor_cache_end - vendor_cache + 2) | 1) & $FF)
+    sta sound_upload_token
+    stz APU2
+    lda #$4F
+    sta APU3
+    jsr start_vendor_block
+    bcc boot_audio_done
+    ldx #0
+upload_vendor_promote:
+    lda f:$018000+(vendor_promote-resident_spc),x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc boot_audio_done
+    inx
+    cpx #vendor_promote_end - vendor_promote
+    bne upload_vendor_promote
     stz APU1
     stz APU2
     lda #2
     sta APU3
-    lda #(((resident_spc_end - resident_spc + 2) | 1) & $FF)
+    lda #(((vendor_promote_end - vendor_promote + 2) | 1) & $FF)
     sta APU0
     jsr wait_audio_echo
-    bcc sound_done
+    bcc boot_audio_done
     lda #2
     sta audio_state            ; Driver starts on the SPC while the GB boots.
+    inc vendor_cache_valid
+boot_audio_done:
+    rts
 sound_done:
     rts
 
@@ -188,6 +234,9 @@ audio_offline:
     stz vendor_sample_staged
     stz vendor_deferred_install
     stz vendor_staged_catalog
+    stz vendor_cache_valid
+    stz vendor_cache_active
+    stz vendor_promoting
     rts
 
 send_commander_mute:
@@ -239,9 +288,14 @@ audio_acknowledged:
 resident_spc:
     .incbin "resident-spc.bin"
 resident_spc_end:
+vendor_cache:
 vendor_spc:
     .incbin "vendor-spc.bin"
 vendor_spc_end:
 vendor_extension:
     .incbin "vendor-extension.bin"
 vendor_extension_end:
+vendor_cache_end:
+vendor_promote:
+    .incbin "vendor-promote.bin"
+vendor_promote_end:
