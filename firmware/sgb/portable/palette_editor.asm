@@ -106,14 +106,14 @@ select_editor_component:
     beq next_editor_component
     lda editor_component
     bne previous_editor_component
-    lda #3
+    lda #4
 previous_editor_component:
     dec a
     bra save_editor_component
 next_editor_component:
     lda editor_component
     inc a
-    cmp #3
+    cmp #4
     bcc save_editor_component
     lda #0
 save_editor_component:
@@ -125,6 +125,9 @@ edit_rgb_value:
     lda menu_pad_edges
     and #$C0                   ; A adds, X subtracts.
     beq editor_input_done
+    lda editor_component
+    cmp #3
+    beq adjust_editor_lightness
     rep #$20
 .a16
     lda editor_component
@@ -178,6 +181,54 @@ finish_edit:
 .a8
 editor_input_done:
     rts
+
+adjust_editor_lightness:
+    rep #$20
+    .a16
+    lda editor_color
+    and #$00FF
+    asl a
+    tax
+    lda CUSTOM_PALETTE,x
+    sta editor_color_offset
+    lda menu_pad_edges
+    and #$0080
+    beq darken_editor_shade
+    ldy #4
+lighten_component:
+    lda editor_color_offset
+    and component_masks,y
+    cmp component_masks,y
+    beq next_lighter_component
+    lda editor_color_offset
+    clc
+    adc component_steps,y
+    sta editor_color_offset
+next_lighter_component:
+    dey
+    dey
+    bpl lighten_component
+    bra finish_lightness
+darken_editor_shade:
+    ldy #4
+darken_component:
+    lda editor_color_offset
+    and component_masks,y
+    beq next_darker_component
+    lda editor_color_offset
+    sec
+    sbc component_steps,y
+    sta editor_color_offset
+next_darker_component:
+    dey
+    dey
+    bpl darken_component
+finish_lightness:
+    lda editor_color_offset
+    cmp CUSTOM_PALETTE,x
+    bne store_custom_color
+    bra finish_edit
+    .a8
 
 toggle_editor_still:
     lda editor_still
@@ -273,7 +324,7 @@ draw_shade_cursor:
     cpx #4
     bne draw_shade_cursor
     ldx #0
-    ldy #MENU_MAP + 13 * 32 + 8
+    ldy #MENU_MAP + 12 * 32 + 8
 draw_component_cursor:
     sty VMADD
     txa
@@ -288,7 +339,7 @@ draw_component_cursor:
     sep #$20
 .a8
     inx
-    cpx #3
+    cpx #4
     bne draw_component_cursor
     rts
 write_editor_cursor:
@@ -344,11 +395,11 @@ editor_tilemap:
     .word $3C17,$3C01,$3C18,$3C01,$3C19,$3C01,$3C1A
     .res 7 * 2, $00
     .res 7 * 2, 0
-    menu_label_row "L PALETTE CODE"
-    menu_label_row "SELECT UNDO"
+    menu_label_row "L CODE SEL UNDO"
     menu_label_row "RED A+ X-"
     menu_label_row "GREEN"
     menu_label_row "BLUE"
+    menu_label_row "TONE"
     menu_label_row "START STILL"
     menu_label_row "Y CLEAR B EXIT"
     .res 14 * 32 * 2, 0

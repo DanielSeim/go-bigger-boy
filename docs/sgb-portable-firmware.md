@@ -1457,6 +1457,24 @@ The new opcode contract checks both address wraps and the read order.
 All 1,000 SingleStepTests vectors put the indexing wait before the two
 pointer reads for `$17`.
 [SPC700 single-step reference vectors](https://github.com/SingleStepTests/ProcessorTests/blob/bb11756436da8fd16cce86aef63dc6725f48836f/spc700/v1/17.json).
+
+The same six-frame cartridge now reaches the 8,600,000-instruction bound
+with the original SGB1 program at the explicit 1,025,280 Hz comparison
+clock. It delivers all four `SOU_TRN` packets and the `SOUND` packet.
+The three KON writes select voice 2 and pitches 1602, 1698 and 1800.
+The earlier run at 1,024,000 Hz remains recorded above. The oscillator
+setting restores this witness in the bounded host. The bus event that
+first diverges and the hardware's tolerance to clock variation remain open.
+
+```sh
+suite=build-sgb-portable/palette-lightness-v2
+build/gameboy_snes_65c816_apu_trace /path/to/sgb1.program.rom /path/to/spc700.rom \
+  --sync-gb-sgb1 "$suite/uploaded-music-asset-stream-capacity-rapid.gb" \
+  /path/to/sgb.boot.rom --ppu-dma-timing --fractional-apu-sync \
+  --host-bus-timing --apu-clock-hz 1025280 --instruction-limit 8600000 \
+  --sound-event-trace-output /tmp/sgb1-rapid-clock.csv
+```
+
 The separate echo-boundary fixture reaches `ROL !abs` and `CBNE dp,rel`
 in the private program. GBB now executes both with the observed
 read/write and displacement order. The authored CPU contract covers the
@@ -3395,8 +3413,11 @@ The settings panel includes the game palette, 31 original presets and one
 editable palette. From the palette row, A or Right goes forward, Left goes
 back, and Y opens the editor. Left and Right select one of four Game Boy
 shades. Up and Down select its red, green or blue component. A increases the
-component and X decreases it, within the RGB555 range. Swatches and the
-viewport preview the edits. B returns to settings. Outside the menu, X
+component and X decreases it, within the RGB555 range. Select the Tone
+row to lighten or darken all three components by one step, with each
+component clamped independently. Undo restores the previous shade in
+a single action. Swatches and the viewport preview the edits. B returns
+to settings. Outside the menu, X
 toggles the last chosen user palette. Hard reset restores the default colors.
 
 Press Y in the editor to clear all four custom colors to the current
@@ -3411,6 +3432,17 @@ The bsnes `--palette-editor` witness checks captured pixels on both SGB
 models while editing, restoring the game palette, restoring the edited
 palette and resetting. The prior menu and RAM command witnesses still pass.
 Use `editor-first` as the build directory for this milestone.
+
+The `palette-lightness-v2` extension tests a mixed RGB shade, saturation
+at white, darkening and Undo on both boards in bsnes v115. The earlier
+palette wraps to red where the
+Tone row should be. The new image uses independently authored RGB555
+steps for the lightening and darkening actions described in the manual.
+Its manifest SHA-256 is
+`26f8e434cba0e29376735216fe5b31cd15b3a1e12248ba7333a7273a55d3765d`.
+Both ares v147 profiles also boot these images with the open boot trailer
+and complete all 17 viewport and button checks, followed by the same
+Xvfb teardown timeout documented above.
 
 Press R in the RGB editor for a chart of 52 original color swatches.
 Left and Right select a column. Up and Down move through four rows,

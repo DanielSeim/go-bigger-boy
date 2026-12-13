@@ -806,8 +806,8 @@ def exercise_palette_editor(harness, output, boot_model):
                     raise ValueError(f'{name}: incorrect shade {index} swatch')
                 if (at(90 + 16 * index, 92) == RGB['w']) != (shade == index):
                     raise ValueError(f'{name}: incorrect shade cursor {index}')
-            for index in range(3):
-                if (at(66, 108 + 8 * index) == RGB['w']) != (component == index):
+            for index in range(4):
+                if (at(66, 100 + 8 * index) == RGB['w']) != (component == index):
                     raise ValueError(f'{name}: incorrect component cursor {index}')
 
         harness.exercise(output, boot_model, name, 150 if name in ('cold', 'reset') else 24,
@@ -837,6 +837,18 @@ def exercise_palette_editor(harness, output, boot_model):
     colors[1] = bytes((173, 189, 173))
     action('undo-clear', 'select', editor=True, shade=1, component=1)
     action('repeat-undo-clear', 'select', editor=True, shade=1, component=1)
+    action('select-blue', 'down', editor=True, shade=1, component=2)
+    action('select-lightness', 'down', editor=True, shade=1, component=3)
+    colors[1] = bytes((181, 198, 181))
+    action('lighten-shade', 'a', editor=True, shade=1, component=3)
+    colors[1] = bytes((173, 189, 173))
+    action('recover-lightness', 'select', editor=True, shade=1, component=3)
+    action('select-white', 'left', editor=True, shade=0, component=3)
+    action('lighten-saturated-white', 'a', editor=True, shade=0, component=3)
+    colors[0] = bytes((247, 247, 247))
+    action('darken-white', 'x', editor=True, shade=0, component=3)
+    colors[0] = gray[0]
+    action('recover-white', 'select', editor=True, shade=0, component=3)
     action('return-to-settings', 'b', settings=True)
     action('close-settings', 'l', 'r')
     action('restore-game-colors', 'x', effective=gray)
