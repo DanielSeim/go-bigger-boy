@@ -770,6 +770,36 @@ void test_bit_immediate() {
           "BIT #imm changes Z but preserves N");
 }
 
+void test_bit_absolute() {
+    const auto rom = program({
+        0x18, 0xFB,                   // Enter native mode.
+        0xC2, 0x20,                   // 16-bit accumulator.
+        0xA9, 0x82, 0x40,
+        0x8D, 0x00, 0x02,             // WRAM $0200 = $4082.
+        0x38,
+        0xA9, 0x00, 0x40,
+        0x2C, 0x00, 0x02,             // V=1, N=0, Z=0, C remains set.
+        0xE2, 0x20,
+        0xA9, 0x01,
+        0x2C, 0x00, 0x02,             // V=0, N=1, Z=1, C remains set.
+    });
+    gameboy::SnesApuBus apu;
+    sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+    for (unsigned instruction = 0; instruction < 11; ++instruction) {
+        const auto before = cpu.timing().clocks();
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "BIT absolute program executes");
+        if (instruction == 7)
+            check(cpu.registers().a == 0x4000 && (cpu.registers().p & 0xC3U) == 0x41 &&
+                      cpu.timing().clocks() - before == 40,
+                  "wide BIT uses bits 15 and 14 and reads both WRAM bytes");
+        if (instruction == 10)
+            check(cpu.registers().a == 0x4001 && (cpu.registers().p & 0xC3U) == 0x83 &&
+                      cpu.timing().clocks() - before == 32,
+                  "narrow BIT uses bits 7 and 6 and preserves the hidden accumulator byte");
+    }
+}
+
 void test_add_absolute() {
     const auto rom = program({
         0xA9, 0x01,       // LDA #1
@@ -1362,6 +1392,7 @@ int main(int argc, char** argv) {
     test_subtract_absolute();
     test_indexed_indirect_subroutine();
     test_bit_immediate();
+    test_bit_absolute();
     test_add_absolute();
     test_add_absolute_indexed_x();
     test_store_indirect_indexed_y();

@@ -320,7 +320,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0xAC: return 4 + x;
     case 0x8C: case 0x8E: case 0xAE: return 4 + x;
     case 0x0D: case 0x2D: case 0x4D: case 0x8D: case 0x9C: case 0xAD: case 0xCD:
-    case 0x6D: case 0xED:
+    case 0x2C: case 0x6D: case 0xED:
         return 4 + m;
     case 0x19: case 0x79: case 0x7D: case 0xB9: case 0xBD: case 0xD9: case 0xDD:
         return 4 + m + (indexed_extra_ ? 1U : 0U);
@@ -965,9 +965,18 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         cmp(accumulator_8() ? fetch8() : fetch16());
         break;
     }
-    case 0x89: { // BIT #imm changes Z only
-        const auto value = accumulator_8() ? fetch8() : fetch16();
-        const auto mask = accumulator_8() ? (r_.a & 0xFFU) : r_.a;
+    case 0x89: case 0x2C: { // BIT immediate or absolute
+        std::uint16_t value;
+        if (opcode == 0x89) {
+            value = memory8 ? fetch8() : fetch16();
+        } else {
+            const auto address = fetch16();
+            value = memory8 ? read8(r_.db, address) : read16(r_.db, address);
+            const auto flags = memory8 ? value : value >> 8U;
+            r_.p = static_cast<std::uint8_t>(
+                (r_.p & ~(negative | overflow)) | (flags & (negative | overflow)));
+        }
+        const auto mask = memory8 ? (r_.a & 0xFFU) : r_.a;
         r_.p = static_cast<std::uint8_t>(
             (r_.p & ~zero) | ((value & mask) == 0 ? zero : 0));
         break;
