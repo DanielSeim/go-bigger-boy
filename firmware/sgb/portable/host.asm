@@ -695,7 +695,6 @@ prepare_viewport:
     sta MDMAEN
     bra viewport_commit
 viewport_first_half:
-    stz viewport_prepared
     stx VMADD
     ldx #FRAME
     lda capture_stage
@@ -705,6 +704,9 @@ first_half_source_ready:
     ldy #HALF_FRAME
     jsr prepare_display_chunk
 shorten_prepared_viewport:
+    ; A split transfer must finish through viewport_second_half. Keeping
+    ; the full-image channels armed sends the next field down the fast path.
+    stz viewport_prepared
     ldy #HALF_FRAME
     sty DAS
     lda #1

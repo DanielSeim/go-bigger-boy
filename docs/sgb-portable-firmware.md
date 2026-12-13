@@ -1380,6 +1380,23 @@ python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
 The NTSC manifest SHA-256 is
 `da53a96f74a7b36032b34b850a91e8e3a574b95b869fc1c37791218573d0ca48`.
 
+A later SPC build changed the phase at which the GB was released and
+exposed a split-upload bug in the existing `--attribute-files` witness.
+During `setup-freeze` on SGB1, the palette store and CGRAM selection were
+correct. The displayed pixel at `(49,40)` was blue instead of red. The first
+split DMA had left `frame_ready=2` and the full-image channels armed. On the
+next field, the fast path bypassed the second-half dispatcher and used the
+old DMA registers. The split path now disarms the full-image channels at
+the point where it commits to the first half, including the late decision
+after a full upload has already been prepared.
+
+The `phrase-loop-split-fix-v1` manifest SHA-256 is
+`21eec80acca354a61f9e7e130ecdc43d0dacf4aec96dc2444f0cc1c48db57caf`.
+The unmodified cartridge passes `--attribute-files` after the fix on
+both profiles. The separate `--transfers` and `--menu-port2` checks also
+pass on both. The all-row witness observes 133/179 and 145/179 complete
+updates. Every sampled frame has a coherent counter on all 18 rows.
+
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
 and bus clocks with and without a page crossing. A first version left
@@ -2269,8 +2286,8 @@ The reproducible `phrase-loop-offset-v3` manifest SHA-256 is
 GBB passes all 22 repeat checks on this manifest. The ordinary later-entry
 loop plays 38 and 39 notes in GBB. Its tied form plays 20 on each board.
 bsnes v115 passes six new PCM checks and both older malformed controls.
-The wider bsnes run also exposed a separate SGB1 palette-screen recovery
-failure, investigated below in the viewport timing notes.
+The wider bsnes run also exposed the separate SGB1 split-upload failure
+described in the viewport timing notes.
 
 The originals also share a countdown across nested counted branches. With
 inner and outer counts 1/1, each plays 1068, 1348, 1348, 1700 once and then
