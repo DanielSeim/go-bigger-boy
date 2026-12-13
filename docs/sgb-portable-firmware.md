@@ -279,6 +279,13 @@ viewport check with the open boot trailer. GBB reproduced all five
 cartridge WRAM markers for both profiles.
 [SNES DMA setup and channel order](https://snes.nesdev.org/wiki/DMA_registers).
 
+The wider bsnes suite caught eight stale pixels in the SGB1 settings
+viewport. After a capture position had been invalidated, the DMA
+recovery path could infer a wrap from the sentinel `FF` status. Recovery
+now requires a previously observed row near the end of the frame.
+The unchanged settings witness passes on both boards. The all-row
+witness reaches 117 and 120 complete updates with that guard.
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
@@ -290,7 +297,7 @@ python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/viewport-ring-recovery-v1 sgb2 build-sgb-portable/rate-recovered-sgb2 \
   --all-rows --min-updates 70
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
-  build-sgb-portable/viewport-pipeline-v9 sgb2 build-sgb-portable/rate-queued-sgb2 \
+  build-sgb-portable/viewport-pipeline-v10 sgb2 build-sgb-portable/rate-queued-sgb2 \
   --all-rows --min-updates 100
 ```
 

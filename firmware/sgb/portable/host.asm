@@ -863,14 +863,16 @@ recover_visible_row:
     bcs recover_row_distance
     cmp #4
     bcs invalidate_capture_position
+    ; A wrap can be inferred only from the last visible tile rows.
+    ; The invalidated $FF status does not establish a frame boundary.
     pha
-    lda next_row
-    cmp #ROWS
-    beq recover_from_row_zero
     lda old_status
+    cmp #$FF
+    beq invalidate_wrapped_capture
     cmp #(15 << 3)
     bcc invalidate_wrapped_capture
-recover_from_row_zero:
+    ; A completed row 17 leaves next_row at 18. An unfinished old
+    ; frame is discarded here before any rows from the new frame copy.
     stz next_row
     pla
 recover_row_distance:
