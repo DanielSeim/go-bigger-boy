@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
+from build_sgb_score_boundary_controls_fixture import ECHO_ORDERS
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
@@ -315,6 +316,19 @@ def verify_boundary_control(events, trace, case):
             if address == 0x4C and value:
                 gains.append({voice: [registers[16 * voice], registers[16 * voice + 1]]
                               for voice in (2, 3) if value & (1 << voice)})
+    if case in ECHO_ORDERS:
+        before = {address: value for clock, address, value in echo_state if clock <= 0}
+        transition = [(clock, address, value) for clock, address, value in echo_state
+                      if 0 < clock <= 4096]
+        after = before | {address: value for _, address, value in transition}
+        disable = case.startswith('echo-send-disable')
+        addresses = (0x4D, 0x6C, 0x2C, 0x3C, 0x7D)
+        expected_before = (0x0C, 0x00, 0x20, 0xE8, 1)
+        expected_after = (4, 0x20, 0, 0, 1) if disable else (4, 0, 0x20, 0x30, 1)
+        if (tuple(before.get(address) for address in addresses) != expected_before
+                or tuple(after.get(address) for address in addresses) != expected_after):
+            raise ValueError(f'wrong echo command order at the first track end: {before}, {transition}')
+        return {'echo_transition': transition}
     if control in ('echo-disable', 'echo-resize'):
         transition = [(clock, address, value) for clock, address, value in echo_state
                       if -24000 < clock < intervals[2]]

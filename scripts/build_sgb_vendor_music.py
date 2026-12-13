@@ -482,14 +482,13 @@ local_pitch_slide_tick_done:
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
         extension_end = 0x5700  # Per-voice envelope state begins on the next page.
-        # Retain the previous extension upload length and cold boot timing.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
                                           + (effects / 'vendor_amplifier.asm').read_text()
                                           + '\nvendor_locate_sample:\n' + asset_lookup
-                                          + '\nvendor_check_counted_target:\n' + counted_target
-                                          + '\n.org $567F\n'), 'spc', 0x0200)
+                                          + '\nvendor_check_counted_target:\n' + counted_target),
+                            'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:

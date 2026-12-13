@@ -106,11 +106,7 @@ local_boundary_tempo:
 .org $1AE8
 vendor_defer_boundary_echo:
     call vendor_apply_due_echo_setup
-    mov $C1, #$01
-    call vendor_apply_due_echo_motion
-    call vendor_apply_due_echo_send
-    mov $C1, #$00
-    ret
+    jmp vendor_queue_boundary_echo
 
 .org $0FE8
 vendor_publish_or_defer_echo:

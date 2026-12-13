@@ -2790,8 +2790,7 @@ key-on and play all three chords. The preceding implementation rejected
 the score before the first note. bsnes v115 produced audible PCM on both
 boards. The owned cartridge hash is
 `13c0b7d8fd89813857eb82257019df566e9f157b321d3edc0f17c266d97c1617`.
-Exact sub-tick ordering between simultaneous echo commands and reopening a
-disabled echo buffer during playback still need dedicated cases.
+Same-event echo send and disable at a pattern end are covered below.
 
 A separate boundary matrix inserts `E7`, `E5` or `F5` on a ready track
 before the first end, on the ending track, or on a higher-numbered
@@ -2886,6 +2885,48 @@ up from eight. Six targeted bsnes v115 PCM checks pass. The fixture
 bytes are shared between the independent comparisons and the portable
 tests. Two `boundary-echo-ring-v1` builds reproduce the manifest SHA-256
 `2d5512ce2363edc258a4f0083e58147a75dbfa5128d6d84981f0772a32a83b55`.
+
+Four additional scores queue `F5 04 20 30` and `F6` on the same
+departing voice or on consecutive voices in either order. The same
+cartridges run unchanged on both original programs using GBB with the
+documented 1,025,280 Hz comparison clock. Each starts with an active
+delay-one ring, send mask `0C` and returns `20/E8`. At the first
+returning key-on, both original programs publish send mask `04` at
++92 SPC cycles. With `F6` last, they inhibit writes at +42 and clear
+both returns by +242. With `F5` last, writes remain enabled and
+the returns change to `20/30`. In the `F6`-last SGB2 trace the
+returns reappear at +1,454 and +1,504 with writes still inhibited.
+The split-voice case at the nominal 1,024,000 Hz also restores them,
+at +9,422 and +9,472.
+The same values stay zero in the SGB1 trace through that interval.
+The cause and whether this difference persists with other scores
+and oscillator settings remain open.
+
+The previous replacement published the send last in all four cases.
+The portable player now determines the last pending send or disable in
+voice order, using each voice's command order when it has both. It
+commits the final state after key-on while preserving the newest send
+mask. Delayed ring reconfiguration still inhibits writes until the old
+ring has drained. The portable check covers the initial boundary writes
+and keeps the returns at zero for `F6`-last. It leaves the later SGB2
+return updates and the ordering of simultaneous resize and
+interpolation commands open.
+
+The `boundary-echo-order-v2` builds reproduce the manifest SHA-256
+`50adeb598ebc86a2f0d0d74c29ce079bfe37958850164b28b94bc1ed27e0d12d`.
+All eight focused GBB register traces pass. The previous replacement
+disagreed in both disable-last cases on the SGB1 control build.
+bsnes v115 also plays a representative score of each order on both
+boards and completes the six-frame upload witness on both.
+
+```sh
+suite=build-sgb-portable/boundary-echo-order-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --boundary-controls
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-echo" --uploaded-music boundary-echo-send-disable-split
+```
 
 The echo-routing code loads through the IPL as a separate block at
 `$5000`. This keeps it clear of the active directory at `$0600`,

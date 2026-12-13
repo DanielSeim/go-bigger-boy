@@ -30,4 +30,4 @@ vendor_finish_echo_off:
     mov $f2, #$6C
     mov a, #$20
     call vendor_write_flg
-    jmp vendor_echo_volume
+    jmp vendor_publish_echo_send

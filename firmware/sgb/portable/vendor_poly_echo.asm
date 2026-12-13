@@ -18,6 +18,7 @@ vendor_queue_echo_slide:
 vendor_queue_echo_off:
     mov x, $9A
     mov a, #$F6
+    .byte $d5,$1b,$4e         ; Last send/disable command for this voice.
 local_echo_queue:
     .byte $d5,$10,$4e
     mov a, $AC

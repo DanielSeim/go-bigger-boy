@@ -2,6 +2,67 @@
 ; An F5 after the first voice event belongs to that voice's lookahead
 ; event. Its return levels and send mask become live after key-on.
 .org $5000                   ; Above the uploaded instruments and voice data.
+vendor_queue_echo_send_order:
+    mov a, #$00
+    .byte $d5,$1b,$4e
+    jmp vendor_track
+
+; The boundary handlers queue one DSP update after KON. Resolve F5/F6
+; precedence before they clear the per-voice pending commands.
+vendor_queue_boundary_echo:
+    mov $C1, #$01
+    call vendor_boundary_echo_order
+    .byte $2d                 ; PUSH A
+    call vendor_apply_due_echo_motion
+    call vendor_apply_due_echo_send
+    .byte $ae                 ; POP A
+    cmp a, #$00
+    beq local_deferred_echo_ready
+    mov $C3, a
+local_deferred_echo_ready:
+    mov $C1, #$00
+    ret
+
+vendor_boundary_echo_order:
+    .byte $8d,$00             ; MOV Y,#0
+    mov a, $AC
+    and a, $A9
+    beq local_echo_order_done
+    mov a, $B1
+    and a, $A9
+    beq local_echo_order_done
+    call vendor_rewind_voices
+    bcc local_echo_order_done
+local_echo_order_voice:
+    mov a, $9E
+    and a, $A9
+    beq local_echo_order_next
+    and a, $AC
+    beq local_echo_order_send
+    mov a, $4E10+x
+    cmp a, #$F6
+    bne local_echo_order_send
+    mov a, $9E
+    and a, $B1
+    beq local_echo_order_disable
+    mov a, $4E1B+x
+    beq local_echo_order_enable
+local_echo_order_disable:
+    .byte $8d,$02             ; MOV Y,#2
+    bra local_echo_order_next
+local_echo_order_send:
+    mov a, $9E
+    and a, $B1
+    beq local_echo_order_next
+local_echo_order_enable:
+    .byte $8d,$00             ; MOV Y,#0
+local_echo_order_next:
+    call vendor_next_pattern_voice
+    bcs local_echo_order_voice
+local_echo_order_done:
+    .byte $dd                 ; MOV A,Y
+    ret
+
 vendor_dispatch_echo_send:
     mov a, $96
     beq local_echo_send_initial
@@ -20,7 +81,7 @@ vendor_dispatch_echo_send:
     mov a, $B1
     or a, $9E
     mov $B1, a
-    jmp vendor_track
+    jmp vendor_queue_echo_send_order
 local_echo_send_initial:
     jmp vendor_echo_send_initial
 
