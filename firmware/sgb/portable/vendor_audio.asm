@@ -94,9 +94,8 @@ classify_vendor_asset:
 check_extended_sample_start:
     cmp #VENDOR_SAMPLE_DOCUMENTED_END
     bcs ordinary_vendor_block
-    cmp vendor_sample_end
-    bne begin_vendor_samples
-    ; Only a sample-only upload can be extended in a later transaction.
+    ; A sample-only upload can be extended in a later transaction,
+    ; even if the new run is separated from or below the last run.
     tay
     lda vendor_sample_staged
     and #$00FF
@@ -144,8 +143,8 @@ save_vendor_sample_end:
     lda #VENDOR_ASSET_SAMPLES
     jmp mark_vendor_asset
 
-; A sparse upload packs only supplied bytes. Store one mapping per
-; contiguous run and reject out-of-order or overlapping destinations.
+; Pack only supplied bytes in arrival order. Reject overlap with every
+; admitted run before extending the latest run or creating a new one.
 ; A = exclusive original end, X = offset of the block's data.
 .a16
 extend_vendor_region:
@@ -159,11 +158,26 @@ extend_vendor_region:
     pha
     lda vendor_new_regions
     beq append_vendor_region
+    jsr vendor_region_index
+check_vendor_region_overlap:
+    .repeat VENDOR_REGION_SIZE
+        dex
+    .endrepeat
+    lda sound_block_target
+    cmp vendor_region_table+2,x
+    bcs next_vendor_region_overlap
+    lda vendor_block_end
+    cmp vendor_region_table,x
+    beq next_vendor_region_overlap
+    bcs reject_vendor_region_end
+next_vendor_region_overlap:
+    cpx #0
+    bne check_vendor_region_overlap
+    lda vendor_new_regions
     dec a
     jsr vendor_region_index
     lda sound_block_target
     cmp vendor_region_table+2,x
-    bcc reject_vendor_region_end
     beq extend_last_region
     lda vendor_new_regions
 append_vendor_region:

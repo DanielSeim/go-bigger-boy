@@ -76,7 +76,9 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
                       'asset-stream-directory-only', 'asset-stream-instrument-only',
                       'asset-stream-sparse-close', 'asset-stream-sparse-wide',
-                      'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid')
+                      'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid',
+                      'asset-stream-sparse-reverse', 'asset-stream-sparse-separate',
+                      'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
@@ -187,8 +189,18 @@ def build(case='complete', fault=None):
                 parts = ((start, sample[9:]),)
                 if not case.endswith('-missing-invalid'):
                     parts += ((second, bytes((0xA3,)) + bytes((0x55, 0xFF)) * 4),)
-                return build_cartridge((payload(((0x2B00, bytes(owned)),)), payload(catalog + parts)),
-                                       ((8, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
+                score = payload(((0x2B00, bytes(owned)),))
+                play = (35, bytes((0x41, 0, 0, 0, 1)), None)
+                if '-separate' in case:
+                    if case.endswith('-overlap-invalid'):
+                        parts = (parts[0], (start + 1, parts[1][1]))
+                    if case.endswith('-reverse'):
+                        parts = parts[::-1]
+                    return build_cartridge((score, *(payload((part,)) for part in parts), payload(catalog)),
+                                           (*((16, bytes((0x49,)), index) for index in range(1, 4)), play))
+                if case.endswith('-reverse'):
+                    return build_cartridge((score, payload(catalog + parts[::-1])), ((16, bytes((0x49,)), 1), play))
+                return build_cartridge((score, payload(catalog + parts)), ((8, bytes((0x49,)), 1), play))
             start = 0x7200
             if case.endswith(('-first', '-only')):
                 catalog = ((0x4B10, struct.pack('<HH', start, start + 9)),

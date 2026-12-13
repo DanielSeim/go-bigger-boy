@@ -16,8 +16,6 @@ upload_sound_transfer:
 reject_sound_upload:
     rts
 sound_list_valid:
-    ldx #0
-    stx vendor_upload_region
     lda vendor_deferred_install
     beq request_sound_ipl
     ; The IPL is still waiting for a block header. The previous list's
@@ -103,15 +101,18 @@ check_sound_block_length:
     sta sound_upload_token
     jmp sound_ipl_block
 
-; Targets were preflighted in order. Continuations may start in the
-; previously uploaded span and never run beyond the admitted table.
+; Targets were preflighted. Packed runs follow arrival order, so look
+; up each block by its original range independently.
 .a16
 locate_vendor_upload_region:
     phx
-    ldx vendor_upload_region
+    ldx #0
 next_vendor_upload_region:
+    cmp vendor_region_table,x
+    bcc skip_vendor_upload_region
     cmp vendor_region_table+2,x
     bcc vendor_upload_region_found
+skip_vendor_upload_region:
     txa
     clc
     adc #VENDOR_REGION_SIZE
@@ -119,7 +120,6 @@ next_vendor_upload_region:
     lda sound_block_target
     bra next_vendor_upload_region
 vendor_upload_region_found:
-    stx vendor_upload_region
     clc
     adc vendor_region_table+4,x
     plx

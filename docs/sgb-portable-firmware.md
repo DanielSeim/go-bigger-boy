@@ -1263,11 +1263,9 @@ against that run's exclusive end. The missing-sample witness points
 at a gap. The overlap witness supplies the same byte twice. Both remain
 silent in the replacement.
 
-The storage budget remains `$2700` bytes and each transaction can track
-up to sixteen ascending spans. The host can append a continuation to a
-staged span when the next list begins at its exclusive end. Arbitrary
-out-of-order updates and the complete nominal sample capacity still
-need work.
+That build limits each transaction to sixteen ascending spans and
+extends a staged upload only when the next list begins at the last
+span's exclusive end. Its storage budget is `$2700` bytes.
 
 GBB passes all 26 streamed asset checks, including the eight new sparse
 cases, and all 16 older catalog and malformed cases. bsnes v115 passes
@@ -1288,6 +1286,41 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | --- | --- |
 | `uploaded-music-asset-stream-sparse-close.gb` | `59e16e5e24e4fd2d1be6718edc12aa3585e755ea90ae9ce3f7c5460aa7336321` |
 | `uploaded-music-asset-stream-sparse-wide.gb` | `b8284c59162cba30eb9cbf11747446bdd5189c9e14b312181c3b5600f85db73b` |
+
+Both original board programs also play two sparse samples supplied in
+reverse order. When the score, samples and catalog arrive on separate
+screens, both originals play the two samples in either upload order.
+The replacement now packs runs in arrival order and searches their
+original address ranges independently. A later sample-only upload can
+continue a still-staged sample set across a gap. Each new range is checked
+against all admitted ranges before any bytes are sent to the SPC. The
+cross-screen overlap control leaves the second sample unavailable and
+the complete score stays silent. The storage and record budgets are
+unchanged. A BRR sample still has to fit in one packed contiguous run.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-asset-stream-sparse-reverse.gb` | `dd21f529571a5e1df0cd53b18330a078aa46598aab6c45d098ebf6a694ca10b6` |
+| `uploaded-music-asset-stream-sparse-separate.gb` | `a04a62683e499aacda30c5cccfadf1fb060df942b887143c56926c33ed52f261` |
+| `uploaded-music-asset-stream-sparse-separate-reverse.gb` | `bdeeb976697d126a675982cd89c7dfde59e65bf464a21c37d6e7cef7120addf4` |
+| `uploaded-music-asset-stream-sparse-separate-overlap-invalid.gb` | `d2aaaa512115877c85f27f261d2d788ddaa5f64c288a0236205eaed6ba318228` |
+
+The first three hashes match the probes used on both original programs.
+The original and replacement traces all give DSP pitches 1602/1698/1800,
+with SRCN 4 for the first note and SRCN 5 for the last two. The exact
+NTSC `sample-order-v2` manifest SHA-256 is
+`f368f0092a3ca437fc5d0b8a3964230947c8b07a8e8b2cd4aa24c79067d30d27`.
+Two builds reproduce `SHA256SUMS`. GBB and bsnes v115 both pass the eight
+new cases, including cross-screen overlap rejection on both boards.
+
+```sh
+suite=build-sgb-portable/sample-order-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --asset-stream
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-bsnes" --uploaded-music asset-stream-sparse-separate-reverse
+```
 
 ### Prepare the uploaded-score player at boot
 

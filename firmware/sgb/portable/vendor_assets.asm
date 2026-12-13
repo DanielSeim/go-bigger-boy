@@ -91,13 +91,14 @@ vendor_find_sample_region:
     mov a, $5F91+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
-    bcc vendor_bad
+    bcc vendor_next_sample_region
     mov a, $5F92+x
     mov $6A, a
     mov a, $5F93+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a
     bcc vendor_found_sample_region
+vendor_next_sample_region:
     mov a, x
     clrc
     adc a, #$06
