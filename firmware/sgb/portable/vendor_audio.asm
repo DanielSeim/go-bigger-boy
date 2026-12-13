@@ -11,12 +11,22 @@ prepare_vendor_transfer:
     sec
     rts
 inspect_vendor_list:
-    ldx #$2B00
+    ldx #VENDOR_SCORE_BASE
     stx vendor_score_cursor
     ldx #0
     stx vendor_sample_cursor
     stx vendor_new_sample_start
     stx vendor_descriptor+20
+    stz vendor_score_changed
+    stz vendor_score_changed+1
+    lda audio_version
+    cmp #$DB
+    bne clear_vendor_masks
+    ldx vendor_bank_end
+    cpx #VENDOR_SAMPLE_LEGACY - 8 ; Full payload minus header and jump word.
+    bcc clear_vendor_masks
+    stx vendor_score_cursor
+clear_vendor_masks:
     stz vendor_asset_flags
     ldx #11
 clear_vendor_catalog:
@@ -33,16 +43,15 @@ classify_vendor_block:
     rep #$20
     .a16
     lda sound_block_target
-    cmp #$2B00
+    cmp #VENDOR_SCORE_BASE
     bcc ordinary_vendor_block
-    cmp #VENDOR_SAMPLE_LEGACY
-    bcs classify_vendor_asset
+    beq restart_vendor_score
     cmp vendor_score_cursor
-    bne ordinary_vendor_block
+    beq advance_vendor_score
+    bra classify_non_score
+restart_vendor_score:
     cpy #4
     bcc advance_vendor_score
-    cmp #$2B00
-    bne advance_vendor_score
     lda f:$7E0000+SOUND_DATA,x
     cmp #$4247
     bne first_vendor_word
@@ -55,10 +64,14 @@ first_vendor_word:
 advance_vendor_score:
     clc
     adc sound_block_length
-    cmp #$3B01
+    cmp #VENDOR_SCORE_END + 1
     bcs ordinary_vendor_block
     sta vendor_score_cursor
+    inc vendor_score_changed
     jmp advance_vendor_block
+classify_non_score:
+    cmp #VENDOR_SAMPLE_LEGACY
+    bcs classify_vendor_asset
 ordinary_vendor_block:
     sep #$20
     .a8
@@ -248,20 +261,23 @@ vendor_index_bits:
 .a8
 
 qualify_vendor_extents:
-    ldx vendor_score_cursor
-    cpx #$2B00
+    lda vendor_score_changed
     beq require_prior_vendor_bank
-    cpx #$2B06
-    bcc invalid_vendor_list
+    ldx vendor_score_cursor
+    cpx #VENDOR_SCORE_BASE + 6
+    bcc reject_vendor_score
     stx vendor_new_end
     ldy #0
     bra qualify_vendor_assets
+reject_vendor_score:
+    clc
+    rts
 require_prior_vendor_bank:
     lda audio_version
     cmp #$DB
     bne invalid_vendor_list
     ldx vendor_bank_end
-    cpx #$2B06
+    cpx #VENDOR_SCORE_BASE + 6
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy vendor_sample_end
@@ -297,6 +313,16 @@ qualify_vendor_assets:
     ldy vendor_sample_cursor
 vendor_extents_ready:
     ldx vendor_new_end
+    ; A legacy low sample span shares the top half of score memory.
+    cpy #0
+    beq store_vendor_extents
+    lda vendor_new_sample_start+1
+    cmp #>VENDOR_SAMPLE_DOCUMENTED
+    bcs store_vendor_extents
+    cpx vendor_new_sample_start
+    bcc store_vendor_extents
+    bne invalid_vendor_list
+store_vendor_extents:
     stx vendor_descriptor
     sty vendor_descriptor+3
     ldx vendor_new_sample_start

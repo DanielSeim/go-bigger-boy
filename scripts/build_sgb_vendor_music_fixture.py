@@ -71,6 +71,7 @@ SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
+SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid')
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -93,6 +94,22 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case in SCORE_RANGE_CASES:
+        # A near-end pattern reaches the last byte of the documented
+        # 8 KiB score range. The first screen only contains its pointer.
+        score = bytearray(0x2000)
+        struct.pack_into('<H', score, 0, 0x2B20)
+        struct.pack_into('<HH', score, 0x20, 0x2B30, 0)
+        notes = bytes((0xE0, 2, 0xE1, 10, 0xE7, 96, 16, 127,
+                       0x98, 0x99, 0x9A, 0))
+        struct.pack_into('<H', score, 0x34, 0x4B00 - len(notes))
+        score[-len(notes):] = notes
+        if case.endswith('-invalid'):
+            score = score[:-1]  # The final terminator is outside the supplied extent.
+        chunks = tuple(payload(((0x2B00 + offset, bytes(score[offset:offset + 0xFF8])),))
+                       for offset in range(0, len(score), 0xFF8))
+        uploads = tuple((30, bytes((0x49,)), index) for index in range(1, len(chunks)))
+        return build_cartridge(chunks, uploads + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ASSET_RELOCATION_CASES:
         owned = bytearray(bank(echo=False))
         events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,

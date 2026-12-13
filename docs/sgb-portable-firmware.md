@@ -992,9 +992,9 @@ programs and both portable builds key on voice 2 with pitches
 1602/1698/1800 and SRCN 4 for each valid address. Moving the loop
 one byte into a block produces no key-on on the replacement. All six
 portable GBB checks and their six bsnes PCM checks pass. The previous
-portable build passes only the two malformed controls. Full 8 KiB
-scores, noncontiguous sample ranges and the documented 40.25 KiB total
-sample capacity remain beyond the portable driver's accepted layout.
+portable build passes only the two malformed controls. Noncontiguous
+sample ranges and the documented 40.25 KiB total sample capacity
+remain beyond the portable driver's accepted layout.
 The sixteen older uploaded-instrument and malformed controls also pass
 in GBB with the new descriptor and BRR validation.
 
@@ -1013,6 +1013,45 @@ done
 
 The NTSC manifest SHA-256 is
 `57a15a3ecc2ebb16d190ca8471001783941217667af2bbb03853cf316fd9af7b`.
+
+The `upper-score-bank-v3` build accepts score data up to the documented
+exclusive end of `$4B00`. The cartridge can extend an admitted prefix
+by uploading the next chunk at its exact end. A new prefix at `$2B00`
+replaces the old score. A lower legacy sample span must fit above the
+admitted score, and the relocated sample path uses separate SPC RAM.
+Event and read-count limits still bound traversal independently of the
+address span.
+
+The fixture uses three screen transfers to fill 8 KiB. Its first screen
+contains the track pointer and its last contains the track, whose
+terminator is at `$4AFF`. Both original programs and the replacement
+produce three voice-2 notes. Their pitches are 1068/1132/1200 and
+1068/1132/1199 respectively, using the existing resident pitch curves.
+The older portable build stays silent. The malformed control omits the
+final byte, so the replacement rejects the
+score before its first key-on. GBB and bsnes test both cases on both
+boards. GBB's timed host implements absolute `CPX` for the overlap
+check. Its native and ASan/UBSan contracts cover both index widths,
+flags and memory access time. All 16 legacy asset cases, six relocated
+asset cases and eight polyphony cases pass with the upper score change.
+[W65C816 bus timing](https://www.westerndesigncenter.com/wdc/documentation/w65c816s.pdf#page=36).
+
+This witness spaces requests 30 guest frames apart. In the
+earlier 12-frame trial, the first driver installation was still busy
+when the second screen appeared. A captured later list targeted
+`$4AF0` while the admitted prefix still ended at `$3AF8`. Sustained
+rapid transfers need their own transport test and further work.
+[SGB score area and physical transfer size](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
+
+```sh
+suite=build-sgb-portable/upper-score-bank-v3
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-score-range" --score-range
+```
+
+The NTSC manifest SHA-256 is
+`0e017ea0427ca55019bfd0babe67825f7be7ac7edd55fa483d2015498442e850`.
 
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths

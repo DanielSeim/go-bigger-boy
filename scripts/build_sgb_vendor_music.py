@@ -181,6 +181,8 @@ def build_payload(*, selection_wait=False, portable=False):
                 source = replace(source, row, row +
                                  '.byte ' + ','.join(f'${value:02x}' for value in values) + '\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $90, #$00\n')
+        source = replace(source, '    cmp a, #$3c\n    bcs vendor_bad\n    cmp a, #$3b\n',
+                         '    cmp a, #$4c\n    bcs vendor_bad\n    cmp a, #$4b\n')
         source = replace(source, 'vendor_opcode:\n    beq vendor_pattern_done\n',
                          'vendor_opcode:\n    beq vendor_call_return\n')
         source = replace(source, '    cmp a, #$ed\n    beq vendor_track_volume\n',

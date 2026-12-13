@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
-    ASSET_RELOCATION_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
+    ASSET_RELOCATION_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, SCORE_RANGE_CASES,
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
 
 
@@ -79,6 +79,11 @@ def verify_asset_tuning(events):
     expected = [(4, {2: min(2268 * word // 1024, 0x3FFF)}) for word in ASSET_TUNING_WORDS]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong fractional or saturated uploaded pitches: {events}')
+
+
+def verify_upper_score(events):
+    if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in (1068, 1132, 1199)]:
+        raise ValueError(f'wrong notes from the upper score bank: {events}')
 
 
 def verify_effect_allocation(events):
@@ -1057,6 +1062,7 @@ def main():
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--asset-tuning', action='store_true', help='check fractional and saturated tuning')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
+    selection.add_argument('--score-range', action='store_true', help='check the upper score bank and bounds')
     selection.add_argument('--effect-allocation', action='store_true',
                            help='check effects sharing the DSP with an uploaded score')
     args = parser.parse_args()
@@ -1076,6 +1082,10 @@ def main():
         witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
     elif args.asset_relocation:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
+    elif args.score_range:
+        valid, invalid = SCORE_RANGE_CASES
+        witnesses = [(f'uploaded-music-{valid}.gb', verify_upper_score),
+                     (f'uploaded-music-{invalid}.gb', verify_invalid)]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]
