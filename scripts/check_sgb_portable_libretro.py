@@ -507,6 +507,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise drawing, restriction, undo and clear')
         selection.add_argument('--paint-brush', action='store_const', const='paint-brush',
                                dest='witness', help='measure both paint brush sizes pixel by pixel')
+        selection.add_argument('--paint-capacity', action='store_const', const='paint-capacity',
+                               dest='witness', help='check the colors in 96 mixed drawing tiles')
         selection.add_argument('--mouse-stroke', action='store_const', const='mouse-stroke',
                                dest='witness', help='check a full mouse diagonal and reverse erase')
         selection.add_argument('--paint-eraser', action='store_const', const='paint-eraser',
@@ -1503,6 +1505,57 @@ def exercise_paint_brush(harness, output, boot_model):
     return {name: len(observed[name]) for name in expected}
 
 
+def exercise_paint_capacity(harness, output, boot_model):
+    def run(frames, keys=(), motion=(0, 0), drawing=False):
+        harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
+        harness.mouse = (*motion, int(drawing), 0)
+        for _ in range(frames):
+            harness.core.retro_run()
+        harness.mouse = (0, 0, 0, 0)
+
+    def key(*keys):
+        run(8, keys)
+        run(8)
+
+    harness.exercise(output, boot_model, 'cold', 150)
+    key('l', 'r')
+    key('down')
+    key('y')
+    key('r')
+    key('start')
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    run(8)
+
+    def paint_rows():
+        # A single relative report spans 24 fine squares. Alternate
+        # directions so each row starts where the previous one ended.
+        for row in range(8):
+            run(1, motion=((1 if row % 2 == 0 else -1) * 92, 0), drawing=True)
+            run(24)
+            if row < 7:
+                run(1, motion=(0, 8))
+                run(2)
+
+    paint_rows()
+    key('y')
+    run(1, motion=(0, -52))
+    run(2)
+    paint_rows()
+    key('b')
+
+    def verify(rgb):
+        for y in range(24, 88):
+            expected = RGB['r' if y % 8 < 4 else 'g']
+            for x in range(32, 128):
+                offset = (y * WIDTH + x) * 3
+                if rgb[offset:offset + 3] != expected:
+                    raise ValueError(f'paint capacity: pixel ({x},{y}) has RGB '
+                                     f'{tuple(rgb[offset:offset + 3])}, expected {tuple(expected)}')
+
+    harness.exercise(output, boot_model, 'mixed-canvas', 8, verifier=verify)
+    return {'mixed_tiles': 96, 'checked_pixels': 96 * 64}
+
+
 def exercise_mouse_stroke(harness, output, boot_model):
     observed = {}
     cells = tuple((x, y) for y in (16, 24, 28, 32) for x in range(0, WIDTH, 4))
@@ -2177,7 +2230,7 @@ def main():
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'mouse-stroke': 'viewport',
+                   'paint-brush': 'viewport', 'paint-capacity': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
@@ -2283,6 +2336,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_brush(harness, output, boot_model)
+            elif args.witness == 'paint-capacity':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint_capacity(harness, output, boot_model)
             elif args.witness == 'mouse-stroke':
                 multiplayer_steps = []
                 audio_results = {}

@@ -586,16 +586,16 @@ clear_mixed_slots:
     dex
     dex
     bpl clear_mixed_slots
-    ldx #(PAINT_MIXED_COUNT - 1) * 2
-clear_mixed_owners:
-    sta f:PAINT_MIXED_OWNERS,x
-    dex
-    dex
-    bpl clear_mixed_owners
     sep #$20
     .a8
-    lda #PAINT_MIXED_COUNT
-    sta paint_mixed_available
+    stz paint_mixed_free
+    ldx #PAINT_MIXED_COUNT - 1
+    lda #$FF
+init_mixed_slots:
+    sta f:PAINT_MIXED_NEXT,x
+    txa
+    dex
+    bpl init_mixed_slots
     stz paint_mixed_waiting
     stz paint_mixed_scan
     stz paint_mixed_scan+1
@@ -690,6 +690,8 @@ check_clear_paint:
 update_paint_tiles:
     ldx paint_cursor_cell
     bmi publish_dirty_paint_tile
+    jsr paint_blank_available
+    bcc paint_published
     jsr publish_paint_tile
     ldx #$FFFF
     stx paint_cursor_cell
@@ -705,6 +707,8 @@ draw_paint_cursor:
     jsr publish_paint_erase
     lda paint_active
     beq paint_published
+    jsr paint_blank_available
+    bcc paint_published
     jsr calculate_paint_position
     stx paint_cursor_cell
     jsr address_paint_cell
@@ -730,6 +734,23 @@ draw_erase_paint_cursor:
 paint_published:
     lda paint_full_upload
     lsr a
+    rts
+
+; A character and its map entry must be written before active scanout.
+; Reserve the last four NTSC VBlank lines for a single drawing tile.
+; The 262-line limit is used conservatively on PAL as well.
+paint_blank_available:
+    lda HVBJOY
+    bpl paint_blank_closed
+    jsr latch_scanline
+    bcc paint_blank_open
+    cmp #2                    ; Line 256 or 257 still leaves four blank lines.
+    bcs paint_blank_closed
+paint_blank_open:
+    sec
+    rts
+paint_blank_closed:
+    clc
     rts
 
 show_standard_menu_map:
@@ -798,6 +819,11 @@ publish_undo_find_bit:
     iny
     bra publish_undo_find_bit
 publish_undo_found:
+    jsr paint_blank_available
+    bcc save_undo_progress
+    lda paint_undo_budget
+    cmp #4
+    bcc save_undo_progress
     lda paint_dirty_masks,y
     eor #$FF
     and f:PAINT_UNDO_BITS,x
@@ -807,8 +833,15 @@ publish_undo_found:
     jsr write_paint_cell
     jsr publish_paint_tile
     ldx paint_undo_first
+    lda paint_cell_uniform
+    beq charge_undo_tile
+    dec paint_undo_budget
+    dec paint_undo_budget
+    dec paint_undo_budget
+charge_undo_tile:
     dec paint_undo_budget
     bne publish_undo_byte
+save_undo_progress:
     rts
 publish_undo_advance:
     cpx paint_undo_last
@@ -835,10 +868,21 @@ publish_clear_cell:
     lda paint_cell_value
     ora paint_cell_value+1
     beq publish_clear_advance
+    jsr paint_blank_available
+    bcc save_clear_progress
+    lda paint_undo_budget
+    cmp #4
+    bcc save_clear_progress
     jsr write_paint_cell
     phy
     jsr publish_paint_tile
     ply
+    lda paint_cell_uniform
+    beq charge_clear_tile
+    dec paint_undo_budget
+    dec paint_undo_budget
+    dec paint_undo_budget
+charge_clear_tile:
     dec paint_undo_budget
     beq pause_clear_undo
 publish_clear_advance:
@@ -847,6 +891,7 @@ publish_clear_advance:
     bcs finish_clear_undo
     dey
     bne publish_clear_cell
+save_clear_progress:
     stx paint_restore_scan
     rts
 pause_clear_undo:
@@ -890,6 +935,11 @@ publish_dirty_find_bit:
     iny
     bra publish_dirty_find_bit
 publish_dirty_found:
+    jsr paint_blank_available
+    bcc pause_dirty_paint
+    lda paint_dirty_budget
+    cmp #4
+    bcc pause_dirty_paint
     lda paint_dirty_masks,y
     eor #$FF
     and paint_dirty_bits,x
@@ -898,7 +948,18 @@ publish_dirty_found:
     jsr publish_paint_tile
     ldx paint_dirty_cell
     dec paint_dirty_budget
+    lda paint_cell_uniform
+    beq continue_dirty_paint
+    ; A mixed cell writes 32 character bytes as well as a map entry.
+    ; Two such publications leave time for cursor and controller work.
+    lda paint_dirty_budget
+    sec
+    sbc #3
+    sta paint_dirty_budget
+continue_dirty_paint:
+    lda paint_dirty_budget
     bne publish_dirty_next_byte
+pause_dirty_paint:
     lda #1
     sta paint_full_upload
     rts
@@ -917,8 +978,11 @@ publish_no_dirty_paint:
 publish_waiting_paint:
     lda paint_mixed_waiting
     beq wait_paint_done
-    lda paint_mixed_available
+    lda paint_mixed_free
+    cmp #$FF
     beq wait_paint_done
+    jsr paint_blank_available
+    bcc wait_paint_done
     ; Revisit a small span per VBlank after an erase releases a slot.
     ; Clear/recover and ordinary changes keep their existing priority.
     ldy #16
@@ -992,11 +1056,11 @@ publish_uniform_tile:
     beq write_paint_tile
     cmp #13
     beq publish_uniform_marks
-    tay
     lda paint_cell_occupied
     cmp #15
     bne publish_fine_paint_tile
-    tya
+publish_full_paint_tile:
+    lda paint_cell_first_color
     clc
     adc #(paint_tiles - menu_tiles) / 32 - 1
 write_paint_tile:
@@ -1006,13 +1070,31 @@ write_paint_tile:
     rts
 
 publish_fine_paint_tile:
+    lda paint_cell_occupied
+    cmp #15
+    beq publish_full_paint_tile
+    phx
     lda paint_cell_first_color
-    .repeat 4
-        asl a
-    .endrepeat
-    ora paint_cell_occupied
+    rep #$20
+    .a16
+    and #$00FF
+    tax
+    lda fine_paint_starts-1,x
+    ; Color indexes are bytes, so read the low byte of one start offset.
+    and #$00FF
+    pha
+    lda paint_cell_occupied
+    and #$000F
+    asl a
+    tax
+    pla
     clc
-    adc #<((FINE_PAINT_TILES - MENU_TILES) / 16 - 16)
+    adc fine_paint_entries,x
+    sta VMDATA
+    plx
+    sep #$20
+    .a8
+    rts
 write_fine_paint_tile:
     sta VMDATA
     lda #$3C | >((FINE_PAINT_TILES - MENU_TILES) / 16)
@@ -1081,18 +1163,17 @@ release_mixed_tile:
     rep #$20
     .a16
     and #$00FF
-    asl a
-    tay
     phx
-    tyx
-    lda #$FFFF
-    sta f:PAINT_MIXED_OWNERS,x
-    plx
+    tax
     sep #$20
     .a8
+    lda paint_mixed_free
+    sta f:PAINT_MIXED_NEXT,x
+    txa
+    sta paint_mixed_free
+    plx
     lda #$FF
     sta f:PAINT_MIXED_TILES,x
-    inc paint_mixed_available
 mixed_tile_released:
     rts
 
@@ -1126,37 +1207,24 @@ mixed_tile_shared_color:
     jmp publish_fine_paint_tile
 
 allocate_mixed_tile:
-    lda paint_mixed_available
+    lda paint_mixed_free
+    cmp #$FF
     bne find_free_mixed_tile
     clc
     rts
 find_free_mixed_tile:
-    stx paint_mixed_slot
+    phx
     rep #$20
     .a16
-    ldx #0
-find_mixed_slot:
-    lda f:PAINT_MIXED_OWNERS,x
-    bmi found_mixed_slot
-    inx
-    inx
-    cpx #PAINT_MIXED_COUNT * 2
-    bcc find_mixed_slot
+    and #$00FF
+    tax
     sep #$20
     .a8
-    ldx paint_mixed_slot
-    clc
-    rts
-found_mixed_slot:
-    lda paint_mixed_slot
-    sta f:PAINT_MIXED_OWNERS,x
+    lda f:PAINT_MIXED_NEXT,x
+    sta paint_mixed_free
     txa
-    lsr a
-    sep #$20
-    .a8
-    ldx paint_mixed_slot
+    plx
     sta f:PAINT_MIXED_TILES,x
-    dec paint_mixed_available
     sec
     rts
 
@@ -1286,6 +1354,21 @@ paint_change_masks:
     .endrepeat
 paint_dirty_masks:
     .byte $01,$02,$04,$08,$10,$20,$40,$80
+fine_paint_starts:
+    .repeat 12, color
+        .byte color * FINE_PAINT_SHAPES
+    .endrepeat
+fine_paint_entries:
+    ; Bits 14/15 reflect the canonical mask within its 8×8 tile.
+    .scope
+        FINE = $3C00 + (FINE_PAINT_TILES - MENU_TILES) / 16
+        H = $4000
+        V = $8000
+        .word FINE, FINE, FINE | H, FINE + 1
+        .word FINE | V, FINE + 2, (FINE + 3) | H, FINE + 4
+        .word FINE | H | V, FINE + 3, (FINE + 2) | H, (FINE + 4) | H
+        .word (FINE + 1) | V, (FINE + 4) | V, (FINE + 4) | H | V, FINE
+    .endscope
 
 .include "paint_erase.asm"
 
@@ -1306,12 +1389,19 @@ paint_dirty_masks:
 .endmacro
 fine_paint_tiles:
     .repeat 12, color
-        .repeat 16, quadrants
-            paint_plane_pair color + 1, quadrants, 0
-            paint_plane_pair color + 1, quadrants, 2
-        .endrepeat
+        paint_plane_pair color + 1, 1, 0
+        paint_plane_pair color + 1, 1, 2
+        paint_plane_pair color + 1, 3, 0
+        paint_plane_pair color + 1, 3, 2
+        paint_plane_pair color + 1, 5, 0
+        paint_plane_pair color + 1, 5, 2
+        paint_plane_pair color + 1, 9, 0
+        paint_plane_pair color + 1, 9, 2
+        paint_plane_pair color + 1, 7, 0
+        paint_plane_pair color + 1, 7, 2
     .endrepeat
 fine_paint_cursor:
+.assert fine_paint_cursor - fine_paint_tiles = 12 * FINE_PAINT_SHAPES * 32, error, "fine drawing table disagrees with tile data"
     .repeat 4, quadrant
         .repeat 2
             .repeat 8, row
@@ -1332,5 +1422,5 @@ fine_paint_erase:
     .endrepeat
 fine_paint_tiles_end:
 .assert USER_BORDER_TILES + (user_border_tiles_end - user_border_tiles) / 2 <= FINE_PAINT_TILES, error, "user border and drawing tiles overlap"
-.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 <= PAINT_MIXED_VRAM, error, "static and dynamic drawing tiles overlap"
+.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 = PAINT_MIXED_VRAM, error, "static and dynamic drawing tiles must be contiguous"
 .assert (FINE_PAINT_TILES - MENU_TILES) / $1000 = (FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles - 1) / 2 - MENU_TILES) / $1000, error, "fine drawing tiles cross map index high-byte boundary"

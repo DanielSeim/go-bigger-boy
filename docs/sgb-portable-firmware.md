@@ -87,6 +87,14 @@ separate inputs can use the raw program and boot images. IPL selection depends
 on the emulator. This milestone exercises the GB and SNES program startup
 paths and exports the already validated IPL for a later audio milestone.
 
+In **Mesen 2.1.1**, select Super Game Boy as the Game Boy model and choose
+the desired board. Place the program in its `Firmware` directory as
+`SGB1.sfc` or `SGB2.sfc`, using the corresponding raw `.program.rom`.
+Place the corresponding `.boot.rom` beside it as `sgb_boot.bin` or
+`sgb2_boot.bin`. Load the Game Boy cartridge. The
+[Mesen checker](#mesen-211-viewport-and-input) runs this setup with isolated
+settings and verifies both firmware inputs.
+
 The default image declares NTSC. Build with `--region pal` to produce the
 same board programs with PAL metadata and checksums for an emulator that
 selects video timing from the cartridge header. This is also useful for
@@ -3957,8 +3965,8 @@ clear-recovery journals preserve every quadrant. Per-pixel motion
 and brush coverage remain open.
 
 The renderer shares static characters among single-color tiles and
-generates a 4bpp character for each mixed tile. There are 76 dynamic
-slots in SNES VRAM. A tile beyond that capacity retains its color
+generates a 4bpp character for each mixed tile. The first implementation
+had 76 dynamic slots in SNES VRAM. A tile beyond that capacity retains its color
 data in WRAM and displays a single-color footprint. When a slot
 becomes free the renderer scans to recover deferred colors, with
 bounded work each VBlank. Startup and credits share one tilemap
@@ -3980,11 +3988,43 @@ full suites. Their manifest SHA-256 values are
 `9d2e34eda5ccbb331fd8f20786a601a2f3c1d3c2e4c200aadd5b0145c6d2d58a`
 and `1d9b6a85bc4ebd656bdf5e7440b554c3833891ac8ccf51335f1933c13f169003`.
 
+The renderer now represents the partial single-color shapes using five
+characters per color and the SNES horizontal and vertical flip bits.
+This increases the dynamic allocation to 208 characters. A free list
+gives allocation and release constant cost. Entries remain in WRAM after
+the allocation fills. An undrawn or erased cell can release its tile for
+a deferred update.
+
+The dense drawing check also exposed missing tilemap writes with the
+original per-VBlank limit. The earlier capture had `1122` in all 96
+canvas cells, but several map entries still referenced the preceding
+single-color shape. Its first failing pixel was `(56,28)`, white where
+the witness expected green. Mixed-color tiles now consume more of the
+VBlank update allowance because they write 32 character bytes as well as a
+map entry. Dirty updates, Undo and eraser finalization leave pending work
+queued when there is too little blank time. The unchanged user-input
+sequence checks all 6,144 pixels in a 96-character red-and-green canvas.
+
+```sh
+suite=build-sgb-portable/mirrored-brush-final
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-paint-capacity" --paint-capacity
+done
+```
+
+The NTSC manifest SHA-256 is
+`86834d46bd6f35fe78ad043ec2adfb2dcdaf2ab37a90851d7564e224bd8c04c7`.
+The PAL manifest SHA-256 is
+`58ffb343d5603ee3312e9b13f63b33572f4e82adad1732eb7dcdcddf45fc4f71`.
+
 In the drawing panel, each mouse report consumes its full signed movement
 and retains the fraction below one brush step. With a button held, the brush
 draws or erases each intervening cell along the same path in either direction.
 A WRAM bitmap tracks changed tiles, including multiple quadrants in one
-tile, and the renderer publishes at most eight marked tiles each VBlank.
+tile. Each VBlank the renderer publishes up to eight uniform tiles or
+two mixed tiles, with a shared allowance for a combination of the two.
 Undo saves each tile's original value on its first edit during a press.
 One X press restores the whole stroke, even after closing and reopening
 the canvas. Repeated visits to a tile retain its value from before the

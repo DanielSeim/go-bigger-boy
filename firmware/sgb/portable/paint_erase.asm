@@ -123,10 +123,17 @@ paint_erase_sweep:
     ldx paint_erase_first
     lda #16
     sta paint_erase_count
+    lda #8
+    sta paint_dirty_budget
 paint_erase_next:
     jsr read_paint_marks
     beq paint_erase_advance
     sta paint_quadrant
+    jsr paint_blank_available
+    bcc save_erase_progress
+    lda paint_dirty_budget
+    cmp #4
+    bcc save_erase_progress
     lda paint_erase_mode
     cmp #3
     bne paint_erase_show_canvas
@@ -142,12 +149,20 @@ paint_erase_show_canvas:
     lda #0
     jsr store_paint_marks
     jsr publish_paint_tile
+    lda paint_cell_uniform
+    beq charge_erase_tile
+    dec paint_dirty_budget
+    dec paint_dirty_budget
+    dec paint_dirty_budget
+charge_erase_tile:
+    dec paint_dirty_budget
 paint_erase_advance:
     cpx paint_erase_last
     beq paint_erase_finished
     inx
     dec paint_erase_count
     bne paint_erase_next
+save_erase_progress:
     stx paint_erase_first
     lda #1
     sta paint_full_upload     ; Reserve this VBlank's budget.
