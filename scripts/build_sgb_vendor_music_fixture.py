@@ -80,6 +80,8 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
+PHRASE_BRANCH_CASES = ('branch-non-root', 'branch-forward', 'branch-target-invalid',
+                       'branch-odd-invalid', 'branch-command-loop-invalid')
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -102,6 +104,31 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case in PHRASE_BRANCH_CASES:
+        words = {
+            'branch-non-root': (0x2B40, 0x2B50, 2, 0x2B12, 0x2B60, 0),
+            'branch-forward': (0x2B40, 1, 0x2B18, 0x2B50, 0x2B60, 0),
+            'branch-target-invalid': (0x2B40, 2, 0x2B82, 0x2B50, 0),
+            'branch-odd-invalid': (0x2B40, 2, 0x2B13, 0x2B50, 0),
+            # Branch to its target word interpreted as a second command.
+            'branch-command-loop-invalid': (0x2B40, 2, 0x2B16, 1, 0x2B12, 0),
+        }[case]
+        score = bytearray(256)
+        struct.pack_into('<H', score, 0, 0x2B10)
+        struct.pack_into(f'<{len(words)}H', score, 0x10, *words)
+        notes_by_pattern = (0x98, 0x9C, 0xA0)
+        if case == 'branch-non-root':
+            notes_by_pattern += (0xA4,)
+        for index, note in enumerate(notes_by_pattern):
+            track = 0x80 + index * 0x20
+            struct.pack_into('<H', score, 0x44 + index * 0x10, 0x2B00 + track)
+            notes = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                           0xE7, 96, 8, 127, note, 0))
+            score[track:track + len(notes)] = notes
+        requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
+        if case in ('branch-forward', 'branch-target-invalid'):
+            requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
+        return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests)
     if case in SCORE_RANGE_CASES:
         # A near-end pattern reaches the last byte of the documented
         # 8 KiB score range. The first screen only contains its pointer.

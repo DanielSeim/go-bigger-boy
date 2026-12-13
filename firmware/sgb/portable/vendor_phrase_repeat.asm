@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; A finite backward branch has one countdown. A terminal unconditional
+; A counted branch has one countdown. A terminal unconditional
 ; branch is validated over one complete traversal, then the live player
 ; replenishes traversal budgets after every timed loop.
 .org $1500
@@ -17,7 +17,13 @@ vendor_phrase_dispatch:
     bcc vendor_bad
     mov a, $B4
     bne vendor_bad
-    call vendor_check_loop_target
+    ; Only terminal loops to the root have replayable gate-mask indices.
+    mov a, $43
+    cmp a, $B5
+    bne vendor_bad
+    mov a, $44
+    cmp a, $B6
+    bne vendor_bad
     mov a, $46                ; A command-only cycle cannot play forever.
     beq vendor_bad
     mov a, $3d
@@ -39,7 +45,8 @@ vendor_counted_phrase:
     bne vendor_bad
     bra vendor_repeat_known
 vendor_begin_repeat:
-    call vendor_check_loop_target
+    ; Validate the entire taken path, including every pattern pointer.
+    call vendor_check_counted_target
     mov a, $B0
     mov $B4, a
     mov a, $20
@@ -51,19 +58,16 @@ vendor_repeat_known:
     dec $B4
     bne vendor_branch_phrase
     jmp vendor_phrase
-vendor_check_loop_target:
-    ; Only a jump back to this song's root is admitted. Every timed
-    ; event in the loop was traversed by the silent pass.
-    mov a, $43
-    cmp a, $B5
-    bne vendor_bad
-    mov a, $44
-    cmp a, $B6
-    bne vendor_bad
-    ret
 vendor_branch_phrase:
     mov a, $43
     mov $20, a
     mov a, $44
     mov $21, a
     jmp vendor_phrase
+
+vendor_check_counted_target:
+    mov a, $43
+    .byte $44,$B5             ; EOR A, original phrase-list start.
+    and a, #$01
+    bne vendor_bad
+    ret

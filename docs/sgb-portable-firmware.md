@@ -2200,8 +2200,7 @@ plays the opening pattern twice more when its count is two, then continues
 to the next pattern. A terminal unconditional branch repeats until the
 cartridge stops or replaces the song. The silent pass traverses the complete
 loop before playback starts. Runtime renews the read and event budgets only
-after a loop containing timed events. Nested and non-root branches are
-still outside the admitted subset. [N-SPC phrase format](https://sneslab.net/wiki/N-SPC_Engine#Phrase_Format).
+after a loop containing timed events. [N-SPC phrase format](https://sneslab.net/wiki/N-SPC_Engine#Phrase_Format).
 
 Both original board programs played twelve notes in the counted-repeat
 witness. With the identical cartridge bytes, GBB plays the same order within
@@ -2215,6 +2214,42 @@ python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-phrase-repeat-qualified \
   build-sgb-portable/repeat-observations --repeat
 ```
+
+The counted branch can also return to a later word in the phrase list or
+skip forward to another pattern. On both original boards, the authored
+backward case plays DSP pitches 1068, 1348, 1348, 1348 and 1700. The
+forward case plays 1068 and 1700, skipping the intervening 1348. The
+previous replacement rejects both before key-on. The new parser accepts
+word-aligned targets and checks every taken pattern and track read within
+the supplied score. The read, event and pattern limits still bound the
+silent pass. Odd, invalid-track and command-cycle targets remain
+rejected before playback. The original SGB1 program plays a prefix
+before failing on the invalid-track probe. The replacement explicitly
+validates its whole path before playback.
+
+```sh
+suite=build-sgb-portable/phrase-branch-v3
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --repeat
+```
+
+The exact NTSC suite manifest SHA-256 is
+`4a8e054033fbc9d21a85e8a5c5ed7b1a3169c49368b3e340062afbb31ff01e9b`.
+Two builds produce identical `SHA256SUMS`. GBB passes all 16 repeat and
+branch checks. bsnes v115 passes all ten new branch checks. The two valid
+cartridges also match the original programs' pitch sequence within five
+DSP units. The ares cold viewport and eight press/release captures
+completed, but ares did not exit within the harness timeout, so that run
+has no passing report.
+
+The privately supplied programs also accept an unconditional branch to
+a later phrase, and the nested counted-branch probe becomes a repeating
+sequence on both. The replacement still rejects these two forms. The
+measured sequence for the nested probe is 1068, 1348, 1348, 1700 once,
+then repeated 1068, 1348, 1700. A stack of repeat counters would produce
+a different sequence for this case. More measurements are needed to
+characterize nested repeat semantics.
 
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,

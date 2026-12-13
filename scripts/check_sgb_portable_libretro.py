@@ -13,7 +13,8 @@ import wave
 from gb_hardware_rom import checksums
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
+    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
+    SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -427,7 +428,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + LIVE_TEMPO_CASES + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
-                               + SCORE_RANGE_CASES
+                               + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + (ASSET_TUNING_CASE,)
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
@@ -1599,6 +1600,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         samples.tofile(stream)
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
+                   'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
                    'asset-extended-invalid', 'asset-relocated-invalid', 'asset-streamed-invalid',
                    'asset-stream-gap-invalid', 'asset-stream-rapid-invalid',

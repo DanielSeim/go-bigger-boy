@@ -397,6 +397,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
                          '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
+        phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         pending_controls, tempo_key = pending_controls.split('.org $229B\n', 1)
         tremolo = (effects / 'vendor_tremolo.asm').read_text()
@@ -463,7 +464,8 @@ local_pitch_slide_tick_done:
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
                                           + (effects / 'vendor_amplifier.asm').read_text()
-                                          + '\nvendor_locate_sample:\n' + asset_lookup), 'spc', 0x0200)
+                                          + '\nvendor_locate_sample:\n' + asset_lookup
+                                          + '\nvendor_check_counted_target:\n' + counted_target), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:
