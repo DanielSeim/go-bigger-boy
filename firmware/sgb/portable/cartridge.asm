@@ -81,11 +81,16 @@ sum_cartridge_header:
     sta cartridge_mode
     lda CARTRIDGE_HEADER + $146 - $104
     cmp #3
-    bne header_packet_done
+    bne select_monochrome_border
     lda CARTRIDGE_HEADER + $14B - $104
     cmp #$33
-    bne header_packet_done
+    bne select_monochrome_border
     inc cartridge_mode
+    rts
+select_monochrome_border:
+    lda #1                     ; Use a built-in frame if the game supplies none.
+    sta user_border
+    sta user_border_dirty
     rts
 header_invalid:
     lda #$80

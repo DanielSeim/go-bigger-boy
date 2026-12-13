@@ -322,6 +322,9 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if witness.startswith('header-invalid'):
         verify_cartridge_error(rgb, witness)
         return
+    if witness in ('header-dmg', 'header-old-license'):
+        verify_monochrome_picture(rgb, boot_model, button, witness)
+        return
     if witness == 'wram' and step:
         backdrop = {
             'send-near-code': 'w', 'jump-near': 'r', 'jump-far': 'b',
@@ -362,6 +365,18 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
         raise ValueError('framebuffer was not grayscale')
     verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport', players=players)
+
+
+def verify_monochrome_picture(rgb, boot_model, button, witness):
+    expected = expected_frame(boot_model, button, command_fixture=True)
+    shades = (255, 173, 82, 16)
+    for y in range(TOP, TOP + 144):
+        offset = y * WIDTH + LEFT
+        row = b''.join(bytes([shades[index]]) * 3 for index in expected[offset:offset + 160])
+        verify_rgb(rgb[offset * 3:(offset + 160) * 3], row, f'{witness} viewport row {y - TOP}')
+    pattern = border_tile_pattern(rgb)
+    if len(set(pattern)) != 2 or not (16 <= sum(pattern) <= 48):
+        raise ValueError(f'{witness}: missing built-in monochrome frame')
 
 
 def verify_cartridge_error(rgb, witness):

@@ -3656,8 +3656,9 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 The SNES program assembles the six boot packets in order and checks each
 payload sum, all 48 cartridge logo bytes, and the cartridge header checksum.
-An ordinary monochrome game can boot and receive controls. SGB commands are
-enabled when both the SGB flag is `$03` and the old licensee field is `$33`.
+An ordinary monochrome game boots into the first built-in frame and
+receives normal controls. SGB commands are enabled when both the SGB flag
+is `$03` and the old licensee field is `$33`.
 A malformed header holds the Game Boy in reset and displays a red screen.
 The replacement displays **CARTRIDGE ERROR** and **RELOAD GAME** using
 its own font. The logo bytes
@@ -3687,6 +3688,16 @@ checks in bsnes v115, including reset. The manifest SHA-256 is
 With the included bootstrap, ares v147 verifies the checksum-error
 image on both boards, including after a controller press and release.
 The Xvfb harness needed forced termination after both checks.
+
+The `monochrome-default-v2` NTSC images restore a built-in frame for the
+ordinary cartridge path, using independent artwork. The unchanged
+valid header fixtures still check the entire 160×144 grayscale viewport,
+including the input marker, and now also check the border pattern. The
+previous SGB2 image leaves the outer area blank. Both updated profiles
+pass the monochrome viewport and press/release checks through their open
+boot trailers in ares v147. The bsnes runs verify cold and reset for SGB1's
+plain header and SGB2's old-license header. The NTSC manifest SHA-256 is
+`3c8187611602a11c5112a53fd1dfc55957917ae866996d6e7b47f9e1d13e2d2b`.
 
 ## Custom palette editing
 
@@ -4359,8 +4370,9 @@ the first Start is pressed. It returns to the title screen and stays quiet.
 A second Start after the demo reaches the title screen starts gameplay and
 the music returns. On SGB1 the recovered gameplay window has PCM peak 17,711.
 This cartridge has no SGB enhancement header. The original applies its own
-built-in frame and palette while the replacement opens with its grayscale
-viewport. That presentation difference remains visible in the comparison.
+built-in frame and palette while that replacement build opens with its
+grayscale viewport. The later monochrome frame change uses original artwork.
+Retail automatic palette matching remains open.
 
 ### SGB2 link connector
 

@@ -36,6 +36,21 @@ def viewport_origin(screen, color=(255, 255, 255)):
     raise ValueError('could not locate the 512x448 ares picture')
 
 
+def monochrome_origin(screen):
+    # Look at the first scanline of a full repeating border tile.
+    tile_width = 16
+    for y in range(screen.height - 2 * HEIGHT + 1):
+        stripe = screen.crop((0, y, screen.width, y + 1)).tobytes()
+        for x in range(screen.width - 2 * WIDTH + 1):
+            offset = x * 3
+            tile = stripe[offset:offset + tile_width * 3]
+            if tile == tile[:3] * tile_width:
+                continue
+            if stripe[offset:offset + 2 * WIDTH * 3] == tile * 32:
+                return x, y
+    raise ValueError('could not locate the 512x448 ares monochrome picture')
+
+
 def check(app, display, output, boot_model, name, button=None, *, origin=None,
           witness='viewport', step=None, timeout=10):
     deadline = time.monotonic() + timeout
@@ -46,7 +61,12 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
         try:
             screen = ImageGrab.grab(xdisplay=display).convert('RGB')
             edge = (255, 0, 0) if witness.startswith('header-invalid') else (255, 255, 255)
-            x, y = viewport_origin(screen, edge) if origin is None else origin
+            if origin is not None:
+                x, y = origin
+            elif witness in ('header-dmg', 'header-old-license'):
+                x, y = monochrome_origin(screen)
+            else:
+                x, y = viewport_origin(screen, edge)
             frame = screen.crop((x, y, x + 2 * WIDTH, y + 2 * HEIGHT))
             frame = frame.resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
             verify_picture(frame.tobytes(), boot_model, button, witness=witness, step=step)
