@@ -482,6 +482,38 @@ SGB1 and SGB2 respectively. Use `--extended-effects` in the GBB checker
 for that case. These checks establish command coverage. Waveform and voice-allocation
 equivalence against every original effect remain unqualified.
 
+The original-program trace can now follow the indexed direct-page subtraction
+used by the effect sequencer. The GBB SPC700 contract fixes the `SBC A,dp+X`
+indexing idle, page wrap and flags independently of firmware. With the new
+opcode both original models complete the bounded effect scan. For channel
+B, effects 01 and 19 use DSP voice 5, 02 uses voices 4/5, and 03 uses
+voices 0/1/4/5 over its first pair of key-on writes. The initial full-register
+trace filled its 32,768-event buffer during the A scan. Add
+`--sound-keys-only` to an explicit sound event trace to retain nonzero DSP
+KON/KOF writes and the first packet marker. This mode reports overflow as an
+error. It leaves the existing register, port and envelope trace unchanged.
+[SPC700 subtraction timing](https://snes.nesdev.org/wiki/SPC-700_instruction_set).
+
+After a game uploads a native-format score, the portable driver uses the
+observed A and B voice masks across the effect index range. It allocates
+each effect separately, releases a group's previous voices on replacement
+or stop, and leaves a score on a different voice running. The owned
+`effects-allocation` case plays a score on voice 6, A19 on voice 7,
+then B03 on voices 0/1/4/5. Both original programs allow all three score
+key-ons. The previous portable images interrupt the score on voice 6.
+The updated images match those voice allocations in GBB and produce
+audible music and effects followed by a silent stop interval in bsnes.
+The replacement uses authored waveforms and a combined group key-on.
+The originals can stagger the voices in a group and change their
+envelopes independently over time. Resident effect routing before the
+first native-format upload remains on the earlier driver.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/effects-voice-final \
+  build-sgb-portable/effects-voice-dsp --effect-allocation
+```
+
 ## SPC700 screen transfers
 
 `SOU_TRN` captures the display block into WRAM and checks the entire
@@ -746,9 +778,8 @@ it stops or decays. It continues the score timeline while that voice is
 occupied and avoids keying off the effect at score completion. This is
 an interim ownership policy. In the two original SGB2 collision traces,
 B19 occupies voice 5 and suppresses score onsets, while A19 uses voice 7
-and allows music on voice 6 to continue. The portable A19 still uses
-voice 6. Matching the original allocation requires per-effect voice
-observations and a broader effects renderer.
+and allows music on voice 6 to continue. The portable uploaded-score
+driver now also allocates A19 to voice 7, as verified above.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
@@ -1293,6 +1324,13 @@ probe changed only the firmware's idle count in a saved state. An earlier
 PAL image with the NTSC count stayed static through count 21,014. Both
 profiles also passed the manual attraction and WRAM cartridge witnesses in
 bsnes, and the cartridge WRAM witness in GBB.
+
+An unmodified NTSC SGB1 counter also passed the complete long
+`--attraction-idle` run. A separate PAL SGB1 run sampled the untouched
+firmware state every 1,000 frontend frames. It reached 21,000 and entered
+attraction mode without a synthetic starting count. The short state
+probe on that build showed the first border color update on the frame
+after the threshold.
 
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \

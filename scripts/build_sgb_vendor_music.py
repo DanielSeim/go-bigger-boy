@@ -272,6 +272,7 @@ def build_payload(*, selection_wait=False, portable=False):
                                 '\n'.join((phrase_repeat, pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
+        source += '\n' + (effects / 'vendor_effect_voices.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()

@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Effects use DSP voices 6 and 5. State
-; resides outside the score interpreter's zero-page working set ($20..7C).
+; Effects allocate their board's A/B voice masks independently of the score.
+; State resides outside the score decoder's scratch and per-voice records.
 .org $1700
 vendor_effects:
     mov $87, #$00             ; KON bits
@@ -15,9 +15,11 @@ vendor_repeat_a:
     mov a, $80
     beq vendor_effect_b
     mov x, a
+    mov a, vendor_effect_a_masks+x
+    call vendor_replace_a
+    mov x, $80
     mov a, vendor_effect_a_samples+x
-    mov $f2, #$64
-    mov $f3, a
+    mov $C4, a
     mov a, $86
     and a, #$03
     mov x, a
@@ -28,28 +30,25 @@ vendor_repeat_a:
     clrc
     adc a, $89
     and a, #$3F
-    mov $f2, #$63
-    mov $f3, a
+    mov $C5, a
     mov a, vendor_effect_a_gain+x
     mov $82, a
-    mov $f2, #$67
-    mov $f3, a
+    mov $C6, a
     mov a, $86
     lsr a
     lsr a
     and a, #$03
     mov x, a
     mov a, vendor_effect_volume+x
-    mov $f2, #$60
-    mov $f3, a
-    mov $f2, #$61
-    mov $f3, a
-    mov $87, #$40
+    mov $C7, a
+    mov a, $85
+    call vendor_setup_effect_voices
     bra vendor_effect_b
 vendor_stop_a:
     mov $80, #$00
     mov $82, #$00
-    mov $88, #$40
+    mov a, #$00
+    call vendor_replace_a
 vendor_effect_b:
     mov a, $f6
     beq vendor_repeat_b
@@ -61,9 +60,11 @@ vendor_repeat_b:
     mov a, $81
     beq vendor_effect_latch
     mov x, a
+    mov a, vendor_effect_b_masks+x
+    call vendor_replace_b
+    mov x, $81
     mov a, vendor_effect_b_samples+x
-    mov $f2, #$54
-    mov $f3, a
+    mov $C4, a
     mov a, $86
     xcn a
     and a, #$03
@@ -75,11 +76,9 @@ vendor_repeat_b:
     clrc
     adc a, $89
     and a, #$3F
-    mov $f2, #$53
-    mov $f3, a
+    mov $C5, a
     mov a, vendor_effect_b_gain+x
-    mov $f2, #$57
-    mov $f3, a
+    mov $C6, a
     mov a, $86
     xcn a
     lsr a
@@ -87,19 +86,15 @@ vendor_repeat_b:
     and a, #$03
     mov x, a
     mov a, vendor_effect_volume+x
-    mov $f2, #$50
-    mov $f3, a
-    mov $f2, #$51
-    mov $f3, a
-    mov a, $87
-    or a, #$20
-    mov $87, a
+    mov $C7, a
+    ; The active B mask is independent of the score-owned voices.
+    mov a, $C8
+    call vendor_setup_effect_voices
     bra vendor_effect_latch
 vendor_stop_b:
     mov $81, #$00
-    mov a, $88
-    or a, #$20
-    mov $88, a
+    mov a, #$00
+    call vendor_replace_b
 vendor_effect_latch:
     mov a, $88
     mov $f2, #$5c
@@ -138,13 +133,18 @@ vendor_effect_tick:
 vendor_effect_decay:
     mov $82, a
     bne vendor_effect_apply_decay
-    mov a, $9F
-    and a, #$BF
+    mov a, $85
+    .byte $48,$FF
+    and a, $9F
     mov $9F, a
-    mov a, #$00
 vendor_effect_apply_decay:
-    mov $f2, #$67
-    mov $f3, a
+    mov a, $82
+    mov $C6, a
+    mov a, $85
+    call vendor_effect_gain_all
+    mov a, $82
+    bne vendor_effect_tick_done
+    mov $85, #$00             ; A's old slots may now belong to the score.
 vendor_effect_tick_done:
     ret
 
@@ -246,6 +246,8 @@ vendor_effect_clear:
     mov $81, #$00
     mov $82, #$00
     mov $83, #$00
+    mov $85, #$00
+    mov $C8, #$00
     mov $86, #$00
     mov $8F, #$00
     mov $9F, #$00

@@ -59,6 +59,19 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case == 'effects-allocation':
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<8H', owned, 0x20, 0, 0, 0, 0, 0, 0, 0x2B60, 0)
+        sound = bytes((0x41, 0x80, 0x80, 0, 1))
+        effect_a = bytes((0x41, 0x19, 0x80, 0, 0))
+        effect_b = bytes((0x41, 0x80, 3, 0, 0))
+        stop = bytes((0x41, 0x80, 0x80, 0, 0x80))
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                       0xE7, 96, 48, 127, 0x98, 0x99, 0x9A, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, sound, None), (6, effect_a, None), (13, effect_b, None),
+                                (90, stop, None)))
     if case in ('asset-pair', 'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid'):
         packed = case.startswith('asset-packed')
         second_instrument = 8 if packed else 29

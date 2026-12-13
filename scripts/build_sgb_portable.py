@@ -154,6 +154,7 @@ def build(tools):
         files['uploaded-music.gb'] = build_vendor_fixture('split-assets')
         files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
+        files['uploaded-music-effects-allocation.gb'] = build_vendor_fixture('effects-allocation')
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
         for variant in ('tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
                         'tempo-fade', 'tempo-zero', 'tempo-steady', 'vibrato', 'vibrato-steady',

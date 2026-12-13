@@ -15,7 +15,7 @@ NOTE_MASKS = (12, 4, 8, 0)
 PITCHES = {2: 1068, 3: 1132}
 
 
-def observe(path):
+def observe(path, *, mask_only=0):
     registers = {}
     events = []
     with path.open() as stream:
@@ -26,7 +26,7 @@ def observe(path):
             registers[address] = value
             if address == 0x4C and value:
                 voices = {voice: registers[voice * 16 + 2] | registers[voice * 16 + 3] << 8
-                          for voice in range(8) if value & (1 << voice)}
+                          for voice in range(8) if (value & ~mask_only) & (1 << voice)}
                 events.append((int(row['spc_cycle']), value, voices))
     return events
 
@@ -70,6 +70,16 @@ def verify_multi(events, asynchronous=False):
 def verify_invalid(events):
     if events:
         raise ValueError(f'a malformed later track played a valid prefix: {events}')
+
+
+def verify_effect_allocation(events):
+    score = [voices[6] for _, mask, voices in events if mask == 0x40]
+    if score != [1068, 1132, 1199]:
+        raise ValueError(f'effect displaced score voice 6: {events}')
+    a_effects = [mask for _, mask, _ in events if mask & 0x80]
+    b_effects = [mask for _, mask, _ in events if mask & 0x33]
+    if a_effects != [0x80] or len(b_effects) != 1 or b_effects[0] != 0x33:
+        raise ValueError(f'wrong DSP voices for overlapping A19/B03: {events}')
 
 
 def verify_directory(events):
@@ -431,13 +441,17 @@ def main():
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
+    selection.add_argument('--effect-allocation', action='store_true',
+                           help='check effects sharing the DSP with an uploaded score')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.asset_redirect:
+    if args.effect_allocation:
+        witnesses = [('uploaded-music-effects-allocation.gb', verify_effect_allocation)]
+    elif args.asset_redirect:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('asset-redirect', 'asset-redirect-invalid', 'asset-pair',
                                   'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid')]
@@ -516,7 +530,9 @@ def main():
             if result.returncode != 4 or b'SNES CPU trace reached instruction bound' not in log:
                 failures.append(f'{name}: CPU did not reach the observation bound')
                 continue
-            events = observe(output)
+            # A resident effect may use a pitch byte configured before the
+            # trace begins. Only the score voice's pitch is under test here.
+            events = observe(output, mask_only=0xBF if args.effect_allocation else 0)
             report[name] = {'keyons': events, 'sha256': {
                 path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (rom, program)}}
             try:

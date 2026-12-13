@@ -383,6 +383,7 @@ def add_witness_options(parser, *, libretro=False):
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
         selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects',
+                                                          'effects-allocation',
                                                           'calls', 'duet', 'duet-rest-0',
                                                           'duet-rest-4', 'duet-rest-8',
                                                           'solo-2', 'solo-3', 'multi',
