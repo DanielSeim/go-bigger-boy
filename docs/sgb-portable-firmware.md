@@ -3633,8 +3633,9 @@ receiving the Game Boy header packets. It restores the gameplay layers
 as soon as the header is accepted. A rejected header takes the existing
 error path. Startup continues polling controllers and permits the
 Commander power-on option. The card adds no wait to cartridge startup.
-The retail program runs a longer animated presentation. The card uses
-the replacement font and no retail art, animation or new samples.
+During VBlank a small progress strip advances as the host receives each
+checksummed header chunk. It uses the replacement font and palette. The
+retail program runs a longer animated presentation.
 
 With the authored `viewport.gb` in bsnes v115, the `--startup`
 witness verifies the text during setup, followed by the entire
@@ -3650,6 +3651,14 @@ for NTSC and
 `37bab0eddefdf9b6991fb73120f92a14855ecb9c52e792617a6364ff2c8b3cdb`
 for PAL. All seven files in each `standalone-startup-v1` region folder
 are byte-identical to their full-suite equivalents.
+
+With `startup-progress-v1`, bsnes v115 observes zero segments at host
+frame 25 and two at frame 50 for both NTSC boards. PAL advances from zero
+to four in the same interval. Cold and reset produce the same counts, and
+the following complete viewport and A-button checkpoints pass in all four
+runs. The preceding image leaves the strip empty. The card leaves the
+screen after header validation. The final header packet and display handoff
+occur together.
 
 ```sh
 suite=build-sgb-portable/startup-splash-v1

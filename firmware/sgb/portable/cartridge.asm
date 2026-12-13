@@ -1,6 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 .segment "CODE"
 
+STARTUP_PROGRESS_MAP = STARTUP_MAP + 15 * 32 + 13
+
 prepare_cartridge_startup:
     ldx #STARTUP_MAP
     stx VMADD
@@ -15,7 +17,35 @@ prepare_cartridge_startup:
     sta BG2SC
     lda #2
     sta TM
+    stz startup_progress
     inc startup_visible
+    rts
+
+update_cartridge_startup:
+    rep #$20
+.a16
+    lda startup_progress
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda header_offsets+1,x
+    cmp header_bytes
+    beq draw_startup_progress
+    bcs startup_progress_done
+draw_startup_progress:
+    rep #$20
+.a16
+    txa
+    clc
+    adc #STARTUP_PROGRESS_MAP
+    sta VMADD
+    lda #$3C01                  ; Panel fill for each verified header chunk.
+    sta VMDATA
+    sep #$20
+.a8
+    inc startup_progress
+startup_progress_done:
     rts
 
 receive_cartridge_header:
@@ -178,7 +208,7 @@ cartridge_error_idle:
 
 .segment "RODATA"
 header_offsets:
-    .byte 0,14,28,42,56,70
+    .byte 0,14,28,42,56,70,84
 monochrome_titles:
     .byte "SUPER MARIOLAND",0,6
     .byte "MARIOLAND2",0,0,0,0,0,0,21

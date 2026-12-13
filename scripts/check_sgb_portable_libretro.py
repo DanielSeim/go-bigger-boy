@@ -746,16 +746,32 @@ def exercise_header(harness, output, boot_model, witness):
 
 def exercise_startup(harness, output, boot_model):
     labels = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
+    background = bytes((255, 255, 255))
+    fill = bytes((2, 5, 30))
+    progress = []
+
+    def verify_progress(rgb):
+        verify_cartridge_labels(rgb, labels)
+        first = (120 * WIDTH + 13 * 8) * 3
+        row = bytes(rgb[first:first + 6 * 8 * 3])
+        filled = next((index for index in range(6)
+                       if row[index * 24:(index + 1) * 24] != fill * 8), 6)
+        verify_rgb(row, fill * (filled * 8) + background * ((6 - filled) * 8), 'startup progress')
+        progress.append(filled)
+
     for phase in ('cold', 'reset'):
         # Verify the original startup card during the APU upload and again
         # while the GB bootstrap is sending cartridge header packets.
         for elapsed, frames in ((25, 25), (50, 25)):
             harness.exercise(output, boot_model, f'{phase}-{elapsed}', frames,
-                             verifier=lambda rgb: verify_cartridge_labels(rgb, labels))
+                             verifier=verify_progress)
+        if not progress[-1] > progress[-2]:
+            raise ValueError(f'{phase}: cartridge progress did not advance: {progress[-2:]}')
         harness.exercise(output, boot_model, f'{phase}-game', 100)
         harness.exercise(output, boot_model, f'{phase}-input', 32, 'a')
         if phase == 'cold':
             harness.core.retro_reset()
+    return {'header_chunks_rendered': {'cold': progress[:2], 'reset': progress[2:]}}
 
 
 def exercise_menu(harness, output, boot_model):
@@ -2391,7 +2407,7 @@ def main():
             elif args.witness == 'startup':
                 multiplayer_steps = []
                 audio_results = {}
-                exercise_startup(harness, output, boot_model)
+                menu_steps = exercise_startup(harness, output, boot_model)
             elif args.witness == 'multiplayer':
                 multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
                 audio_results = {}
