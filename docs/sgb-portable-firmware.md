@@ -245,12 +245,39 @@ On the owned all-row fixture both original programs alternate two WRAM
 source locations for a full 5,760-byte VRAM upload and request a 144-byte
 OAM upload alongside it. Both resume individual 320-byte ICD reads about
 50,500–51,000 SNES master clocks later and can read three retained rows
-with request intervals around 3,870 clocks. The portable programs use
-one WRAM stage and frequently take two VBlanks to publish a frame.
-This keeps a complete image visible, but leaves fewer opportunities to
-collect the next frame before ICD banks are reused. The trace establishes
-the different scheduling strategies without requiring proprietary ROM
-content in the test artifacts.
+with request intervals around 3,870 clocks. The preceding portable
+programs used one WRAM stage and frequently took two VBlanks to publish
+a frame. The trace establishes the different schedules without requiring
+proprietary ROM content in the test artifacts.
+
+The replacement now collects the next image while a completed image
+waits to be published. One stage is contiguous at `$7E:2000`. The
+other holds nine rows at `$7E:A000` and nine at `$7E:F000`.
+Starting a screen transfer discards both viewport stages before reusing
+`$7E:F000`. The cartridge keeps its documented WRAM, including
+`$7E:B000–BFFF` and all of bank `$7F`. The split staging areas can
+feed the same VRAM destination through two consecutive DMA channels.
+The host changes the visible tile set only after both parts arrive.
+
+The regular gameplay path starts the upload before display edits, with
+the same conservative full-transfer scanline cutoff. An ICD row that
+arrives near the start of SNES VBlank can wait in the ring while the
+ready image uploads. When an upload ends, the host rechecks the ICD
+write head and copies at most three retained rows. If their bank is
+already being overwritten, it waits for the next row zero.
+
+In the all-row NTSC bsnes witness, the two stages and earlier upload
+raise throughput from 70 to 114 and 120 updates out of 179 intervals.
+All 180 sampled frames have consistent counters in all 18 rows. The
+independently observed retail rates remain 179 and 178. A full upload
+that ended after VBlank exposed a missed SGB2 button release. The host
+now reads the completed automatic latch even at that boundary. Manual
+mouse reads and pending shoulder sequences retain the shorter DMA path.
+Both NTSC viewport checks pass with the original input sequence.
+The same binaries passed the ares v147 cold-boot and eight-button
+viewport check with the open boot trailer. GBB reproduced all five
+cartridge WRAM markers for both profiles.
+[SNES DMA setup and channel order](https://snes.nesdev.org/wiki/DMA_registers).
 
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
@@ -262,6 +289,9 @@ python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/viewport-ring-recovery-v1 sgb2 build-sgb-portable/rate-recovered-sgb2 \
   --all-rows --min-updates 70
+python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/viewport-pipeline-v9 sgb2 build-sgb-portable/rate-queued-sgb2 \
+  --all-rows --min-updates 100
 ```
 
 ## Direct palette and mask commands

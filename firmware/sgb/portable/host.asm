@@ -129,6 +129,10 @@ commander_speed_progress = $03F7
 commander_speed_deadline = $03F8
 commander_boot_pad = $03F9
 commander_fast_allowed = $03FA
+capture_stage = $03FB          ; Stage being filled by the ICD receiver.
+capture_complete = $03FC       ; Both stages have a complete image.
+viewport_dma_mask = $03FD      ; Local to a single VBlank.
+viewport_pad_due = $03FE       ; Full DMA may finish just after SNES VBlank.
 vendor_descriptor = $0400     ; Eighteen bytes transferred to SPC RAM at $0510.
 vendor_metadata_end = $03CD   ; Word. Exclusive index of a metadata span.
 vendor_new_end = $03B4         ; Word.
@@ -181,6 +185,8 @@ BORDER_HIGH_DATA = $8000
 SOUND_DATA = $C000            ; Fully captured list of SPC700 upload blocks
 BORDER_PCT_DATA = $D000
 WRAM_TRANSFER = $F000          ; Staging bank for DATA_TRN
+ALTERNATE_FRAME = $A000        ; First half of the second viewport stage
+ALTERNATE_TAIL = WRAM_TRANSFER ; Second half, only while no screen transfer owns it
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
@@ -272,6 +278,10 @@ attr_value   = $1E              ; Palette bits in the high byte of a BG1 map ent
 attribute_pending = $1F
 
 .assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
+.assert BORDER_HIGH_DATA + 2 * TRANSFER_SIZE <= ALTERNATE_FRAME, error, "alternate viewport overlaps border staging"
+.assert ALTERNATE_FRAME + HALF_FRAME <= $B000, error, "alternate viewport overlaps cartridge WRAM"
+.assert ALTERNATE_TAIL + HALF_FRAME <= WRAM_TRANSFER + TRANSFER_SIZE, error, "alternate viewport exceeds transfer staging"
+.assert ROWS .mod 2 = 0, error, "each viewport chunk must contain complete rows"
 .assert SYSTEM_PALETTES + TRANSFER_SIZE <= ATTRIBUTE_FILES, error, "screen transfer banks overlap"
 .assert ATTRIBUTE_FILES + TRANSFER_SIZE <= BORDER_LOW_DATA, error, "screen transfer banks overlap"
 .assert SOUND_DATA + TRANSFER_SIZE <= BORDER_PCT_DATA, error, "screen transfer banks overlap"
@@ -318,8 +328,9 @@ reset:
     stz nmi_target+2
     jsr reset_controllers
     jsr reset_commander
-    stz frame_ready
+    jsr restart_capture
     stz viewport_recover
+    stz viewport_pad_due
     stz in_vblank
     stz mask_mode
     stz pending_packets
@@ -339,10 +350,6 @@ reset:
     stz attribute_files_valid
     lda #SECOND_BASE
     sta tile_base
-    lda #ROWS
-    sta next_row
-    lda #$FF
-    sta old_status
 
     lda #$80
     sta INIDISP
@@ -435,22 +442,23 @@ poll:
     bpl poll_game
     jmp show_cartridge_error
 poll_game:
+    lda HVBJOY
+    bmi vblank
+    stz in_vblank
+poll_active:
     ldx transfer_dest
     bne poll_capture
     lda mask_mode
     ora editor_still
-    bne poll_vblank
+    bne poll_next
 poll_capture:
     jsr capture_row
-poll_vblank:
-    lda HVBJOY
-    bmi vblank
-    stz in_vblank
+poll_next:
     bra poll
 vblank:
     lda in_vblank
     beq begin_vblank
-    jmp poll
+    bra poll_active
 begin_vblank:
     inc in_vblank
     lda vendor_ready_budget
@@ -459,6 +467,31 @@ begin_vblank:
     bne check_palette_dirty
     jsr audio_offline
 check_palette_dirty:
+    ; A plain viewport can start DMA before the menu and border work.
+    ; Changes to those layers still use their regular ordered path.
+    lda frame_ready
+    beq update_display_layers
+    lda palette_dirty
+    ora attributes_dirty
+    ora border_phase
+    ora credits_active
+    ora menu_open
+    ora user_border
+    ora user_border_dirty
+    ora paint_visible
+    ora paint_active
+    ora paint_palette_active
+    ora mask_mode
+    ora editor_still
+    ora menu_hide_border
+    bne update_display_layers
+    lda #4
+    ora border_active
+    sta TM
+    lda #>MAP
+    sta BG3SC
+    jmp viewport_target
+update_display_layers:
     lda palette_dirty
     beq palette_ready
     jsr apply_palettes
@@ -504,11 +537,14 @@ attributes_ready:
 viewport_ready:
     lda mask_mode
     ora editor_still
-    bne controller
+    bne viewport_unavailable
     lda frame_ready
-    beq controller
+    bne viewport_target
+viewport_unavailable:
+    jmp controller
     ; Upload the complete image when the full VBlank budget is available.
     ; Later starts keep the two-half path and the previous visible tile set.
+viewport_target:
     ldx #0
     lda tile_base
     beq target_ready
@@ -516,7 +552,9 @@ viewport_ready:
 target_ready:
     lda frame_ready
     cmp #2
-    beq viewport_second_half
+    bne check_viewport_budget
+    jmp viewport_second_half
+check_viewport_budget:
     ; Poll the mouse after the shorter transfer. A full upload can carry
     ; its manual serial reads across the end of the SNES input frame.
     lda mouse_connected
@@ -527,28 +565,53 @@ target_ready:
     ora credits_progress
     ora attract_combo
     bne viewport_first_half
-    lda SLHV
-    lda STAT78
-    lda OPVCT
-    tay
-    lda OPVCT
-    lsr a
-    bcs viewport_first_half
-    tya
-    cmp #227
-    bcs viewport_first_half
-    ; NTSC has at least 35 full blank lines left. That allows 46,336
-    ; active master clocks even with refresh, against 46,080 for the data.
     stx VMADD
     ldx #FRAME
-    jsr copy_display_frame
+    lda capture_stage
+    bne prepare_first_stage
+    ldx #ALTERNATE_FRAME
+    ldy #1 | (<VMDATA << 8)
+    sty DMAP + $10
+    ldy #ALTERNATE_TAIL
+    sty A1T + $10
+    ldy #HALF_FRAME
+    sty DAS + $10
+    lda #$7E
+    sta A1B + $10
+    lda #3
+    bra prepare_viewport
+prepare_first_stage:
+    ldy #FRAME_SIZE
+    lda #1
+prepare_viewport:
+    sta viewport_dma_mask
+    jsr prepare_display_chunk
+    jsr latch_scanline
+    bcs shorten_prepared_viewport
+    cmp #227
+    bcs shorten_prepared_viewport
+    ; NTSC has at least 35 full blank lines left. That allows 46,336
+    ; active master clocks even with refresh, against 46,080 for the data.
+    lda viewport_dma_mask
+    inc viewport_pad_due
+    sta MDMAEN
     bra viewport_commit
 viewport_first_half:
     stx VMADD
     ldx #FRAME
-    jsr copy_half_frame
+    lda capture_stage
+    bne first_half_source_ready
+    ldx #ALTERNATE_FRAME
+first_half_source_ready:
+    ldy #HALF_FRAME
+    jsr prepare_display_chunk
+shorten_prepared_viewport:
+    ldy #HALF_FRAME
+    sty DAS
+    lda #1
+    sta MDMAEN
     inc frame_ready
-    bra controller
+    bra viewport_dma_done
 viewport_second_half:
     rep #$20
 .a16
@@ -559,19 +622,41 @@ viewport_second_half:
     sep #$20
 .a8
     ldx #FRAME + HALF_FRAME
-    jsr copy_half_frame
+    lda capture_stage
+    bne second_half_source_ready
+    ldx #ALTERNATE_TAIL
+second_half_source_ready:
+    ldy #HALF_FRAME
+    jsr prepare_display_chunk
+    lda #1
+    sta MDMAEN
 viewport_commit:
     lda tile_base
     sta BG34NBA
     eor #SECOND_BASE
     sta tile_base
     stz frame_ready
-    ; Reacquire row zero or recover it from the ring after controller I/O.
-    jsr restart_capture
+    lda capture_complete
+    beq viewport_dma_done
+    jsr queue_captured_frame
+viewport_dma_done:
     inc viewport_recover
 controller:
+    lda viewport_pad_due
+    beq wait_for_controller
+    stz viewport_pad_due
+    ; A full viewport DMA starts before line 227 and takes at least
+    ; 33 lines. JOY1–4 already hold this frame's completed auto-read
+    ; even if the late CPU access is just outside VBlank.
+    bra sample_controller
+wait_for_controller:
     jsr wait_pad_read
-    bcc continue_poll
+    bcs sample_controller
+    ; A late full DMA can reach the next field. Recover the bounded
+    ; ICD rows even if the controller window was missed.
+    jsr service_viewport_recovery
+    jmp poll
+sample_controller:
     jsr read_menu_pad
     lda credits_active
     bne credits_gamepad
@@ -581,6 +666,8 @@ credits_gamepad:
     lda #$FF
     sta PAD1
 process_pending_commands:
+    jsr service_viewport_recovery
+check_sound_pending:
     lda sound_transfer_ready
     beq check_attribute_pending
     jsr upload_sound_transfer
@@ -590,17 +677,20 @@ check_attribute_pending:
     stz attribute_pending
     jsr receive_attributes      ; Run long map updates after this frame's pad read.
 continue_poll:
+    jmp poll
+
+service_viewport_recovery:
     lda viewport_recover
-    beq viewport_poll_done
+    beq viewport_recovery_done
     stz viewport_recover
     ldx transfer_dest
-    bne viewport_poll_done
+    bne viewport_recovery_done
     lda mask_mode
     ora editor_still
-    bne viewport_poll_done
-    jsr recover_viewport_rows
-viewport_poll_done:
-    jmp poll
+    bne viewport_recovery_done
+    jmp recover_viewport_rows
+viewport_recovery_done:
+    rts
 
 ; Watch the ICD write buffer. A change to the following row releases the
 ; previous row for reading. If polling fell behind, discard the partial
@@ -609,11 +699,13 @@ viewport_poll_done:
 capture_row:
     lda LCD_ROW
     and #$FB
+    sta new_status
+compare_row_status:
+    lda new_status
     cmp old_status
     bne row_changed
     rts
 row_changed:
-    sta new_status
     lda old_status
     and #3
     eor new_status
@@ -627,11 +719,26 @@ row_bank_changed:
     lsr a
     cmp next_row
     bne skip_row_capture
-    lda frame_ready
+    lda capture_complete
     beq check_row_successor
 skip_row_capture:
     jmp row_advance
 check_row_successor:
+    ldy transfer_dest
+    bne check_row_number
+    lda frame_ready
+    beq check_row_number
+    lda in_vblank
+    bne check_row_number
+    ; An ICD read during the last two visible lines can leave too
+    ; little VBlank for the ready image. Keep the row for recovery.
+    jsr latch_scanline
+    bcs check_row_number
+    cmp #223
+    bcc check_row_number
+    cmp #227
+    bcc row_deferred
+check_row_number:
     lda next_row
     cmp #ROWS - 1
     beq row_capture
@@ -641,7 +748,10 @@ check_row_successor:
     lsr a
     dec a
     cmp next_row
-    bne row_advance
+    beq row_capture
+    jmp row_advance
+row_deferred:
+    rts
 row_capture:
     ; Select the completed ring bank just before DMA. A status transition
     ; can occur between the first read and programming the DMA registers.
@@ -651,13 +761,24 @@ row_capture:
     and #$00FF
     asl a
     tax
-    lda row_offsets,x
-    clc
     ldy transfer_dest
     bne transfer_row_address
+    sep #$20
+    .a8
+    lda capture_stage
+    rep #$20
+    .a16
+    bne alternate_row_address
+    lda row_offsets,x
+    clc
     adc #FRAME
     bra row_address_ready
+alternate_row_address:
+    lda alternate_row_offsets,x
+    bra row_address_ready
 transfer_row_address:
+    lda row_offsets,x
+    clc
     adc transfer_dest
 row_address_ready:
     sta WMADD
@@ -695,28 +816,36 @@ row_size_ready:
     lda next_row
     cmp #ROWS
     bne row_advance
-    inc frame_ready
+    lda frame_ready
+    beq first_capture_ready
+    inc capture_complete
+    bra row_advance
+first_capture_ready:
+    jsr queue_captured_frame
     bra row_advance
 transfer_row_done:
     lda next_row
     cmp #TRANSFER_ROWS
     bne row_advance
     jsr finish_screen_transfer
-    bra restart_capture
+    jmp restart_capture
 row_advance:
     lda new_status
     sta old_status
     and #$F8
     bne row_return
+    lda capture_complete
+    bne row_return
     stz next_row
 row_return:
     rts
 
-; A VRAM upload can end before the ring has overwritten this frame's
-; first row. Recover at most three consecutive rows from that same frame.
-; A fourth row would already be writing over the first unread bank.
+; A bounded viewport DMA can leave up to three complete rows in the ring.
+; Use the current write head to find a retained row, then recheck the head
+; during setup. On line 17 the status can saturate as GB VBlank begins.
 recover_viewport_rows:
-    stz next_row
+    lda capture_complete
+    bne row_return
 recover_viewport_next:
     lda LCD_ROW
     and #$FB
@@ -724,11 +853,32 @@ recover_viewport_next:
     lsr a
     lsr a
     lsr a
+    cmp #ROWS - 1
+    bcc recover_visible_row
+    ; The final row field saturates at 17 during GB VBlank. Only the
+    ; ordinary receiver can confirm that the write bank has advanced.
+    jmp compare_row_status
+recover_visible_row:
+    cmp next_row
+    bcs recover_row_distance
+    cmp #4
+    bcs invalidate_capture_position
+    pha
+    lda next_row
+    cmp #ROWS
+    beq recover_from_row_zero
+    lda old_status
+    cmp #(15 << 3)
+    bcc invalidate_wrapped_capture
+recover_from_row_zero:
+    stz next_row
+    pla
+recover_row_distance:
     sec
     sbc next_row
-    beq row_advance
+    beq recover_position
     cmp #4
-    bcs restart_capture
+    bcs invalidate_capture_position
     sta old_status
     lda new_status
     sec
@@ -740,16 +890,35 @@ recover_viewport_next:
     jsr row_capture
     pla
     cmp next_row
-    bne recover_viewport_next
-    jmp restart_capture
-
-restart_capture:
-    stz frame_ready
+    beq invalidate_capture_position
+    lda capture_complete
+    beq recover_viewport_next
+    rts
+recover_position:
+    jmp row_advance
+invalidate_wrapped_capture:
+    pla
+invalidate_capture_position:
     lda #ROWS
     sta next_row
     lda #$FF
     sta old_status
     rts
+
+queue_captured_frame:
+    stz capture_complete
+    lda capture_stage
+    eor #1
+    sta capture_stage
+    lda #1
+    sta frame_ready
+    rts
+
+restart_capture:
+    stz frame_ready
+    stz capture_stage
+    stz capture_complete
+    bra invalidate_capture_position
 
 copy_vram:
     lda #1                   ; Incrementing source, alternating $2118/$2119
@@ -760,17 +929,27 @@ copy_vram:
     sta MDMAEN
     rts
 
-copy_half_frame:
-    ldy #HALF_FRAME
-    bra copy_display_chunk
-copy_display_frame:
-    ldy #FRAME_SIZE
-copy_display_chunk:
+prepare_display_chunk:
     stx A1T
     lda #$7E
     sta A1B
     sty DAS
-    jmp copy_vram
+    lda #1
+    sta DMAP
+    lda #<VMDATA
+    sta BBAD
+    rts
+
+; A = low eight bits and C = ninth bit of the same latched scanline.
+latch_scanline:
+    lda SLHV
+    lda STAT78
+    lda OPVCT
+    pha
+    lda OPVCT
+    lsr a
+    pla
+    rts
 
 write_black_tile:
     ldx #8
@@ -810,6 +989,13 @@ palette:
 row_offsets:
     .repeat ROWS, row
         .word row * ROW_BYTES
+    .endrepeat
+alternate_row_offsets:
+    .repeat ROWS / 2, row
+        .word ALTERNATE_FRAME + row * ROW_BYTES
+    .endrepeat
+    .repeat ROWS / 2, row
+        .word ALTERNATE_TAIL + row * ROW_BYTES
     .endrepeat
 
 tilemap:

@@ -32,12 +32,9 @@ dispatch_attr_chr:
     jsr attr_chr
 attributes_received:
     ; A long command can span several LCD rows while the GB is running.
-    lda frame_ready
+    lda capture_complete
     bne attribute_return
-    lda #ROWS
-    sta next_row
-    lda #$FF
-    sta old_status
+    jmp invalidate_capture_position
 attribute_return:
     rts
 
