@@ -3349,6 +3349,26 @@ bound with no unresolved ICD access. This path required GBB to implement
 `TCD`, `PHK`, direct-page index stores, and indexed direct-page byte loads
 and stores in its bounded host.
 
+A desktop smoke check of `pocket-borders-v2` uses a Release SDL build from
+current source and runs 240 frames per board with SDL dummy audio and video.
+It loads the raw program and returns normally on both boards. The loaded
+test environment gives 12.0 and 9.9 fps with 236 and 237 empty audio queues.
+This verifies startup and execution. Real-time playback and the firmware's
+SNES-rendered menus need a different qualification path. Older desktop
+binaries stopped on the opening `TCD` at `$800D`.
+
+```sh
+suite=build-sgb-portable/pocket-borders-v2
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+for model in sgb sgb2; do
+  GBB_FRONTEND_TEST_DIRECTORY="$scratch/$model" SDL_AUDIODRIVER=dummy \
+    SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
+    ./build/gbb "$suite/viewport.gb" --sgb-firmware "$suite" \
+    --sgb-model "$model" --frontend-smoke-frames 240
+done
+```
+
 The boot-time SPC cache increased the number of host steps before the
 cartridge starts. On `mirrored-brush-final` the old GBB audio check
 reaches just 33 guest frames and sees the SOUND packet before its
@@ -4328,6 +4348,19 @@ replacement while the original is still at its title screen after the
 same time-based input. These runs establish basic operation and border
 agreement. Waveform and frame-timing comparisons require checkpoints
 aligned to each title's events.
+
+A later local smoke sample used `patterned-borders-v1` with Street Fighter II,
+Harvest Moon GB, Game & Watch Gallery, Pokémon Blue and Super Mario Land on
+both boards. The first four titles show changing multicolor game pictures
+and audible PCM through the Start and A sequence. The fixed host-frame
+checkpoints do not establish pixel or waveform agreement with the originals.
+In Super Mario Land the replacement is still in the title-screen demo when
+the first Start is pressed. It returns to the title screen and stays quiet.
+A second Start after the demo reaches the title screen starts gameplay and
+the music returns. On SGB1 the recovered gameplay window has PCM peak 17,711.
+This cartridge has no SGB enhancement header. The original applies its own
+built-in frame and palette while the replacement opens with its grayscale
+viewport. That presentation difference remains visible in the comparison.
 
 ### SGB2 link connector
 
