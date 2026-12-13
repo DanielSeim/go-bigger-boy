@@ -350,7 +350,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0xC9: case 0xE9: case 0xA9:
         return 2 + m;
     case 0xA0: case 0xA2: case 0xC0: case 0xE0: return 2 + x;
-    case 0xAC: case 0xCC: return 4 + x;
+    case 0xAC: case 0xCC: case 0xEC: return 4 + x;
     case 0x8C: case 0x8E: case 0xAE: return 4 + x;
     case 0x0D: case 0x2D: case 0x4D: case 0x8D: case 0x9C: case 0xAD: case 0xCD:
     case 0x2C: case 0x6D: case 0xED:
@@ -1886,10 +1886,10 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         }
         break;
     }
-    case 0xC0: case 0xC4: case 0xCC: case 0xE0: case 0xE4: { // CPY/CPX
+    case 0xC0: case 0xC4: case 0xCC: case 0xE0: case 0xE4: case 0xEC: { // CPY/CPX
         const auto reg = opcode >= 0xE0 ? r_.x : r_.y;
         std::uint16_t value;
-        if (opcode == 0xCC) {
+        if (opcode == 0xCC || opcode == 0xEC) {
             const auto address = fetch16();
             value = index8 ? read8(r_.db, address) : read16(r_.db, address);
         } else if (opcode & 4U) {

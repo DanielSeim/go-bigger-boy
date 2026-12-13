@@ -687,31 +687,34 @@ void test_compare_y_immediate() {
           "CPY #imm compares Y without modifying it");
 }
 
-void test_compare_y_absolute() {
+void test_compare_index_absolute(bool x_index) {
+    const std::uint8_t load = x_index ? 0xA2 : 0xA0;
+    const std::uint8_t compare = x_index ? 0xEC : 0xCC;
     const auto rom = program({
         0x18, 0xFB,                   // Enter native mode.
         0xC2, 0x30,                   // 16-bit accumulator and index.
         0xA9, 0x42, 0x01,
         0x8D, 0x00, 0x02,             // WRAM $0200 = $0142.
-        0xA0, 0x42, 0x00,
-        0xCC, 0x00, 0x02,             // CPY $0200 -> less than in 16 bits.
+        load, 0x42, 0x00,
+        compare, 0x00, 0x02,          // Less than in 16 bits.
         0xE2, 0x10,
-        0xCC, 0x00, 0x02,             // CPY $0200 -> equal in 8 bits.
+        compare, 0x00, 0x02,          // Equal in 8 bits.
     });
     gameboy::SnesApuBus apu;
     sgb_test::Snes65c816TraceCpu cpu(rom, apu);
     for (unsigned instruction = 0; instruction < 9; ++instruction) {
         const auto before = cpu.timing().clocks();
         check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
-              "CPY absolute program executes");
+              "CPX/CPY absolute program executes");
+        const auto index = x_index ? cpu.registers().x : cpu.registers().y;
         if (instruction == 6)
-            check(cpu.registers().y == 0x42 && (cpu.registers().p & 0x83U) == 0x80 &&
+            check(index == 0x42 && (cpu.registers().p & 0x83U) == 0x80 &&
                       cpu.timing().clocks() - before == 40,
-                  "wide CPY tests both memory bytes and keeps Y unchanged");
+                  "wide index compare reads both memory bytes and preserves the index");
         if (instruction == 8)
-            check(cpu.registers().y == 0x42 && (cpu.registers().p & 0x83U) == 0x03 &&
+            check(index == 0x42 && (cpu.registers().p & 0x83U) == 0x03 &&
                       cpu.timing().clocks() - before == 32,
-                  "narrow CPY ignores the high byte and keeps Y unchanged");
+                  "narrow index compare reads one byte and preserves the index");
     }
 }
 
@@ -1588,7 +1591,8 @@ int main(int argc, char** argv) {
     test_icd_source_contract();
     test_branch_carry_set();
     test_compare_y_immediate();
-    test_compare_y_absolute();
+    test_compare_index_absolute(false);
+    test_compare_index_absolute(true);
     test_compare_absolute_indexed_x();
     test_compare_absolute_indexed_y();
     test_test_and_set_direct();
