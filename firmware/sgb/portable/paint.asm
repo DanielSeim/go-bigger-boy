@@ -108,8 +108,11 @@ paint_check_next_color:
 paint_check_move:
     ; A directional press moves the cursor once. Holding A repeats the
     ; movement to join successive cells into a stroke.
+    ldx #0
     lda menu_open
-    cmp #2
+    cmp #MENU_MOUSE
+    beq paint_pad_ready
+    cmp #MENU_PORT2
     beq paint_secondary_pad
     ldx menu_last_pad
     bra paint_pad_ready

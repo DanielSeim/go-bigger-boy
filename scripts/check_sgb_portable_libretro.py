@@ -924,18 +924,26 @@ def exercise_mouse(harness, output, boot_model):
     observed = {}
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
 
-    def observe(name, mouse=(0, 0, 0, 0), frames=18):
+    def observe(name, mouse=(0, 0, 0, 0), frames=24, primary=()):
         def verify(rgb):
             cursor = [(80 + 16 * item + 4) * WIDTH * 3 + (64 + 2) * 3 for item in range(4)]
             observed[name] = [item for item, offset in enumerate(cursor)
                               if rgb[offset:offset + 3] == RGB['w']]
+            if primary:
+                # The guest draws its input marker in the viewport above the panel.
+                colors = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
+                stop = 64 * WIDTH * 3
+                indices = expected_frame(boot_model, primary[0])[:stop // 3]
+                verify_rgb(rgb[:stop], b''.join(colors[index] for index in indices), name)
         harness.mouse = mouse
-        harness.exercise(output, boot_model, name, frames, verifier=verify)
+        harness.exercise(output, boot_model, name, frames, pads=(primary,), verifier=verify)
         harness.mouse = (0, 0, 0, 0)
 
     observe('cold', frames=150)
     observe('both-buttons', (0, 0, 1, 1))
     observe('release')
+    observe('port1-direction-with-mouse-panel', primary=('down',))
+    observe('port1-action-with-mouse-panel', primary=('a',))
     observe('move-down', (0, 9, 0, 0), 1)
     observe('border-selected')
     observe('move-up', (0, -9, 0, 0), 1)
@@ -944,7 +952,9 @@ def exercise_mouse(harness, output, boot_model):
     observe('release-again')
     observe('close', (0, 0, 1, 1))
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
-    for name, expected in (('both-buttons', [0]), ('border-selected', [1]),
+    for name, expected in (('both-buttons', [0]), ('port1-direction-with-mouse-panel', [0]),
+                           ('port1-action-with-mouse-panel', [0]),
+                           ('border-selected', [1]),
                            ('palette-selected', [0]), ('left-click', [0])):
         if observed[name] != expected:
             raise ValueError(f'{name}: mouse selected rows {observed[name]}, expected {expected}')

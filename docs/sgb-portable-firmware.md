@@ -2452,8 +2452,16 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 In bsnes v115 both board profiles opened the panel using the mouse chord,
 moved down and back up, applied a palette by clicking, closed the panel and
-matched the full expected game image. Separate settings and two/four-player
-multitap checks also passed on both models.
+matched the full expected game image. A separate input comparison with
+privately supplied original programs showed the Game Boy's port-1 Down
+marker while the mouse panel was still displayed on both boards. The previous
+portable firmware assigned the mouse panel to port 1, swallowing the same
+input. The mouse now owns its panel independently. The witness checks that
+port-1 direction and action presses reach the game while leaving the mouse
+cursor and palette unchanged. It passes in NTSC on both boards and PAL on
+SGB2. The port-2 joypad and drawing checks also pass on both NTSC boards.
+The NTSC `mouse-menu-ownership-v1` manifest SHA-256 is
+`741166b697c37f816e4768a0b79c598ab6f9ee65bb98e18cfab09150dc2ef459`.
 
 ## Drawing overlay
 

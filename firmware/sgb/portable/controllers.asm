@@ -67,7 +67,7 @@ controller_mode_done:
 
 forward_pads:
     lda menu_open
-    cmp #1
+    cmp #MENU_PORT1
     beq mute_menu_pad
     ldx JOY1
     jsr translate_pad
@@ -79,7 +79,7 @@ write_primary_pad:
     lda controller_mode
     beq pads_done
     lda menu_open
-    cmp #2
+    cmp #MENU_PORT2
     beq release_second_pad
     lda mouse_connected
     bne release_second_pad

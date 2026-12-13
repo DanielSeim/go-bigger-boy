@@ -91,7 +91,9 @@ menu_attraction:
     jsr read_attraction_pad
     jsr sample_menu_mouse
     lda menu_open
-    cmp #2
+    cmp #MENU_MOUSE
+    beq read_mouse_panel
+    cmp #MENU_PORT2
     bne check_mouse_chord
     ldx menu_secondary_edges
     stx menu_pad_edges
@@ -103,7 +105,24 @@ check_mouse_chord:
     cmp #$C0
     bne check_menu_chord
     lda mouse_edges
+    beq check_menu_chord
+    lda menu_open
     bne handle_menu_chord
+    lda #MENU_MOUSE
+    sta menu_open
+    rts
+read_mouse_panel:
+    lda mouse_connected
+    beq handle_menu_chord       ; Unplugging the owner closes its panel.
+    lda mouse_buttons
+    cmp #$C0
+    bne mouse_panel_input
+    lda mouse_edges
+    bne handle_menu_chord
+mouse_panel_input:
+    ldx #0
+    stx menu_pad_edges         ; Port 1's buttons belong to the game.
+    bra open_menu_input
 check_menu_chord:
     rep #$20
 .a16
@@ -132,7 +151,7 @@ toggle_menu:
     stz menu_open
     rts
 open_primary_menu:
-    lda #1
+    lda #MENU_PORT1
     sta menu_open
     rts
 .a16
@@ -154,7 +173,7 @@ menu_no_chord:
     beq menu_gameplay_input
     sep #$20
 .a8
-    lda #2
+    lda #MENU_PORT2
     sta menu_open
     rts
 .a16
