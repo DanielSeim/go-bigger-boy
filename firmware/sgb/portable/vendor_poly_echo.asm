@@ -31,6 +31,7 @@ vendor_key_with_echo:
     and a, $A9
     beq local_key_without_echo
     call vendor_duet_key_pending
+vendor_apply_due_echo_motion:
     call vendor_rewind_voices
 local_echo_due_voice:
     mov a, $AC
@@ -53,7 +54,7 @@ local_echo_due_voice:
     call vendor_start_echo_slide
     bra local_next_echo_voice
 local_echo_due_off:
-    call vendor_apply_echo_off
+    call vendor_disable_or_defer_echo
 local_next_echo_voice:
     call vendor_next_pattern_voice
     bcs local_echo_due_voice

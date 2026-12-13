@@ -174,6 +174,7 @@ def build_payload(*, selection_wait=False, portable=False):
         boundary_controls, defer_echo = boundary_controls.split('\n.org $1AE8\n', 1)
         defer_echo, echo_handoff = defer_echo.split('\n.org $0FE8\n', 1)
         echo_dispatch, echo_handoff = echo_handoff.split('\n.org $235C\n', 1)
+        echo_handoff, echo_action = echo_handoff.split('\n.org $28E8\n', 1)
         source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
@@ -464,7 +465,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
-        source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
+        source += '\n.org $28E8\n' + echo_action + '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n.org $2984\n' + fade_live
         source += '\n.org $2998\n' + count_note
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()

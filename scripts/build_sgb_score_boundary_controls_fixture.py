@@ -15,6 +15,8 @@ CONTROLS = {
     'echo': (0xF5, 0x04, 0x20, 0x30),
     'echo-ring': (0xF7, 2, 32, 0),
     'echo-off': (0xF6,),
+    'echo-disable': (0xF6,),
+    'echo-resize': (0xF7, 2, 32, 0),
 }
 CASES = tuple(f'{control}-{position}' for control in CONTROLS for position in POSITIONS)
 
@@ -34,7 +36,11 @@ def build(case):
         tail = CONTROLS[control] if channel == target and position != 'control' else ()
         ending = 2 if position == 'clipped' else 3
         peer = (8, 127, 0xA0) if channel != ending else ()
-        stream = bytes((*prefix, 16, 127, 0x98, 0x99, *tail, *peer, 0))
+        # Enable a real ring on the first shared event while keeping the
+        # two original cartridge sequences available under their old names.
+        ring = ((0xF7, 1, 32, 0, 0xF5, 0x0C, 0x20, 0xE8)
+                if channel == 2 and control in ('echo-disable', 'echo-resize') else ())
+        stream = bytes((*prefix, *ring, 16, 127, 0x98, 0x99, *tail, *peer, 0))
         data[offset:offset + len(stream)] = stream
     payload = struct.pack('<HH', len(data), 0x2B00) + data + struct.pack('<HH', 0, 0x0400)
     return build_cartridge(payload + bytes(4096 - len(payload)), (1,))

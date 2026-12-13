@@ -300,17 +300,38 @@ def verify_boundary_control(events, trace, case):
     gains = []
     registers = {}
     echo_updates = []
+    echo_state = []
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
                 continue
             address, value = int(row['address']), int(row['value'])
+            cycle = int(row['spc_cycle'])
+            if address in (0x4D, 0x6C, 0x7D, 0x2C, 0x3C) and registers.get(address) != value:
+                echo_state.append((cycle - events[2][0], address, value))
             registers[address] = value
-            if address == 0x4D and value and events[1][0] < int(row['spc_cycle']) < events[3][0]:
-                echo_updates.append((int(row['spc_cycle']) - events[2][0], value))
+            if address == 0x4D and value and events[1][0] < cycle < events[3][0]:
+                echo_updates.append((cycle - events[2][0], value))
             if address == 0x4C and value:
                 gains.append({voice: [registers[16 * voice], registers[16 * voice + 1]]
                               for voice in (2, 3) if value & (1 << voice)})
+    if control in ('echo-disable', 'echo-resize'):
+        transition = [(clock, address, value) for clock, address, value in echo_state
+                      if -24000 < clock < intervals[2]]
+        expected_write = (0x6C, 0x20) if control == 'echo-disable' else (0x7D, 2)
+        edges = [clock for clock, address, value in transition if (address, value) == expected_write]
+        if applies != bool(edges):
+            raise ValueError(f'wrong echo ring transition at the track end: {transition}')
+        if applies and control == 'echo-disable':
+            if (not 0 < edges[0] <= 4096 or
+                    not {0x2C, 0x3C} <= {address for clock, address, value in transition
+                                         if clock >= edges[0] and value == 0}):
+                raise ValueError(f'echo disable did not clear the returns after KON: {transition}')
+        if applies and control == 'echo-resize':
+            if (edges[0] >= 0 or not any(clock < edges[0] and address == 0x6C and value & 0x20
+                                        for clock, address, value in transition)):
+                raise ValueError(f'echo resize did not inhibit writes before KON: {transition}')
+        return {'echo_transition': transition}
     if control == 'echo':
         if applies and (not echo_updates or echo_updates[0][1] != 4):
             raise ValueError(f'boundary echo send was lost: {echo_updates}')
@@ -1322,7 +1343,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_FINAL_CASES]
     elif args.boundary_controls:
         witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid)
-                     for case in BOUNDARY_CONTROL_CASES if case.rsplit('-', 1)[0] in ('tempo', 'gain', 'echo')]
+                     for case in BOUNDARY_CONTROL_CASES
+                     if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring')]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
                       verify_invalid if case.endswith('-invalid') else verify_upper_score)

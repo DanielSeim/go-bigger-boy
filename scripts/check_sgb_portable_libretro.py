@@ -432,7 +432,7 @@ def add_witness_options(parser, *, libretro=False):
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
                                + tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
-                                       if case.rsplit('-', 1)[0] in ('tempo', 'gain', 'echo'))
+                                       if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring'))
                                + tuple(PATTERN_HANDOFF_CASES)
                                + (ASSET_TUNING_CASE,)
                                + tuple(f'voice-{voice}' for voice in range(8)),

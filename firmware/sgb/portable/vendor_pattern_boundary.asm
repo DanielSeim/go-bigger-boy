@@ -105,7 +105,9 @@ local_boundary_tempo:
 
 .org $1AE8
 vendor_defer_boundary_echo:
+    call vendor_apply_due_echo_setup
     mov $C1, #$01
+    call vendor_apply_due_echo_motion
     call vendor_apply_due_echo_send
     mov $C1, #$00
     ret
@@ -137,8 +139,22 @@ local_key_boundary_echo:
 vendor_flush_boundary_echo:
     mov a, $C3
     beq local_boundary_echo_done
-    mov $C3, #$00
-    call vendor_request_echo_enable
-    jmp vendor_publish_echo_send
+    jmp vendor_publish_boundary_echo_action
 local_boundary_echo_done:
     ret
+
+.org $28E8
+vendor_disable_or_defer_echo:
+    mov a, $C1
+    beq local_disable_echo_now
+    mov $C3, #$02
+    ret
+local_disable_echo_now:
+    jmp vendor_apply_echo_off
+
+vendor_publish_boundary_echo_action:
+    mov $C3, #$00
+    cmp a, #$02
+    beq local_disable_echo_now
+    call vendor_request_echo_enable
+    jmp vendor_publish_echo_send

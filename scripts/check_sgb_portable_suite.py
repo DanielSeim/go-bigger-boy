@@ -57,7 +57,7 @@ MUSIC += (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
 MUSIC += tuple(f'voice-{voice}' for voice in range(8))
 MUSIC += tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
 MUSIC += tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
-               if case.rsplit('-', 1)[0] in ('tempo', 'gain', 'echo'))
+               if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring'))
 MUSIC += tuple(PATTERN_HANDOFF_CASES)
 
 

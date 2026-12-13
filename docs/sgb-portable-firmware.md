@@ -2753,6 +2753,26 @@ EDL update without a prior echo-enable command. Those are separate
 observations, and neither isolated variant qualifies echo buffer changes
 on a playing, enabled ring.
 
+The enabled-ring variants add `F7 01` and an initial echo send, then
+exercise an F6 disable or an F7 resize on either side of the first end.
+The original SGB2 traces confirm inhibition and return-level clearing after
+KON for the disable. For the resize, inhibition precedes EDL 2, which
+precedes KON by 3,056–3,861 SPC cycles. The engine now keeps that event
+order. In the portable traces the disable inhibits at +142 SPC clocks
+and zeros both returns by +237. The resize sets EDL 2 at −7,665 or −7,602
+SPC clocks, then adopts the new buffer with the existing write-inhibit
+guard. Controls and clipped voices leave the active ring unchanged.
+Exact intervals and the original SGB1's enabled-ring startup divergence
+remain open. The SGB1 GBB control hits the instruction bound with only
+one late onset. The corresponding bsnes playback observations are
+separate from those register traces.
+
+All 16 enabled-ring register checks pass across the portable profiles,
+up from eight. Six targeted bsnes v115 PCM checks pass. The fixture
+bytes are shared between the independent comparisons and the portable
+tests. Two `boundary-echo-ring-v1` builds reproduce the manifest SHA-256
+`2d5512ce2363edc258a4f0083e58147a75dbfa5128d6d84981f0772a32a83b55`.
+
 The echo-routing code loads through the IPL as a separate block at
 `$5000`. This keeps it clear of the active directory at `$0600`,
 which a cartridge can populate with sources 2–31. Replacing uploaded
