@@ -68,6 +68,25 @@ PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
 PAIRED_TREMOLO_CASES = ('tremolo-paired', 'tremolo-paired-steady')
 SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
+VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
+
+
+def voice_opcode_probe(case):
+    """Isolate a generic N-SPC opcode on the caller-owned SGB drivers."""
+    if case not in VOICE_OPCODE_PROBES:
+        raise ValueError(f'unknown voice opcode probe: {case}')
+    owned = bytearray(bank(echo=False))
+    paired = case.endswith('-paired')
+    if paired:
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+    for voice, pitch in enumerate((0x98, 0xA4) if paired else (0x98,)):
+        control = ((0xFB, 0xEF, 0xC8) if voice else (0xFB, 0x00, 0xFF)) if case.startswith('fb-') else ()
+        events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 16, 127, pitch,
+                        *control, pitch + 1, pitch + 2, 0))
+        start = 0x60 + voice * 48
+        owned[start:start + 48] = events.ljust(48, b'\0')
+    return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                           ((35, bytes((0x41, 0, 0, 0, 1)), None),))
 
 
 def build(case='complete', fault=None):

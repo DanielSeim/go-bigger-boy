@@ -1848,6 +1848,29 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/multi-observations --multi
 ```
 
+Voice opcode `FB` is a no-op with two operands in a documented generic
+N-SPC profile. Both retail SGB boards showed a different result with the
+same independently written cartridge. Solo and paired controls key on
+three times. Inserting `FB` after the first timed note leaves just the first
+key-on on each board. Varying the number of zero bytes after `FB` on SGB1
+also leaves one key-on. A separate bsnes v115 PCM capture showed that
+playback fails to continue as in the controls. The data establish a
+compatibility difference for these inputs and leave the underlying stop
+mechanism unresolved. The portable parser continues to reject this
+unqualified command during its bounded validation pass.
+[Generic N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+```sh
+python3 scripts/check_sgb_voice_opcode_reference.py \
+  build/gameboy_snes_65c816_apu_trace /path/to/private/firmware \
+  build-sgb-portable/voice-opcode-reference
+```
+
+The eight reference runs retain DSP events and input hashes. GBB needed
+`CMPW`, `TCALL`, indexed `OR` and indirect `ADC`/`SBC` along the
+reference paths. The original boot images, program ROMs and dumps stay
+in the caller's local environment.
+
 ## Settings panel
 
 Press L and R together on either SNES controller to open the original settings
