@@ -3442,6 +3442,8 @@ The panel displays four RGB555 words in shade order, for example
 Up and Down change its value. A applies all four colors and returns
 to the editor. B discards pending edits. The first digit of each word
 ranges from 0 to 7, so the complete 15-bit color range round-trips.
+After applying a code, Select restores the previous four-color palette
+as one edit, and reopening the code panel shows the restored code.
 The portable ROM uses this hexadecimal format. To migrate a retail
 twelve-digit decimal password, run the local converter with your original
 program image and the authored viewport cartridge. Enter the returned
@@ -3481,6 +3483,12 @@ witnesses on both boards. The previous firmware fails at the first
 Clear press. The code check also clears and recovers two changed shades
 in a single action. The all-row viewport checks retain 132 and 133
 complete display updates per 179 intervals.
+
+The `palette-code-undo-v1` witness applies a second code, restores
+the previous color and verifies its hexadecimal digits. Both boards
+pass in bsnes v115. The earlier SGB2 image keeps the applied color
+after Undo. The new manifest SHA-256 is
+`b9173aa1b5e072f5d829667dd9469f8c378b84adfbb2e36f60eeae51742e9bee`.
 
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \

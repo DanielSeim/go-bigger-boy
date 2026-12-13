@@ -965,6 +965,12 @@ def exercise_palette_code(harness, output, boot_model):
     action('close-code', 'b', colors=changed)
     action('clear-two-shades', 'y', colors=swatches)
     action('restore-two-shades', 'select', colors=changed)
+    action('new-code', 'l', code='6FFF-56B5-294A-0843')
+    action('change-code', 'up', code='7FFF-56B5-294A-0843')
+    partly_changed = [*swatches[:-1], changed[-1]]
+    action('apply-new-code', 'a', colors=partly_changed)
+    action('undo-applied-code', 'select', colors=changed)
+    action('verify-restored-code', 'l', code='6FFF-56B5-294A-0843')
     harness.core.retro_reset()
     capture('reset', frames=150)
     action('reset-settings', 'l', 'r')

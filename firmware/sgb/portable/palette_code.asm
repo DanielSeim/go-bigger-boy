@@ -27,7 +27,6 @@ palette_code_check_apply:
     jmp apply_palette_code
 palette_code_check_right:
     lda menu_pad_edges+1
-    lda menu_pad_edges+1
     bit #$01
     beq palette_code_left
     inc palette_code_digit
@@ -104,11 +103,13 @@ palette_code_input_done:
 apply_palette_code:
     ldx #7
 copy_code_to_palette:
+    lda CUSTOM_PALETTE,x
+    sta editor_undo_palette,x
     lda palette_code_words,x
     sta CUSTOM_PALETTE,x
     dex
     bpl copy_code_to_palette
-    lda #$FF
+    lda #$FE
     sta editor_undo_index
     jsr mark_palette_dirty
 cancel_palette_code:
