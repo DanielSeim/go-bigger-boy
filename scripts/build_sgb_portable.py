@@ -163,6 +163,7 @@ def build(tools):
                         'pan-phase', 'pan-phase-paired', 'mix-slide-pan', 'mix-slide-voice',
                         'mix-slide-global', 'mix-slide-pan-zero', 'mix-slide-paired',
                         'inherit-solo', 'inherit-paired',
+                        'pitch-slide-up', 'pitch-slide-down', 'pitch-slide-asset', 'pitch-slide-invalid',
                         'asset-redirect', 'asset-redirect-invalid', 'asset-pair', 'asset-pair-invalid',
                         'asset-packed', 'asset-packed-invalid', 'asset-extended', 'asset-extended-invalid',
                         'vibrato-paired', 'vibrato-paired-steady'):

@@ -1004,6 +1004,38 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/poly-vibrato-observations --vibrato
 ```
 
+An `F9` directly after a single-track pitched note starts a slide after its
+specified delay. The two counts use the score clock. The voice keeps playing
+while each tick moves its pitch toward the destination, which uses the same
+instrument tuning as a normal note. Invalid destination bytes reject the
+score before any key-on. A subsequent pitched note or rest ends the slide.
+[N-SPC pitch slide command](https://sneslab.net/wiki/N-SPC_Engine#Pitch_Slide_To_Note_(VCMD_$F9)).
+
+Owned upward and downward fixtures delay six ticks, slide for sixteen ticks,
+then play a second note. A third fixture uploads an instrument with a 1.5×
+pitch multiplier. Both private board references reached pitches 2140, 1068
+and 3210 respectively. They began changing pitch about 31,600 SPC clocks
+after key-on and reached the target by 118,004 clocks. The portable programs
+reached 2136, 1068 and 3210, with first changes at 34,563–37,493 and final
+changes at 116,491–119,389 SPC clocks. They make 16 integer steps per slide.
+The original traces show 41–43 distinct steps between ticks. Concurrent
+track slides and exact pitch trajectories remain open.
+
+The previous build passed only the two malformed controls. Both updated
+board profiles pass all eight GBB trace cases and all eight bsnes PCM cases.
+The existing 8-voice, vibrato and uploaded-asset selections pass 8/8, 8/8
+and 16/16 respectively on the same portable binaries.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/native-pitch-slide-verified
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/native-pitch-slide-verified \
+  build-sgb-portable/verified-pitch-pitch-slide --pitch-slide
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/native-pitch-slide-verified sgb2 build-sgb-portable/pitch-asset-bsnes \
+  --uploaded-music pitch-slide-asset
+```
+
 Finite uploaded scores may now list up to 64 patterns within the unchanged
 2,048-byte-read and 128-event traversal budgets. The previous eight-pattern
 limit rejected complete longer scores before their first note. Both original

@@ -73,7 +73,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_bad:\n    call vendor_mute\n',
                          'vendor_bad:\n    call vendor_release\n    mov $d1, #$00\n')
         source = replace(source, 'vendor_prepare:\n    call vendor_mute\n',
-                         'vendor_prepare:\n    call vendor_release\n')
+                         'vendor_prepare:\n    call vendor_release\n    mov $5E, #$00\n    mov $15, #$00\n')
         source = replace(source, '    mov a, $0508\n    mov $df, a\n',
                          '    call vendor_restore_gain\n')
         echo_volume = source.index('    mov $f2, #$2c\n', source.index('vendor_echo_apply:\n'))
@@ -221,11 +221,17 @@ def build_payload(*, selection_wait=False, portable=False):
                            f'local_high_{address}:\n    mov a, ${high_address}+x\nlocal_env_{address}:\n')
         body = replace(body, '    and a, #$7f\n    mov $4c, a\n',
                        '    call vendor_play_pitch_index\n    mov $4c, a\n')
-        body = replace(body, 'vendor_tuning_ready:\n    call vendor_tuned_pitch\n',
-                       'vendor_tuning_ready:\n    call vendor_apply_fine_pitch\n    call vendor_tuned_pitch\n'
+        tune_start = body.index('    mov a, $4c\n    cmp a, #$18\n')
+        tune_end = body.index('    mov a, #$22\n    call vendor_select_voice\n', tune_start)
+        uploaded_pitch = ('\nvendor_uploaded_pitch:\n' + body[tune_start:tune_end]
+                          .replace('vendor_tuning_ready', 'local_tuning_ready')
+                          .replace('    call vendor_tuned_pitch\n',
+                                   '    call vendor_apply_fine_pitch\n    jmp vendor_tuned_pitch\n'))
+        body = (body[:tune_start] + '    call vendor_uploaded_pitch\n'
                        '    mov a, $66\n    mov $60, a\n    mov a, $67\n    mov $61, a\n'
                        '    call vendor_begin_vibrato\n'
-                       '    mov a, $60\n    mov $66, a\n    mov a, $61\n    mov $67, a\n')
+                       '    mov a, $60\n    mov $66, a\n    mov a, $61\n    mov $67, a\n'
+                + body[tune_end:])
         body = replace(body, 'vendor_resident_pitch:\n',
                        'vendor_resident_pitch:\n    call vendor_apply_fine_pitch\n    call vendor_begin_vibrato\n')
         body = replace(body, 'vendor_play:\n    mov a, $4f\n',
@@ -268,8 +274,7 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    call vendor_mix_slide_pulse\n    mov a, $41\n')
         # These targets remain within a short branch of their only caller.
         # Avoid a synthetic inverse branch plus jump in DSP voice setup.
-        for label in ('vendor_timer_started', 'vendor_duet_setup_note',
-                      'vendor_tuning_ready', 'vendor_voice_volume'):
+        for label in ('vendor_timer_started', 'vendor_duet_setup_note', 'vendor_voice_volume'):
             body = body.replace(label, 'local_' + label.removeprefix('vendor_'))
         # A channel write does not change DSPADDR. Advance adjacent addresses
         # directly where the intervening code has no other DSP accesses.
@@ -279,12 +284,27 @@ def build_payload(*, selection_wait=False, portable=False):
         # The alternate resident instrument returns to SRCN after its ADSR.
         body = replace(body, '    beq local_voice_volume\n    inc $f2\n',
                        '    beq local_voice_volume\n    mov a, #$24\n    call vendor_select_voice\n')
+        body = replace(body, '    call vendor_gate_length\n    jmp vendor_duet_keyon\n',
+                       '    call vendor_gate_length\n    mov a, $96\n'
+                       '    bne local_pitch_slide_ready\n    mov a, $5E\n'
+                       '    beq local_pitch_slide_ready\n'
+                       '    call vendor_prepare_pitch_slide\n'
+                       'local_pitch_slide_ready:\n    jmp vendor_duet_keyon\n')
+        body = replace(body, '    call vendor_vibrato_pulse\n    call vendor_mix_slide_pulse\n',
+                       '    mov a, $15\n'
+                       '    beq local_pitch_slide_tick_done\n    call vendor_pitch_slide_pulse\n'
+                       'local_pitch_slide_tick_done:\n    call vendor_vibrato_pulse\n'
+                       '    call vendor_mix_slide_pulse\n')
+        body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
+                       'vendor_rest:\n    mov $15, #$00\n    mov $40, #$00\n')
         body = replace(body, '    call vendor_gate_lookup\n',
                        '    call vendor_gate_lookup\n    mov a, $AD\n    beq vendor_hold_gate_ready\n'
                        '    mov $70, #$00\n    mov $71, #$00\nvendor_hold_gate_ready:\n')
         source = replace(source, '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n',
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
+        source = source.replace('.org $1000\n', (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch +
+                                '\n.org $1000\n')
         source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
                          '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')

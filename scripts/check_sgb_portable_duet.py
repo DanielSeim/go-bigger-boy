@@ -299,6 +299,41 @@ def verify_paired_pan_slide(events, trace):
     return {'voice_pan_changes': changes}
 
 
+def verify_pitch_slide(events, trace, *, case):
+    if case == 'invalid':
+        return verify_invalid(events)
+    upward = case != 'down'
+    start, target = (1068, 2140) if upward else (2140, 1068)
+    follow = 1200
+    if case == 'asset':
+        start, target, follow = 1602, 3210, 1800
+    if len(events) != 2 or any(
+            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
+            for (_, mask, voices), pitch in zip(events, (start, follow))):
+        raise ValueError(f'wrong notes while sliding pitch: {events}')
+    onset, after = [item[0] for item in events]
+    samples, low = [], 0
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            if address == 0x22:
+                low = value
+            if address == 0x23 and onset < time < after - 3000:
+                pitch = low | (value << 8)
+                if not samples or pitch != samples[-1][1]:
+                    samples.append((time - onset, pitch))
+    if len(samples) < 14:
+        raise ValueError(f'insufficient pitch changes: {samples}')
+    if not 28000 <= samples[0][0] <= 42000 or not 108000 <= samples[-1][0] <= 130000:
+        raise ValueError(f'wrong delayed slide timing: {samples}')
+    values = [value for _, value in samples]
+    if abs(values[-1] - target) > 5 or values != sorted(values, reverse=not upward):
+        raise ValueError(f'slide did not move monotonically to the target: {samples}')
+    return {'first_change': samples[0], 'last_change': samples[-1], 'pitch_changes': len(samples)}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -486,6 +521,7 @@ def main():
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
+    selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--effect-allocation', action='store_true',
@@ -509,6 +545,9 @@ def main():
     elif args.mix_slides:
         witnesses = [(f'uploaded-music-mix-slide-{case}.gb', verify_invalid)
                      for case in ('pan', 'voice', 'global', 'pan-zero', 'paired')]
+    elif args.pitch_slide:
+        witnesses = [(f'uploaded-music-pitch-slide-{case}.gb', verify_invalid)
+                     for case in ('up', 'down', 'asset', 'invalid')]
     elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]
@@ -598,6 +637,11 @@ def main():
                 elif args.mix_slides:
                     report[name].update(verify_mix_slide(
                         events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
+                elif args.pitch_slide:
+                    result = verify_pitch_slide(
+                        events, output, case=rom.stem.removeprefix('uploaded-music-pitch-slide-'))
+                    if result:
+                        report[name].update(result)
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))

@@ -16,6 +16,7 @@ vendor_single_event:
     cmp a, #$C8
     beq vendor_single_tie
     mov $AF, #$01
+    call vendor_prepare_pitch_slide
     jmp vendor_track
 vendor_single_rest:
     mov $AF, #$00
