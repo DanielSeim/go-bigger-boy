@@ -565,6 +565,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='check the colors in 96 mixed drawing tiles')
         selection.add_argument('--paint-recovery', action='store_const', const='paint-recovery',
                                dest='witness', help='recover one mixed tile after the drawing character pool fills')
+        selection.add_argument('--paint-sharing', action='store_const', const='paint-sharing',
+                               dest='witness', help='reuse drawing characters and isolate edits to one tile')
         selection.add_argument('--mouse-stroke', action='store_const', const='mouse-stroke',
                                dest='witness', help='check a full mouse diagonal and reverse erase')
         selection.add_argument('--paint-eraser', action='store_const', const='paint-eraser',
@@ -1593,7 +1595,7 @@ def exercise_paint_brush(harness, output, boot_model):
     return {name: len(observed[name]) for name in expected}
 
 
-def exercise_paint_capacity(harness, output, boot_model, *, full=False):
+def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=False):
     def run(frames, keys=(), motion=(0, 0), drawing=False, erasing=False):
         harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
         harness.mouse = (*motion, int(drawing), int(erasing))
@@ -1614,7 +1616,7 @@ def exercise_paint_capacity(harness, output, boot_model, *, full=False):
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
     run(8)
 
-    columns, rows = (16, 14) if full else (12, 8)
+    columns, rows = (16, 14) if full or shared else (12, 8)
 
     def paint_rows(count=rows):
         # A single relative report spans up to 32 fine squares. Alternate
@@ -1627,44 +1629,45 @@ def exercise_paint_capacity(harness, output, boot_model, *, full=False):
                 run(1, motion=(0, 8))
                 run(2)
 
-    top = 24
     if full:
-        # Uniform tiles precede the mixed cells in scan order. They do
-        # not need a slot when the exhausted pool can allocate again.
-        paint_rows(6)
-        run(1, motion=(0, 8))
-        run(2)
-        top += 48
+        return exercise_distinct_paint_tiles(harness, output, boot_model, run, key)
+    top = 24
     paint_rows()
     key('y')
     run(1, motion=(0, 4 - 8 * (rows - 1)))
     run(2)
     paint_rows()
-    if full:
-        # The left cell of the final row is deferred at capacity. Erasing
-        # both green quadrants of one earlier cell releases its slot.
-        key('b')
-        top += (rows - 1) * 8
+    if shared:
+        def verify_quadrants(label, left_tile, expected):
+            def verify(rgb):
+                for dy in range(8):
+                    start = ((top + (rows - 1) * 8 + dy) * WIDTH + 32) * 3
+                    for column in range(columns):
+                        colors = left_tile if column == 0 else expected
+                        index = (dy >= 4) * 2
+                        target = RGB[colors[index]] * 4 + RGB[colors[index + 1]] * 4
+                        offset = start + column * 8 * 3
+                        verify_rgb(rgb[offset:offset + 8 * 3], target, f'{label} tile {column}, row {dy}')
+            harness.exercise(output, boot_model, label, 8, verifier=verify)
 
-        def verify_deferred(rgb, step, lower):
-            for row in range(8):
-                start = ((top + row) * WIDTH + 32) * 3
-                expected = RGB['r'] if row < 4 else lower
-                verify_rgb(rgb[start:start + 8 * 3], expected * 8, f'{step}, row {row}')
-
-        harness.exercise(output, boot_model, 'full-canvas', 8,
-                         verifier=lambda rgb: verify_deferred(rgb, 'full-canvas', RGB['r']))
-        key('l', 'r')
-        key('y')
-        run(1, motion=(0, -8 * (rows - 1)))
-        run(3)
-        run(1, erasing=True)
-        run(1, motion=(4, 0), erasing=True)
-        run(64)
-        key('b')
-        harness.exercise(output, boot_model, 'recovered-mixed-cell', 8,
-                         verifier=lambda rgb: verify_deferred(rgb, 'recovered-mixed-cell', RGB['g']))
-        return {'canvas_tiles': columns * rows, 'deferred_tile_recovered': True}
+        # Move off the sample row so the drawing caret cannot mask a tile.
+        run(1, motion=(0, -8))
+        run(12)
+        state = harness.snapshot()
+        verify_quadrants('shared-canvas', 'rrgg', 'rrgg')
+        for replay in ('first', 'restored'):
+            if replay == 'restored':
+                harness.restore(state)
+            key('y')
+            run(1, motion=(0, 8))
+            run(2)
+            run(3, drawing=True)
+            run(2)
+            run(1, motion=(0, -8))
+            verify_quadrants(f'{replay}-edited', 'rrbg', 'rrgg')
+            key('x')
+            verify_quadrants(f'{replay}-undo', 'rrgg', 'rrgg')
+        return {'canvas_tiles': columns * rows, 'edit_and_undo_replayed': True}
     key('b')
 
     def verify(rgb):
@@ -1678,6 +1681,80 @@ def exercise_paint_capacity(harness, output, boot_model, *, full=False):
 
     harness.exercise(output, boot_model, 'mixed-canvas', 8, verifier=verify)
     return {'mixed_tiles': 96, 'checked_pixels': 96 * 64}
+
+
+def exercise_distinct_paint_tiles(harness, output, boot_model, run, key):
+    # Each tile has a unique four-quadrant color word. Painting all tiles
+    # of each color in one pass limits menu changes. Every move is made
+    # with the pen up, and a separate press writes only the intended cell.
+    colors = tuple(tuple(RGB[color]) for color in 'rgbycm')
+    cells = [(32 + x * 8, 24 + y * 8) for y in range(14) for x in range(16)]
+    patterns = [(index // 216, index // 36 % 6, index // 6 % 6, index % 6)
+                for index in range(1, len(cells) + 1)]
+    cursor = (32, 24)
+
+    def move(position):
+        nonlocal cursor
+        for axis in (0, 1):
+            delta = position[axis] - cursor[axis]
+            while delta:
+                step = min(112, max(-112, delta))
+                run(1, motion=(step, 0) if axis == 0 else (0, step))
+                run(1)
+                delta -= step
+        cursor = position
+
+    def paint(position):
+        move(position)
+        run(2, drawing=True)
+        run(2)
+
+    for color in range(len(colors)):
+        for (x, y), pattern in zip(cells, patterns):
+            for quadrant, shade in enumerate(pattern):
+                if shade == color:
+                    paint((x + quadrant % 2 * 4, y + quadrant // 2 * 4))
+        if color != len(colors) - 1:
+            key('y')
+    key('b')
+
+    def observe(label):
+        captured = {}
+
+        def verify(rgb):
+            for x, y in cells:
+                pixels = []
+                for dx, dy in ((1, 1), (5, 1), (1, 5), (5, 5)):
+                    offset = ((y + dy) * WIDTH + x + dx) * 3
+                    pixels.append(tuple(rgb[offset:offset + 3]))
+                captured[x, y] = pixels
+
+        harness.exercise(output, boot_model, label, 36, verifier=verify)
+        return captured
+
+    before = observe('distinct-canvas-at-capacity')
+    expected = {cell: [colors[color] for color in pattern] for cell, pattern in zip(cells, patterns)}
+    visible = [cell for cell in cells if before[cell] == expected[cell]]
+    deferred = [cell for cell in cells if before[cell] != expected[cell]]
+    if len(visible) != 208 or len(deferred) != 16:
+        inconsistent = [(cell, expected[cell], before[cell]) for cell in deferred
+                        if len(set(before[cell])) > 1]
+        raise ValueError(f'expected 208 distinct colorful tiles and 16 deferred, got {len(visible)} and '
+                         f'{len(deferred)} with {inconsistent[:3]} unexpected mixed patterns')
+    # Overpaint the first slot in one color, releasing exactly one mixed
+    # character. An unclaimed cell should publish its original colors.
+    key('l', 'r')
+    key('y')
+    move(visible[0])
+    key('r')
+    key('a')
+    run(120)
+    key('b')
+    after = observe('distinct-canvas-after-release')
+    recovered = [cell for cell in deferred if after[cell] == expected[cell]]
+    if len(recovered) != 1 or any(after[cell] != expected[cell] for cell in visible[1:]):
+        raise ValueError(f'expected one waiting tile to recover without changing other tiles, got {recovered}')
+    return {'distinct_tiles': len(cells), 'colorful_tiles_before': len(visible), 'recovered_tile': recovered[0]}
 
 
 def exercise_mouse_stroke(harness, output, boot_model):
@@ -2410,7 +2487,7 @@ def main():
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-brush': 'viewport', 'paint-capacity': 'viewport',
-                   'paint-recovery': 'viewport', 'mouse-stroke': 'viewport',
+                   'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
@@ -2516,11 +2593,12 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_brush(harness, output, boot_model)
-            elif args.witness in ('paint-capacity', 'paint-recovery'):
+            elif args.witness in ('paint-capacity', 'paint-recovery', 'paint-sharing'):
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_capacity(harness, output, boot_model,
-                                                     full=args.witness == 'paint-recovery')
+                                                     full=args.witness == 'paint-recovery',
+                                                     shared=args.witness == 'paint-sharing')
             elif args.witness == 'mouse-stroke':
                 multiplayer_steps = []
                 audio_results = {}

@@ -298,6 +298,10 @@ PAINT_UNDO_BITS = $7EAB40      ; One bit per recorded tile.
 PAINT_UNDO = $7ED900           ; Four saved nibbles per tile, before the current edit.
 PAINT_MIXED_TILES = $7EE900    ; Per-screen tile slot, one byte, $FF if unallocated.
 PAINT_MIXED_NEXT = $7EAC00     ; Next free character index, $FF ends the list.
+PAINT_MIXED_KEYS = PAINT_MIXED_TILES + 32 * 28     ; Words containing packed quadrant colors.
+PAINT_MIXED_REFS = PAINT_MIXED_KEYS + 2 * PAINT_MIXED_COUNT ; Word counts for map cells.
+PAINT_CACHE_COUNT = 64
+PAINT_MIXED_CACHE = PAINT_MIXED_REFS + 2 * PAINT_MIXED_COUNT ; One slot per cache bucket.
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
 
@@ -402,6 +406,7 @@ attribute_pending = $1F
 .assert PAINT_UNDO + 32 * 28 * 2 <= $7EE000, error, "drawing journal overlaps alternate border map"
 .assert BORDER_PCT_SECOND + BORDER_PCT_USED_BYTES <= .loword(PAINT_MIXED_TILES), error, "alternate border map overlaps drawing tiles"
 .assert PAINT_MIXED_TILES + 32 * 28 <= $7EF000, error, "drawing tiles overlap data transfer"
+.assert PAINT_MIXED_CACHE + PAINT_CACHE_COUNT <= $7EF000, error, "drawing character cache overlaps data transfer"
 .assert PAINT_MIXED_NEXT + PAINT_MIXED_COUNT <= PAINT_ERASE, error, "drawing free list overlaps erase marks"
 .assert PAINT_MIXED_COUNT < $FF, error, "drawing tile slots exceed their byte field"
 .assert PAINT_ERASE + 32 * 28 / 2 <= $7EB000, error, "erase marks overlap cartridge WRAM"

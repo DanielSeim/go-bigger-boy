@@ -587,6 +587,19 @@ clear_mixed_slots:
     dex
     dex
     bpl clear_mixed_slots
+    ldx #PAINT_CACHE_COUNT - 2
+clear_mixed_cache:
+    sta f:PAINT_MIXED_CACHE,x
+    dex
+    dex
+    bpl clear_mixed_cache
+    lda #0
+    ldx #2 * PAINT_MIXED_COUNT - 2
+clear_mixed_refs:
+    sta f:PAINT_MIXED_REFS,x
+    dex
+    dex
+    bpl clear_mixed_refs
     sep #$20
     .a8
     stz paint_mixed_free
@@ -1169,16 +1182,24 @@ paint_color_varies:
 paint_color_noted:
     rts
 
-; Uniform-color shapes use the shared characters. Distinct quadrant
-; colors need a 4bpp character owned by this exact cell until erased.
+; Uniform-color shapes use fixed characters. Mixed cells can share a
+; character while their packed quadrant colors match.
 release_mixed_tile:
     lda f:PAINT_MIXED_TILES,x
     cmp #$FF
     beq mixed_tile_released
+    phx
     rep #$20
     .a16
     and #$00FF
-    phx
+    pha
+    asl a
+    tax
+    lda f:PAINT_MIXED_REFS,x
+    dec a
+    sta f:PAINT_MIXED_REFS,x
+    bne mixed_slot_still_referenced
+    pla
     tax
     sep #$20
     .a8
@@ -1186,6 +1207,12 @@ release_mixed_tile:
     sta f:PAINT_MIXED_NEXT,x
     txa
     sta paint_mixed_free
+    bra forget_mixed_slot
+mixed_slot_still_referenced:
+    pla
+    sep #$20
+    .a8
+forget_mixed_slot:
     plx
     lda #$FF
     sta f:PAINT_MIXED_TILES,x
@@ -1193,18 +1220,120 @@ mixed_tile_released:
     rts
 
 publish_mixed_tile:
+    ; Looking up at most one candidate keeps the cost independent of
+    ; canvas size. A collision or stale entry can only cause a miss.
+    phx
+    lda paint_cell_pixels
+    eor paint_cell_pixels+1
+    and #PAINT_CACHE_COUNT - 1
+    rep #$20
+    .a16
+    and #$00FF
+    tay
+    sep #$20
+    .a8
+    tyx
+    lda f:PAINT_MIXED_CACHE,x
+    cmp #$FF
+    beq mixed_cache_miss
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tax
+    lda f:PAINT_MIXED_REFS,x
+    beq mixed_cache_empty
+    lda f:PAINT_MIXED_KEYS,x
+    cmp paint_cell_pixels
+    bne mixed_cache_empty
+    txa
+    lsr a
+    sep #$20
+    .a8
+    plx
+    cmp f:PAINT_MIXED_TILES,x
+    beq write_mixed_tile_map
+    pha
+    jsr release_mixed_tile
+    pla
+    jsr retain_mixed_tile
+    bra write_mixed_tile_map
+mixed_cache_empty:
+    sep #$20
+    .a8
+mixed_cache_miss:
+    plx
     lda f:PAINT_MIXED_TILES,x
     cmp #$FF
-    bne mixed_slot_ready
+    beq allocate_new_mixed_tile
+    ; An exclusive character is safe to update in place. Shared ones
+    ; retain their pixel data until the last cell stops using them.
+    phx
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tax
+    lda f:PAINT_MIXED_REFS,x
+    cmp #1
+    sep #$20
+    .a8
+    plx
+    beq reuse_mixed_slot
+    jsr release_mixed_tile
+allocate_new_mixed_tile:
     jsr allocate_mixed_tile
     bcc mixed_tile_full
-mixed_slot_ready:
+    jsr retain_mixed_tile
+    bra cache_mixed_slot
+reuse_mixed_slot:
+    lda f:PAINT_MIXED_TILES,x
+cache_mixed_slot:
+    phx
+    tyx
+    sta f:PAINT_MIXED_CACHE,x
+    plx
+    pha
+    phx
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tax
+    lda paint_cell_pixels
+    sta f:PAINT_MIXED_KEYS,x
+    sep #$20
+    .a8
+    plx
+    pla
     phx
     jsr make_mixed_tile
+    plx
+    lda f:PAINT_MIXED_TILES,x
+write_mixed_tile_map:
+    phx
+    jsr prepare_mixed_tile_entry
     ldx paint_cell_address
     stx VMADD
     ldx paint_tile_entry
     stx VMDATA
+    plx
+    rts
+retain_mixed_tile:
+    sta f:PAINT_MIXED_TILES,x
+    phx
+    rep #$20
+    .a16
+    and #$00FF
+    pha
+    asl a
+    tax
+    lda f:PAINT_MIXED_REFS,x
+    inc a
+    sta f:PAINT_MIXED_REFS,x
+    pla
+    sep #$20
+    .a8
     plx
     rts
 mixed_tile_full:
@@ -1239,19 +1368,24 @@ find_free_mixed_tile:
     sta paint_mixed_free
     txa
     plx
-    sta f:PAINT_MIXED_TILES,x
     sec
+    rts
+
+prepare_mixed_tile_entry:
+    rep #$20
+    .a16
+    and #$00FF
+    clc
+    adc #$3C00 + (PAINT_MIXED_VRAM - MENU_TILES) / 16
+    sta paint_tile_entry
+    sep #$20
+    .a8
     rts
 
 make_mixed_tile:
     rep #$20
     .a16
     and #$00FF
-    pha
-    clc
-    adc #$3C00 + (PAINT_MIXED_VRAM - MENU_TILES) / 16
-    sta paint_tile_entry
-    pla
     .repeat 4
         asl a
     .endrepeat

@@ -4385,20 +4385,14 @@ When a drawing fills the private character pool, the recovery scan now
 skips cells already represented by a shared character. It examines up to
 16 candidates per field, including pending eraser marks, and checks the
 remaining blanking interval before publishing a recovered mixed character.
-The `--paint-recovery` witness puts 96 uniform cells ahead of 224 mixed
-cells, fills the 208 slots, then erases both green quadrants of an earlier
+The original `--paint-recovery` witness put 96 uniform cells ahead of 224 mixed
+cells, filled the 208 slots, then erased both green quadrants of an earlier
 cell. The old SGB2 firmware still presents the deferred cell as red after
 64 fields of recovery. The corrected NTSC suite restores both lower green
 quadrants on SGB1 and SGB2 in bsnes v115.
 
-```sh
-suite=build-sgb-portable/drawing-restore-v2
-python3 scripts/build_sgb_portable.py "$suite"
-for model in sgb1 sgb2; do
-  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
-    "$suite" "$model" "$suite-$model-recovery" --paint-recovery
-done
-```
+The newer [drawing recovery witness](#shared-drawing-characters) uses
+distinct patterns to consume the same number of slots.
 
 The NTSC manifest SHA-256 is
 `b1e0cb4ab0b323fe3ee0236be0db538cfae48021c1eefb87fa00ae9753f29288`.
@@ -4548,12 +4542,47 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/retail-qualified sgb2 build-sgb-portable/retail-sgb2 --retail-commands
 ```
 
+## Shared drawing characters
+
+Mixed-color drawing cells can share a SNES character when their four
+quadrant colors match. The firmware checks one cached character per lookup.
+A miss can allocate another slot, and only the last reference releases
+the old character. An edit that breaks a match changes just the selected
+cell. Save states keep the drawing, its character references and Undo data.
+The 208-character limit still applies to distinct patterns, and the brush
+still operates in four-pixel steps.
+
+```sh
+suite=build-sgb-portable/paint-sharing-v1
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-sharing" --paint-sharing
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-capacity" --paint-recovery
+done
+```
+
+The first witness draws 224 mixed-color cells. The earlier image loses the
+green quadrant after the character pool fills. Both boards retain
+the two colors and check isolation, Undo and state restore in NTSC and PAL
+bsnes v115. The GBB host also recovers all five cartridge WRAM markers with
+both updated NTSC images. The capacity witness draws 224 distinct patterns
+and verifies 208 complete tiles before recovering one deferred cell on both
+NTSC profiles. The other visible cells retain their colors. The established
+brush, capacity, eraser and mouse-stroke checks also pass on both profiles.
+The NTSC full-suite manifest SHA-256 is
+`a8ce1e0acfdd600ab95ff23fd3b2161da7104290c78f4e6c5930a9dc76a4df22`.
+The firmware-only manifests hash to
+`9bd1c19bb9b4e60c0e749a2c1a943d76d8265adafeb586a91b64f0d4a2e5073d` (NTSC)
+and `4f6e93c6bf80a73a58a96bde7884b3eee6811b907121c42f4bdb325c406e47ea` (PAL).
+
 ## Remaining work
 
 | Area | Remaining work |
 | --- | --- |
 | Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The resident music slots use replacement compositions. The known next-pattern delay is documented above. |
-| Menu | Direct retail-password entry, per-pixel freehand drawing, full-canvas mixed colors, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
+| Menu | Direct retail-password entry, per-pixel freehand drawing, more distinct mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
@@ -4570,6 +4599,20 @@ changed during DMA setup. The original `attraction-chime-v1` images show
 139/179 and 153/179 in bsnes and 127/179 and 124/179 in Mesen. All counters
 are coherent. The firmware retains the existing recovery path. The sampled
 trial does not establish a timing change that benefits both cores.
+
+A bounded Mesen trace of `enhanced-default-border-v1` shows that, after a
+full viewport DMA, the write head can advance when recovery is setting up
+its oldest retained row. On SGB1 in sampled field 249, row 6 was still
+wanted when `$6000` advanced from `4B` to `50` during setup. The capture
+then waited for the next frame. The trace shows firmware-observed register
+values and does not establish the write head's physical phase within a row.
+A separate build allowed a row only when the current write bank differed
+from the wanted bank, with the existing check after DMA. With the same
+all-row witness it gave 142/154 complete updates in bsnes and 101/101 in
+Mesen, versus 139/154 and 99/105 for the unmodified images. The experiment
+is retained as a trace and manifest only. The firmware keeps the existing
+guards pending a change that improves throughput across both emulators.
+[ICD2 status and readout](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
 
 In the exact NTSC `drawing-visibility-v1` images, ares v147 passes
 cold boot, full viewport pixels and all eight button press/release
