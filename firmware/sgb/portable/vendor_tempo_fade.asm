@@ -67,3 +67,11 @@ vendor_tempo_fade_end:
     mov $32, a
 vendor_tempo_fade_done:
     ret
+
+vendor_set_solo_tempo:
+    call vendor_set_tempo
+    jmp vendor_track
+vendor_set_tempo:
+    mov $32, a
+    mov $6F, #$00
+    ret

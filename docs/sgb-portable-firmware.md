@@ -1219,8 +1219,8 @@ python3 scripts/check_sgb_portable_duet.py \
 In a single-track score, `E8` adjusts the tempo once per score tick
 until the requested target is reached. The replacement uses a signed
 8.8 step and sets the exact integer target on the final tick.
-An `E7` cancels a fade. The tested zero-length `E8` leaves the current
-tempo unchanged.
+An `E7` can set the tempo while the fade continues. The tested zero-length
+`E8` leaves the current tempo unchanged and stops the fade.
 
 The owned fixture starts at tempo 96 and requests 192 over 32 ticks.
 Both original program traces shorten four successive onset intervals
@@ -1266,10 +1266,36 @@ The live-fade witness establishes an additional behavior for zero-duration
 reached when the command takes effect. In eight-note solo and paired
 sequences the cancellation settles around 69,600 SPC clocks per note.
 Without that command, intervals continue to shrink toward 43,000 clocks.
-An explicit `E7` provides a separate control. Its interaction with a live
-fade on the original differs from the portable implementation and still
-needs qualification. The new `E8` behavior runs on the due event in paired
-scores, so parsing ahead does not cancel the sounding segment's fade.
+An explicit `E7` provides a separate control. It replaces the current tempo
+but preserves the original fade's step, target and remaining ticks. The
+standalone clock uses that step from the newly assigned tempo until the
+deadline, when it snaps to the original target. The `E7` and `E8` changes
+run on the due event in paired scores.
+
+The owned eight-note witness starts a 64-tick fade from 96 to 192 and
+assigns 128 sixteen ticks later. Both original programs shorten five note
+intervals from about 60,000 to about 43,000 SPC clocks. The preceding
+portable build held them at about 65,500 after the assignment. Separate
+solo probes assigning 180 during the rising fade and 70 or 100 during a
+downward fade to 40 overshoot the original target before returning to it
+at the same deadline. A simple signed 8.8 accumulator with a separate
+deadline predicts this direction change. Extreme assignments that can wrap
+the tempo accumulator still need a separate bounded witness.
+The portable builds narrow the five `E7` intervals from approximately
+59,000 to 43,000 SPC clocks in all four solo and paired runs. Both signed
+fade directions produce the same overshoot and return observed on the
+originals in the additional probes. The register checks allow for the
+remaining per-interval timing differences.
+All 12 live-fade, six solo tempo and six paired tempo cases pass in GBB.
+Both models pass the explicit-tempo solo and paired PCM checks and the
+paired tremolo control in bsnes v115. The checked NTSC manifest SHA-256 is
+`91e2d0ba77c8e1f4ba42c72a85c1a7e7ee38872984743eaac1409fe3cae56a55`.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/live-set-tempo-v1 \
+  build-sgb-portable/live-set-tempo-v1-observations --live-tempo
+```
 
 The six authored cartridges have identical bytes in the original and
 replacement comparisons. The preceding build fails the four cancellation

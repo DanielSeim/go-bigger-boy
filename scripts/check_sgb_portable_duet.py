@@ -162,7 +162,8 @@ def verify_live_tempo(events, case):
     tail = {
         'none': ((59000, 66500), (51000, 57000), (43500, 49000), (41000, 46500), (41000, 46500)),
         'zero': ((67500, 72500),) * 5,
-        'set': ((63000, 67500),) * 5,
+        'set': ((56000, 64000), (47500, 55500), (41000, 47000),
+                (41000, 47500), (41000, 47500)),
     }
     bounds = ((83000, 94000), (75500, 81500)) + tail[case.rsplit('-', 1)[1]]
     if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
