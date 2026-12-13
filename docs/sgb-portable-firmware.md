@@ -274,6 +274,9 @@ with 144 and 152 coherent updates out of 179 on SGB1 and SGB2 respectively
 after a 250-frame settle. The remaining Mesen cadence gap is open.
 The later `mirrored-brush-final` images also pass all four viewport
 checkpoints and give 106 and 117 coherent updates on SGB1 and SGB2.
+The `score-word-v14` images pass all four checkpoints and give 117 and
+118 coherent updates. The checker removes its temporary Mesen installation
+after each run and keeps the captures and result report at the chosen path.
 
 ### Viewport update cadence
 

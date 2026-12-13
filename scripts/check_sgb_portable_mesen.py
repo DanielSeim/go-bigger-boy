@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 
 from check_sgb_portable_libretro import HEIGHT, WIDTH, verify_cartridge_labels, verify_picture
 from check_sgb_portable_suite import verify_inventory
@@ -78,26 +79,27 @@ def main():
     program = suite / f'{args.model}.program.rom'
     boot = suite / f'{args.model}.boot.rom'
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
-    portable = output / 'mesen'
-    firmware = portable / 'Firmware'
     output.mkdir(parents=True, exist_ok=False)
-    firmware.mkdir(parents=True)
-    # An executable-local settings file selects the portable home directory.
-    (portable / 'settings.json').write_text('{}\n')
-    app = portable / 'Mesen'
-    shutil.copy2(mesen, app)
-    shutil.copyfile(program, firmware / f'SGB{model}.sfc')
-    shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
     script = Path(__file__).with_suffix('.lua').resolve()
     env = dict(os.environ, GBB_MESEN_CAPTURE=str(output),
                GBB_MESEN_WITNESS='all-rows' if args.all_rows else 'viewport')
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
-    command = [str(app), '--testRunner', '--timeout=120', '--gameBoy.model=SuperGameboy',
-               f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
-               '--debug.scriptWindow.allowIoOsAccess=true', str(cart), str(script)]
-    with (output / 'mesen.log').open('wb') as log:
-        result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                timeout=135, check=False)
+    with TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
+        portable = Path(name)
+        firmware = portable / 'Firmware'
+        firmware.mkdir()
+        # An executable-local settings file selects the portable home directory.
+        (portable / 'settings.json').write_text('{}\n')
+        app = portable / 'Mesen'
+        shutil.copy2(mesen, app)
+        shutil.copyfile(program, firmware / f'SGB{model}.sfc')
+        shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
+        command = [str(app), '--testRunner', '--timeout=120', '--gameBoy.model=SuperGameboy',
+                   f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
+                   '--debug.scriptWindow.allowIoOsAccess=true', str(cart), str(script)]
+        with (output / 'mesen.log').open('wb') as log:
+            result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    timeout=135, check=False)
     if args.all_rows:
         evidence, passed = verify_counters(output, model, args.min_updates)
     else:
