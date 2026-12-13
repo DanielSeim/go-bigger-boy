@@ -245,6 +245,13 @@ def build(tools, *, firmware_only=False):
         dmg = bytearray(commands)
         dmg[0x146] = 0
         files['header-dmg.gb'] = checksums(dmg)
+        for scenario, title, licensee in (
+                ('marioland', b'SUPER MARIOLAND', 1), ('marioland2', b'MARIOLAND2', 1),
+                ('same-prefix', b'SUPER MARIOLANDX', 1), ('same-title', b'SUPER MARIOLAND', 2)):
+            automatic = dmg.copy()
+            automatic[0x134:0x144] = title.ljust(16, b'\0')
+            automatic[0x14B] = licensee
+            files[f'header-{scenario}.gb'] = checksums(automatic)
         dmg = bytearray(commands)
         dmg[0x14B] = 1
         files['header-old-license.gb'] = checksums(dmg)

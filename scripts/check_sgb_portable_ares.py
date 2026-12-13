@@ -13,7 +13,8 @@ import time
 from PIL import Image, ImageGrab
 
 from check_sgb_portable_libretro import (
-    BUTTONS, HEIGHT, WIDTH, WITNESS_ROMS, add_witness_options, verify_picture, witness_steps,
+    BUTTONS, HEIGHT, WIDTH, MONOCHROME_WITNESSES, WITNESS_ROMS,
+    add_witness_options, verify_picture, witness_steps,
 )
 
 # ares v147 Xlib keyboard group, with A through H at input IDs 35..42.
@@ -63,7 +64,7 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
             edge = (255, 0, 0) if witness.startswith('header-invalid') else (255, 255, 255)
             if origin is not None:
                 x, y = origin
-            elif witness in ('header-dmg', 'header-old-license'):
+            elif witness in MONOCHROME_WITNESSES:
                 x, y = monochrome_origin(screen)
             else:
                 x, y = viewport_origin(screen, edge)

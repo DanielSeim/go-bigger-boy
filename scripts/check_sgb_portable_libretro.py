@@ -35,6 +35,10 @@ WRAM_STEPS = ('send-near-code', 'jump-near', 'palette-after-return', 'transfer-f
 LCD_STEPS = (('right', 'lcd-off'), ('left', 'lcd-on'))
 RETAIL_COMMAND_STEPS = tuple(zip(tuple(BUTTONS)[:6], (
     'control-yellow', 'test-enable', 'obj-enable', 'test-disable', 'obj-disable', 'control-cyan')))
+MONOCHROME_WITNESSES = tuple(f'header-{case}' for case in (
+    'dmg', 'old-license', 'marioland', 'marioland2', 'same-prefix', 'same-title'))
+HEADER_CASES = tuple(name.removeprefix('header-') for name in MONOCHROME_WITNESSES) + (
+    'invalid-logo', 'invalid-checksum')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
@@ -322,7 +326,7 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if witness.startswith('header-invalid'):
         verify_cartridge_error(rgb, witness)
         return
-    if witness in ('header-dmg', 'header-old-license'):
+    if witness in MONOCHROME_WITNESSES:
         verify_monochrome_picture(rgb, boot_model, button, witness)
         return
     if witness == 'wram' and step:
@@ -369,10 +373,15 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
 
 def verify_monochrome_picture(rgb, boot_model, button, witness):
     expected = expected_frame(boot_model, button, command_fixture=True)
-    shades = (255, 173, 82, 16)
+    colors = {
+        'header-marioland': (0x7BFF, 0x4F5F, 0x2D5A, 0x1C89),
+        'header-marioland2': (0x7FBB, 0x6AB5, 0x49D4, 0x202B),
+    }.get(witness, (0x7FFF, 0x56B5, 0x294A, 0x0842))
+    shades = tuple(bytes(round(((word >> shift) & 31) * 255 / 31) for shift in (0, 5, 10))
+                   for word in colors)
     for y in range(TOP, TOP + 144):
         offset = y * WIDTH + LEFT
-        row = b''.join(bytes([shades[index]]) * 3 for index in expected[offset:offset + 160])
+        row = b''.join(shades[index] for index in expected[offset:offset + 160])
         verify_rgb(rgb[offset * 3:(offset + 160) * 3], row, f'{witness} viewport row {y - TOP}')
     pattern = border_tile_pattern(rgb)
     if len(set(pattern)) != 2 or not (16 <= sum(pattern) <= 48):
@@ -413,7 +422,7 @@ def verify_cartridge_labels(rgb, labels):
 
 def add_witness_options(parser, *, libretro=False):
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument('--header', choices=('dmg', 'old-license', 'invalid-logo', 'invalid-checksum'),
+    selection.add_argument('--header', choices=HEADER_CASES,
                            help='exercise a modified cartridge header')
     selection.add_argument('--commands', action='store_const', const='commands', dest='witness',
                            help='run the palette and mask command witness')

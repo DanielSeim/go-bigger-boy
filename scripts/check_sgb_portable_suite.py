@@ -12,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
+from check_sgb_portable_libretro import HEADER_CASES
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
@@ -29,7 +30,6 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--transfe
              ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--resident-music',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))
-HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'calls', 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',
          'multi', 'multi-async', 'multi-invalid', 'fade', 'tie', 'tie-rest', 'tie-invalid',
@@ -139,7 +139,7 @@ def main():
     if not 1 <= args.jobs <= 16:
         parser.error('--jobs must be between 1 and 16')
     suite, core, output = (path.resolve() for path in (args.suite, args.core, args.output))
-    options = WITNESSES + tuple(('--header', case) for case in HEADERS)
+    options = WITNESSES + tuple(('--header', case) for case in HEADER_CASES)
     options += tuple(('--uploaded-music', case) for case in MUSIC)
     inventory = sorted(((model, case) for model in ROM_SIZES for case in options),
                        key=lambda pair: case_name(*pair))

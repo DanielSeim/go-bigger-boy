@@ -3699,6 +3699,32 @@ boot trailers in ares v147. The bsnes runs verify cold and reset for SGB1's
 plain header and SGB2's old-license header. The NTSC manifest SHA-256 is
 `3c8187611602a11c5112a53fd1dfc55957917ae866996d6e7b47f9e1d13e2d2b`.
 
+For Super Mario Land and Super Mario Land 2, the host selects authored
+presets from the corresponding palette slots `1F` and `3D`. The matcher
+uses the full header title and old licensee `01` on the ordinary cartridge
+path. It stores the colors as the game's default, so the existing X toggle
+returns to them. Other titles keep the regular default. The fixtures use
+locally written cartridge code and vary only the title and license fields.
+They cover both matching titles, a longer title with the same prefix and
+the same title with a different licensee. The previous firmware keeps
+ordinary grayscale in the positive controls. The new colors are the
+replacement's existing authored colors. Retail title recognition is only
+partially covered. [Documented palette selections](https://gbasp.ru/sgb-gb-en.html#well-known-game-boy-cartridges-that-sgb-can-recognize).
+
+```sh
+suite=build-sgb-portable/automatic-palette-v3
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  for case in marioland marioland2 same-prefix same-title invalid-checksum; do
+    python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-header-$case" --header "$case"
+  done
+done
+```
+
+The NTSC suite manifest SHA-256 is
+`d4c8e75cfbdb263b40bf7bac8754f46e747c944b30be01d3ad39bf558388c9f6`.
+
 ## Custom palette editing
 
 The settings panel includes the game palette, 32 independently authored

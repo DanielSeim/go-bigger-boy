@@ -87,16 +87,67 @@ sum_cartridge_header:
     bne select_monochrome_border
     inc cartridge_mode
     rts
-select_monochrome_border:
-    lda #1                     ; Use a built-in frame if the game supplies none.
-    sta user_border
-    sta user_border_dirty
-    rts
 header_invalid:
     lda #$80
     sta cartridge_mode
     rts
+select_monochrome_border:
+    lda #1                     ; Use a built-in frame if the game supplies none.
+    sta user_border
+    sta user_border_dirty
+    lda CARTRIDGE_HEADER + $14B - $104
+    cmp #1                     ; Old Nintendo licensee in the measured headers.
+    bne header_packet_done
+    ldx #0
+find_startup_palette:
+    lda monochrome_titles,x
+    beq header_packet_done
+    phx
+    ldy #0
+compare_startup_title:
+    lda monochrome_titles,x
+    cmp CARTRIDGE_HEADER + $134 - $104,y
+    bne next_startup_title
+    inx
+    iny
+    cpy #16
+    bne compare_startup_title
+    lda monochrome_titles,x
+    plx
+    dec a
+    .repeat 3
+        asl a
+    .endrepeat
+    tax
+    jsr copy_automatic_colors
+    lda #1
+    sta palette_dirty
+    rts
+next_startup_title:
+    plx
+    rep #$20
+.a16
+    txa
+    clc
+    adc #17
+    tax
+    sep #$20
+.a8
+    bra find_startup_palette
 
+copy_automatic_colors:
+    ; Store the new standard game palette in every viewport palette.
+    rep #$20
+.a16
+    .repeat 4, shade
+        lda user_palettes + shade * 2,x
+        .repeat 4, group
+            sta palettes + group * 8 + shade * 2
+        .endrepeat
+    .endrepeat
+    sep #$20
+.a8
+    rts
 show_cartridge_error:
     stz ICD_RUN                 ; Stop the Game Boy while still in its bootstrap.
     lda #$80
@@ -128,6 +179,10 @@ cartridge_error_idle:
 .segment "RODATA"
 header_offsets:
     .byte 0,14,28,42,56,70
+monochrome_titles:
+    .byte "SUPER MARIOLAND",0,6
+    .byte "MARIOLAND2",0,0,0,0,0,0,21
+    .byte 0
 cartridge_logo:
     .incbin "cartridge-logo.bin"
 .segment "CHART_DATA"
