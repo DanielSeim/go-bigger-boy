@@ -572,7 +572,9 @@ def add_witness_options(parser, *, libretro=False):
         selection.add_argument('--paint', action='store_const', const='paint',
                                dest='witness', help='exercise drawing, restriction, undo and clear')
         selection.add_argument('--paint-brush', action='store_const', const='paint-brush',
-                               dest='witness', help='measure both paint brush sizes pixel by pixel')
+                               dest='witness', help='measure the coarse and quadrant brushes pixel by pixel')
+        selection.add_argument('--paint-detail', action='store_const', const='paint-detail',
+                               dest='witness', help='check independent two-pixel marks and drawing replay')
         selection.add_argument('--paint-capacity', action='store_const', const='paint-capacity',
                                dest='witness', help='check the colors in 96 mixed drawing tiles')
         selection.add_argument('--paint-recovery', action='store_const', const='paint-recovery',
@@ -1623,6 +1625,106 @@ def exercise_paint_brush(harness, output, boot_model):
     return {name: len(observed[name]) for name in expected}
 
 
+def exercise_paint_detail(harness, output, boot_model):
+    red = {(32, 24): 'r'}
+    neighbors = red | {(34, 24): 'g'}
+    crossing = neighbors | {(x, 24): 'g' for x in (36, 38, 40)}
+    completed = []
+
+    def run(name, *buttons, frames=8, verifier=lambda _: None):
+        harness.exercise(output, boot_model, name, frames, pads=(buttons,), verifier=verifier)
+
+    def key(name, *buttons):
+        run(f'{name}-pressed', *buttons)
+        run(name)
+
+    def open_paint(name):
+        key(f'{name}-menu', 'l', 'r')
+        key(f'{name}-paint', 'y')
+
+    def expect(name, pixels, *, bounds=(32, 24, 48, 32)):
+        expected = {(x + dx, y + dy): RGB[color] for (x, y), color in pixels.items()
+                    for dx in range(2) for dy in range(2)}
+        left, top, right, bottom = bounds
+
+        def verify(screen):
+            for y in range(top, bottom):
+                for x in range(left, right):
+                    offset = (y * WIDTH + x) * 3
+                    wanted = expected.get((x, y), baseline[offset:offset+3])
+                    if screen[offset:offset+3] != wanted:
+                        raise ValueError(f'{name}: incorrect drawing pixel at ({x},{y})')
+
+        run(name, verifier=verify)
+        completed.append(name)
+
+    def mouse(name, *, dx=0, right=0):
+        harness.mouse = (dx, 0, 0, right)
+        run(name, frames=3 if right else 1)
+        harness.mouse = (0, 0, 0, 0)
+        run(f'{name}-release')
+
+    run('cold', frames=150)
+    baseline = (output / 'cold.ppm').read_bytes().split(b'\n', 3)[3]
+    key('menu', 'l', 'r')
+    key('border', 'down')
+    key('paint', 'y')
+    key('detail', 'r', 'y')
+    key('red', 'a')
+    key('move-two', 'right')
+    key('green-ink', 'y')
+    key('green', 'a')
+    key('close-neighbors', 'b')
+    expect('neighbors', neighbors)
+    open_paint('reopen-neighbors')
+    saved = harness.snapshot()
+    for label in ('first', 'replay'):
+        if label == 'replay':
+            harness.restore(saved)
+        key(f'{label}-undo', 'x')
+        key(f'{label}-close-undo', 'b')
+        expect(f'{label}-undo-neighbor', red)
+    open_paint('stroke')
+    # A remains held while the direction is pressed three times.
+    for index in range(3):
+        run(f'hold-{index}', 'a')
+        run(f'drag-{index}', 'a', 'right', frames=1)
+    run('release-stroke')
+    key('close-crossing', 'b')
+    expect('crossing', crossing)
+    open_paint('clear')
+    key('clear-canvas', 'select')
+    key('close-clear', 'b')
+    expect('clear', {})
+    open_paint('recover')
+    key('recover-canvas', 'x')
+    run('restore-settle', frames=60)
+    key('close-restored', 'b')
+    expect('clear-recovery', crossing)
+
+    open_paint('mouse-erase')
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    run('mouse-attached')
+    mouse('mouse-move-left', dx=-2)
+    mouse('mouse-erase-mark', right=1)
+    key('close-mouse-erase', 'b')
+    reduced = {point: color for point, color in crossing.items() if point != (38, 24)}
+    expect('mouse-erase-leaves-neighbors', reduced)
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    open_paint('quadrant-erase')
+    key('quadrant-brush', 'r')
+    key('start-preview', 'l')
+    key('mark-quadrant', 'a')
+    key('apply-preview', 'select')
+    key('close-preview', 'b')
+    expect('erase-quadrant-keeps-other-marks', red | {(34, 24): 'g', (40, 24): 'g'})
+    open_paint('undo-preview')
+    key('undo-quadrant', 'x')
+    key('close-undo-preview', 'b')
+    expect('undo-erase-restores-details', reduced)
+    return completed
+
+
 def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=False):
     def run(frames, keys=(), motion=(0, 0), drawing=False, erasing=False):
         harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
@@ -2514,7 +2616,7 @@ def main():
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'paint-capacity': 'viewport',
+                   'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-capacity': 'viewport',
                    'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
@@ -2621,6 +2723,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_brush(harness, output, boot_model)
+            elif args.witness == 'paint-detail':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint_detail(harness, output, boot_model)
             elif args.witness in ('paint-capacity', 'paint-recovery', 'paint-sharing'):
                 multiplayer_steps = []
                 audio_results = {}

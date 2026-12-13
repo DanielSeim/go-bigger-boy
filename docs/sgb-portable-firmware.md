@@ -111,6 +111,15 @@ independent rebuilds.
 | `sgb-firmware-ntsc.tar.gz` | `98b4b203e80a04a592e8311d9da9358c3838dcaae8c26aa22119ea9de0ede26b` |
 | `sgb-firmware-pal.tar.gz` | `e782ef3ab4d2241ccd4c2498ad1e0419c5a5fd157a2091d0c4fd1f279a11c5b9` |
 
+The newer `paint-detail-v3-archives/` firmware exports include the 2×2
+detail brush. Independent exports match the respective full-suite images
+and the checksums in the extracted archives.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `2228c5e56f42c99eca7ed68205a626cce9dd384a7bb024f081c44504decc7b8e` |
+| `sgb-firmware-pal.tar.gz` | `1028acf0d4aa7c9a76ae544a673997f0b6638daeb95a5175374b7866e27e91e5` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -4492,9 +4501,10 @@ images pass in bsnes v115. Their manifest SHA-256 is
 R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
 follow the current brush size. Each 4×4 quadrant retains its own color.
 The larger brush fills all four quadrants, and the eraser can remove
-one quadrant without changing its neighbors. The per-stroke and
-clear-recovery journals preserve every quadrant. Per-pixel motion
-and brush coverage remain open.
+one quadrant without changing its neighbors. Press R and Y together to
+toggle the 2×2 detail brush, or R alone to return to the larger brushes.
+The detail brush moves in two-pixel steps and supports pad and mouse
+strokes. Per-pixel motion and brush coverage remain open.
 
 The renderer shares static characters among single-color tiles and
 generates a 4bpp character for each mixed tile. The first implementation
@@ -4751,11 +4761,37 @@ Both privately supplied original board programs move the drawing cursor by
 two pixels on an isolated Right press in bsnes v115. Near the right edge,
 the default pen leaves a 2×2 red mark after the cursor moves away. The
 comparison restores the same drawing state and repeats the movements without
-pressing A to remove cursor pixels from the measurement. The replacement
-fine brush still uses 4×4 quadrants. Representing four independent 2×2
-marks inside each former quadrant requires a different canvas encoding.
-The successor test should check both isolated marks within one quadrant
-and a stroke that crosses a character boundary. [Drawing controls](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+pressing A to remove cursor pixels from the measurement.
+[Drawing controls](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+
+The replacement detail brush stores sixteen independent colors per tile.
+It can keep 32 detailed tiles in addition to the existing drawing pools.
+When a tile returns to four uniform quadrants, it releases its detail slot.
+An edit that needs a new slot when all slots are occupied leaves that tile
+as it was. The mouse can erase a single detailed mark. Preview erasure
+still marks a whole character or quadrant and can be undone. The press
+journal and Clear recovery retain the detailed marks, including across an
+emulator save and restore of the whole machine.
+
+The `--paint-detail` witness compares neighboring marks within one
+quadrant, a stroke crossing a character boundary, erasure and recovery.
+It also restores a state with two colors and repeats Undo. The preceding
+firmware fails the first neighboring-mark assertion on both boards.
+Both NTSC and both PAL profiles pass in all-open bsnes v115. The NTSC
+and PAL full-suite manifests hash to
+`93dae66e337fda732b84ef95583de77bd3ad704fc523850085591edc6426e453` and
+`88d6fb8e226841c5f4b4694593465e866ad9c8e445b9bbd0af8244b431a63a64`.
+The live viewport witness displays 143 and 150 complete NTSC updates
+out of 179. All eighteen rows agree in every observation.
+Mesen 2.1.1 also passes startup, cold viewport, button and release
+checkpoints for both NTSC images.
+
+```sh
+suite=build-sgb-portable/paint-detail-v3-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-detail-check" --paint-detail
+```
 
 ## Remaining work
 

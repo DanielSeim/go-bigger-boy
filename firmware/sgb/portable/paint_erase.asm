@@ -4,7 +4,14 @@
 .segment "CODE"
 
 mark_paint_erase:
+    jsr is_paint_detail_cell
+    bcc paint_larger_erase_mask
+    jsr copy_paint_detail_pixels
+    jsr paint_detail_occupancy
+    bra paint_filter_erase_mask
+paint_larger_erase_mask:
     jsr paint_canvas_mask
+paint_filter_erase_mask:
     lda paint_fine
     beq paint_mark_occupied
     jsr calculate_paint_quadrant
@@ -138,6 +145,14 @@ paint_erase_next:
     cmp #3
     bne paint_erase_show_canvas
     jsr read_paint_cell
+    jsr is_paint_detail_cell
+    bcc erase_larger_paint_cell
+    lda #0
+    sta paint_target_color
+    lda paint_quadrant
+    jsr edit_paint_detail_quadrants
+    bra paint_erase_show_canvas
+erase_larger_paint_cell:
     lda paint_quadrant
     jsr paint_nibble_index
     lda #0
@@ -149,6 +164,8 @@ paint_erase_show_canvas:
     lda #0
     jsr store_paint_marks
     jsr publish_paint_tile
+    jsr is_paint_detail_cell
+    bcs pause_paint_erase_tile
     lda paint_cell_uniform
     beq charge_erase_tile
     dec paint_dirty_budget
@@ -162,6 +179,11 @@ paint_erase_advance:
     inx
     dec paint_erase_count
     bne paint_erase_next
+    bra save_erase_progress
+pause_paint_erase_tile:
+    cpx paint_erase_last
+    beq paint_erase_finished
+    inx
 save_erase_progress:
     stx paint_erase_first
     lda #1

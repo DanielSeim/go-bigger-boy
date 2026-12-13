@@ -36,9 +36,9 @@ sample_menu_mouse:
     stz paint_mouse_steps
     stz paint_mouse_steps+1
     lda paint_active
-    and paint_fine
     beq mouse_full_cell
-    lda #4
+    jsr paint_brush_step
+    asl a
     bra mouse_set_step
 mouse_full_cell:
     lda #8
@@ -200,6 +200,8 @@ mouse_split_cells:
     and paint_mouse_delta
     sta paint_mouse_delta
     lda mouse_step_size
+    cmp #2
+    beq mouse_split_detail
     cmp #4
     beq mouse_split_fine
     tya
@@ -209,6 +211,10 @@ mouse_split_fine:
     tya
 mouse_split_shift:
     lsr a
+    bra mouse_split_tail
+mouse_split_detail:
+    tya
+mouse_split_tail:
     lsr a
     tay
     rts

@@ -12,16 +12,21 @@ reset_paint:
     stz paint_color
     stz paint_whole_screen
     stz paint_fine
+    stz paint_detail
     stz paint_direction
     stz paint_repeat
     stz paint_erase_phase
-    lda #8
+    lda #16
     sta paint_x
-    lda #6
+    lda #12
     sta paint_y
     ldx #$FFFF
     stx paint_cursor_cell
     jsr queue_clear_paint
+    stz paint_detail_saved
+    stz paint_detail_saved+1
+    stz paint_detail_saved+2
+    stz paint_detail_saved+3
     ldx #FINE_PAINT_TILES
     stx VMADD
     ldx #fine_paint_tiles
@@ -68,6 +73,9 @@ paint_erase_action:
     jmp cancel_paint_erase
 begin_paint_erase:
     stz paint_undo_stroke
+    stz paint_detail
+    jsr align_paint_cursor
+    jsr clear_paint_mouse_motion
     inc paint_erase_mode
     rts
 paint_check_area:
@@ -110,10 +118,30 @@ schedule_paint_undo:
 paint_check_color:
     lda menu_pad_edges
     bit #$10
+    beq paint_check_quadrant_brush
+    lda paint_erase_mode
+    bne paint_check_quadrant_brush
+    lda menu_pad_edges+1
+    bit #$40
+    beq paint_check_quadrant_brush
+    lda paint_detail
+    eor #1
+    sta paint_detail
+    bne reset_paint_mouse_fraction
+    bra align_paint_brush
+paint_check_quadrant_brush:
+    lda menu_pad_edges
+    bit #$10
     beq paint_check_next_color
     lda paint_fine
     eor #1
     sta paint_fine
+    stz paint_detail
+align_paint_brush:
+    jsr align_paint_cursor
+reset_paint_mouse_fraction:
+    jsr clear_paint_mouse_motion
+    bra paint_check_move
 paint_check_next_color:
     lda menu_pad_edges+1
     and #$40
@@ -182,55 +210,53 @@ paint_pad_step:
     jmp paint_apply_input
 
 paint_move_cursor:
-    ldx #1
-    lda paint_fine
-    bne paint_step_ready
-    inx
-paint_step_ready:
+    jsr paint_brush_step
+    sta paint_render_mask
     lda paint_motion
     bit #1
     beq paint_check_left
-    inc paint_x
-    cpx #1
-    beq paint_check_left
-    inc paint_x
+    lda paint_x
+    clc
+    adc paint_render_mask
+    sta paint_x
 paint_check_left:
     lda paint_motion
     bit #2
     beq paint_check_down
-    dec paint_x
-    cpx #1
-    beq paint_check_down
-    dec paint_x
+    lda paint_x
+    sec
+    sbc paint_render_mask
+    sta paint_x
 paint_check_down:
     lda paint_motion
     bit #4
     beq paint_check_up
-    inc paint_y
-    cpx #1
-    beq paint_check_up
-    inc paint_y
+    lda paint_y
+    clc
+    adc paint_render_mask
+    sta paint_y
 paint_check_up:
     lda paint_motion
     bit #8
     beq paint_finish_move
-    dec paint_y
-    cpx #1
-    beq paint_finish_move
-    dec paint_y
+    lda paint_y
+    sec
+    sbc paint_render_mask
+    sta paint_y
 paint_finish_move:
     lda paint_x
-    and #63
+    and #127
     sta paint_x
     lda paint_y
     bmi paint_bottom_row
-    cmp #56
+    cmp #112
     bcc paint_store_row
-    and #1
+    sec
+    sbc #112
     bra paint_store_row
 paint_bottom_row:
-    and #1
-    ora #54
+    clc
+    adc #112
 paint_store_row:
     sta paint_y
     rts
@@ -262,14 +288,14 @@ store_paint_color:
     lda paint_whole_screen
     bne paint_target_ready
     lda paint_x
-    cmp #12
+    cmp #24
     bcc paint_target_ready
-    cmp #52
+    cmp #104
     bcs paint_target_ready
     lda paint_y
-    cmp #10
+    cmp #20
     bcc paint_target_ready
-    cmp #46
+    cmp #92
     bcs paint_target_ready
     rts
 paint_target_ready:
@@ -279,6 +305,18 @@ paint_target_ready:
     beq paint_apply_to_canvas
     jmp mark_paint_erase
 paint_apply_to_canvas:
+    lda paint_detail
+    beq paint_apply_larger_brush
+    jmp edit_paint_detail_pixel
+paint_apply_larger_brush:
+    lda paint_fine
+    beq paint_apply_coarse_brush
+    jsr is_paint_detail_cell
+    bcc paint_apply_coarse_brush
+    jsr calculate_paint_quadrant
+    lda paint_erase_masks,y
+    jmp edit_paint_detail_quadrants
+paint_apply_coarse_brush:
     lda paint_target_color
     jsr repeat_paint_color
     ldy #15
@@ -298,8 +336,9 @@ record_paint_change:
     sep #$20
     .a8
     jsr remember_paint_cell
+    jsr release_paint_detail_cell
     jsr write_paint_cell
-    jmp mark_dirty_paint_tile
+    jmp mark_detail_edit_dirty
 paint_change_done:
     sep #$20
     .a8
@@ -392,6 +431,7 @@ remember_paint_cell:
     bne find_paint_undo_bit
     stz paint_cleared
     jsr clear_paint_undo
+    jsr save_paint_detail_undo
     inc paint_undo_stroke
 find_paint_undo_bit:
     plx
@@ -541,6 +581,7 @@ save_and_clear_paint:
     rts
 save_before_clear:
     jsr clear_paint_undo
+    jsr save_paint_detail_undo
     ldx #(VISIBLE_PAINT_TILES - 1) * 2
     ldy #0
     rep #$20
@@ -565,6 +606,7 @@ clear_empty_paint:
     jmp queue_clear_paint
 
 clear_paint_cells:
+    jsr clear_paint_detail_slots
     rep #$20
     .a16
     ldx #(VISIBLE_PAINT_TILES - 1) * 2
@@ -621,11 +663,19 @@ clear_paint_journal:
     bpl clear_paint_journal
     rts
 
+clear_paint_detail_slots:
+    stz paint_detail_used
+    stz paint_detail_used+1
+    stz paint_detail_used+2
+    stz paint_detail_used+3
+    rts
+
 calculate_paint_position:
     rep #$20
     .a16
     lda paint_y
     and #$00FF
+    lsr a
     lsr a
     .repeat 5
         asl a
@@ -633,6 +683,7 @@ calculate_paint_position:
     sta paint_position
     lda paint_x
     and #$00FF
+    lsr a
     lsr a
     ora paint_position
     tax
@@ -642,10 +693,10 @@ calculate_paint_position:
 
 calculate_paint_quadrant:
     lda paint_y
-    and #1
-    asl a
+    and #2
     sta paint_quadrant
     lda paint_x
+    lsr a
     and #1
     ora paint_quadrant
     ; Eight-bit transfers into a wide index can carry the hidden B byte.
@@ -726,6 +777,10 @@ draw_paint_cursor:
     jsr calculate_paint_position
     stx paint_cursor_cell
     jsr address_paint_cell
+    lda paint_detail
+    beq draw_larger_paint_cursor
+    jmp draw_paint_detail_cursor
+draw_larger_paint_cursor:
     lda paint_fine
     beq draw_full_paint_cursor
     jsr calculate_paint_quadrant
@@ -844,9 +899,12 @@ publish_undo_found:
     sta f:PAINT_UNDO_BITS,x
     jsr paint_bitmap_tile
     jsr load_paint_undo_value
+    jsr restore_paint_detail_tile
     jsr write_paint_cell
     jsr publish_paint_tile
     ldx paint_undo_first
+    jsr is_paint_detail_cell
+    bcs save_undo_progress
     lda paint_cell_uniform
     beq charge_undo_tile
     dec paint_undo_budget
@@ -863,6 +921,7 @@ publish_undo_advance:
     inx
     bra publish_undo_byte
 publish_undo_finished:
+    jsr restore_paint_detail_bitmap
     stz paint_undo_pending
     ldx #$FFFF
     stx paint_undo_first
@@ -887,10 +946,13 @@ publish_clear_cell:
     lda paint_undo_budget
     cmp #4
     bcc save_clear_progress
+    jsr restore_paint_detail_tile
     jsr write_paint_cell
     phy
     jsr publish_paint_tile
     ply
+    jsr is_paint_detail_cell
+    bcs pause_clear_undo
     lda paint_cell_uniform
     beq charge_clear_tile
     dec paint_undo_budget
@@ -914,6 +976,7 @@ pause_clear_undo:
     cpx #VISIBLE_PAINT_TILES
     bcc pending_clear_undo
 finish_clear_undo:
+    jsr restore_paint_detail_bitmap
     stz paint_cleared
     stz paint_undo_pending
 pending_clear_undo:
@@ -961,6 +1024,8 @@ publish_dirty_found:
     jsr paint_bitmap_tile
     jsr publish_paint_tile
     ldx paint_dirty_cell
+    jsr is_paint_detail_cell
+    bcs pause_dirty_paint
     dec paint_dirty_budget
     lda paint_cell_uniform
     beq continue_dirty_paint
@@ -1007,6 +1072,8 @@ check_wait_paint_tile:
     cmp #$FF
     bne advance_wait_paint_tile
     jsr read_paint_cell
+    jsr is_paint_detail_cell
+    bcs advance_wait_paint_tile
     lda paint_cell_pixels
     ora paint_cell_pixels+1
     bne retry_wait_paint_tile
@@ -1061,6 +1128,10 @@ paint_bitmap_tile:
 
 publish_paint_tile:
     jsr read_paint_cell
+    jsr is_paint_detail_cell
+    bcc publish_larger_paint_tile
+    jmp publish_paint_detail_tile
+publish_larger_paint_tile:
     jsr compose_paint_marks
     jsr paint_canvas_mask
     jsr address_paint_cell

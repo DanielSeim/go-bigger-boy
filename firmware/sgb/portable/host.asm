@@ -106,7 +106,7 @@ mouse_remainder = $0387        ; Signed remainders for Y and X
 mouse_serial = $0389
 paint_active = $038A
 paint_visible = $038B
-paint_x = $038C
+paint_x = $038C                ; Cursor coordinates in two-pixel units.
 paint_y = $038D
 paint_color = $038E
 paint_whole_screen = $038F
@@ -196,6 +196,16 @@ paint_mixed_waiting = $05D2    ; At least one tile could not obtain a slot.
 paint_mixed_scan = $05D3       ; Word. Cursor revisiting deferred colors.
 paint_mixed_free = $05D1       ; First available character, $FF if full.
 paint_scan_budget = $05D5      ; Candidate cells remaining in this field.
+paint_detail = $05D9          ; Two-pixel brush selected.
+paint_detail_used = $05DA     ; 32 live character slots, one bit per slot.
+paint_detail_saved = $05DE    ; Same bitmap for the current undo journal.
+paint_detail_slot = $05E2     ; Character selected for this edit.
+paint_detail_quad = $05E3     ; Quadrant mask when editing a detailed tile.
+paint_detail_pixels = $05E4   ; Eight bytes, two packed samples per byte.
+paint_detail_low = $05EC      ; Eight bytes of low PPU plane pairs.
+paint_detail_high = $05F4     ; Eight bytes of high PPU plane pairs.
+paint_detail_mask = $05FC     ; Selected nibble within the packed byte.
+paint_detail_offset = $05FD   ; Byte offset of the selected sample.
 VENDOR_MAX_REGIONS = 16
 VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE
@@ -302,6 +312,12 @@ PAINT_MIXED_KEYS = PAINT_MIXED_TILES + 32 * 28     ; Words containing packed qua
 PAINT_MIXED_REFS = PAINT_MIXED_KEYS + 2 * PAINT_MIXED_COUNT ; Word counts for map cells.
 PAINT_CACHE_COUNT = 64
 PAINT_MIXED_CACHE = PAINT_MIXED_REFS + 2 * PAINT_MIXED_COUNT ; One slot per cache bucket.
+PAINT_DETAIL_SLOTS = 32
+PAINT_DETAIL_BYTES = PAINT_DETAIL_SLOTS * 8
+PAINT_DETAIL_BASE = $4400      ; Character data for detailed tiles and one cursor.
+PAINT_DETAIL_CELLS = $7E3F00
+PAINT_DETAIL_UNDO = $7EAD00
+PAINT_DETAIL_MARKER = $F000    ; Distinct from all four-quadrant color words.
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
 
@@ -408,6 +424,12 @@ attribute_pending = $1F
 .assert PAINT_MIXED_TILES + 32 * 28 <= $7EF000, error, "drawing tiles overlap data transfer"
 .assert PAINT_MIXED_CACHE + PAINT_CACHE_COUNT <= $7EF000, error, "drawing character cache overlaps data transfer"
 .assert PAINT_MIXED_NEXT + PAINT_MIXED_COUNT <= PAINT_ERASE, error, "drawing free list overlaps erase marks"
+.assert PAINT_CELLS + 32 * 28 * 2 <= PAINT_DETAIL_CELLS, error, "detail pixels overlap the canvas"
+.assert PAINT_DETAIL_CELLS + PAINT_DETAIL_BYTES <= $7E0000 + SYSTEM_PALETTES, error, "detail pixels overlap palettes"
+.assert PAINT_MIXED_NEXT + PAINT_MIXED_COUNT <= PAINT_DETAIL_UNDO, error, "detail undo overlaps the free list"
+.assert PAINT_DETAIL_UNDO + PAINT_DETAIL_BYTES <= PAINT_ERASE, error, "detail undo overlaps erase marks"
+.assert PAINT_DETAIL_BASE + (PAINT_DETAIL_SLOTS + 1) * 16 <= USER_BORDER_TILES, error, "detail characters overlap user borders"
+.assert paint_detail_offset < LEGACY_PACKET, error, "detail scratch overlaps cartridge packets"
 .assert PAINT_MIXED_COUNT < $FF, error, "drawing tile slots exceed their byte field"
 .assert PAINT_ERASE + 32 * 28 / 2 <= $7EB000, error, "erase marks overlap cartridge WRAM"
 .assert PAINT_MAP + MAP_SIZE / 2 <= USER_BORDER_MAP, error, "drawing map overlaps border"
@@ -1285,6 +1307,7 @@ interrupt:
 .include "palette_chart.asm"
 .include "palette_code.asm"
 .include "paint.asm"
+.include "paint_detail.asm"
 .include "user_border.asm"
 .include "credits.asm"
 .include "wram_commands.asm"
