@@ -1013,7 +1013,8 @@ row_size_ready:
     lda LCD_ROW
     eor new_status
     and #$FB
-    bne row_advance
+    bne row_status_changed
+select_completed_row:
     lda old_status
     and #3
     sta ROW_SELECT
@@ -1054,6 +1055,21 @@ row_advance:
     stz next_row
 row_return:
     rts
+
+row_status_changed:
+    ; A host may expose the scanout sentinel as row 18 before resetting
+    ; the row number to zero for VBlank. Both statuses name the same
+    ; write bank. Permit only that transition while copying row 17.
+    cmp #(ROWS << 3)
+    bne row_advance
+    lda new_status
+    and #$F8
+    cmp #(ROWS << 3)
+    bne row_advance
+    lda next_row
+    cmp #ROWS - 1
+    bne row_advance
+    bra select_completed_row
 
 ; A bounded viewport DMA can leave up to three complete rows in the ring.
 ; Use the current write head to find a retained row, then recheck the head

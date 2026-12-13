@@ -215,6 +215,56 @@ python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   --jobs 3 --shard 1/16
 ```
 
+### Mesen 2.1.1 viewport and input
+
+Mesen loads the raw program and GB bootstrap through its system firmware
+directory. The checker below copies the authored versions into an isolated
+portable Mesen installation. It verifies the startup card, the full cold
+viewport, the A marker and release. A separate cartridge encodes the guest
+frame counter in all 18 rows. The Lua sampler counts SNES end-of-frame
+events only. Mesen also emits Game Boy frame events, which may occur
+before the host finishes presenting an image.
+
+```sh
+suite=build-sgb-portable/last-row-sentinel-v1
+mesen=/path/to/Mesen
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_mesen.py "$mesen" "$suite" "$model" "$suite-mesen-$model"
+  python3 scripts/check_sgb_portable_mesen.py "$mesen" "$suite" "$model" "$suite-mesen-rows-$model" --all-rows
+done
+```
+
+On the Linux host used here Mesen's single-file distribution needed
+`LD_PRELOAD="$(g++ -print-file-name=libstdc++.so.6)"` for its native runtime.
+Mesen executable SHA-256
+`ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41`.
+The NTSC suite manifest SHA-256 is
+`b96d20208665ffe33d71ba7eb4b8f8d92c6e0a5d4afbf82cbb8d47ea9337d1c5`.
+[Mesen 2.1.1](https://github.com/SourMesen/Mesen2/releases/tag/2.1.1).
+
+Before the fix, the SGB2 trace showed the correct active-low A value
+`EF` written to `$6004`, but no new viewport reached the screen in the
+traced input interval. At the end of row 17 the first `$6000` read returned
+`90` and the read just before DMA returned `00`. Mesen had reset the row
+number to zero while retaining the same write bank. The host discarded a
+row that was still readable from the previous bank. The receiver now
+allows this one transition for the final viewport row, and still checks
+that the selected completed bank was not reclaimed during DMA. The
+same trace now issues the row DMA at the transition and queues a complete
+viewport on the next host blank. The earlier guard remains in effect for
+all other changes.
+[Mesen v2.1.1 SGB trace model](https://github.com/SourMesen/Mesen2/blob/2.1.1/Core/SNES/Coprocessors/SGB/SuperGameboy.cpp).
+
+Both profiles pass the startup, viewport, press and release checks. Mesen
+reports 91 and 90 coherent updates out of 179 host intervals on SGB1 and
+SGB2. The preceding build reports 4 and 2 out of 179 with the same
+cartridge and SNES-only sampler. Earlier mixed CPU callback samples are
+unsuitable for checking the complete displayed image.
+The same suite still passes all eight inputs and reset on bsnes v115,
+with 144 and 152 coherent updates out of 179 on SGB1 and SGB2 respectively
+after a 250-frame settle. The remaining Mesen cadence gap is open.
+
 ### Viewport update cadence
 
 `video-rate.gb` writes an eight-bit guest-frame counter into two widely spaced

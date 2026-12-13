@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Verify the standalone portable SGB program and boot images in Linux Mesen 2.1.1."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+from check_sgb_portable_libretro import HEIGHT, WIDTH, verify_cartridge_labels, verify_picture
+from check_sgb_portable_suite import verify_inventory
+from check_sgb_portable_video_rate import decode_frame
+
+BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
+CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
+
+
+def read_picture(path):
+    head, size, maximum, pixels = path.read_bytes().split(b'\n', 3)
+    if head != b'P6' or size != b'256 239' or maximum != b'255' or len(pixels) != WIDTH * 239 * 3:
+        raise ValueError(f'{path.name}: expected a 256×239 RGB screenshot')
+    # Mesen's script capture includes seven lines before and eight after SNES display.
+    return pixels[7 * WIDTH * 3:(7 + HEIGHT) * WIDTH * 3]
+
+
+def verify_viewport(output, model):
+    results = {}
+    for name in CHECKPOINTS:
+        try:
+            picture = read_picture(output / f'{name}.ppm')
+            if name == 'startup':
+                verify_cartridge_labels(picture, BOOT_LABELS)
+            else:
+                verify_picture(picture, model, 'a' if name == 'pressed' else None)
+        except (OSError, ValueError) as error:
+            results[name] = str(error)
+        else:
+            results[name] = 'pass'
+    return {'checks': results}, all(value == 'pass' for value in results.values())
+
+
+def verify_counters(output, model, minimum):
+    counters = []
+    try:
+        for frame in range(280, 460):
+            picture = read_picture(output / f'frame-{frame:03d}.ppm')
+            counters.append(decode_frame(picture, model=model, all_rows=True))
+    except (OSError, ValueError) as error:
+        return {'frame': frame, 'error': str(error), 'counters': counters}, False
+    advances = Counter((after - before) % 256 for before, after in zip(counters, counters[1:]))
+    updates = len(counters) - 1 - advances[0]
+    return {'new_frames': updates, 'min_updates': minimum, 'frame_advances': dict(advances),
+            'counters': counters}, updates >= minimum
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
+    parser.add_argument('suite', type=Path, help='NTSC build_sgb_portable.py suite')
+    parser.add_argument('model', choices=('sgb1', 'sgb2'))
+    parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
+    parser.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
+    parser.add_argument('--min-updates', type=int, default=80,
+                        help='minimum distinct updates with --all-rows')
+    args = parser.parse_args()
+    if not 1 <= args.min_updates <= 179:
+        parser.error('--min-updates must be between 1 and 179')
+    mesen, suite, output = (path.resolve() for path in (args.mesen, args.suite, args.output))
+    verify_inventory(suite)
+    if json.loads((suite / 'manifest.json').read_text()).get('region', 'ntsc') != 'ntsc':
+        parser.error('this check uses an NTSC SNES configuration')
+
+    model = int(args.model[-1])
+    program = suite / f'{args.model}.program.rom'
+    boot = suite / f'{args.model}.boot.rom'
+    cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
+    portable = output / 'mesen'
+    firmware = portable / 'Firmware'
+    output.mkdir(parents=True, exist_ok=False)
+    firmware.mkdir(parents=True)
+    # An executable-local settings file selects the portable home directory.
+    (portable / 'settings.json').write_text('{}\n')
+    app = portable / 'Mesen'
+    shutil.copy2(mesen, app)
+    shutil.copyfile(program, firmware / f'SGB{model}.sfc')
+    shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
+    script = Path(__file__).with_suffix('.lua').resolve()
+    env = dict(os.environ, GBB_MESEN_CAPTURE=str(output),
+               GBB_MESEN_WITNESS='all-rows' if args.all_rows else 'viewport')
+    env.setdefault('SDL_AUDIODRIVER', 'dummy')
+    command = [str(app), '--testRunner', '--timeout=120', '--gameBoy.model=SuperGameboy',
+               f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
+               '--debug.scriptWindow.allowIoOsAccess=true', str(cart), str(script)]
+    with (output / 'mesen.log').open('wb') as log:
+        result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                timeout=135, check=False)
+    if args.all_rows:
+        evidence, passed = verify_counters(output, model, args.min_updates)
+    else:
+        evidence, passed = verify_viewport(output, model)
+    report = {'model': args.model, 'exit': result.returncode, **evidence,
+              'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                         for path in (mesen, program, boot, cart, script)}}
+    (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    if result.returncode or not passed:
+        raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')
+    if args.all_rows:
+        print(f'{args.model}: {evidence["new_frames"]}/179 complete display updates')
+    else:
+        print(f'{args.model}: all viewport checkpoints passed')
+
+
+if __name__ == '__main__':
+    main()
