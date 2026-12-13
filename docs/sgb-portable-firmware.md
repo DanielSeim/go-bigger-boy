@@ -3861,8 +3861,8 @@ The prior build leaves the backdrop white instead of red at the near jump.
 This change resolves the rejected writes. Toshinden still shows a held
 picture and silence over the sampled post-Start interval on both boards
 in bsnes v115. The opaque SGB2 reference reaches a different display
-and nonzero PCM under the same input sequence. The trace also shows a
-cartridge write to `$0C4F` with the original program, followed later by
+and nonzero PCM under the same input sequence. The trace also shows
+`$0C4F` changing with the original program, followed later by
 changes in `$00C9–00CB`. These are observations. Their interfaces and
 the cause of the remaining gameplay difference still need qualification.
 Do not treat the hook-page check as a gameplay compatibility result.
@@ -3879,18 +3879,28 @@ The `low-wram-hook-v2` NTSC and PAL full suite manifest hashes are
 `81241525bc3bf1182524c3282114e8c4a05aa9f1a9f6618e24b5f15c5122c888`.
 All eight WRAM and drawing-isolation checks pass across the four board
 and region combinations. The updated cartridge fails at the near jump
-with both preceding NTSC firmware images.
+with both preceding NTSC firmware images. All 17 tests in shard 2 of
+the 32-shard NTSC bsnes selection pass on this build. The shard covers
+startup, drawing, menu commands and uploaded music.
 
 A bounded Mesen comparison reads the hook page after each field. With
 the replacement, the eight game writes first change the page over SNES
 fields 207–236. The old replacement page stays constant during those
 fields. The reference's page already contains different code at field
-160 and remains constant during that interval. This suggests an earlier
-deployment or an existing callable routine. The observations do not
-identify who initialized the page or whether those bytes execute during
-the sampled play sequence. The next comparison needs to capture hook
-entry and subsequent cartridge-visible events before assuming either
-mechanism. The local reports are `toshinden-wram-page-packets.csv`,
+160 and remains constant during that interval. The observations do not
+identify who initialized it. A follow-up starts both emulations with
+zero-filled RAM and observes the reference executing `$00:0808`,
+`$0810` and `$0860` from field 385 and writing to `$7E:C001` at field
+419. The stack records the return word `$BAA6` at entry to `$0808`.
+The return word `$BAB8` at entry to `$0810` remains through `$0860`.
+The replacement invokes its ordinary hook at `$80:0800` and
+does not enter those additional addresses in the sampled window. Its
+packet trace still shows the subsequent palette and attribute commands.
+This narrows the next comparison to the caller of `$0808` and the
+contract for the side effects during that service. The address and final
+state differences alone do not identify a safe implementation. The local
+reports are `toshinden-first-control-divergence.csv`,
+`toshinden-low-wram-call-observation.csv`, `toshinden-wram-page-packets.csv`,
 `toshinden-wram-packet-metadata.log` and `low-wram-hook-v1-title-check.json`.
 The protocol observations do not require preserving executable ROM or
 WRAM contents from the original.
