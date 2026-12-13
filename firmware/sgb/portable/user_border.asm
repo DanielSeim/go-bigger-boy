@@ -3,6 +3,8 @@
 ; tile sets and palettes while a user frame is selected.
 .segment "CODE"
 
+attract_column = $05D6         ; Column of the moving border marks, $FF if hidden.
+
 .if REGION = 2
 ATTRACTION_IDLE_FRAMES = 7 * 60 * 50
 .else
@@ -13,6 +15,8 @@ reset_user_border:
     stz attract_running
     stz attract_disabled
     stz attract_combo
+    lda #$FF
+    sta attract_column
     ldx #0
     stx border_idle
     stx border_phase_clock
@@ -164,17 +168,30 @@ update_user_border:
     lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
     sta BG12NBA
     lda attract_running
-    beq select_color_theme
+    beq idle_border_marks
     ldx border_phase_clock
     inx
     stx border_phase_clock
     txa
     and #$1F
-    bne select_color_theme
+    bne move_border_marks
     inc user_border_dirty
+move_border_marks:
+    txa
+    lsr a
+    lsr a
+    lsr a
+    and #31
+    jsr update_border_marks
+    bra select_color_theme
+idle_border_marks:
+    lda #$FF
+    jsr update_border_marks
 select_color_theme:
     lda user_border_dirty
-    bne publish_user_border_colors
+    beq border_theme_unchanged
+    jmp publish_user_border_colors
+border_theme_unchanged:
     rts
 show_plain_border:
     lda #>USER_BORDER_MAP
@@ -182,6 +199,8 @@ show_plain_border:
     jsr align_user_border
     lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
     sta BG12NBA
+    lda #$FF
+    jsr update_border_marks
     lda user_border_dirty
     beq plain_border_done
     stz user_border_dirty
@@ -205,6 +224,38 @@ align_user_border:
     lda #$FF                  ; The owned borders align with the viewport.
     sta BG1VOFS
     sta BG1VOFS
+    rts
+
+; These two lanes are outside the Game Boy viewport. Only update their
+; old and new cells when a mark moves, leaving the cartridge map intact.
+update_border_marks:
+    cmp attract_column
+    beq border_marks_done
+    pha
+    lda attract_column
+    bmi set_border_marks
+    ldx #$0C01
+    jsr write_border_marks
+set_border_marks:
+    pla
+    sta attract_column
+    bmi border_marks_done
+    ldx #$0C03
+write_border_marks:
+    rep #$20
+.a16
+    and #31
+    ora #USER_BORDER_MAP + 2 * 32
+    sta VMADD
+    stx VMDATA
+    eor #31                    ; Travel in the opposite direction below.
+    clc
+    adc #(25 - 2) * 32
+    sta VMADD
+    stx VMDATA
+    sep #$20
+.a8
+border_marks_done:
     rts
 publish_user_border_colors:
     stz user_border_dirty
@@ -286,6 +337,10 @@ user_border_tiles:
     .repeat 8
         .byte $FF,$FF
     .endrepeat
+    .res 16, 0
+    ; Color 3 forms a diamond over the same alternating frame.
+    .byte $BA,$5D,$7D,$BE,$FE,$7F,$FF,$FF
+    .byte $FF,$FF,$7F,$FE,$BE,$7D,$5D,$BA
     .res 16, 0
 user_border_tiles_end:
 user_border_map:

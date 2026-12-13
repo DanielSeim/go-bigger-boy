@@ -3805,8 +3805,11 @@ uploaded border. A hard reset selects the game border again.
 
 The selected theme animates after about seven minutes of inactivity or the
 shoulder sequence L, L, L, L, R. The next controller input dismisses it.
-`ATRC_EN` can disable and subsequently re-enable animation. The built-in
-animation cycles colors of the frame. [Attraction command](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0c--atrc_en).
+`ATRC_EN` can disable and subsequently re-enable animation. Two independently
+drawn diamonds travel in opposite directions above and below the game while
+the frame cycles through its colors. A move updates only the old and new
+cells in the user border map. It leaves the game border, viewport and art
+canvas intact. [Attraction command](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0c--atrc_en).
 
 On SGB2, choose the plain black border and enter the same sequence with
 settings closed to switch between two sets of eight themes. SGB1 keeps
@@ -3821,6 +3824,12 @@ Use the `attraction-verified` build and pass `--attraction` to the bsnes
 checker. Both models passed eight distinct theme checks, wraparound,
 manual animation, dismissal, suppression, re-enable and reset. The
 automated run uses the shoulder sequence to trigger the animation.
+With `attraction-marks-v2`, the same test also locates the two diamonds at
+distinct positions on consecutive captures and verifies that dismissal,
+`ATRC_EN` and reset remove them. Both NTSC profiles pass in bsnes v115.
+The preceding firmware cycles the palette but produces neither diamond.
+The new manifest SHA-256 is
+`8ba4a11c5d561ffd84711672a499e9acedfdf19ddefb321fcf5c03c17886fe0b`.
 
 The idle threshold is 25,200 controller samples for NTSC and 21,000 for
 PAL. The controller poll reads all nine bits of the SNES vertical counter

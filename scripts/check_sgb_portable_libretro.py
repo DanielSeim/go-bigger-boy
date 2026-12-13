@@ -1787,11 +1787,21 @@ def exercise_paint_wram(harness, output, boot_model):
 
 def exercise_attraction(harness, output, boot_model, idle_frames=None):
     results = {}
+    marks = {}
 
     def observe(name, keys=(), frames=18):
         def verify(rgb):
             # Compare side pixels outside both the editor and game viewport.
             results[name] = bytes(rgb[:32 * 3])
+            lanes = []
+            for y in (20, 204):
+                colors = {}
+                for x in range(WIDTH):
+                    start = (y * WIDTH + x) * 3
+                    colors.setdefault(bytes(rgb[start:start + 3]), []).append(x)
+                accent = [pixels for pixels in colors.values() if 4 <= len(pixels) <= 8]
+                lanes.append({x // 8 for pixels in accent for x in pixels})
+            marks[name] = lanes
         harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
 
     def chord():
@@ -1843,6 +1853,7 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
         return list(results)
     chord()
     observe('animated', frames=45)
+    observe('moved', frames=8)
     observe('interrupted', ('a',))
     observe('disable', ('select',))
     chord()
@@ -1860,6 +1871,15 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
         raise ValueError('idle theme, stop or ATRC_EN suppression failed')
     if results['animated'] == base or results['animated-again'] == base:
         raise ValueError('attraction mode failed to animate')
+    for name in ('animated', 'moved', 'animated-again'):
+        upper, lower = marks[name]
+        if len(upper) != 1 or lower != {31 - x for x in upper}:
+            raise ValueError(f'{name}: expected two counter-moving border marks, got {upper}, {lower}')
+    if marks['animated'] == marks['moved']:
+        raise ValueError('attraction marks did not move between captures')
+    for name in ('theme-one-idle', 'interrupted', 'remains-static', 'reset'):
+        if any(marks[name]):
+            raise ValueError(f'{name}: attraction marks should be hidden')
     if results['cold'] != results['reset']:
         raise ValueError('reset did not restore game border selection')
     if results['plain-border'] != bytes(32 * 3) or results['game-border'] != results['cold']:
