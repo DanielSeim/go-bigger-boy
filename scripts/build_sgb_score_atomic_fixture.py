@@ -94,9 +94,9 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
     if not isinstance(io_writes,(tuple,list)) or len(io_writes)!=len(commands) or any(
             not isinstance(writes,(tuple,list)) or len(writes)>12 or any(
                 not isinstance(pair,(tuple,list)) or len(pair)!=2 or
-                type(pair[0]) is not int or pair[0] not in (*range(0x10,0x27),0x80) or
+                type(pair[0]) is not int or pair[0] not in (*range(0x10,0x27),0x40,0x80) or
                 type(pair[1]) is not int or not 0<=pair[1]<=255 for pair in writes) for writes in io_writes):
-        raise ValueError('invalid bounded APU/HRAM writes')
+        raise ValueError('invalid bounded APU/LCDC/HRAM writes')
     if any(values is None and (index is not None or not writes) for (_,values,index),writes in zip(commands,io_writes)):
         raise ValueError('IO-only action requires writes and no upload')
     if spin_delays is None:

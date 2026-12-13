@@ -4,6 +4,7 @@
 receive_packet:
     lda sound_transfer_ready
     ora pending_sound
+    ora sound_capture_budget  ; Keep SOUND behind its earlier screen upload.
     bne packet_receiver_busy
     lda attribute_pending
     beq check_packet_ready

@@ -243,6 +243,7 @@ audio_state = $D5              ; Zero until the resident SPC handshake succeeds
 audio_token = $D6
 audio_version = $D7
 sound_transfer_ready = $D8
+sound_capture_budget = $D9    ; VBlanks left to acquire an armed SOU_TRN image.
 sound_block_length = $DA      ; Word
 sound_block_target = $DC      ; Word
 sound_upload_token = $DE
@@ -464,6 +465,13 @@ vblank:
     bra poll_active
 begin_vblank:
     inc in_vblank
+    lda sound_capture_budget
+    beq check_driver_start
+    dec sound_capture_budget
+    bne check_driver_start
+    jsr clear_screen_transfer
+    jsr restart_capture
+check_driver_start:
     lda vendor_ready_budget
     beq check_palette_dirty
     dec vendor_ready_budget
@@ -781,6 +789,13 @@ check_row_number:
 row_deferred:
     rts
 row_capture:
+    ; The ICD can advance outside the 18 display rows. The invalid
+    ; next_row sentinel must never index either row address table.
+    lda next_row
+    cmp #ROWS
+    bcc valid_capture_row
+    jmp row_advance
+valid_capture_row:
     ; Select the completed ring bank just before DMA. A status transition
     ; can occur between the first read and programming the DMA registers.
     rep #$20

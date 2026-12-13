@@ -11,7 +11,8 @@ from pathlib import Path
 import sys
 import wave
 from build_sgb_vendor_music_fixture import (
-    LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
+    LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
+    SOUND_UPLOAD_ORDER_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -421,7 +422,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'asset-extended', 'asset-extended-invalid',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + LIVE_TEMPO_CASES + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
-                               + tuple(f'voice-{voice}' for voice in range(8)),
+                               + SOUND_UPLOAD_ORDER_CASES + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')

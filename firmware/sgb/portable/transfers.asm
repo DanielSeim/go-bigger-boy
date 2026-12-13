@@ -24,6 +24,7 @@ finish_screen_transfer:
 check_sound_transfer_complete:
     cpy #SOUND_DATA
     bne check_palette_transfer_complete
+    stz sound_capture_budget
     lda #1
     sta sound_transfer_ready
     bra clear_screen_transfer

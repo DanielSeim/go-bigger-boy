@@ -67,6 +67,7 @@ PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady'
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
 PAIRED_TREMOLO_CASES = ('tremolo-paired', 'tremolo-paired-steady')
+SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 
 
 def build(case='complete', fault=None):
@@ -564,6 +565,12 @@ def build(case='complete', fault=None):
         return build_cartridge((score_frame,), ((16,sound(1),None),))
     if case == 'split-assets':
         return build_cartridge((score_frame,asset_frame), ((4,bytes((0x49,)),1),(16,sound(1),None)))
+    if case == 'upload-lcd-off':
+        # Stop the LCD at the first VBlank after SOU_TRN. No complete
+        # transfer frame can follow, but the original resident SOUND
+        # request must eventually play with the LCD still off.
+        return build_cartridge((score_frame,), ((1, bytes((0x41, 1)), None),),
+                               io_writes=(((0x40, 0),),))
     if case == 'switch':
         return build_cartridge((score_frame,), ((16,sound(1),None),(4,sound(2),None),(4,sound(3),None)))
     if case == 'stop':

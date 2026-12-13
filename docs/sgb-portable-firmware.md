@@ -787,6 +787,59 @@ source. It validates the complete selected score before playing it. The
 ordinary resident score and executable-upload paths remain available.
 [Supported score and asset subset](sgb-vendor-music.md).
 
+#### Screen capture and playback order
+
+`SOU_TRN` now reserves the command receiver from the moment screen capture
+starts. A queued `SOUND` stays in the ICD until the capture completes and the
+upload is processed. The existing SPC readiness handshake then dispatches
+it in order. If the GB stops scanout, capture expires after eight host
+VBlank entries and packet reception resumes. The incomplete screen is
+discarded without starting an IPL transaction.
+
+In the split-assets witness, bsnes v115 received both screen uploads.
+SGB1 could dispatch playback in frame 74 while the second capture was ready
+and waiting for the host to service it. The SPC restarted for the new
+samples in frame 75, before the score reached its first key-on, and the
+command was already consumed. The same cartridge was audible in the
+preceding `341e88d` build and on SGB2 in the failing `b7af345` build. The
+ordering fix leaves the original command and cartridge timing in place.
+
+The timing change also exposed an out-of-range ICD row address. In the
+attribute witness, a temporary build copied row bytes into the WRAM map
+mirror at `$7E:1000` before an attribute packet arrived. The next valid
+attribute command then published the damaged mirror to VRAM. All capture
+paths now check the row bound before indexing either destination table.
+The existing full-picture attribute and attribute-file witnesses cover
+the symptom on both boards.
+
+`upload-active` plays a score, uploads assets while music is active and
+starts a second score. `upload-lcd-off` stops GB scanout before the transfer
+can finish and requests an ordinary resident effect. The checker requires
+post-bootstrap PCM and an eventual quiet tail in both cases.
+bsnes v115 passes all six sound cases in NTSC and all six in PAL. Both
+full-picture attribute checks pass on both NTSC boards. GBB's timed ICD
+DMA and core APU run all six sound cases to the instruction bound with
+post-command audio. In both stopped-LCD runs the original resident driver
+remains armed, the score and asset extents are zero and the pending capture
+has cleared. The NTSC build reproduces byte for byte with manifest
+SHA-256 `978d795d53f47cb52f23133cebae1dd5972441aa89f646ea76a8c9a701348858`.
+
+```sh
+suite=build-sgb-portable/serialized-sound-v6
+core=/path/to/bsnes_libretro.so
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  for case in split-assets upload-active upload-lcd-off; do
+    python3 scripts/check_sgb_portable_libretro.py "$core" "$suite" \
+      "$model" "$suite-$model-$case" --uploaded-music "$case"
+  done
+  for case in attributes attribute-files; do
+    python3 scripts/check_sgb_portable_libretro.py "$core" "$suite" \
+      "$model" "$suite-$model-$case" "--$case"
+  done
+done
+```
+
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/vendor-audio-v3 sgb2 build-sgb-portable/native-music-bsnes \

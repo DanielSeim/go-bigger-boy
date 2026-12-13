@@ -7,6 +7,7 @@ boot_audio:
     stz audio_token
     stz audio_version
     stz sound_transfer_ready
+    stz sound_capture_budget
     stz pending_sound
     stz vendor_ready_budget
     ldx #0
