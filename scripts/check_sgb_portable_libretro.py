@@ -411,6 +411,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise the SNES settings panel')
         selection.add_argument('--menu-port2', action='store_const', const='menu-port2',
                                dest='witness', help='let player two use settings during play')
+        selection.add_argument('--credits', action='store_const', const='credits',
+                               dest='witness', help='exercise the hidden credits and gameplay recovery')
         selection.add_argument('--palette-editor', action='store_const', const='palette-editor',
                                dest='witness', help='exercise custom RGB555 editing')
         selection.add_argument('--palette-code', action='store_const', const='palette-code',
@@ -921,6 +923,50 @@ def exercise_mouse(harness, output, boot_model):
     return observed
 
 
+def exercise_credits(harness, output, boot_model):
+    observed = {}
+
+    def observe(name, frames=4, keys=(), keep=False):
+        verifier = lambda rgb: observed.update({name: rgb}) if keep else None
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verifier)
+
+    def enter():
+        for index, key in enumerate('lllrrrlllrrrrrrr'):
+            observe(f'shoulder-{index}', keys=(key,))
+            observe(f'gap-{index}')
+
+    def ink(picture):
+        rows = [y for y in range(HEIGHT) if any(picture[y * WIDTH * 3:(y + 1) * WIDTH * 3])]
+        if not rows:
+            raise ValueError('credits had no rendered text')
+        if len(rows) > 40:
+            raise ValueError('credits covered more rows than the authored text')
+        return rows
+
+    observe('cold', frames=150, keep=True)
+    enter()
+    observe('credits-first', frames=92, keep=True)
+    state = harness.snapshot()
+    observe('credits-second', frames=64, keep=True)
+    harness.restore(state)
+    observe('credits-restored', frames=64, keep=True)
+    first, second = [ink(observed[name]) for name in ('credits-first', 'credits-second')]
+    if not first[0] - 18 <= second[0] <= first[0] - 14:
+        raise ValueError(f'credits did not scroll 16 pixels: {first[0]}, {second[0]}')
+    if observed['credits-second'] != observed['credits-restored']:
+        raise ValueError('credits did not replay the same frame after restoring')
+    observe('after', frames=1100, keep=True)
+    if observed['after'] != observed['cold']:
+        raise ValueError('credits did not restore the cold gameplay picture')
+    observe('resumed-input', frames=30, keys=('right',), keep=True)
+    verify_picture(observed['resumed-input'], boot_model, 'right')
+    harness.core.retro_reset()
+    observe('reset', frames=150, keep=True)
+    if observed['reset'] != observed['cold']:
+        raise ValueError('reset retained the credits state')
+    return {'first_visible_row': first[0], 'later_visible_row': second[0]}
+
+
 def exercise_paint(harness, output, boot_model):
     observed = {}
     cells = ((4, 3), (6, 5), (5, 3), (6, 3), (7, 3))
@@ -1389,6 +1435,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
+                   'credits': 'viewport',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-brush': 'viewport', 'paint-wram': 'wram',
@@ -1442,6 +1489,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_menu_port2(harness, output, boot_model)
+            elif args.witness == 'credits':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_credits(harness, output, boot_model)
             elif args.witness == 'palette-editor':
                 multiplayer_steps = []
                 audio_results = {}

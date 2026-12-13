@@ -1394,6 +1394,33 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/attraction-pal-idle-observation --attraction-idle
 ```
 
+## Credits
+
+With settings closed, press L three times, R three times, L three times,
+then R seven times, releasing between presses. Both original board programs
+start a scrolling credits roll at the end of this sequence in bsnes v115.
+The observation used the owned `viewport.gb` cartridge with 650 SNES frames
+for startup, followed by four frames per press and release. A subsequent
+500-frame capture shows the heading on a black screen. The text is still
+scrolling after 2,200 frames. The original timing and presentation differ
+by board. [Documented credits sequence](https://gbasp.ru/sgbsecrets-en.html#credits).
+
+The replacement uses the same trigger for its own credits. The scroll
+advances one pixel every four VBlanks. The program returns to the cartridge
+automatically once its four lines have scrolled offscreen. The credits use
+a separate BG2 map. Normal cartridge transfers and the original frame and
+palette data survive the roll.
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/credits-qualified sgb2 build-sgb-portable/credits-bsnes --credits
+```
+
+The test observes the black background and text position, checks that the
+same scroll frame returns after save/load, and compares the full gameplay
+picture before and after the roll. It also checks a resumed button press
+and cold reset. The preceding program stays on the gameplay picture.
+
 ## LCD lifecycle and save-state recovery
 
 The custom palette editor also supports Select to recover the last RGB edit and

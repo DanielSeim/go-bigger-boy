@@ -137,6 +137,10 @@ paint_fine = $03E0           ; Four-pixel rather than eight-pixel brush.
 paint_target_color = $03E1
 paint_quadrant = $03E2
 mouse_step_size = $03E3
+credits_progress = $03E4
+credits_active = $03E5
+credits_ticks = $03E6        ; Word. VBlanks since opening the credits.
+credits_map_pending = $03E8
 menu_secondary_edges = $03AE  ; Word. Newly pressed SNES port-2 buttons.
 menu_last_secondary = $03B0   ; Word. Latest port-2 latch.
 pending_sound = $03B2         ; One ordered SOUND packet waiting for our SPC boot.
@@ -175,6 +179,7 @@ MENU_TILES = $4000
 MENU_MAP = $7000
 USER_BORDER_TILES = $5000
 FINE_PAINT_TILES = $5200
+CREDITS_MAP = $6400
 USER_BORDER_MAP = $6C00
 PAINT_MAP = $6800
 PAINT_CELLS = $7E3800          ; Quadrant mask and color per tile, outside cartridge WRAM.
@@ -388,6 +393,7 @@ copy_initial_map:
     jsr reset_border
     jsr reset_user_border
     jsr reset_menu
+    jsr reset_credits
     jsr default_palettes
     jsr apply_palettes
     lda #17                   ; BG3 palette 4, shade 1
@@ -441,6 +447,16 @@ check_palette_dirty:
     jsr apply_palettes
 palette_ready:
     jsr update_user_border
+    lda credits_active
+    beq normal_display
+    jsr publish_credits
+    lda credits_active
+    bne credits_display
+    jsr apply_palettes
+    bra normal_display
+credits_display:
+    jmp controller
+normal_display:
     jsr set_mask_display
     ldx transfer_dest
     bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
@@ -511,7 +527,14 @@ controller:
     jsr wait_pad_read
     bcc continue_poll
     jsr read_menu_pad
+    lda credits_active
+    bne credits_gamepad
     jsr forward_pads
+    bra process_pending_commands
+credits_gamepad:
+    lda #$FF
+    sta PAD1
+process_pending_commands:
     lda sound_transfer_ready
     beq check_attribute_pending
     jsr upload_sound_transfer
@@ -683,6 +706,7 @@ interrupt:
 .include "palette_code.asm"
 .include "paint.asm"
 .include "user_border.asm"
+.include "credits.asm"
 .include "wram_commands.asm"
 .include "cartridge_abi.asm"
 .include "cartridge.asm"

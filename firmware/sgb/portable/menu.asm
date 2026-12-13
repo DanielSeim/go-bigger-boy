@@ -82,6 +82,11 @@ read_menu_pad:
     stx menu_last_secondary
     sep #$20
 .a8
+    lda credits_active
+    beq menu_attraction
+    rts
+menu_attraction:
+    jsr read_credits_sequence
     jsr read_attraction_pad
     jsr sample_menu_mouse
     lda menu_open
@@ -456,9 +461,7 @@ hex_glyphs:
     glyph $7C,$40,$40,$78,$40,$40,$40 ; F
 menu_tiles_end:
 
-.macro menu_label_row row_text
-    .res 7 * 2, 0
-    .word $3C01,$3C01,$3C01
+.macro print_menu_text row_text
     .repeat .strlen(row_text), letter
         .repeat .strlen("ABCDELMNOPRSTUYGW+-X"), index
             .if .strat(row_text, letter) = .strat("ABCDELMNOPRSTUYGW+-X", index)
@@ -472,6 +475,11 @@ menu_tiles_end:
             .word $3C01
         .endif
     .endrepeat
+.endmacro
+.macro menu_label_row row_text
+    .res 7 * 2, 0
+    .word $3C01,$3C01,$3C01
+    print_menu_text row_text
     .repeat 15 - .strlen(row_text)
         .word $3C01
     .endrepeat
