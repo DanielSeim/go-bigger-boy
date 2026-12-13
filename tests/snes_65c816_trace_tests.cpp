@@ -2,6 +2,7 @@
 #include "snes_icd_gb_source.hpp"
 #include "gameboy/snes_spc700.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
@@ -280,6 +281,19 @@ void test_icd_wram_port_dma() {
     const auto rom = program(code);
     sgb_test::Snes65c816TraceCpu cpu(rom, apu);
     cpu.set_icd_source(&source);
+    struct DmaStart {
+        std::uint64_t clock{};
+        unsigned channel{}, calls{};
+        std::array<std::uint8_t, 7> registers{};
+    } observed;
+    cpu.set_dma_start_observer([](void* context, std::uint64_t clock, unsigned channel,
+                                  const std::uint8_t* registers) noexcept {
+        auto& dma = *static_cast<DmaStart*>(context);
+        ++dma.calls;
+        dma.clock = clock;
+        dma.channel = channel;
+        std::copy_n(registers, dma.registers.size(), dma.registers.begin());
+    }, &observed);
     for (unsigned i = 0; i < 24; ++i)
         check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
               "ICD WRAM DMA setup and transfer execute");
@@ -291,6 +305,9 @@ void test_icd_wram_port_dma() {
           "fixed ICD stream DMA and direct WMDATA wrap at 128 KiB");
     check(cpu.dma_register(0, 5) == 0 && cpu.dma_register(0, 6) == 0,
           "completed DMA clears transfer count");
+    check(observed.calls == 1 && observed.channel == 0 && observed.clock < cpu.timing().clocks()
+              && observed.registers == std::array<std::uint8_t, 7>{8, 0x80, 0, 0x78, 0, 3, 0},
+          "DMA observer sees the original count, mode and addresses before the transfer");
 
     code.clear();
     store(0x4300, 0x00); // Incrementing source is not modeled here.

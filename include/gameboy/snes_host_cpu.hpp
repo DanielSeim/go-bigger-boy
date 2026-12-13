@@ -165,6 +165,13 @@ public:
     void set_apu_port_observer(ApuPortObserver observer, void* context = nullptr) noexcept {
         apu_port_observer_ = observer; apu_port_context_ = context;
     }
+    using DmaStartObserver = void (*)(void*, std::uint64_t, unsigned,
+                                      const std::uint8_t*) noexcept;
+    // At $420B, provide the 16 bytes of register state for each selected channel.
+    void set_dma_start_observer(DmaStartObserver observer, void* context) noexcept {
+        dma_start_observer_ = observer;
+        dma_start_context_ = context;
+    }
     // Opt-in diagnostic rendezvous; only whole completed SPC clocks run before
     // a host access. The legacy instruction-granular baseline stays unchanged.
     void set_cycle_apu_sync_enabled(bool enabled) noexcept { cycle_apu_sync_ = enabled; }
@@ -259,6 +266,8 @@ private:
     std::uint8_t pending_ppu_dma_{};
     ApuPortObserver apu_port_observer_{};
     void* apu_port_context_{};
+    DmaStartObserver dma_start_observer_{};
+    void* dma_start_context_{};
     SnesIcdSource* icd_{};
     AutojoySource autojoy_source_{};
     void* autojoy_context_{};

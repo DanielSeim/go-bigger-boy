@@ -542,6 +542,13 @@ void SnesHostCpu::write8(const std::uint8_t bank,
     if (system_bank && address == 0x420B) {
         ++dma_start_count_;
         last_dma_mask_ = value;
+        if (dma_start_observer_) {
+            for (unsigned channel = 0; channel < 8; ++channel) {
+                if (value & (1U << channel))
+                    dma_start_observer_(dma_start_context_, timing_.clocks(), channel,
+                                        dma_registers_.data() + channel * 16);
+            }
+        }
         if (ppu_dma_timing_ && value) {
             // Validate every selected channel before queuing any timing.
             bool ppu_only = true;

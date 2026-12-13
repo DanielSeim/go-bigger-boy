@@ -138,6 +138,7 @@ int main(int argc, char** argv) {
     std::filesystem::path input_script_path;
     std::filesystem::path snes_pad_script_path;
     std::filesystem::path snes_timed_pad_path;
+    std::filesystem::path dma_schedule_path;
     std::filesystem::path pcm_output_path;
     std::filesystem::path host_wram_path;
     std::filesystem::path core_apu_benchmark_path;
@@ -204,6 +205,8 @@ int main(int argc, char** argv) {
                 snes_pad_script_path = argv[++index];
             } else if (option == "--snes-timed-pad-script" && snes_timed_pad_path.empty() && index + 1 < argc) {
                 snes_timed_pad_path = argv[++index];
+            } else if (option == "--host-dma-schedule" && dma_schedule_path.empty() && index + 1 < argc) {
+                dma_schedule_path = argv[++index];
             } else if (option == "--apu-history-window-half" && history_window[1] == 0 && index + 2 < argc) {
                 for (auto& value : history_window) {
                     const std::string_view number(argv[++index]);
@@ -300,6 +303,7 @@ int main(int argc, char** argv) {
                      "--sync-gb-sgb1 GB-ROM GB-BOOT|"
                      "--sync-gb-sgb2 GB-ROM GB-BOOT"
                      " [--input-script PATH] [--snes-pad-script PATH] [--snes-timed-pad-script PATH]"
+                     " [--host-dma-schedule CSV]"
                      " [--pcm-output WAV] [--instruction-limit N]"
                      " [--host-wram-output BIN]"
                      " [--icd-packet-trace]"
@@ -348,6 +352,28 @@ int main(int argc, char** argv) {
         if (core_apu_engine) core_apu.emplace(spc);
         sgb_test::Snes65c816TraceCpu cpu(rom, apu,
                                           path_count == 2 ? &spc : nullptr);
+        struct DmaSchedule {
+            std::ofstream output;
+            unsigned count{};
+        } dma_schedule;
+        if (!dma_schedule_path.empty()) {
+            if (std::filesystem::exists(dma_schedule_path))
+                throw std::runtime_error("host DMA schedule already exists");
+            dma_schedule.output.open(dma_schedule_path);
+            if (!dma_schedule.output)
+                throw std::runtime_error("could not create host DMA schedule");
+            dma_schedule.output << "master_clock,channel,mode,b_bus,a_bank,a_address,bytes\n";
+            cpu.set_dma_start_observer([](void* context, std::uint64_t clock,
+                                          unsigned channel, const std::uint8_t* d) noexcept {
+                auto& schedule = *static_cast<DmaSchedule*>(context);
+                if (schedule.count++ < 262144) {
+                    const unsigned bytes = d[5] | (unsigned(d[6]) << 8);
+                    schedule.output << clock << ',' << channel << ',' << unsigned(d[0]) << ','
+                        << unsigned(d[1]) << ',' << unsigned(d[4]) << ','
+                        << (d[2] | (unsigned(d[3]) << 8)) << ',' << (bytes ? bytes : 65536U) << '\n';
+                }
+            }, &dma_schedule);
+        }
         auto snes_pad_events = snes_pad_script_path.empty()
             ? SnesPadEvents{} : read_snes_pad_script(snes_pad_script_path, false);
         auto snes_timed_pad_events = snes_timed_pad_path.empty()
@@ -1395,6 +1421,11 @@ int main(int argc, char** argv) {
                   << " (V=" << cpu.timing().line()
                   << " H=" << cpu.timing().horizontal_clock() << ")\n";
         report_icd_packets();
+        if (!dma_schedule_path.empty()) {
+            dma_schedule.output.flush();
+            if (!dma_schedule.output || dma_schedule.count > 262144)
+                throw std::runtime_error("host DMA schedule failed or exceeded its record limit");
+        }
         if (!host_wram_path.empty()) {
             if (std::filesystem::exists(host_wram_path))
                 throw std::runtime_error("host WRAM output already exists");
