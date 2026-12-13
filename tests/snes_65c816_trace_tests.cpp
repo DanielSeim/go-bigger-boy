@@ -632,6 +632,34 @@ void test_compare_y_immediate() {
           "CPY #imm compares Y without modifying it");
 }
 
+void test_compare_y_absolute() {
+    const auto rom = program({
+        0x18, 0xFB,                   // Enter native mode.
+        0xC2, 0x30,                   // 16-bit accumulator and index.
+        0xA9, 0x42, 0x01,
+        0x8D, 0x00, 0x02,             // WRAM $0200 = $0142.
+        0xA0, 0x42, 0x00,
+        0xCC, 0x00, 0x02,             // CPY $0200 -> less than in 16 bits.
+        0xE2, 0x10,
+        0xCC, 0x00, 0x02,             // CPY $0200 -> equal in 8 bits.
+    });
+    gameboy::SnesApuBus apu;
+    sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+    for (unsigned instruction = 0; instruction < 9; ++instruction) {
+        const auto before = cpu.timing().clocks();
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "CPY absolute program executes");
+        if (instruction == 6)
+            check(cpu.registers().y == 0x42 && (cpu.registers().p & 0x83U) == 0x80 &&
+                      cpu.timing().clocks() - before == 40,
+                  "wide CPY tests both memory bytes and keeps Y unchanged");
+        if (instruction == 8)
+            check(cpu.registers().y == 0x42 && (cpu.registers().p & 0x83U) == 0x03 &&
+                      cpu.timing().clocks() - before == 32,
+                  "narrow CPY ignores the high byte and keeps Y unchanged");
+    }
+}
+
 void test_compare_absolute_indexed_x() {
     const auto rom = program({
         0xA2, 0x01,       // LDX #1
@@ -1384,6 +1412,7 @@ int main(int argc, char** argv) {
     test_icd_source_contract();
     test_branch_carry_set();
     test_compare_y_immediate();
+    test_compare_y_absolute();
     test_compare_absolute_indexed_x();
     test_compare_absolute_indexed_y();
     test_test_and_set_direct();
