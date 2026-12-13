@@ -59,6 +59,23 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('asset-extended', 'asset-extended-invalid'):
+        invalid = case.endswith('-invalid')
+        owned = bytearray(bank(echo=False))
+        events = bytes((0xE0, 40, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                        0xE7, 96, 16, 127, 0x98, 0xE0, 63, 0x99, 0x9A, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        directory = struct.pack('<HH', 0x3B00, 0x3B00)
+        last_directory = struct.pack('<HH', 0x3B09, 0x3B0A if invalid else 0x3B09)
+        instrument = bytes((17, 0x8F, 0x6F, 0x40, 0x06, 0))
+        last_instrument = bytes((31, 0x8E, 0xAF, 0x60, 0x06, 0))
+        sample = bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD,
+                        0xA3, 0x55, 0xFF, 0x55, 0xFF, 0x55, 0xFF, 0x55, 0xFF))
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),
+                                payload(((0x4B44, directory), (0x4D20, instrument),
+                                         (0x4B7C, last_directory), (0x4DAA, last_instrument),
+                                         (0x3B00, sample)))),
+                               ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case == 'effects-allocation':
         owned = bytearray(bank(echo=False))
         struct.pack_into('<8H', owned, 0x20, 0, 0, 0, 0, 0, 0, 0x2B60, 0)

@@ -591,8 +591,8 @@ instruction bound. The two positive song requests arrived at GB frames
 2472 and 2521. The source ROM, traces and PCM are local private evidence.
 
 The portable loader also accepts a cartridge-defined instrument at
-`$4C30 + 6 × instrument` (0–31) bound to a separate directory slot at
-`$4B00 + 4 × source` (2–15). An asset update supplies complete, distinct
+`$4C30 + 6 × instrument` (0–63) bound to a separate directory slot at
+`$4B00 + 4 × source` (2–31). An asset update supplies complete, distinct
 descriptors and directory entries with contiguous BRR data starting at
 `$3B00`. The SNES host sends the directory and instrument coverage masks
 through IPL. The SPC validates every uploaded BRR chain and checks each
@@ -626,10 +626,26 @@ prior loader stays quiet on the valid packed score. The GBB host CPU
 also implements absolute `CPY` for the span iteration, with width, flags
 and bus clocks tested independently.
 
+The expanded witness starts with instrument 40 and source 17, then changes
+to instrument 63 and source 31. Both original programs give pitches
+`1602,1698,1800` and sample and envelope values `11 8F 6F 40`, followed by
+`1F 8E AF 60` at each later onset. The expanded masks preserve each index
+independently. The SPC keeps the high byte of the six-byte descriptor
+offset, and the portable driver's own effects occupy separate DSP directory
+slots 32–35. A second witness points the final sample's loop one byte past
+its block header and checks that no part of the score plays.
+
+GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
+trace the host mask updates. The CPU test checks the two accumulator widths
+and bus clocks with and without a page crossing. A first version left
+uncleared catalog bytes that GBB's zero-filled SNES WRAM concealed. bsnes
+exposed the nonzero bytes before playback. Clearing the entire mask before
+processing a list restores both the new and existing asset cases.
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/asset-packed-dev \
-  build-sgb-portable/asset-packed-dsp --asset-redirect
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/native-asset-extended-v6 \
+  build-sgb-portable/asset-regressions --asset-redirect
 ```
 
 The portable loader accepts uploaded song IDs 1–15. The SPC reads the

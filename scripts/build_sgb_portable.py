@@ -164,7 +164,8 @@ def build(tools):
                         'mix-slide-global', 'mix-slide-pan-zero', 'mix-slide-paired',
                         'inherit-solo', 'inherit-paired',
                         'asset-redirect', 'asset-redirect-invalid', 'asset-pair', 'asset-pair-invalid',
-                        'asset-packed', 'asset-packed-invalid', 'vibrato-paired', 'vibrato-paired-steady'):
+                        'asset-packed', 'asset-packed-invalid', 'asset-extended', 'asset-extended-invalid',
+                        'vibrato-paired', 'vibrato-paired-steady'):
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         for voice in range(8):
             variant = f'voice-{voice}'

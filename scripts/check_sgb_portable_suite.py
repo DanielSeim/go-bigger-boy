@@ -34,7 +34,8 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'ca
          'mix-slide-pan', 'mix-slide-voice', 'mix-slide-global', 'mix-slide-pan-zero',
          'mix-slide-paired',
          'inherit-solo', 'inherit-paired', 'asset-redirect', 'asset-redirect-invalid',
-         'asset-pair', 'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid')
+         'asset-pair', 'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid',
+         'asset-extended', 'asset-extended-invalid')
 MUSIC += tuple(f'voice-{voice}' for voice in range(8))
 
 

@@ -96,14 +96,16 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
-def verify_asset_redirect(events, trace, *, second_source=None):
+def verify_asset_redirect(events, trace, *, second_source=None, extended=False):
     reference = [{2: pitch} for pitch in (1602, 1698, 1800)]
-    source_4 = [4, 0x8F, 0x6F, 0x40]
-    expected_setups = [[source_4]] * len(reference)
+    primary = [17 if extended else 4, 0x8F, 0x6F, 0x40]
+    expected_setups = [[primary]] * len(reference)
+    if extended:
+        expected_setups[1:] = [[[31, 0x8E, 0xAF, 0x60]]] * 2
     if second_source is not None:
         other = [second_source, 0x8E, 0xAF, 0x60]
         reference = [{2: 1602, 3: 534}, {2: 566, 3: 1698}, {2: 600, 3: 1800}]
-        expected_setups = [[source_4, other], [other, source_4], [other, source_4]]
+        expected_setups = [[primary, other], [other, primary], [other, primary]]
     if [voices for _, _, voices in events] != reference:
         raise ValueError(f'wrong pitches for uploaded samples: {events}')
     registers, setups = {}, []
@@ -499,7 +501,8 @@ def main():
     elif args.asset_redirect:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('asset-redirect', 'asset-redirect-invalid', 'asset-pair',
-                                  'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid')]
+                                  'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid',
+                                  'asset-extended', 'asset-extended-invalid')]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]
@@ -602,7 +605,8 @@ def main():
                     second_source = {'uploaded-music-asset-pair.gb': 14,
                                      'uploaded-music-asset-packed.gb': 5}.get(cartridge)
                     report[name].update(verify_asset_redirect(
-                        events, output, second_source=second_source))
+                        events, output, second_source=second_source,
+                        extended=cartridge == 'uploaded-music-asset-extended.gb'))
                 else:
                     verify(events)
             except ValueError as error:

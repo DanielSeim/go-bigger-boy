@@ -22,7 +22,7 @@ vendor_validate_source:
 vendor_next_source:
     inc $51
     mov a, $51
-    cmp a, #$10
+    cmp a, #$20
     bne vendor_validate_source
     mov $52, #$00
 vendor_validate_instrument:
@@ -41,7 +41,7 @@ vendor_validate_instrument:
 vendor_next_instrument:
     inc $52
     mov a, $52
-    cmp a, #$20
+    cmp a, #$40
     bne vendor_validate_instrument
     mov $54, #$01
     ret
@@ -59,19 +59,11 @@ vendor_source_available:
     mov a, $51
     cmp a, #$02
     bcc vendor_asset_unmatched
-    cmp a, #$10
+    cmp a, #$20
     bcs vendor_asset_unmatched
-    and a, #$07
-    .byte $5d
-    mov a, vendor_voice_bits+x
     mov $53, a
-    mov a, $51
-    and a, #$08
-    beq vendor_source_low
-    mov a, $0517
-    bra vendor_compare_mask
-vendor_source_low:
-    mov a, $0516
+    call vendor_asset_bit
+    mov a, $0516+x
 vendor_compare_mask:
     and a, $53
     beq vendor_asset_unmatched
@@ -86,10 +78,14 @@ vendor_is_uploaded_instrument:
     jmp vendor_read_instrument
 vendor_instrument_available:
     mov $53, a
-    cmp a, #$20
+    cmp a, #$40
     bcs vendor_asset_unmatched
     mov a, $0512
     beq vendor_asset_unmatched
+    call vendor_asset_bit
+    mov a, $051A+x
+    bra vendor_compare_mask
+vendor_asset_bit:
     mov a, $53
     and a, #$07
     .byte $5d
@@ -99,11 +95,9 @@ vendor_instrument_available:
     lsr a
     lsr a
     lsr a
-    .byte $5d
-    mov a, $0518+x
+    .byte $5d,$ae           ; MOV X,A / POP A
     mov $53, a
-    .byte $ae                ; POP A
-    bra vendor_compare_mask
+    ret
 vendor_asset_unmatched:
     clrc
     ret
@@ -111,6 +105,9 @@ vendor_asset_unmatched:
 vendor_read_instrument:
     .byte $8d,$06,$cf,$5d    ; MOV Y,#6 / MUL YA / MOV X,A
     mov $55, a               ; Byte offset within the descriptor table
+    .byte $dd                 ; MOV A,Y. A product above 255 uses the high table.
+    mov $50, a
+    bne vendor_read_high_instrument
     mov a, $4C30+x
     mov $59, a
     mov a, $4C34+x
@@ -118,4 +115,13 @@ vendor_read_instrument:
     mov a, $4C35+x
     mov $56, a
     .byte $80                ; SETC
+    ret
+vendor_read_high_instrument:
+    mov a, $4D30+x
+    mov $59, a
+    mov a, $4D34+x
+    mov $57, a
+    mov a, $4D35+x
+    mov $56, a
+    .byte $80
     ret

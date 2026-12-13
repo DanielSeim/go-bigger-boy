@@ -89,7 +89,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $f4, #$00\nvendor_poll:\n',
                          '    mov $f4, #$00\n    call vendor_init_effect_dsp\nvendor_poll:\n')
         source = replace(source, '.org $0700\n',
-                         '.org $0640\n.byte $20,$07,$20,$07,$29,$07,$29,$07,'
+                         '.org $0680\n.byte $20,$07,$20,$07,$29,$07,$29,$07,'
                          '$32,$07,$32,$07,$3b,$07,$3b,$07\n.org $0700\n')
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
@@ -118,9 +118,13 @@ def build_payload(*, selection_wait=False, portable=False):
                 table = re.search(rf'^{channel}_{suffix}:\n((?:    \.byte [^\n]+\n)+)', presets, re.M)[1]
                 values = [int(value, 16) for value in re.findall(r'\$([0-9a-f]{2})', table, re.I)][6:]
                 if suffix == 'samples':
-                    values = [value + 0x10 for value in values]
+                    values = [value + 0x20 for value in values]
                 label = f'vendor_effect_{channel}_{name}'
                 row = re.search(rf'^{label}:\n    \.byte [^\n]+\n', source, re.M)[0]
+                if suffix == 'samples':
+                    row_after = re.sub(r'\$1([0-3])', r'$2\1', row)
+                    source = replace(source, row, row_after)
+                    row = row_after
                 source = replace(source, row, row +
                                  '.byte ' + ','.join(f'${value:02x}' for value in values) + '\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $90, #$00\n')
@@ -210,8 +214,11 @@ def build_payload(*, selection_wait=False, portable=False):
         body = replace(body, '    mov $f3, #$02\n    mov a, #$25\n',
                        '    mov a, $59\n    mov $f3, a\n    mov a, #$25\n')
         for old, address in (('4c3d', '4c31'), ('4c3e', '4c32'), ('4c3f', '4c33')):
+            high_address = f'{int(address, 16) + 256:04x}'
             body = replace(body, f'    mov a, ${old}\n',
-                           f'    mov x, $55\n    mov a, ${address}+x\n')
+                           f'    mov x, $55\n    mov a, $50\n    bne local_high_{address}\n'
+                           f'    mov a, ${address}+x\n    bra local_env_{address}\n'
+                           f'local_high_{address}:\n    mov a, ${high_address}+x\nlocal_env_{address}:\n')
         body = replace(body, '    and a, #$7f\n    mov $4c, a\n',
                        '    call vendor_play_pitch_index\n    mov $4c, a\n')
         body = replace(body, 'vendor_tuning_ready:\n    call vendor_tuned_pitch\n',

@@ -16,10 +16,12 @@ inspect_vendor_list:
     ldx #$3B00
     stx vendor_sample_cursor
     stz vendor_asset_flags
+    ldx #11
+clear_vendor_catalog:
+    stz vendor_descriptor+6,x
+    dex
+    bpl clear_vendor_catalog
     ldx #0
-    stx vendor_descriptor+6
-    stx vendor_descriptor+8
-    stx vendor_descriptor+10
 vendor_inspect_block:
     jsr read_sound_header
     ldy sound_block_length
@@ -77,7 +79,7 @@ vendor_directory:
     lda sound_block_target
     bit #3                     ; Entry and length must be word-pair aligned.
     bne ordinary_vendor_block
-    and #$003F
+    and #$007F
     lsr a
     lsr a
     tay                       ; First entry
@@ -89,15 +91,17 @@ vendor_directory:
     sty vendor_metadata_end
     clc
     adc vendor_metadata_end
-    cmp #17
+    cmp #33
     bcs ordinary_vendor_block
     sta vendor_metadata_end
 vendor_directory_entries:
-    jsr vendor_index_bit
-    bit vendor_descriptor+6
-    bne ordinary_sound_list
-    ora vendor_descriptor+6
-    sta vendor_descriptor+6
+    phx
+    jsr vendor_catalog_index
+    bit vendor_descriptor+6,x
+    bne reject_vendor_catalog
+    ora vendor_descriptor+6,x
+    sta vendor_descriptor+6,x
+    plx
     iny
     cpy vendor_metadata_end
     bcc vendor_directory_entries
@@ -107,7 +111,7 @@ vendor_instrument:
     lda sound_block_target
     clc
     adc sound_block_length
-    cmp #$4CF1
+    cmp #$4DB1
     bcs ordinary_sound_list
     sec
     sbc #$4C30
@@ -120,20 +124,13 @@ vendor_instrument:
     jsr vendor_divide_six
     bcc ordinary_sound_list
 vendor_instrument_entries:
-    jsr vendor_index_bit
-    cpy #16
-    bcc vendor_instrument_low
-    bit vendor_descriptor+10
-    bne ordinary_sound_list
-    ora vendor_descriptor+10
-    sta vendor_descriptor+10
-    bra vendor_instrument_next
-vendor_instrument_low:
-    bit vendor_descriptor+8
-    bne ordinary_sound_list
-    ora vendor_descriptor+8
-    sta vendor_descriptor+8
-vendor_instrument_next:
+    phx
+    jsr vendor_catalog_index
+    bit vendor_descriptor+10,x
+    bne reject_vendor_catalog
+    ora vendor_descriptor+10,x
+    sta vendor_descriptor+10,x
+    plx
     iny
     cpy vendor_metadata_end
     bcc vendor_instrument_entries
@@ -159,16 +156,19 @@ ordinary_sound_list:
     .a8
     sec
     rts
+reject_vendor_catalog:
+    plx
+    bra ordinary_sound_list
 
 .a16
 classify_vendor_metadata:
     cmp #$4B08
     bcc ordinary_sound_list
-    cmp #$4B40
+    cmp #$4B80
     bcc vendor_directory_allowed
     cmp #$4C30
     bcc ordinary_sound_list
-    cmp #$4CF0
+    cmp #$4DB0
     bcs ordinary_sound_list
     jmp vendor_instrument
 vendor_directory_allowed:
@@ -189,7 +189,13 @@ vendor_divide_six:
 @unaligned:
     rts
 
-vendor_index_bit:
+vendor_catalog_index:
+    tya
+    .repeat 3
+        lsr a
+    .endrepeat
+    and #$FFFE
+    tax
     phy
     tya
     and #15
@@ -223,12 +229,24 @@ require_prior_vendor_bank:
     ldy vendor_sample_end
     lda vendor_asset_flags
     bne qualify_vendor_assets
-    ldx vendor_source_mask
-    stx vendor_descriptor+6
-    ldx vendor_instrument_mask
-    stx vendor_descriptor+8
-    ldx vendor_instrument_mask+2
-    stx vendor_descriptor+10
+    ldx #2
+    rep #$20
+    .a16
+restore_vendor_sources:
+    lda vendor_source_mask,x
+    sta vendor_descriptor+6,x
+    dex
+    dex
+    bpl restore_vendor_sources
+    ldx #6
+restore_vendor_instruments:
+    lda vendor_instrument_mask,x
+    sta vendor_descriptor+10,x
+    dex
+    dex
+    bpl restore_vendor_instruments
+    sep #$20
+    .a8
 qualify_vendor_assets:
     lda vendor_asset_flags
     beq vendor_extents_ready
@@ -309,13 +327,13 @@ upload_vendor_descriptor:
     jsr wait_audio_echo
     bcc vendor_transfer_failed
     inx
-    cpx #12
+    cpx #18
     bne upload_vendor_descriptor
     stz APU1
     stz APU2
     lda #4
     sta APU3
-    lda #13
+    lda #19
     sta APU0
     jsr wait_audio_echo
     bcc vendor_transfer_failed
@@ -323,12 +341,24 @@ upload_vendor_descriptor:
     stx vendor_bank_end
     ldx vendor_descriptor+3
     stx vendor_sample_end
-    ldx vendor_descriptor+6
-    stx vendor_source_mask
-    ldx vendor_descriptor+8
-    stx vendor_instrument_mask
-    ldx vendor_descriptor+10
-    stx vendor_instrument_mask+2
+    ldx #2
+    rep #$20
+    .a16
+save_vendor_sources:
+    lda vendor_descriptor+6,x
+    sta vendor_source_mask,x
+    dex
+    dex
+    bpl save_vendor_sources
+    ldx #6
+save_vendor_instruments:
+    lda vendor_descriptor+10,x
+    sta vendor_instrument_mask,x
+    dex
+    dex
+    bpl save_vendor_instruments
+    sep #$20
+    .a8
     sec
     rts
 start_vendor_block:
