@@ -355,7 +355,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x0D: case 0x2D: case 0x4D: case 0x8D: case 0x9C: case 0xAD: case 0xCD:
     case 0x2C: case 0x6D: case 0xED:
         return 4 + m;
-    case 0x19: case 0x1D: case 0x3C: case 0x79: case 0x7D:
+    case 0x19: case 0x1D: case 0x39: case 0x3C: case 0x3D: case 0x79: case 0x7D:
     case 0xB9: case 0xBD: case 0xD9: case 0xDD:
         return 4 + m + (indexed_extra_ ? 1U : 0U);
     case 0xBC: case 0xBE: return 4 + x + (indexed_extra_ ? 1U : 0U);
@@ -1028,6 +1028,34 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
             set_nz8(static_cast<std::uint8_t>(r_.a));
         } else {
             r_.a &= read16(r_.db, address);
+            set_nz16(r_.a);
+        }
+        break;
+    }
+    case 0x39: case 0x3D: { // AND abs,Y / abs,X
+        const auto base = fetch16();
+        const auto index = opcode == 0x39 ? r_.y : r_.x;
+        const auto address = (static_cast<std::uint32_t>(r_.db) << 16U) + base + index;
+        indexed_extra_ = !index8 || ((base ^ address) & 0xFF00U) != 0;
+        if (indexed_extra_) {
+            // The address calculation cycle has neither VPA nor VDA
+            // asserted. Advance the clock before the actual operand read.
+            timing_.cpu_cycle(6);
+            ++bus_accesses_;
+            ++cpu_cycles_;
+            update_irq();
+            synchronize_apu();
+        }
+        const auto low = read8(static_cast<std::uint8_t>(address >> 16U),
+                               static_cast<std::uint16_t>(address));
+        if (memory8) {
+            r_.a &= 0xFF00U | low;
+            set_nz8(static_cast<std::uint8_t>(r_.a));
+        } else {
+            const auto next = address + 1U;
+            const auto high = read8(static_cast<std::uint8_t>(next >> 16U),
+                                    static_cast<std::uint16_t>(next));
+            r_.a &= static_cast<std::uint16_t>(low | (high << 8U));
             set_nz16(r_.a);
         }
         break;

@@ -4809,6 +4809,20 @@ out of 179. All eighteen rows agree in every observation.
 Mesen 2.1.1 also passes startup, cold viewport, button and release
 checkpoints for both NTSC images.
 
+GBB's bounded 65C816 host initially stopped at `$39` while testing the
+drawing journal, then `$3D` when reserving detailed character slots.
+It now executes `AND abs,Y` and `AND abs,X`, including the extra cycle
+before the operand read for 16-bit indices or a page crossing. The
+indexed address carries across the data-bank boundary. The native
+contract covers both index and accumulator widths, preserved carry,
+and the 16-bit read straddling a bank boundary. The same firmware and
+pad script now reach the 2.4-million-instruction bound on both boards
+and leave the expected `21` byte for adjacent green and red marks.
+The focused native opcode contract passes with ASan and UBSan, with
+leak detection disabled.
+[W65C816 instruction and bus timing](https://downloads.reactivemicro.com/Apple%20II%20Items/Hardware/65816_16bit_Card_for_IIe/65816%2016bit%20Card%20-%20Software%20Developer%27s%20Guide.pdf#page=22) ·
+[Absolute indexed bank crossing](https://apprize.best/programming/65816/20.html).
+
 ```sh
 suite=build-sgb-portable/paint-detail-v3-ntsc
 python3 scripts/build_sgb_portable.py "$suite"

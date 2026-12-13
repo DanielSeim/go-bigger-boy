@@ -755,6 +755,57 @@ void test_compare_absolute_indexed_y() {
           "CMP abs,Y compares indexed data and preserves A");
 }
 
+void test_and_absolute_indexed(bool use_y) {
+    // Bank $7E deliberately contains a different word at the wrapped
+    // address from bank $7F. Exercise both effective-address carries.
+    for (bool wide : {false, true}) for (bool wide_index : {false, true})
+        for (const std::uint16_t base : {0x10FE, 0x10FF, 0xFFFE, 0xFFFF}) {
+            std::vector<std::uint8_t> code{
+                0x18, 0xFB, 0xC2, 0x20, // Native, 16-bit A.
+                0xA9, 0x00, 0x00,
+                0x8F, 0x00, 0x00, 0x7E, // Decoy for incorrectly wrapped addresses.
+                0xA9, 0x80, 0x80,
+                0x8F, 0xFF, 0x10, 0x7E,
+                0x8F, 0x00, 0x11, 0x7E,
+                0x8F, 0x00, 0x00, 0x7F,
+                0xA9, 0x00, 0x80,
+                0x8F, 0xFE, 0xFF, 0x7E, // Low byte at 7E:FFFF, high at 7F:0000.
+                0xE2, 0x20, 0xA9, 0x7E, 0x48, 0xAB}; // Set data bank $7E.
+            if (wide_index) code.insert(code.end(), {0xC2, 0x10});
+            code.insert(code.end(), {static_cast<std::uint8_t>(use_y ? 0xA0 : 0xA2), 0x01});
+            if (wide_index) code.push_back(0);
+            code.insert(code.end(), {0xC2, 0x20, 0xA9, 0xFF, 0xFF, 0x38});
+            if (!wide) code.insert(code.end(), {0xE2, 0x20});
+            const auto and_pc = 0x8104 + code.size();
+            code.insert(code.end(), {static_cast<std::uint8_t>(use_y ? 0x39 : 0x3D),
+                                     static_cast<std::uint8_t>(base),
+                                     static_cast<std::uint8_t>(base >> 8)});
+            const auto rom = program(code);
+            gameboy::SnesApuBus apu;
+            sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+            while (cpu.registers().pc < and_pc) {
+                if (cpu.step().error != sgb_test::Snes65c816TraceCpu::Error::none) {
+                    check(false, "absolute indexed AND test setup executes");
+                    break;
+                }
+            }
+            const auto start = cpu.timing().clocks();
+            const auto horizontal = cpu.timing().horizontal_clock();
+            if (cpu.step().error != sgb_test::Snes65c816TraceCpu::Error::none) {
+                check(false, "absolute indexed AND is implemented");
+                continue;
+            }
+            check(cpu.registers().a == (wide ? 0x8080 : 0xFF80) &&
+                      (cpu.registers().p & 0x83U) == 0x81U && cpu.registers().db == 0x7e,
+                  "absolute indexed AND reads the indexed word and preserves carry and data bank");
+            const auto bus_clocks = (wide ? 40U : 32U) +
+                ((base & 0xffU) == 0xffU || wide_index ? 6U : 0U);
+            const auto refresh = horizontal <= 538 && horizontal + bus_clocks > 538 ? 40U : 0U;
+            check(cpu.timing().clocks() - start == bus_clocks + refresh,
+                  "absolute indexed AND charges operand width and index or page-cross timing");
+        }
+}
+
 void test_test_and_set_direct() {
     const auto rom = program({
         0xA9, 0x80, // LDA #$80
@@ -1632,6 +1683,8 @@ int main(int argc, char** argv) {
     test_compare_index_absolute(true);
     test_compare_absolute_indexed_x();
     test_compare_absolute_indexed_y();
+    test_and_absolute_indexed(true);
+    test_and_absolute_indexed(false);
     test_test_and_set_direct();
     test_indexed_indirect_jump();
     test_ppu_counter_latch();
