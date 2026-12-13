@@ -140,17 +140,11 @@ local_boundary_echo_done:
     ret
 
 .org $28E8
-vendor_disable_or_defer_echo:
-    mov a, $C1
-    beq local_disable_echo_now
-    mov $C3, #$02
-    ret
-local_disable_echo_now:
-    jmp vendor_apply_echo_off
-
 vendor_publish_boundary_echo_action:
     mov $C3, #$00
     cmp a, #$02
-    beq local_disable_echo_now
+    beq local_boundary_returns_muted
     call vendor_request_echo_enable
     jmp vendor_publish_echo_send
+local_boundary_returns_muted:
+    jmp vendor_mute_boundary_echo

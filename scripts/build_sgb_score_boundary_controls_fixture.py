@@ -24,10 +24,15 @@ ECHO_ORDERS = {
     'echo-send-disable-split': ((0xF5, 0x04, 0x20, 0x30), (0xF6,)),
     'echo-disable-send-split': ((0xF6,), (0xF5, 0x04, 0x20, 0x30)),
 }
-CASES = tuple(f'{control}-{position}' for control in CONTROLS for position in POSITIONS) + tuple(ECHO_ORDERS)
+ECHO_ORDER_SETTLED = 'echo-send-disable-split-settled'
+ECHO_DISABLE_SETTLED = 'echo-disable-before-settled'
+CASES = (tuple(f'{control}-{position}' for control in CONTROLS for position in POSITIONS)
+         + tuple(ECHO_ORDERS) + (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED))
 
 
 def build(case):
+    settled = case in (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED)
+    case = case.removesuffix('-settled') if settled else case
     control, _, position = case.rpartition('-')
     echo_order = ECHO_ORDERS.get(case)
     if echo_order is None and (control not in CONTROLS or position not in POSITIONS):
@@ -54,4 +59,5 @@ def build(case):
         stream = bytes((*prefix, *ring, 16, 127, 0x98, 0x99, *tail, *peer, 0))
         data[offset:offset + len(stream)] = stream
     payload = struct.pack('<HH', len(data), 0x2B00) + data + struct.pack('<HH', 0, 0x0400)
-    return build_cartridge(payload + bytes(4096 - len(payload)), (1,))
+    return build_cartridge(payload + bytes(4096 - len(payload)), (1,),
+                           wait_frames=96 if settled else 16)

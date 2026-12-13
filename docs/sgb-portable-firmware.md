@@ -2947,19 +2947,27 @@ the returns change to `20/30`. In the `F6`-last SGB2 trace the
 returns reappear at +1,454 and +1,504 with writes still inhibited.
 The split-voice case at the nominal 1,024,000 Hz also restores them,
 at +9,422 and +9,472.
-The same values stay zero in the SGB1 trace through that interval.
-The cause and whether this difference persists with other scores
-and oscillator settings remain open.
+The short-wait SGB1 trace still ramps master gain from `2A` at that
+key-on and holds the returns at zero during the same interval. With
+the score data held constant and the wait before SOUND increased from
+16 to 96 GB frames, both boards restore returns while keeping writes
+inhibited. A disable-only control with the same wait restores the prior
+levels `20/E8`, whereas the send-then-disable case restores the new
+levels `20/30`. These measurements distinguish the temporary DSP
+zero from the saved mixer levels and rule out a board-only difference.
+The exact startup-state transition still requires an independent trace.
 
 The previous replacement published the send last in all four cases.
 The portable player now determines the last pending send or disable in
 voice order, using each voice's command order when it has both. It
 commits the final state after key-on while preserving the newest send
 mask. Delayed ring reconfiguration still inhibits writes until the old
-ring has drained. The portable check covers the initial boundary writes
-and keeps the returns at zero for `F6`-last. It leaves the later SGB2
-return updates and the ordering of simultaneous resize and
-interpolation commands open.
+ring has drained. The `boundary-echo-order-v2` build qualified the
+initial writes and held the returns at zero for `F6`-last. Its successor
+keeps the desired return levels and briefly clears only the DSP outputs.
+The existing mixer timer restores the levels at the next refresh without
+releasing write inhibit. Startup-fade behavior and the ordering of
+simultaneous resize and interpolation commands remain open.
 
 The `boundary-echo-order-v2` builds reproduce the manifest SHA-256
 `50adeb598ebc86a2f0d0d74c29ce079bfe37958850164b28b94bc1ed27e0d12d`.
@@ -2969,6 +2977,27 @@ cases on the SGB1 control build.
 bsnes v115 also plays a representative score of each order on both
 boards and completes the six-frame upload, streamed samples and
 extended sample catalog witnesses on both.
+
+The settled controls retain the eight notes, the write-inhibit edge,
+the applicable send mask, the zero-return pulse and the later refresh
+before the next note. The observed refresh timing varies with the
+original's service phase.
+
+| Settled control | Original SGB1 return writes after KON | Original SGB2 return writes after KON |
+| --- | ---: | ---: |
+| Disable only | +2,269 / +2,319 SPC cycles | +5,657 / +5,707 SPC cycles |
+| Send then disable | +1,454 / +1,504 SPC cycles | +5,282 / +5,332 SPC cycles |
+
+Both replacement profiles inhibit writes at +129, zero the returns at
++162/+172 and restore them at +870/+910 in the settled witnesses. The
+previous binaries keep both returns zero. The same four settled tests
+play to completion in bsnes v115, as do the six-frame score and rapid
+11 KiB sample controls on both boards. GBB passes all 52 boundary cases,
+10 shared echo controls and six solo echo-slide controls. The previous
+firmware fails all four settled checks with the same cartridges and
+observation bound. Two `echo-return-refresh-v1`
+builds reproduce manifest SHA-256
+`32dc5bfffb3ea917467756fb63b75b0c8dcb49cc9b8022a75da5add360e46c58`.
 
 ```sh
 suite=build-sgb-portable/boundary-echo-order-v2

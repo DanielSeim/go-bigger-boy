@@ -469,7 +469,8 @@ local_pitch_slide_tick_done:
         source += '\n.org $2984\n' + fade_live
         source += '\n.org $2998\n' + count_note
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
-        echo_code = (effects / 'vendor_echo_config.asm').read_text()
+        echo_code, echo_boundary = (effects / 'vendor_echo_config.asm').read_text().split('\n.org $0610\n', 1)
+        source = replace(source, '.org $0680\n', '.org $0610\n' + echo_boundary + '\n.org $0680\n')
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.
         echo_address = 0x5000

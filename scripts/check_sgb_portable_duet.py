@@ -284,6 +284,8 @@ def verify_pattern_final(events, trace, *, note):
 
 
 def verify_boundary_control(events, trace, case):
+    settled = case.endswith('-settled')
+    case = case.removesuffix('-settled')
     control, _, position = case.rpartition('-')
     applies = position in ('before', 'ending')
     expected = [(mask, {v: pitch for v in (2, 3) if mask & (1 << v)})
@@ -318,16 +320,18 @@ def verify_boundary_control(events, trace, case):
                               for voice in (2, 3) if value & (1 << voice)})
     if case in ECHO_ORDERS:
         before = {address: value for clock, address, value in echo_state if clock <= 0}
-        transition = [(clock, address, value) for clock, address, value in echo_state
-                      if 0 < clock <= 4096]
-        after = before | {address: value for _, address, value in transition}
         disable = case.startswith('echo-send-disable')
+        transition = [(clock, address, value) for clock, address, value in echo_state
+                      if 0 < clock <= (16000 if disable else 4096)]
+        after = before | {address: value for _, address, value in transition}
         addresses = (0x4D, 0x6C, 0x2C, 0x3C, 0x7D)
         expected_before = (0x0C, 0x00, 0x20, 0xE8, 1)
-        expected_after = (4, 0x20, 0, 0, 1) if disable else (4, 0, 0x20, 0x30, 1)
+        expected_after = (4, 0x20 if disable else 0, 0x20, 0x30, 1)
         if (tuple(before.get(address) for address in addresses) != expected_before
                 or tuple(after.get(address) for address in addresses) != expected_after):
             raise ValueError(f'wrong echo command order at the first track end: {before}, {transition}')
+        if disable:
+            verify_boundary_returns(transition, 0x20, 0x30)
         return {'echo_transition': transition}
     if control in ('echo-disable', 'echo-resize'):
         transition = [(clock, address, value) for clock, address, value in echo_state
@@ -341,6 +345,8 @@ def verify_boundary_control(events, trace, case):
                     not {0x2C, 0x3C} <= {address for clock, address, value in transition
                                          if clock >= edges[0] and value == 0}):
                 raise ValueError(f'echo disable did not clear the returns after KON: {transition}')
+            if settled:
+                verify_boundary_returns(transition, 0x20, 0xE8)
         if applies and control == 'echo-resize':
             if (edges[0] >= 0 or not any(clock < edges[0] and address == 0x6C and value & 0x20
                                         for clock, address, value in transition)):
@@ -362,6 +368,21 @@ def verify_boundary_control(events, trace, case):
             if not applies and pair != initial:
                 raise ValueError(f'clipped or absent gain changed the mix: {gains}')
     return {'gains': gains}
+
+
+def verify_boundary_returns(transition, left, right):
+    inhibit = [clock for clock, address, value in transition if address == 0x6C and value & 0x20]
+    if not inhibit or not 0 < inhibit[0] <= 4096:
+        raise ValueError(f'echo writes were not inhibited after KON: {transition}')
+    if any(address == 0x6C and not value & 0x20 and inhibit[0] < clock <= 16000
+           for clock, address, value in transition):
+        raise ValueError(f'return refresh re-enabled echo writes: {transition}')
+    for register, level in ((0x2C, left), (0x3C, right)):
+        writes = [(clock, value) for clock, address, value in transition if address == register
+                  and inhibit[0] < clock <= 16000]
+        if (len(writes) < 2 or writes[0][1] != 0 or writes[0][0] > 4096
+                or writes[-1][1] != level):
+            raise ValueError(f'echo disable lost the zero pulse or return level: {transition}')
 
 
 def verify_pitch_controls(events, case):
@@ -1471,7 +1492,11 @@ def main():
             name = f'{model}-{rom.stem.removeprefix("uploaded-music-")}'
             output = args.output / f'{name}.csv'
             full = cartridge.endswith('-capacity-full.gb')
-            instruction_limit = '6100000' if full else steps
+            instruction_limit = steps
+            if full:
+                instruction_limit = '6100000'
+            elif cartridge.endswith('-settled.gb'):
+                instruction_limit = '3300000'
             ram = args.output / f'{name}.ram'
             command = [str(args.trace), str(program), str(firmware / 'spc700.rom'),
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),

@@ -240,7 +240,7 @@ local_echo_enable_done:
 
 vendor_tick_echo_ring:
     mov a, $4F80
-    beq local_echo_enable_done
+    beq vendor_restore_boundary_returns
     .byte $9c,$c5,$80,$4f     ; DEC A / MOV !$4F80,A
     bne local_echo_enable_done
     mov a, $4F82
@@ -256,7 +256,7 @@ local_echo_return_levels:
 
 vendor_reset_echo_runtime:
     mov a, #$00
-    .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f
+    .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f
     ret
 
 vendor_reset_echo_queue:
@@ -274,3 +274,43 @@ vendor_echo_volume_if_ready:
     jmp vendor_echo_volume
 local_echo_volume_held:
     ret
+
+; A departing F6 inhibits writes and momentarily clears the DSP returns.
+; Keep the logical return levels for the next mixer refresh.
+.org $0610
+vendor_disable_or_defer_echo:
+    mov a, $C1
+    beq local_disable_echo_now
+    mov $C3, #$02
+    ret
+local_disable_echo_now:
+    jmp vendor_apply_echo_off
+
+vendor_mute_boundary_echo:
+    mov a, $3d
+    beq local_echo_mute_done
+    mov a, #$00
+    .byte $c5,$82,$4f
+    mov $f2, #$6C
+    mov a, #$20
+    call vendor_write_flg
+    mov a, $4F80
+    bne local_echo_mute_done
+    mov $f2, #$4D
+    mov a, $37
+    mov $f3, a
+    mov $f2, #$2C
+    mov $f3, #$00
+    mov $f2, #$3C
+    mov $f3, #$00
+    mov a, #$01
+    .byte $c5,$84,$4f
+local_echo_mute_done:
+    ret
+
+vendor_restore_boundary_returns:
+    mov a, $4F84
+    beq local_echo_mute_done
+    mov a, #$00
+    .byte $c5,$84,$4f
+    jmp vendor_echo_volume
