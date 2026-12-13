@@ -273,41 +273,102 @@ store_paint_color:
     rts
 paint_target_ready:
     jsr calculate_paint_position
-    lda f:PAINT_CELLS,x
-    sta paint_previous_cell
+    jsr read_paint_cell
     lda paint_erase_mode
     beq paint_apply_to_canvas
     jmp mark_paint_erase
 paint_apply_to_canvas:
+    lda paint_target_color
+    jsr repeat_paint_color
+    ldy #15
     lda paint_fine
-    beq paint_full_cell
+    beq paint_set_quadrants
     jsr calculate_paint_quadrant
-    lda paint_target_color
-    beq erase_paint_quadrant
-    lda paint_previous_cell
-    and #$F0
-    ora paint_quadrant_mask,y
-    ora paint_target_color
-    bra record_paint_change
-erase_paint_quadrant:
-    lda paint_quadrant_mask,y
-    eor #$FF
-    and paint_previous_cell
-    bit #$F0
-    bne record_paint_change
-    lda #0
-    bra record_paint_change
-paint_full_cell:
-    lda paint_target_color
-    beq record_paint_change
-    ora #$F0
+    lda paint_erase_masks,y
+    jsr paint_nibble_index
+paint_set_quadrants:
+    jsr paint_select_quadrants
 record_paint_change:
-    cmp paint_previous_cell
+    rep #$20
+    .a16
+    lda paint_cell_value
+    cmp paint_cell_pixels
     beq paint_change_done
+    sep #$20
+    .a8
     jsr remember_paint_cell
-    sta f:PAINT_CELLS,x
+    jsr write_paint_cell
     jmp mark_dirty_paint_tile
 paint_change_done:
+    sep #$20
+    .a8
+    rts
+
+read_paint_cell:
+    rep #$20
+    .a16
+    phx
+    txa
+    asl a
+    tax
+    lda f:PAINT_CELLS,x
+    sta paint_cell_pixels
+    plx
+    sep #$20
+    .a8
+    rts
+
+write_paint_cell:
+    rep #$20
+    .a16
+    phx
+    txa
+    asl a
+    tax
+    lda paint_cell_value
+    sta f:PAINT_CELLS,x
+    plx
+    sep #$20
+    .a8
+    rts
+
+; Fill each nibble with A's color before selecting the edited quadrants.
+repeat_paint_color:
+    sta paint_render_color
+    .repeat 4
+        asl a
+    .endrepeat
+    ora paint_render_color
+    sta paint_cell_value
+    sta paint_cell_value+1
+    rts
+
+; Y is a mask of the four quadrants, with one bit per edited quadrant.
+paint_select_quadrants:
+    rep #$20
+    .a16
+    tya
+    asl a
+    tay
+    lda paint_change_masks,y
+    and paint_cell_value
+    sta paint_cell_value
+    lda paint_change_masks,y
+    eor #$FFFF
+    and paint_cell_pixels
+    ora paint_cell_value
+    sta paint_cell_value
+    sep #$20
+    .a8
+    rts
+
+paint_nibble_index:
+    rep #$20
+    .a16
+    and #$000F
+    tay
+    sep #$20
+    .a8
     rts
 
 clear_paint_undo:
@@ -325,7 +386,6 @@ clear_paint_undo_byte:
     rts
 
 remember_paint_cell:
-    pha
     phx
     lda paint_undo_stroke
     bne find_paint_undo_bit
@@ -357,13 +417,20 @@ set_paint_undo_last:
     stx paint_undo_last
 save_paint_undo_value:
     plx
-    lda paint_previous_cell
+    rep #$20
+    .a16
+    phx
+    txa
+    asl a
+    tax
+    lda paint_cell_pixels
     sta f:PAINT_UNDO,x
-    pla
+    plx
+    sep #$20
+    .a8
     rts
 paint_cell_remembered:
     plx
-    pla
     rts
 
 paint_mouse_stroke:
@@ -473,8 +540,10 @@ save_and_clear_paint:
     rts
 save_before_clear:
     jsr clear_paint_undo
-    ldx #VISIBLE_PAINT_TILES - 1
+    ldx #(VISIBLE_PAINT_TILES - 1) * 2
     ldy #0
+    rep #$20
+    .a16
 save_clear_row:
     lda f:PAINT_CELLS,x
     beq save_clear_next
@@ -482,7 +551,10 @@ save_clear_row:
 save_clear_next:
     sta f:PAINT_UNDO,x
     dex
+    dex
     bpl save_clear_row
+    sep #$20
+    .a8
     tya
     beq clear_empty_paint
     sta paint_cleared
@@ -492,13 +564,42 @@ clear_empty_paint:
     jmp queue_clear_paint
 
 clear_paint_cells:
-    ldx #32 * 32 - 1
+    rep #$20
+    .a16
+    ldx #(VISIBLE_PAINT_TILES - 1) * 2
     lda #0
 clear_paint_cell:
     sta f:PAINT_CELLS,x
-    sta f:PAINT_ERASE,x
+    dex
     dex
     bpl clear_paint_cell
+    ldx #VISIBLE_PAINT_TILES / 2 - 2
+clear_paint_marks:
+    sta f:PAINT_ERASE,x
+    dex
+    dex
+    bpl clear_paint_marks
+    lda #$FFFF
+    ldx #VISIBLE_PAINT_TILES - 2
+clear_mixed_slots:
+    sta f:PAINT_MIXED_TILES,x
+    dex
+    dex
+    bpl clear_mixed_slots
+    ldx #(PAINT_MIXED_COUNT - 1) * 2
+clear_mixed_owners:
+    sta f:PAINT_MIXED_OWNERS,x
+    dex
+    dex
+    bpl clear_mixed_owners
+    sep #$20
+    .a8
+    lda #PAINT_MIXED_COUNT
+    sta paint_mixed_available
+    stz paint_mixed_waiting
+    stz paint_mixed_scan
+    stz paint_mixed_scan+1
+    lda #0
     ldx #MAP_SIZE / 16 - 1
 clear_paint_journal:
     sta f:PAINT_UNDO_BITS,x
@@ -533,7 +634,14 @@ calculate_paint_quadrant:
     lda paint_x
     and #1
     ora paint_quadrant
+    ; Eight-bit transfers into a wide index can carry the hidden B byte.
+    ; Keep the full index in 0..3 after word-sized cell and journal writes.
+    rep #$20
+    .a16
+    and #$0003
     tay
+    sep #$20
+    .a8
     rts
 
 publish_paint:
@@ -592,6 +700,7 @@ publish_dirty_paint_tile:
     bra draw_paint_cursor
 publish_dirty_paint_layer:
     jsr publish_dirty_paint
+    jsr publish_waiting_paint
 draw_paint_cursor:
     jsr publish_paint_erase
     lda paint_active
@@ -694,8 +803,8 @@ publish_undo_found:
     and f:PAINT_UNDO_BITS,x
     sta f:PAINT_UNDO_BITS,x
     jsr paint_bitmap_tile
-    lda f:PAINT_UNDO,x
-    sta f:PAINT_CELLS,x
+    jsr load_paint_undo_value
+    jsr write_paint_cell
     jsr publish_paint_tile
     ldx paint_undo_first
     dec paint_undo_budget
@@ -722,9 +831,11 @@ publish_clear_undo:
     lda #1
     sta paint_full_upload
 publish_clear_cell:
-    lda f:PAINT_UNDO,x
+    jsr load_paint_undo_value
+    lda paint_cell_value
+    ora paint_cell_value+1
     beq publish_clear_advance
-    sta f:PAINT_CELLS,x
+    jsr write_paint_cell
     phy
     jsr publish_paint_tile
     ply
@@ -747,6 +858,20 @@ finish_clear_undo:
     stz paint_cleared
     stz paint_undo_pending
 pending_clear_undo:
+    rts
+
+load_paint_undo_value:
+    rep #$20
+    .a16
+    phx
+    txa
+    asl a
+    tax
+    lda f:PAINT_UNDO,x
+    sta paint_cell_value
+    plx
+    sep #$20
+    .a8
     rts
 
 publish_dirty_paint:
@@ -789,6 +914,48 @@ publish_dirty_finished:
 publish_no_dirty_paint:
     rts
 
+publish_waiting_paint:
+    lda paint_mixed_waiting
+    beq wait_paint_done
+    lda paint_mixed_available
+    beq wait_paint_done
+    ; Revisit a small span per VBlank after an erase releases a slot.
+    ; Clear/recover and ordinary changes keep their existing priority.
+    ldy #16
+    ldx paint_mixed_scan
+check_wait_paint_tile:
+    lda f:PAINT_MIXED_TILES,x
+    cmp #$FF
+    bne advance_wait_paint_tile
+    jsr read_paint_cell
+    lda paint_cell_pixels
+    ora paint_cell_pixels+1
+    bne retry_wait_paint_tile
+advance_wait_paint_tile:
+    inx
+    cpx #VISIBLE_PAINT_TILES
+    bcs finish_wait_paint_scan
+    dey
+    bne check_wait_paint_tile
+    stx paint_mixed_scan
+wait_paint_done:
+    rts
+retry_wait_paint_tile:
+    ; Publishing uses Y internally. A single reconstructed tile is enough
+    ; for this visit, so there is no need to retain the scan budget.
+    phx
+    jsr publish_paint_tile
+    plx
+    inx
+    stx paint_mixed_scan
+    cpx #VISIBLE_PAINT_TILES
+    bcc wait_paint_done
+finish_wait_paint_scan:
+    stz paint_mixed_waiting
+    stz paint_mixed_scan
+    stz paint_mixed_scan+1
+    rts
+
 paint_bitmap_tile:
     rep #$20
     .a16
@@ -804,22 +971,32 @@ paint_bitmap_tile:
     rts
 
 publish_paint_tile:
-    lda f:PAINT_ERASE,x
-    beq publish_canvas_tile
+    jsr read_paint_cell
+    jsr read_paint_marks
+    beq paint_colors_ready
+    jsr paint_nibble_index
+    lda #13
+    jsr repeat_paint_color
+    jsr paint_select_quadrants
+    ldy paint_cell_value
+    sty paint_cell_pixels
+paint_colors_ready:
+    jsr paint_canvas_mask
     jsr address_paint_cell
-    lda f:PAINT_ERASE,x
-    clc
-    adc #<((fine_paint_erase - fine_paint_tiles) / 32 + (FINE_PAINT_TILES - MENU_TILES) / 16)
-    jmp write_fine_paint_tile
-publish_canvas_tile:
-    jsr address_paint_cell
-    lda f:PAINT_CELLS,x
+    lda paint_cell_uniform
+    beq publish_uniform_tile
+    jmp publish_mixed_tile
+publish_uniform_tile:
+    jsr release_mixed_tile
+    lda paint_cell_first_color
     beq write_paint_tile
-    and #$F0
-    cmp #$F0
+    cmp #13
+    beq publish_uniform_marks
+    tay
+    lda paint_cell_occupied
+    cmp #15
     bne publish_fine_paint_tile
-    lda f:PAINT_CELLS,x
-    and #$0F
+    tya
     clc
     adc #(paint_tiles - menu_tiles) / 32 - 1
 write_paint_tile:
@@ -829,15 +1006,11 @@ write_paint_tile:
     rts
 
 publish_fine_paint_tile:
-    .repeat 4
-        lsr a
-    .endrepeat
-    sta paint_quadrant
-    lda f:PAINT_CELLS,x
+    lda paint_cell_first_color
     .repeat 4
         asl a
     .endrepeat
-    ora paint_quadrant
+    ora paint_cell_occupied
     clc
     adc #<((FINE_PAINT_TILES - MENU_TILES) / 16 - 16)
 write_fine_paint_tile:
@@ -846,12 +1019,256 @@ write_fine_paint_tile:
     sta VMDATA+1
     rts
 
+publish_uniform_marks:
+    lda paint_cell_occupied
+    clc
+    adc #<((fine_paint_erase - fine_paint_tiles) / 32 + (FINE_PAINT_TILES - MENU_TILES) / 16)
+    bra write_fine_paint_tile
+
+; Extract the occupied quadrants and the first nonzero color.
+paint_canvas_mask:
+    stz paint_cell_occupied
+    stz paint_cell_uniform
+    stz paint_cell_first_color
+    ldy #0
+    lda paint_cell_pixels
+    and #15
+    jsr note_paint_color
+    iny
+    lda paint_cell_pixels
+    .repeat 4
+        lsr a
+    .endrepeat
+    jsr note_paint_color
+    iny
+    lda paint_cell_pixels+1
+    and #15
+    jsr note_paint_color
+    iny
+    lda paint_cell_pixels+1
+    .repeat 4
+        lsr a
+    .endrepeat
+    jmp note_paint_color
+note_paint_color:
+    cmp #0
+    beq paint_color_noted
+    pha
+    lda paint_erase_masks,y
+    ora paint_cell_occupied
+    sta paint_cell_occupied
+    pla
+    cmp paint_cell_first_color
+    beq paint_color_noted
+    pha
+    lda paint_cell_first_color
+    bne paint_color_varies
+    pla
+    sta paint_cell_first_color
+    rts
+paint_color_varies:
+    pla
+    inc paint_cell_uniform
+paint_color_noted:
+    rts
+
+; Uniform-color shapes use the shared characters. Distinct quadrant
+; colors need a 4bpp character owned by this exact cell until erased.
+release_mixed_tile:
+    lda f:PAINT_MIXED_TILES,x
+    cmp #$FF
+    beq mixed_tile_released
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tay
+    phx
+    tyx
+    lda #$FFFF
+    sta f:PAINT_MIXED_OWNERS,x
+    plx
+    sep #$20
+    .a8
+    lda #$FF
+    sta f:PAINT_MIXED_TILES,x
+    inc paint_mixed_available
+mixed_tile_released:
+    rts
+
+publish_mixed_tile:
+    lda f:PAINT_MIXED_TILES,x
+    cmp #$FF
+    bne mixed_slot_ready
+    jsr allocate_mixed_tile
+    bcc mixed_tile_full
+mixed_slot_ready:
+    phx
+    jsr make_mixed_tile
+    ldx paint_cell_address
+    stx VMADD
+    ldx paint_tile_entry
+    stx VMDATA
+    plx
+    rts
+mixed_tile_full:
+    ; Retain canvas data at capacity. The shared tile still displays the
+    ; occupied footprint until a slot is made available.
+    lda #1
+    sta paint_mixed_waiting
+    stz paint_mixed_scan
+    stz paint_mixed_scan+1
+    lda paint_cell_first_color
+    cmp #13
+    bne mixed_tile_shared_color
+    jmp publish_uniform_marks
+mixed_tile_shared_color:
+    jmp publish_fine_paint_tile
+
+allocate_mixed_tile:
+    lda paint_mixed_available
+    bne find_free_mixed_tile
+    clc
+    rts
+find_free_mixed_tile:
+    stx paint_mixed_slot
+    rep #$20
+    .a16
+    ldx #0
+find_mixed_slot:
+    lda f:PAINT_MIXED_OWNERS,x
+    bmi found_mixed_slot
+    inx
+    inx
+    cpx #PAINT_MIXED_COUNT * 2
+    bcc find_mixed_slot
+    sep #$20
+    .a8
+    ldx paint_mixed_slot
+    clc
+    rts
+found_mixed_slot:
+    lda paint_mixed_slot
+    sta f:PAINT_MIXED_OWNERS,x
+    txa
+    lsr a
+    sep #$20
+    .a8
+    ldx paint_mixed_slot
+    sta f:PAINT_MIXED_TILES,x
+    dec paint_mixed_available
+    sec
+    rts
+
+make_mixed_tile:
+    rep #$20
+    .a16
+    and #$00FF
+    pha
+    clc
+    adc #$3C00 + (PAINT_MIXED_VRAM - MENU_TILES) / 16
+    sta paint_tile_entry
+    pla
+    .repeat 4
+        asl a
+    .endrepeat
+    clc
+    adc #PAINT_MIXED_VRAM
+    sta VMADD
+    ldx #6
+clear_mixed_planes:
+    stz paint_render_planes,x
+    dex
+    dex
+    bpl clear_mixed_planes
+    sep #$20
+    .a8
+    ldx #0
+    ldy #0
+mixed_half_row:
+    lda #$F0
+    sta paint_render_mask
+    lda paint_cell_pixels,y
+    and #15
+    jsr add_mixed_color
+    lda #$0F
+    sta paint_render_mask
+    lda paint_cell_pixels,y
+    .repeat 4
+        lsr a
+    .endrepeat
+    jsr add_mixed_color
+    iny
+    cpy #2
+    bcc mixed_half_row
+    ldx #0
+write_mixed_planes:
+    lda paint_render_planes,x
+    sta VMDATA
+    lda paint_render_planes+1,x
+    sta VMDATA+1
+    lda paint_render_planes,x
+    sta VMDATA
+    lda paint_render_planes+1,x
+    sta VMDATA+1
+    lda paint_render_planes,x
+    sta VMDATA
+    lda paint_render_planes+1,x
+    sta VMDATA+1
+    lda paint_render_planes,x
+    sta VMDATA
+    lda paint_render_planes+1,x
+    sta VMDATA+1
+    inx
+    inx
+    cpx #8
+    bcc write_mixed_planes
+    rts
+add_mixed_color:
+    sta paint_render_color
+    rep #$20
+    .a16
+    tya
+    asl a
+    tax
+    sep #$20
+    .a8
+    lda paint_render_color
+    lsr a
+    bcc mixed_plane_1
+    lda paint_render_planes,x
+    ora paint_render_mask
+    sta paint_render_planes,x
+mixed_plane_1:
+    lda paint_render_color
+    and #2
+    beq mixed_plane_2
+    lda paint_render_planes+1,x
+    ora paint_render_mask
+    sta paint_render_planes+1,x
+mixed_plane_2:
+    lda paint_render_color
+    and #4
+    beq mixed_plane_3
+    lda paint_render_planes+4,x
+    ora paint_render_mask
+    sta paint_render_planes+4,x
+mixed_plane_3:
+    lda paint_render_color
+    and #8
+    beq added_mixed_color
+    lda paint_render_planes+5,x
+    ora paint_render_mask
+    sta paint_render_planes+5,x
+added_mixed_color:
+    rts
 address_paint_cell:
     rep #$20
     .a16
     txa
     clc
     adc #PAINT_MAP
+    sta paint_cell_address
     sta VMADD
     sep #$20
     .a8
@@ -863,8 +1280,10 @@ transparent_paint_word:
 paint_palette:
     .word 0,$001F,$03E0,$7C00,$03FF,$7FE0,$7C1F,$7FFF
     .word $0000,$021F,$401F,$03F0,$7E10,$03FF,$0000,$7FFF
-paint_quadrant_mask:
-    .byte $10,$20,$40,$80
+paint_change_masks:
+    .repeat 16, mask
+        .word ($000F * (mask & 1)) | ($00F0 * ((mask >> 1) & 1)) | ($0F00 * ((mask >> 2) & 1)) | ($F000 * ((mask >> 3) & 1))
+    .endrepeat
 paint_dirty_masks:
     .byte $01,$02,$04,$08,$10,$20,$40,$80
 
@@ -913,5 +1332,5 @@ fine_paint_erase:
     .endrepeat
 fine_paint_tiles_end:
 .assert USER_BORDER_TILES + (user_border_tiles_end - user_border_tiles) / 2 <= FINE_PAINT_TILES, error, "user border and drawing tiles overlap"
-.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 <= STARTUP_MAP, error, "drawing tiles and startup map overlap"
+.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 <= PAINT_MIXED_VRAM, error, "static and dynamic drawing tiles overlap"
 .assert (FINE_PAINT_TILES - MENU_TILES) / $1000 = (FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles - 1) / 2 - MENU_TILES) / $1000, error, "fine drawing tiles cross map index high-byte boundary"

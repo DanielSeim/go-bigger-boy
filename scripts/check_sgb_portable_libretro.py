@@ -1443,15 +1443,19 @@ def exercise_paint(harness, output, boot_model):
 
 def exercise_paint_brush(harness, output, boot_model):
     observed = {}
+    green_pixels = {}
     left = {(x, y) for y in range(4) for x in range(4)}
     right = {(x + 4, y) for x, y in left}
     whole = {(x, y) for y in range(8) for x in range(8)}
 
     def observe(name, keys=(), frames=8, mouse=(0, 0, 0, 0)):
         def verify(rgb):
-            observed[name] = {(x, y) for x, y in whole
-                              if rgb[((24 + y) * WIDTH + 32 + x) * 3:
-                                     ((24 + y) * WIDTH + 32 + x) * 3 + 3] == RGB['r']}
+            colors = {}
+            for x, y in whole:
+                start = ((24 + y) * WIDTH + 32 + x) * 3
+                colors.setdefault(bytes(rgb[start:start + 3]), set()).add((x, y))
+            observed[name] = colors.get(RGB['r'], set())
+            green_pixels[name] = colors.get(RGB['g'], set())
         harness.mouse = mouse
         harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
         harness.mouse = (0, 0, 0, 0)
@@ -1467,27 +1471,35 @@ def exercise_paint_brush(harness, output, boot_model):
     key('fine', 'r')
     key('fine-first', 'a')
     key('right', 'right')
+    key('green', 'y')
     key('fine-second', 'a')
     key('show-both', 'right')
     key('undo', 'x')
     key('return-to-cell', 'left')
     key('coarse', 'r')
+    for index in range(11):
+        key(f'cycle-color-{index}', 'y')
     key('coarse-paint', 'a')
     key('fine-again', 'r')
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
-    observe('erase-down', frames=2, mouse=(0, 0, 0, 1))
+    # Give detection a neutral report, then hold the right button until
+    # the next manual mouse read. Repeated reports leave the brush still.
+    observe('attach-mouse')
+    observe('erase-right-quadrant', frames=3, mouse=(0, 0, 0, 1))
     observe('release-erase')
-    observe('move-away', frames=1, mouse=(4, 0, 0, 0))
+    observe('move-away', frames=4, mouse=(4, 0, 0, 0))
     observe('after-move')
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     key('closed', 'b')
     harness.core.retro_reset()
     observe('reset', frames=150)
-    expected = {'show-both': left | right, 'undo': left, 'after-move': whole - right,
+    expected = {'show-both': left, 'undo': left, 'after-move': whole - right,
                 'closed': whole - right, 'reset': set()}
     for name, pixels in expected.items():
         if observed[name] != pixels:
             raise ValueError(f'{name}: brush footprint differs at {sorted(observed[name] ^ pixels)}')
+    if green_pixels['show-both'] != right or green_pixels['undo']:
+        raise ValueError('independent green quadrant was lost or survived Undo')
     return {name: len(observed[name]) for name in expected}
 
 

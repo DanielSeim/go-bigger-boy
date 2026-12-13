@@ -3169,8 +3169,8 @@ in the caller's local environment.
 
 Press L and R together on either SNES controller to open the original settings
 panel. Use Up and Down to move the cursor and A to change a setting. B or
-L+R closes the panel. The panel cycles a set of three authored palettes
-and game colors, toggles the transferred border, and switches between
+L+R closes the panel. The panel cycles through 32 authored presets,
+the custom palette and game colors. It toggles the transferred border and switches between
 SNES A/B and B/Y for Game Boy A/B. X outside the panel switches between
 game colors and the most recently selected built-in palette. The controller
 that opens the panel owns it until it closes. The other player can keep
@@ -3900,10 +3900,35 @@ leaves the drawing visible on border selection. The new SGB1 and SGB2
 images pass in bsnes v115. Their manifest SHA-256 is
 `664b2221cef803ea94d52faf4176cea77fc6dcdee43c3086575f457717928d5a`.
 R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
-follow the current brush size. The smaller brush can add or erase individual
-quadrants of a tile. Its quadrants share a color, so painting with a new color
-also recolors the other occupied quadrants of that tile. Per-pixel freehand
-movement remains open.
+follow the current brush size. Each 4×4 quadrant retains its own color.
+The larger brush fills all four quadrants, and the eraser can remove
+one quadrant without changing its neighbors. The per-stroke and
+clear-recovery journals preserve every quadrant. Per-pixel motion
+and brush coverage remain open.
+
+The renderer shares static characters among single-color tiles and
+generates a 4bpp character for each mixed tile. There are 76 dynamic
+slots in SNES VRAM. A tile beyond that capacity retains its color
+data in WRAM and displays a single-color footprint. When a slot
+becomes free the renderer scans to recover deferred colors, with
+bounded work each VBlank. Startup and credits share one tilemap
+because the credits cannot open during cartridge validation.
+
+The preceding firmware loses all 16 red pixels when
+the adjacent quadrant is painted green. The extended control
+checks the exact pixels of both colors, verifies Undo, overwrites
+the cell with the coarse brush, erases one quadrant and resets.
+Both NTSC profiles pass in bsnes v115, including the independent
+mouse diagonal and save-state replay of a canvas recovery.
+The `independent-brush-final` NTSC firmware manifest SHA-256 is
+`14e26dd334c82bb14f29f118b95d9d2100b3a267fa49aa3ddb26779799bf8097`.
+The matching PAL build's manifest SHA-256 is
+`6295c73ee383e2157039d6e8027e3cf9e2852b7b1d64fbaae874b5109c96e07f`.
+The firmware-only exports in `firmware-brush-final-ntsc` and
+`firmware-brush-final-pal` match all seven images in their respective
+full suites. Their manifest SHA-256 values are
+`9d2e34eda5ccbb331fd8f20786a601a2f3c1d3c2e4c200aadd5b0145c6d2d58a`
+and `1d9b6a85bc4ebd656bdf5e7440b554c3833891ac8ccf51335f1933c13f169003`.
 
 In the drawing panel, each mouse report consumes its full signed movement
 and retains the fraction below one brush step. With a button held, the brush
@@ -3994,14 +4019,10 @@ The same drawing check passes on both PAL builds. Their manifest hash is
 `aeca2566f7ac0c48da8aa494a9457d24d83f200e984ffa96f05b7481b49d3b23`.
 [Selecting the saved drawing, Super Game Boy user guide, pages 8 and 14](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
 
-The brush regression checks the exact pixel positions of two neighboring
-4×4 marks, undo back to one mark, an 8×8 fill followed by a partial erase,
-retention after closing the panel, and reset. The partial erase is repeated
-with a four-pixel mouse movement to expose the completed tile. The new
-patterns load while the SNES screen is blank at startup. The drawing buffer
-stays one byte per tile, now holding a quadrant mask and color.
-
-The preview uses a separate mask at `$7E:3C00–3FFF`. Cancel and confirm
+The original fine-brush implementation used one byte per tile for a
+shared color and quadrant mask. The current drawing buffer uses two
+bytes per tile in the same private area. The preview uses a packed
+mask at `$7E:AE00–AFBF`. Cancel and confirm
 process a bounded range of cells during VBlank. The eraser fixture marks
 one quadrant, samples two different preview colors, cancels and verifies
 the original paint, then confirms and checks the neighboring art. It restores
@@ -4058,7 +4079,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Area | Remaining work |
 | --- | --- |
 | Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The resident music slots use replacement compositions. The known next-pattern delay is documented above. |
-| Menu | Direct retail-password entry, freehand drawing and brush sizes, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
+| Menu | Direct retail-password entry, per-pixel freehand drawing, full-canvas mixed colors, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 

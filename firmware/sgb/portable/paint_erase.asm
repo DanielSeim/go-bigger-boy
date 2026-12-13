@@ -4,23 +4,23 @@
 .segment "CODE"
 
 mark_paint_erase:
-    lda paint_previous_cell
-    .repeat 4
-        lsr a
-    .endrepeat
-    sta paint_previous_cell
+    jsr paint_canvas_mask
     lda paint_fine
     beq paint_mark_occupied
     jsr calculate_paint_quadrant
     lda paint_erase_masks,y
-    and paint_previous_cell
+    and paint_cell_occupied
     bra paint_mark_ready
 paint_mark_occupied:
-    lda paint_previous_cell
+    lda paint_cell_occupied
 paint_mark_ready:
     beq paint_mark_done
-    ora f:PAINT_ERASE,x
-    sta f:PAINT_ERASE,x
+    pha
+    jsr read_paint_marks
+    sta paint_erase_mask
+    pla
+    ora paint_erase_mask
+    jsr store_paint_marks
     cpx paint_erase_first
     bcs paint_mark_last
     stx paint_erase_first
@@ -31,6 +31,54 @@ paint_mark_last:
 paint_mark_dirty:
     jmp mark_dirty_paint_tile
 paint_mark_done:
+    rts
+
+; A pair of adjacent tiles shares a byte of preview marks.
+read_paint_marks:
+    phx
+    rep #$20
+    .a16
+    txa
+    lsr a
+    tax
+    sep #$20
+    .a8
+    lda f:PAINT_ERASE,x
+    plx
+    bcc paint_marks_low_half
+    .repeat 4
+        lsr a
+    .endrepeat
+paint_marks_low_half:
+    and #15
+    rts
+
+store_paint_marks:
+    sta paint_erase_mask
+    phx
+    rep #$20
+    .a16
+    txa
+    lsr a
+    tax
+    sep #$20
+    .a8
+    bcc store_paint_marks_low
+    lda paint_erase_mask
+    .repeat 4
+        asl a
+    .endrepeat
+    sta paint_erase_mask
+    lda f:PAINT_ERASE,x
+    and #$0F
+    bra store_packed_paint_marks
+store_paint_marks_low:
+    lda f:PAINT_ERASE,x
+    and #$F0
+store_packed_paint_marks:
+    ora paint_erase_mask
+    sta f:PAINT_ERASE,x
+    plx
     rts
 
 cancel_paint_erase:
@@ -76,31 +124,23 @@ paint_erase_sweep:
     lda #16
     sta paint_erase_count
 paint_erase_next:
-    lda f:PAINT_ERASE,x
+    jsr read_paint_marks
     beq paint_erase_advance
     sta paint_quadrant
     lda paint_erase_mode
     cmp #3
     bne paint_erase_show_canvas
-    lda f:PAINT_CELLS,x
-    sta paint_previous_cell
+    jsr read_paint_cell
     lda paint_quadrant
-    .repeat 4
-        asl a
-    .endrepeat
-    eor #$FF
-    and paint_previous_cell
-    bit #$F0
-    bne paint_erase_store
+    jsr paint_nibble_index
     lda #0
-paint_erase_store:
-    cmp paint_previous_cell
-    beq paint_erase_show_canvas
+    jsr repeat_paint_color
+    jsr paint_select_quadrants
     jsr remember_paint_cell
-    sta f:PAINT_CELLS,x
+    jsr write_paint_cell
 paint_erase_show_canvas:
     lda #0
-    sta f:PAINT_ERASE,x
+    jsr store_paint_marks
     jsr publish_paint_tile
 paint_erase_advance:
     cpx paint_erase_last
