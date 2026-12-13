@@ -126,6 +126,7 @@ int main(int argc, char** argv) {
     bool apu_clock_set = false;
     bool host_bus_timing = false;
     bool timer_poll_trace = false;
+    bool apu_upload_trace = false;
     bool voice_envelope_trace = false;
     bool native_gb_input = false;
     bool icd_packet_trace = false;
@@ -180,6 +181,8 @@ int main(int argc, char** argv) {
                 score_table_output_path = argv[++index];
             } else if (option == "--apu-bus-output" && apu_bus_output_path.empty() && index + 1 < argc) {
                 apu_bus_output_path = argv[++index];
+            } else if (option == "--apu-upload-trace" && !apu_upload_trace) {
+                apu_upload_trace = true;
             } else if (option == "--boot-timeline-output" && boot_timeline_path.empty() && index + 1 < argc) {
                 boot_timeline_path = argv[++index];
             } else if (option == "--host-startup-output" && host_startup_path.empty() && index + 1 < argc) {
@@ -329,7 +332,7 @@ int main(int argc, char** argv) {
                      " [--fractional-apu-sync]"
                      " [--native-gb-input] [--ppu-dma-timing] [--icd-dma-timing] [--host-bus-timing]"
                      " [--apu-clock-hz HZ] [--host-startup-output JSON]"
-                     " [--apu-bus-output JSON]"
+                     " [--apu-bus-output JSON] [--apu-upload-trace]"
                      " [--score-table-read-output JSON]"
                      " [--boot-timeline-output JSON]"
                      " [--timer-poll-trace]"
@@ -539,6 +542,8 @@ int main(int argc, char** argv) {
             throw std::runtime_error("boot timeline output paths must differ");
         if (timer_poll_trace && apu_bus_output_path.empty())
             throw std::runtime_error("timer polling requires APU bus output");
+        if (apu_upload_trace && apu_bus_output_path.empty())
+            throw std::runtime_error("APU upload tracing requires APU bus output");
         if (history_window[1] && !timer_poll_trace)
             throw std::runtime_error("APU history window requires timer polling");
         if (!apu_bus_output_path.empty()) {
@@ -587,6 +592,7 @@ int main(int argc, char** argv) {
             sgb_test::ScoreTableReads* score_table_reads{};
             BootTimeline* boot_timeline{};
             bool apu_trace_overflow{};
+            bool upload_trace{};
             const sgb_test::SnesIcdGbSource* icd{};
             std::uint64_t next_sample_cycle{};
             std::uint64_t pcm_samples{};
@@ -637,8 +643,12 @@ int main(int argc, char** argv) {
                     (address == 0xf0 || address == 0xf1 || (address >= 0xfa && address <= 0xfc));
                 const bool phase_write = timer_trace && kind == 'W' && (address == 0x43 || address == 0xd8);
                 const bool history = history_window[1] && half_clock >= history_window[0] && half_clock < history_window[1];
-                if (!apu_trace || !icd || (!configuration && !phase_write && !history && icd->audible_sound_packets_delivered() == 0)) return;
-                if (first_keyon_sample && pcm_samples >= *first_keyon_sample + 27200) return;
+                if (!apu_trace || !icd) return;
+                const bool upload_port = upload_trace &&
+                    (kind == 'H' || (kind == 'W' && address >= 0xf4 && address <= 0xf7));
+                if (!upload_port && !configuration && !phase_write && !history &&
+                    icd->audible_sound_packets_delivered() == 0) return;
+                if (!upload_port && first_keyon_sample && pcm_samples >= *first_keyon_sample + 27200) return;
                 const bool driver = timer_trace && (kind == 'R' || kind == 'W') && address < 0xf0;
                 if (driver && first_keyon_sample && pcm_samples >= *first_keyon_sample + 250) return;
                 if (driver) kind = kind == 'R' ? 'r' : 'w';
@@ -674,6 +684,7 @@ int main(int argc, char** argv) {
             dsp_observation.shared_bus = shared_bus_dsp;
             dsp_observation.fractional_bus = fractional_apu_sync;
             dsp_observation.timer_trace = timer_poll_trace;
+            dsp_observation.upload_trace = apu_upload_trace;
             dsp_observation.envelope_trace = voice_envelope_trace;
             dsp_observation.keys_only = sound_keys_only;
             dsp_observation.history_window = history_window;
@@ -1544,6 +1555,7 @@ int main(int argc, char** argv) {
             output << "\"icd_dma_timing\":" << (icd_dma_timing ? "true" : "false") << ',';
             output << "\"host_bus_timing\":" << (host_bus_timing ? "true" : "false") << ',';
             if (timer_poll_trace) output << "\"phase_writes_from_reset\":true,";
+            if (apu_upload_trace) output << "\"port_writes_from_reset\":true,";
             if (history_window[1]) output << "\"history_window_half_clocks\":[" << history_window[0] << ',' << history_window[1] << "],";
             output << "\"events\":[";
             for (std::size_t i = 0; i < apu_trace.size(); ++i) {
