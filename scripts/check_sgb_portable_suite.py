@@ -81,6 +81,16 @@ def case_name(model, options):
     return f'{model}-{witness}'
 
 
+def parse_shard(value):
+    try:
+        index, count = map(int, value.split('/'))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError('shard must be INDEX/COUNT') from error
+    if not 1 <= index <= count:
+        raise argparse.ArgumentTypeError('shard index must be between 1 and its count')
+    return index, count
+
+
 def run_case(core, suite, output, model, options):
     case = output / case_name(model, options)
     process = subprocess.run([sys.executable, str(CHECKER), str(core), str(suite),
@@ -98,18 +108,26 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--shard', type=parse_shard, default=(1, 1),
+                        help='run one numbered share of the inventory, such as 1/8')
     args = parser.parse_args()
     if not 1 <= args.jobs <= 16:
         parser.error('--jobs must be between 1 and 16')
     suite, core, output = (path.resolve() for path in (args.suite, args.core, args.output))
-    verify_inventory(suite)
-    output.mkdir(parents=True, exist_ok=False)
     options = WITNESSES + tuple(('--header', case) for case in HEADERS)
     options += tuple(('--uploaded-music', case) for case in MUSIC)
+    inventory = sorted(((model, case) for model in ROM_SIZES for case in options),
+                       key=lambda pair: case_name(*pair))
+    index, count = args.shard
+    if count > len(inventory):
+        parser.error('shard count exceeds the number of cases')
+    cases = inventory[index - 1::count]
+    verify_inventory(suite)
+    output.mkdir(parents=True, exist_ok=False)
     results = {}
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
         jobs = {executor.submit(run_case, core, suite, output, model, case): (model, case)
-                for model in ROM_SIZES for case in options}
+                for model, case in cases}
         for job in as_completed(jobs):
             try:
                 name, passed = job.result()
@@ -122,6 +140,7 @@ def main():
             print(f'{"PASS" if passed else "FAIL"} {name}', flush=True)
     report = {'core_sha256': hashlib.sha256(core.read_bytes()).hexdigest(),
               'manifest_sha256': hashlib.sha256((suite / 'manifest.json').read_bytes()).hexdigest(),
+              'shard': {'index': index, 'count': count, 'inventory_cases': len(inventory)},
               'passed': sum(results.values()), 'total': len(results), 'cases': results}
     (output / 'report.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
     return 0 if all(results.values()) else 1

@@ -167,6 +167,17 @@ python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paint-wram-fix build-sgb-portable/qualification --jobs 4
 ```
 
+For an execution environment with short jobs, run numbered shards. Each
+validates the full input inventory, selects a disjoint share of its cases,
+and records the firmware manifest hash, core hash and shard number.
+Qualification requires complete coverage with the same hashes.
+
+```sh
+python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
+  --jobs 3 --shard 1/16
+```
+
 ### Viewport update cadence
 
 `video-rate.gb` writes an eight-bit guest-frame counter into two widely spaced
