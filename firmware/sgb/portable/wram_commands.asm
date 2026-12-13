@@ -116,7 +116,7 @@ check_wram_region:
     bcc valid_wram_region
     bra invalid_wram_region
 check_low_wram:
-    and #$BF
+    and #$40                    ; Low WRAM is mirrored in $00–3F and $80–BF.
     bne invalid_wram_region
 check_low_address:
     cpx #CARTRIDGE_HOOK

@@ -31,6 +31,8 @@ send_near_code:
     call send_and_wait
     ld hl, reject_hook_overrun
     call send_and_wait
+    ld hl, reject_non_wram_bank
+    call send_and_wait
     ld hl, send_hook_tail
     call send_and_wait
     ld hl, send_hook_code
@@ -102,21 +104,21 @@ near_code_2:
     ds 3, 0
 send_hook_code:
     db $79
-    command_address $000A00
+    command_address $800A00    ; Lower WRAM mirror, read by the hook in bank $00.
     db 11
     db $AD, $C2, $02, $C9, $12  ; Check current command for JUMP.
     db $D0, $03, $4C, $60, $08  ; Continue in the low WRAM hook page on JUMP.
     db $60
 send_hook_tail:
     db $79
-    command_address $000860
+    command_address $BF0860    ; Last mirrored bank, executed through bank $00.
     db 11
     db $AE, $FF, $08, $E0, $A6  ; Check the last permitted byte in the hook page.
     db $D0, $03, $8D, $20, $18  ; Record command only when the overrun was rejected.
     db $60
 send_hook_boundary:
     db $79
-    command_address $0008FF
+    command_address $3F08FF    ; Last mirror before the non-WRAM bank $40.
     db 1, $A6
     ds 10, 0
 reject_hook_overrun:
@@ -124,6 +126,11 @@ reject_hook_overrun:
     command_address $0008FF
     db 2, $00, $00
     ds 9, 0
+reject_non_wram_bank:
+    db $79
+    command_address $4008FF    ; An adjacent bank that does not mirror low WRAM.
+    db 1, $00
+    ds 10, 0
 install_hook:
     db $79
     command_address $000800

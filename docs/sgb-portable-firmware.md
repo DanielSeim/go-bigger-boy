@@ -129,6 +129,15 @@ The seven images in each extracted archive match its full suite.
 | `sgb-firmware-ntsc.tar.gz` | `433c5aa610eabcb4d38ab554875b3b6e2a373f8d931a94d2338d74b99f3c985f` |
 | `sgb-firmware-pal.tar.gz` | `b3f105824eb070d15e67df59aba88abfff733671a878694300c1b49ce56e4905` |
 
+The `wram-mirrors-v1-archives/` exports add the cartridge WRAM mirror
+correction. Two independent builds per region matched the program, GB
+bootstrap and IPL images in the full suites and in the extracted archives.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `3b7b921e02071aae70a93a858907c2e732df736b4b859ec1074f24b11d206623` |
+| `sgb-firmware-pal.tar.gz` | `08c9ba9675742bab3d2256e32871640e90628083ccb5c3f8a580c87cf4dbcef8` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -3804,6 +3813,34 @@ requested work RAM range. Both commands check the full destination span.
 The low-bank mirror at `$1800–$1FFF`, bank `$7E:B000–BFFF` and
 bank `$7F` are available to the cartridge. [RAM command formats](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0f--data_snd).
 
+The lower WRAM windows also accept their bus mirrors in `$00–3F` and
+`$80–BF`. The previous bank mask rejected mirrors such as `$3F`,
+`$80` and `$BF` while admitting the non-WRAM bank `$40`. The updated
+fixture sends the hook body through `$80:0A00`, its tail through
+`$BF:0860`, and the boundary marker through `$3F:08FF`. It also tries
+a write through `$40:08FF`. The hook executes and checks the boundary
+through bank zero. The same fixture leaves both earlier programs white
+at the near-jump checkpoint and reaches the red result with the fix.
+[SNES bus mirrors](https://snes.nesdev.org/wiki/Memory_map).
+
+```sh
+suite=build-sgb-portable/wram-mirrors-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-wram" --wram
+python3 scripts/check_sgb_portable_gbb.py /path/to/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb-wram" --wram
+```
+
+The WRAM and drawing-isolation witnesses pass on both NTSC and both
+PAL boards in all-open bsnes v115. The bounded GBB host retains all six
+markers on both boards after 232 and 230 guest frames, respectively.
+The authored cartridge hashes to
+`36042a345e7656132617dda6f7d6c801cbd500bb03bd6bacd04799f62feb4ab2`.
+The full-suite NTSC and PAL manifests hash to
+`0863c3c971ad8479e6d8d4a44accc217322b388c1c5f9787ce8336556dd4ad95`
+and `8dbe63d51ab216b9b9bcb09fdb95aaa4105c19b4a48a6784e2cb3120c25f30bc`.
+
 `JUMP` runs code in the cartridge work RAM ranges, with an NMI vector
 at `$00:00BB`. Bank-zero code can return with RTS, and code in another
 bank can return with RTL. The firmware restores its status and data/direct
@@ -4080,7 +4117,12 @@ SGB flag. Both original and both replacement programs display the
 fixture and forward the A-button input in every variant in bsnes v115.
 This tests header admission using code that runs on a monochrome Game
 Boy. Actual CGB software still requires the hardware features it uses.
-The portable programs retain the same header policy.
+A later sample includes the `FF` flag and additional licensee values.
+All seven combinations produce the same viewport hash within each
+firmware and board profile. The cartridge hashes are recorded in
+`sgb-color-header-opaque-observations.json`. The portable programs
+retain the same header policy.
+[Cartridge header flags](https://github.com/gbdev/pandocs/blob/master/src/The_Cartridge_Header.md#0143--cgb-flag).
 
 The `cartridge-error-screen-v1` witness checks every glyph against the
 expected text on the red screen. The previous firmware draws just the
