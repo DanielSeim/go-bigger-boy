@@ -1303,6 +1303,37 @@ the other eight observations in that run agree. This exposed a display
 timing problem under the new cold-start phase and is tracked separately
 from the effect timing repair.
 
+The bad line was already present in the ICD-to-WRAM stage. In the
+Libretro captures immediately before publication, the tile at
+`$7E:2070` begins with `00 00` and continues with seven correct
+`FF 00` pairs. The next frame has those exact bytes in the inactive
+VRAM tile set and shows the eight white pixels. The tilemap and CGRAM
+values stayed the same across the failing frames.
+
+The ICD can reclaim a completed bank between the pre-DMA status
+check and the end of a read. The host now rechecks the bank after
+the DMA and advances the capture only if the selected bank is still
+outside the write head. A rejected row stays unpublished. The
+same `--menu-port2` regression passes with the new check. The
+all-row counters remain coherent, with 131/179 and 148/179 updates
+on SGB1 and SGB2 after 150 settling frames, compared with 141/179
+and 154/179 before the guard. SGB1 still misses the documented
+140-update target with the guard. Earlier trials that skipped the
+oldest bank altogether reduced throughput to 97/179 and 93/179.
+[ICD2 bank ownership and timing](https://gbdev.gg8.se/wiki/articles/ICD2).
+
+```sh
+suite=build-sgb-portable/viewport-dma-recheck-v6
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb1 "$suite-sgb1-menu" --menu-port2
+python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  "$suite" sgb1 "$suite-sgb1-rate" --all-rows --min-updates 140
+```
+
+The NTSC manifest SHA-256 is
+`da53a96f74a7b36032b34b850a91e8e3a574b95b869fc1c37791218573d0ca48`.
+
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
 and bus clocks with and without a page crossing. A first version left

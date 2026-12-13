@@ -908,6 +908,11 @@ row_size_ready:
     sta ROW_SELECT
     lda #1
     sta MDMAEN
+    ; Reject a row if its bank became the write head during the copy.
+    lda LCD_ROW
+    eor old_status
+    and #3
+    beq row_advance
     inc next_row
     cpy #0
     bne transfer_row_done
