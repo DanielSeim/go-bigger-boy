@@ -2160,7 +2160,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                    'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid',
                    'asset-stream-sparse-separate-overlap-invalid',
                    'score-upper-bank-invalid',
-                   'score-rapid-bank-invalid', 'score-six-frame-bank-invalid',
+                   'score-rapid-bank-invalid', 'score-six-frame-bank-invalid', 'score-word-page-invalid',
                    'percussion-invalid', 'pitch-slide-paired-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')

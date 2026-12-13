@@ -2050,6 +2050,35 @@ each read. The transition takes 91,334 and 91,328 cycles with these changes.
 Both original programs take 81,269–82,215 cycles in the same trace, so
 the portable transition still has a measurable preparation cost.
 
+The later effects and boundary work raised that transition to 93,699
+and 93,697 SPC cycles on SGB1 and SGB2 in the same eight-voice test.
+The portable parser now reads an entire little-endian table word after
+checking both bytes and charging both against the read budget. It polls
+the mailbox once per word. The concurrent renderer skips copying call
+targets and return addresses when the repetition count is zero. The
+DSP voice selection also uses each voice's aligned register base
+directly. The track parser and timer still run with their existing
+limits. The new transition takes 91,799 SPC cycles on both profiles
+with the same masks and pitches, within the original 92,000-cycle
+contract. The separately measured retail interval remains shorter.
+
+The new `score-word-page` fixture puts a live voice pointer across
+`$2BFF–$2C00`. It must play all three notes. Truncating the final
+directory word by one byte must reject before any notes sound.
+
+```sh
+suite=build-sgb-portable/score-word-v14
+python3 scripts/build_sgb_portable.py "$suite"
+trace=build/gameboy_snes_65c816_apu_trace
+for check in polyphony score-range tie vibrato inherit; do
+  python3 scripts/check_sgb_portable_duet.py "$trace" "$suite" "$suite-$check" "--$check"
+done
+```
+
+The NTSC manifest SHA-256 is
+`52dbbed749c96adc055d440421d2e1e5b0ffe7f0dc92f6f76f43c9937c0a49ab`.
+The 16 score-range cases include the new page-boundary fixtures.
+
 Uploaded instrument tuning also uses the SPC hardware multiplier for
 four 8-bit partial products. It computes the existing unsigned
 pitch × tuning / 1024 value, including truncation and 14-bit saturation.

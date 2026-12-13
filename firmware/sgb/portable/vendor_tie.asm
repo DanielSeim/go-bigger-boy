@@ -1,7 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
-; The two-track renderer has separate cursors and does not use this table.
+; The concurrent renderer has separate cursors and does not use this table.
+; At most 128 events occupy $5D00–$5D7F below the sample storage.
 .org $2230
 vendor_single_event:
     mov x, $AE
@@ -9,7 +10,7 @@ vendor_single_event:
     mov a, $3d
     bne vendor_single_play_event
     mov a, #$00
-    .byte $d5,$80,$23          ; MOV !$2380+X,A
+    .byte $d5,$00,$5d          ; MOV !$5D00+X,A
     mov a, $42
     cmp a, #$C9
     beq vendor_single_rest
@@ -26,10 +27,10 @@ vendor_single_tie:
     beq vendor_bad
     .byte $1d                 ; DEC X
     mov a, #$01
-    .byte $d5,$80,$23          ; MOV !$2380+X,A
+    .byte $d5,$00,$5d          ; MOV !$5D00+X,A
     jmp vendor_track
 vendor_single_play_event:
-    mov a, $2380+x
+    mov a, $5D00+x
     mov $AD, a
     call vendor_play
     jmp vendor_track

@@ -65,9 +65,6 @@ vendor_clear_pattern_modulation:
     mov $A1, #$00             ; Voices with a pending tempo change.
     mov $A2, #$00             ; Voices with a pending song gain change.
     jmp vendor_clear_echo_queue
-vendor_reset_pending_controls:
-    .byte $d5,$49,$05         ; No sounding vibrato until the first note.
-    ret
 vendor_mark_tempo_pending:
     mov a, $A1
     or a, $9E

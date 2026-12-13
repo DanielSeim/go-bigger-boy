@@ -15,8 +15,6 @@ vendor_duet_begin:
     call vendor_rewind_voices
     .byte $d8,$C2             ; First active slot offset for timed ticks.
 vendor_load_first_events:
-    mov a, #$00
-    call vendor_reset_pending_controls
     call vendor_prepare_voice
     mov a, $A0
     and a, $9E
@@ -390,6 +388,10 @@ poly_pattern_voice_found:
 
 vendor_prepare_voice:
     mov x, $9A
+    ; Reset this slot's pending vibrato before loading its first event.
+    ; X selects this same voice rather than the previous parser index.
+    mov a, #$00
+    .byte $d5,$49,$05
     mov a, $2680+x
     mov $20, a
     mov a, $2681+x
@@ -398,8 +400,7 @@ vendor_prepare_voice:
     mov $98, #$00
     mov $90, #$00
     mov $5D, #$00
-    call vendor_track
-    ret
+    jmp vendor_track
 
 ; Preserve the parser's live fields across voice switches. The DSP state
 ; remains in the DSP and countdowns remain in their voice slots.
@@ -425,6 +426,7 @@ vendor_store_voice:
     .byte $d5,$87,$26          ; MOV !$2687+X,A
     mov a, $90
     .byte $d5,$88,$26          ; MOV !$2688+X,A
+    beq local_store_voice_settings
     mov a, $91
     .byte $d5,$89,$26          ; MOV !$2689+X,A
     mov a, $92
@@ -433,6 +435,7 @@ vendor_store_voice:
     .byte $d5,$8b,$26          ; MOV !$268B+X,A
     mov a, $94
     .byte $d5,$8c,$26          ; MOV !$268C+X,A
+local_store_voice_settings:
     mov a, $97
     .byte $d5,$00,$27          ; MOV !$2700+X,A
     mov a, $9C
@@ -473,8 +476,11 @@ vendor_load_voice:
     mov $36, a
     mov a, $2687+x
     mov $42, a
+    ; A reset or completed call has no live target or return address.
+    ; Loading only the repetition count suffices in that state.
     mov a, $2688+x
     mov $90, a
+    beq local_load_voice_settings
     mov a, $2689+x
     mov $91, a
     mov a, $268A+x
@@ -483,6 +489,20 @@ vendor_load_voice:
     mov $93, a
     mov a, $268C+x
     mov $94, a
+local_load_voice_settings:
+    jmp vendor_load_voice_settings
+
+.org $2998
+vendor_count_note:
+    inc $d7
+    mov a, $d7
+    bne local_note_counted
+    inc $d8
+local_note_counted:
+    ret
+
+.org $23E4
+vendor_load_voice_settings:
     mov a, $2700+x
     mov $97, a
     mov a, $2701+x
@@ -495,12 +515,3 @@ vendor_load_voice:
     ret
 poly_load_vibrato:
     jmp vendor_load_pending_vibrato
-
-.org $2998
-vendor_count_note:
-    inc $d7
-    mov a, $d7
-    bne local_note_counted
-    inc $d8
-local_note_counted:
-    ret

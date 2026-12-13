@@ -65,6 +65,19 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $4a, a\n    inc $20\n    mov a, $20\n'
                          '    bne vendor_read_return\n    inc $21\nvendor_read_return:\n    mov a, $4a\n',
                          '    .byte $3a,$20\n    or a, #$00\n')
+        # Compare the complete pointer against the exclusive limit. This
+        # removes separate high-byte and low-byte branches at each read.
+        source = replace(source, '    mov a, $21\n    cmp a, #$2b\n    bcc vendor_bad\n'
+                         '    cmp a, $27\n    bcc vendor_read_ok\n    bne vendor_bad\n'
+                         '    mov a, $20\n    cmp a, $26\n    bcs vendor_bad\nvendor_read_ok:\n',
+                         '    mov a, $21\n    cmp a, #$2b\n    bcc vendor_bad\n'
+                         '    .byte $ba,$20,$5a,$26  ; MOVW YA,$20 / CMPW YA,$26\n'
+                         '    bcs vendor_bad\n')
+        # Check both bytes of a table word at once. The second byte can
+        # cross a page but must still lie inside the admitted score.
+        source = replace(source, 'vendor_word:\n    call vendor_read\n    mov $43, a\n'
+                         '    call vendor_read\n    mov $44, a\n    ret\n',
+                         'vendor_word:\n    jmp vendor_read_word\n')
         source = replace(source, 'vendor_service:\n    mov a, $f4\n',
             'vendor_service:\n    call vendor_effect_clock\n    mov a, $f4\n')
         source = replace(source, '    mov $d0, a\n    mov a, $f7\n',
@@ -394,6 +407,10 @@ def build_payload(*, selection_wait=False, portable=False):
         # The alternate resident instrument returns to SRCN after its ADSR.
         body = replace(body, '    beq local_voice_volume\n    inc $f2\n',
                        '    beq local_voice_volume\n    mov a, #$24\n    call vendor_select_voice\n')
+        # A voice starts at a multiple of 16, so form its DSP address
+        # inline for the nonadjacent writes that cannot use INC DSPADDR.
+        body = re.sub(r'    mov a, #\$2([0-7])\n    call vendor_select_voice\n',
+                      r'    mov a, $9A\n    or a, #$0\1\n    mov $f2, a\n', body)
         body = replace(body, '    call vendor_gate_length\n    jmp vendor_duet_keyon\n',
                        '    call vendor_gate_length\n    mov a, $96\n'
                        '    bne local_poly_pitch_slide\n    mov a, $5E\n'
@@ -444,6 +461,7 @@ local_pitch_slide_tick_done:
     jmp vendor_tremolo_pulse
 '''
         duet, count_note = (effects / 'vendor_duet.asm').read_text().split('.org $2998\n', 1)
+        count_note, voice_settings = count_note.split('.org $23E4\n', 1)
         source += '\n.org $1AE8\n' + defer_echo + '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
@@ -457,7 +475,9 @@ local_pitch_slide_tick_done:
         source += '\n.org $229B\n' + tempo_key
         source += '\n' + gain_queue
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
-        source += '\n.org $235C\n' + echo_handoff + '\n.org $2380\n' + '.byte $00\n' * 128
+        source += '\n.org $235C\n' + echo_handoff
+        source += '\n' + (effects / 'vendor_read_word.asm').read_text()
+        source += '\n.org $23E4\n' + voice_settings
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $248D\n' + pending_controls
         source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()

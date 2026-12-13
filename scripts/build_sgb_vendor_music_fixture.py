@@ -90,7 +90,8 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-capacity-full')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
-                     'score-six-frame-bank', 'score-six-frame-bank-invalid')
+                     'score-six-frame-bank', 'score-six-frame-bank-invalid',
+                     'score-word-page', 'score-word-page-invalid')
 PHRASE_BRANCH_CASES = ('branch-non-root', 'branch-forward', 'branch-target-invalid',
                        'branch-odd-invalid', 'branch-command-loop-invalid',
                        'loop-offset', 'loop-offset-tie', 'loop-offset-empty-invalid',
@@ -167,6 +168,20 @@ def build(case='complete', fault=None):
                 case.startswith(('loop-offset', 'repeat-'))):
             requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
         return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests)
+    if case in ('score-word-page', 'score-word-page-invalid'):
+        # A channel directory starts at $2BFB. Voice 2's pointer crosses
+        # $2BFF into $2C00. The invalid variant truncates the last word.
+        score = bytearray(0x10B)
+        struct.pack_into('<H', score, 0, 0x2B20)
+        struct.pack_into('<HH', score, 0x20, 0x2BFB, 0)
+        notes = bytes((0xE0, 2, 0xE1, 10, 0xE7, 96, 16, 127,
+                       0x98, 0x99, 0x9A, 0))
+        score[0x60:0x60 + len(notes)] = notes
+        struct.pack_into('<H', score, 0xFF, 0x2B60)
+        if case.endswith('-invalid'):
+            score = score[:-1]
+        return build_cartridge((payload(((0x2B00, bytes(score)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in SCORE_RANGE_CASES:
         # A near-end pattern reaches the last byte of the documented
         # 8 KiB score range. The first screen only contains its pointer.
