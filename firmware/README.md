@@ -37,10 +37,12 @@ qualify it; see [performance status](../docs/sgb-host.md#current-evidence-status
 
 ## Portable SGB1/SGB2 program ROMs
 
-`sgb/portable/` contains the standalone SNES-side boot, viewport and controller
-milestone. The same `.sfc` builds run in ares and bsnes, using an owned Game Boy
-fixture. See [the portable firmware guide](../docs/sgb-portable-firmware.md) for
-build and load commands, compatibility boundaries and validation evidence.
+`sgb/portable/` contains the standalone SNES-side replacement program for
+both boards, including display commands, settings, border and drawing tools,
+and an SPC700 sound driver. `scripts/build_sgb_portable.py --firmware-only`
+exports both programs, their Game Boy boot images and the open SPC700 IPL.
+See [the portable firmware guide](../docs/sgb-portable-firmware.md) for the
+ares, bsnes and Mesen setups, compatibility boundaries and test evidence.
 
 ## SPC700 IPL
 

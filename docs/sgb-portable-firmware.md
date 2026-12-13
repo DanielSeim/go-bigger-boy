@@ -3851,6 +3851,18 @@ uses the same pattern for all eight choices. Both NTSC boards pass in
 bsnes v115, including the moving accents and chime. The manifest SHA-256
 is `988547cd38279153511e29ac6f2c68f335bde6e80db7af6e27012304490c5a3b`.
 
+The seven firmware-only images are in `firmware-patterned-borders-ntsc`
+and `firmware-patterned-borders-pal` under `build-sgb-portable/`.
+Their manifest SHA-256 values are
+`8602de14d71ad03848c02e1da7414edfe8ac97fada821948a0cb2f1e153c19ac`
+and `fb0b993691e19efd0db10f8f3ccc2713114460d5ba560607aaab42ca76106a98`.
+Every exported image matches its full suite. The PAL suite manifest is
+`73de6dfea0aa1d1d4fe228640dba547f1d3cce83d9e09a5339208abcfa1d0351`.
+Both PAL boards pass the patterned-border, chime and drawing-recovery
+witnesses in bsnes. Both NTSC boards pass startup, viewport, input and
+release in Mesen. The GBB timed host starts the resident driver and
+delivers the authored SOUND packet with audible PCM on both boards.
+
 The idle threshold is 25,200 controller samples for NTSC and 21,000 for
 PAL. The controller poll reads all nine bits of the SNES vertical counter
 so the post-latch interval remains recognizable beyond line 255. Long
@@ -4281,6 +4293,14 @@ finishes a complete transfer and reacquires row zero. The bounded GBB host can
 exercise CPU, audio, ICD and DMA behavior independently of external SNES cores.
 Its visual adapter uses the GBB scene and has no SNES video renderer.
 [Legacy command behavior](https://eldred.fr/pandocs/SGB_Command_Prototype.html).
+
+An active-display recovery trial retried a viewport row when the write head
+changed during DMA setup. The original `attraction-chime-v1` images show
+142/179 and 154/179 coherent updates respectively in bsnes v115 at a
+250-frame settle and 107/179 and 118/179 in Mesen. The trial shows
+139/179 and 153/179 in bsnes and 127/179 and 124/179 in Mesen. All counters
+are coherent. The firmware retains the existing recovery path. The sampled
+trial does not establish a timing change that benefits both cores.
 
 In the exact NTSC `drawing-visibility-v1` images, ares v147 passes
 cold boot, full viewport pixels and all eight button press/release
