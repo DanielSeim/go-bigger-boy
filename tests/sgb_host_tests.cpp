@@ -342,6 +342,17 @@ void snapshots(bool combined=false, unsigned rate=48000) {
             check(equal(pcm,drain(other)) && other.save_state()==final,"destination callbacks target restored owner");
         }
         const auto live=h.save_state();
+        // v6 adds a trailing false boolean to the configuration fingerprint
+        // for the digital mix. Its v5 component payload is byte identical.
+        auto legacy=live;
+        legacy[8]=5;
+        std::uint64_t identity=0;
+        for(unsigned n=0;n<8;++n) identity|=std::uint64_t(legacy[9+n])<<(n*8);
+        identity*=14886173955864302971ULL; // Modular inverse of the FNV-1a prime.
+        for(unsigned n=0;n<8;++n) legacy[9+n]=static_cast<std::uint8_t>(identity>>(n*8));
+        checksum(legacy);
+        check(other.load_state(legacy) && other.save_state()==live,
+              "legacy v5 restores both digital modes without an amplifier queue");
         for(auto length:{std::size_t(0),std::size_t(8),live.size()-1}) {
             auto bad=live; bad.resize(length);
             check(!h.load_state(bad) && h.save_state()==live,"truncated restore is atomic");
@@ -469,6 +480,25 @@ void mixer() {
     const auto expected=(15000*before+5000*(Mixer::master_hz-before)+Mixer::master_hz/2)/Mixer::master_hz;
     check(reference[2].left==expected && reference[2].right==-static_cast<int>(expected),
           "fractional transition has analytically exact area and symmetric rounding");
+    auto gate_storage = std::make_unique<Mixer>(44100,32768,32768);
+    auto& gate = *gate_storage;
+    check(gate.push(Source::gb, 0, {6000, -6000}) &&
+              gate.push(Source::snes, 0, {9000, -9000}) &&
+              gate.set_amplifier_mute(700, true) &&
+              gate.push(Source::gb, 1000, {1000, -1000}) &&
+              gate.set_amplifier_mute(1500, false) &&
+              gate.advance_to(2200),
+          "shared amplifier accepts interleaved audio and mute transitions");
+    const auto fraction = [](std::uint64_t duration, std::uint64_t magnitude) -> unsigned long long {
+        return (duration * magnitude + Mixer::master_hz / 2) / Mixer::master_hz;
+    };
+    const auto partial_on = fraction(700 * 44100ULL - Mixer::master_hz, 15000);
+    const auto partial_off = fraction(4 * Mixer::master_hz - 1500 * 44100ULL, 10000);
+    for (const auto level : {15000ULL, partial_on, 0ULL, partial_off}) {
+        check(gate.pop_sample(sample) && sample.left == static_cast<int>(level) &&
+                  sample.right == -static_cast<int>(level),
+              "amplifier edges integrate over the exact fraction of each stereo output sample");
+    }
     check(!a.push(Source::gb,1,{}) && !a.advance_to(1),"late source/rewind rejected");
     auto isolated_storage=std::make_unique<Mixer>(32000,32768,0); auto& isolated=*isolated_storage;
     check(isolated.push(Source::gb,0,{12345,-23456}) && isolated.push(Source::snes,0,{-32768,32767}) &&
@@ -587,6 +617,68 @@ void combined_chunks_and_reset() {
         if(n%73==0) check(h.load_state(h.save_state()),"warm reset presentation state restores");
     }
     check(h.icd().control_writes()>5 && h.gb_samples_captured()>0,"warm resets exercised with GB audio");
+}
+
+void amplifier_mute() {
+    for (const auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
+        auto cfg = config(model);
+        cfg.combined_audio = true;
+        cfg.console_amplifier_mute = true;
+        // The owned IPL leaves the echo ring disabled and changes only FLG's
+        // amplifier bit. The GB's pulse plays continuously across both edges.
+        const std::uint8_t spc[]{
+            0x8f,0x6c,0xf2, 0x8f,0x20,0xf3,
+            0xcd,0x00, 0x1d,0xd0,0xfd,
+            0x8f,0x60,0xf3,
+            0xcd,0x00, 0x1d,0xd0,0xfd,
+            0x8f,0x20,0xf3, 0x2f,0xfe
+        };
+        std::copy(std::begin(spc), std::end(spc), cfg.spc_ipl.begin());
+        Host host(cfg), restored(cfg);
+        bool audible_before = false, audible_after = false, muted = false;
+        bool audible_inside = false;
+        unsigned silent_inside = 0;
+        std::vector<std::uint8_t> in_mute;
+        for (unsigned step = 0; step < 10000; ++step) {
+            const auto before = host.debug_dsp_register(0x6C);
+            if (!host.step()) { check(false, "amplifier fixture advances"); break; }
+            const auto after = host.debug_dsp_register(0x6C);
+            const auto pcm = drain(host);
+            const bool loud = std::any_of(pcm.begin(), pcm.end(), [](const auto& s) {
+                return s.left || s.right;
+            });
+            if (before == 0x60 && after == 0x60) {
+                if (!pcm.empty() && silent_inside == 0) {
+                    // The first output can include signal accumulated before
+                    // the mute edge. Check the fully muted intervals below.
+                    ++silent_inside;
+                } else if (!pcm.empty()) {
+                    audible_inside |= loud;
+                    if (++silent_inside == 12) in_mute = host.save_state();
+                }
+            }
+            if (after == 0x60) muted = true;
+            if (after == 0x20 && loud) {
+                if (muted) audible_after = true;
+                else audible_before = true;
+            }
+        }
+        check(audible_before && audible_after && silent_inside > 20,
+              "both amplifier edges occur while Game Boy audio is still playing");
+        check(!audible_inside, "amplifier silence includes external GB audio");
+        if (in_mute.empty()) continue;
+        auto digital_config = cfg;
+        digital_config.console_amplifier_mute = false;
+        Host digital(digital_config);
+        check(!digital.load_state(in_mute), "amp and digital snapshots have distinct identities");
+        const auto final = host.save_state();
+        check(restored.load_state(in_mute), "whole host restores while amplifier is muted");
+        while (restored.cpu().timing().clocks() < host.cpu().timing().clocks()) {
+            if (!restored.step()) { check(false, "muted state continues"); break; }
+            (void)drain(restored);
+        }
+        check(restored.save_state() == final, "muted state and unmute replay exactly");
+    }
 }
 
 void live_divider() {
@@ -793,5 +885,5 @@ int main() {
     batch_fault_phase_oracle();
     mixer(); raw_apu_sink(); snapshots(); backpressure(); maximum_dma(); faults();
     snapshots(true); snapshots(true,44100); backpressure(true); maximum_dma(true); maximum_dma(true,true);
-    combined_chunks_and_reset(); live_divider(); stop_timeline(); return failures?1:0;
+    combined_chunks_and_reset(); amplifier_mute(); live_divider(); stop_timeline(); return failures?1:0;
 }

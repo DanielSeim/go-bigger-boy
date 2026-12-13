@@ -4,7 +4,7 @@
 
 namespace gameboy {
 
-// Experimental digital presentation path, not the SGB analog circuit.
+// Digital representation of the SGB's shared console amplifier.
 // Timestamped, held DAC values are area-resampled on the SNES master timeline.
 // Feed both sources through a target before advancing it. Single-threaded.
 class SgbAudioMixer final {
@@ -22,6 +22,8 @@ public:
                             StereoSample sample) noexcept;
     // Discard speculative GB samples at/after reset and insert silence there.
     [[nodiscard]] bool reset_gb_at(std::uint64_t master_clock) noexcept;
+    // FLG bit 6 gates the sum, including the external cartridge audio.
+    [[nodiscard]] bool set_amplifier_mute(std::uint64_t master_clock, bool muted) noexcept;
     // Preflights output capacity. Retry after draining; no partial advancement.
     [[nodiscard]] bool advance_to(std::uint64_t master_clock) noexcept;
     [[nodiscard]] bool pop_sample(StereoSample& sample) noexcept;
@@ -44,6 +46,7 @@ private:
     // Derived from the immutable output rate, never serialized.
     std::uint64_t maximum_sample_clock_{}, maximum_advance_clock_{};
     std::array<Stream, 2> streams_{};
+    Stream amplifier_{};
     std::array<StereoSample, capacity> pcm_{};
     std::size_t head_{}, count_{};
     // Time units = master clocks * output_hz. Each output interval is exactly

@@ -21,6 +21,9 @@ struct SgbHostConfig {
     std::vector<SgbIcdGbSource::InputEvent> input_events;
     // Opt-in digital presentation, not hardware-calibrated analog SGB levels.
     bool combined_audio{};
+    // Keep the historical digital mix unless the frontend selects the
+    // console amplifier model, which also gates cartridge audio.
+    bool console_amplifier_mute{};
     unsigned output_hz{48000}; // 8000..48000; native SNES mode ignores this rate.
     unsigned gb_gain_q15{16384}, snes_gain_q15{16384}; // 0..32768, provisional 50% each.
 };

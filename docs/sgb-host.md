@@ -20,8 +20,8 @@ The implementation uses complete `cold-sgb-v1` reset and a `clocked-pixel-v1`
 LCD bridge. Current exact WAV/state pins are shared by the local title tests
 and serial benchmark; see
 [test pins and provenance](sgb-boot-validation.md#current-test-pins-and-provenance-audited-2026-10-05).
-`GBBSHOST` version 5 is the current host snapshot. The desktop wrapper is
-`GBBFW001`. Host versions 3 and 4 remain loadable. Versions 1 and 2
+`GBBSHOST` version 6 is the current host snapshot. The desktop wrapper is
+`GBBFW001`. Host versions 3–5 remain loadable. Versions 1 and 2
 cannot restore pending LCD events and are rejected.
 
 The initial recorded clocked-bridge Release/IPO Linux host-only measurement
@@ -348,6 +348,18 @@ closed rather than silently dropping samples. `SgbAudioMixer::advance_to()`
 preflights output capacity and can be retried unchanged after draining.
 Draining different consumer chunk sizes cannot advance an emulated processor.
 
+The optional `SgbHostConfig::console_amplifier_mute` setting adds the
+shared console amplifier to combined mode. S-DSP FLG bit 6 gates both the
+cartridge and SNES contributions at the APU half-clock that accepts the
+write. Both emulated audio sources continue to run, and the output clock
+continues emitting silent samples until the amplifier reopens. The gate
+participates in the same fractional master-clock integration as the two
+source levels. The title runner exposes the option as
+`--combined --console-amplifier-mute`. Existing callers retain the digital
+mix unless they explicitly select the amplifier.
+[SNES APU and cartridge audio circuit](https://snes.nesdev.org/wiki/S-SMP)
+[S-DSP FLG register](https://snes.nesdev.org/wiki/S-DSP_registers).
+
 An ICD reset inserts silence at its bus timestamp and clears the pending GB
 sample. Release starts a fresh GB sample epoch. A live divider write keeps the
 completed GB cycles and fractional phase at its bus timestamp. New host clocks
@@ -374,7 +386,7 @@ allow saturation and report clipped stereo frames.
 
 ## Whole-host snapshots
 
-`save_state()` and `load_state()` use `GBBSHOST`, version 5, with explicit
+`save_state()` and `load_state()` use `GBBSHOST`, version 6, with explicit
 little-endian scalar fields and a 16 MiB maximum. No object padding, callbacks,
 addresses or filesystem paths are serialized. A configuration fingerprint
 binds the images, model, clock profile, initial save, input script, audio mode,
@@ -391,7 +403,12 @@ and output counters, and GB sample/reset epochs. Version 5 stores the current
 divider epoch, its fractional phase and the pending unclocked GB sample.
 Versions 3 and 4 are restored with phase zero at reset release. Those formats
 cannot reconstruct previous live-divider history. Any already timestamped
-sample in their mixer queue remains valid. Derived fast-path caches and
+sample in their mixer queue remains valid. Version 6 binds the amplifier
+selection to the configuration and saves pending mute edges and the held gate
+level when the amplifier is enabled. Importing version 3–5 in amplifier mode
+initializes the gate from the saved FLG register. Those snapshots lack earlier
+gate transitions, so buffered PCM retains the original digital mix.
+Derived fast-path caches and
 sample callbacks are rebuilt on the new owner, not serialized. The retained
 indexed LCD image is included separately because
 the existing application GB snapshot does not serialize that ICD source image.

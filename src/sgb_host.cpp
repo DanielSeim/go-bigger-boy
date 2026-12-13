@@ -25,6 +25,7 @@ struct SgbHost::Impl {
     void* timer_write_context{};
     void* diagnostic_context{};
     bool combined;
+    bool console_amplifier_mute;
     unsigned apu_hz;
     std::uint64_t maximum_step_start{}; // Derived from immutable oscillator.
     bool direct_dsp_clock_enabled{true}; // Diagnostic binding, never saved.
@@ -34,13 +35,43 @@ struct SgbHost::Impl {
     std::uint64_t produced{};
     Status status{Status::ready};
     SnesHostCpu::StepResult fault{};
+    void bind_dsp_output() noexcept {
+        if (!console_amplifier_mute) {
+            apu.debug_set_dsp_write_observer(diagnostic_observer, diagnostic_context);
+            return;
+        }
+        apu.debug_set_dsp_write_observer([](void* context, std::uint64_t half_cycles,
+                                           std::uint8_t address, std::uint8_t value) noexcept {
+            auto& host = *static_cast<Impl*>(context);
+            if (address == 0x6C) {
+                // The observer runs inside the half-cycle that accepts the
+                // write. Publish at its completion on the shared master clock.
+                const auto halves = half_cycles + 1;
+                const auto hz = std::uint64_t(host.apu_hz) * 2;
+                const auto clock = halves / hz * SgbAudioMixer::master_hz +
+                    (halves % hz * SgbAudioMixer::master_hz + hz - 1) / hz;
+                if (!host.mixer->set_amplifier_mute(clock, (value & 0x40) != 0))
+                    host.status = Status::host_fault;
+            }
+            if (host.diagnostic_observer)
+                host.diagnostic_observer(host.diagnostic_context, half_cycles, address, value);
+        }, this);
+    }
+
     explicit Impl(const SgbHostConfig& config)
         : rom(config.program_rom), icd(config.game_rom, config.gb_boot_rom, config.model),
           cpu(rom, apu.bus(), &apu.cpu_),
           mixer(config.combined_audio ? std::make_unique<SgbAudioMixer>(
               config.output_hz,config.gb_gain_q15,config.snes_gain_q15) : nullptr),
-          combined(config.combined_audio), apu_hz(config.apu_clock_hz) {
+          combined(config.combined_audio),
+          console_amplifier_mute(combined && config.console_amplifier_mute),
+          apu_hz(config.apu_clock_hz) {
         apu.install_ipl(config.spc_ipl);
+        if (console_amplifier_mute) {
+            (void)mixer->set_amplifier_mute(0, (apu.bus().dsp_register(0x6C) & 0x40) != 0);
+            (void)mixer->advance_to(0);
+        }
+        bind_dsp_output();
         if (!config.battery_ram.empty()) icd.import_battery_ram(config.battery_ram);
         icd.set_native_gb_input(true);
         icd.set_input_events(config.input_events);
@@ -149,7 +180,7 @@ SgbHost::~SgbHost() = default;
 void SgbHost::debug_set_dsp_write_observer(SnesApuAudioEngine::DspWriteObserver observer,
                                          void* context) noexcept {
     impl_->diagnostic_observer=observer; impl_->diagnostic_context=context;
-    impl_->apu.debug_set_dsp_write_observer(observer, context);
+    impl_->bind_dsp_output();
 }
 void SgbHost::debug_set_apu_port_observer(SnesHostCpu::ApuPortObserver observer,
                                         void* context) noexcept {
@@ -208,7 +239,7 @@ void SgbHost::reset() {
     if (impl_) {
         fresh->diagnostic_observer=impl_->diagnostic_observer;
         fresh->diagnostic_context=impl_->diagnostic_context;
-        fresh->apu.debug_set_dsp_write_observer(fresh->diagnostic_observer,fresh->diagnostic_context);
+        fresh->bind_dsp_output();
         fresh->port_observer=impl_->port_observer;
         fresh->port_context=impl_->port_context;
         fresh->cpu.set_apu_port_observer(fresh->port_observer,fresh->port_context);
@@ -409,10 +440,11 @@ class SgbHostStateCodec {
         std::uint64_t h=14695981039346656037ULL;
         for(std::size_t i=0;i<n;++i) { h^=data[i]; h*=1099511628211ULL; } return h;
     }
-    static std::uint64_t identity(const SgbHostConfig& cfg) {
+    static std::uint64_t identity(const SgbHostConfig& cfg, bool native_format = true) {
         Writer w; auto& c=const_cast<SgbHostConfig&>(cfg);
         w(c.program_rom,c.game_rom,c.battery_ram,c.gb_boot_rom,c.spc_ipl,c.model,c.apu_clock_hz,c.input_events,
           c.combined_audio,c.output_hz,c.gb_gain_q15,c.snes_gain_q15);
+        if (native_format) w(c.console_amplifier_mute);
         return hash(w.out.data().data(),w.out.data().size());
     }
     template<class C> static void components(C& c, SgbHost::Impl& s) {
@@ -426,6 +458,10 @@ class SgbHostStateCodec {
             auto& m = *s.mixer;
             c(m.output_hz_,m.gb_gain_q15_,m.snes_gain_q15_,m.streams_,m.pcm_,m.head_,m.count_,
               m.time_,m.produced_,m.clipped_,m.left_area_,m.right_area_);
+            if constexpr (std::is_same_v<C,Reader>) {
+                if (c.version < 6) { m.amplifier_ = {}; return; }
+            }
+            if (s.console_amplifier_mute) c(m.amplifier_);
         }
     }
     static void validate(const SgbHostConfig& cfg, SgbHost::Impl& s) {
@@ -500,7 +536,7 @@ class SgbHostStateCodec {
 public:
     static std::vector<std::uint8_t> save(const SgbHost& host) {
         Writer w; const std::array<std::uint8_t,8> signature{'G','B','B','S','H','O','S','T'};
-        w.out.bytes(signature.data(),signature.size()); w.out.u8(5);
+        w.out.bytes(signature.data(),signature.size()); w.out.u8(6);
         auto id=identity(host.config_); w(id);
         auto& s=*host.impl_; components(w,s);
         auto apu=s.apu.save_state(), gb=s.icd.gb_->save_state(); w(apu,gb);
@@ -512,11 +548,11 @@ public:
         try {
             if(state.size()<25 || state.size()>limit ||
                std::memcmp(state.data(),"GBBSHOST",8)!=0 ||
-               (state[8]!=3 && state[8]!=4 && state[8]!=5)) return false;
+               state[8] < 3 || state[8] > 6) return false;
             save_state_format::Reader tail(state,state.size()-8,8);
             if(tail.u64()!=hash(state.data(),state.size()-8)) return false;
             Reader r(state); std::uint64_t id{}; r(id);
-            if(id!=identity(host.config_)) return false;
+            if(id!=identity(host.config_, r.version >= 6)) return false;
             auto candidate=std::make_unique<SgbHost::Impl>(host.config_);
             candidate->direct_dsp_clock_enabled=host.impl_->direct_dsp_clock_enabled;
             candidate->apu.debug_set_direct_dsp_clock_enabled(candidate->direct_dsp_clock_enabled);
@@ -524,7 +560,7 @@ public:
             candidate->apu.debug_set_dsp_phase_dispatch_enabled(candidate->dsp_phase_dispatch_enabled);
             candidate->diagnostic_observer=host.impl_->diagnostic_observer;
             candidate->diagnostic_context=host.impl_->diagnostic_context;
-            candidate->apu.debug_set_dsp_write_observer(candidate->diagnostic_observer,candidate->diagnostic_context);
+            candidate->bind_dsp_output();
             candidate->port_observer=host.impl_->port_observer;
             candidate->port_context=host.impl_->port_context;
             candidate->cpu.set_apu_port_observer(candidate->port_observer,candidate->port_context);
@@ -543,6 +579,9 @@ public:
             components(r,*candidate);
             std::vector<std::uint8_t> apu,gb; r(apu,gb); r.in.finish();
             if(!candidate->apu.load_state(apu)) return false;
+            if (candidate->console_amplifier_mute && r.version < 6)
+                candidate->mixer->amplifier_.held.left =
+                    (candidate->apu.bus().dsp_register(0x6C) & 0x40) != 0;
             candidate->icd.gb_->load_state(gb);
             candidate->icd.bind_lcd_sink();
             (void)candidate->icd.gb_->bus().debug_take_io_trace();

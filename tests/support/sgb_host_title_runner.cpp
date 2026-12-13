@@ -166,6 +166,7 @@ int main(int argc,char** argv) {
     if(argc<9) return 2;
     try {
         bool restore{}, combined{}, scalar_apu{}, scalar_spc{}, calibration{}, callback_dsp{}, scalar_dsp{};
+        bool console_amplifier_mute{};
         unsigned rate=48000, chunk=1;
         std::uint64_t steps=60000000;
         const auto number=[](std::string_view text) {
@@ -179,6 +180,7 @@ int main(int argc,char** argv) {
             const std::string_view option(argv[n]);
             if(option=="--restore") restore=true;
             else if(option=="--combined") combined=true;
+            else if(option=="--console-amplifier-mute") console_amplifier_mute=true;
             else if(option=="--scalar-apu") scalar_apu=true;
             else if(option=="--scalar-spc") scalar_spc=true;
             else if(option=="--calibrate-host") calibration=true;
@@ -191,6 +193,8 @@ int main(int argc,char** argv) {
                 else { if(value<8000 || value>48000) throw std::runtime_error("invalid sample rate"); rate=static_cast<unsigned>(value); }
             } else throw std::runtime_error("unknown runner option");
         }
+        if (console_amplifier_mute && !combined)
+            throw std::runtime_error("--console-amplifier-mute requires --combined");
         const std::string_view model(argv[1]);
         if(model!="sgb1" && model!="sgb2") return 2;
         if(std::filesystem::exists(argv[7]) || std::filesystem::exists(argv[8]))
@@ -199,6 +203,7 @@ int main(int argc,char** argv) {
             throw std::runtime_error("WAV and report paths must be distinct");
         gameboy::SgbHostConfig config;
         config.combined_audio=combined; config.output_hz=rate;
+        config.console_amplifier_mute=console_amplifier_mute;
         config.model=model=="sgb1"?gameboy::HardwareModel::sgb:gameboy::HardwareModel::sgb2;
         config.program_rom=read_file(argv[2]); config.spc_ipl=image<64>(argv[3]);
         config.game_rom=read_file(argv[4]); config.gb_boot_rom=image<256>(argv[5]);
