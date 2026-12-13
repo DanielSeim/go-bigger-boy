@@ -4626,6 +4626,16 @@ The firmware-only manifests hash to
 `9bd1c19bb9b4e60c0e749a2c1a943d76d8265adafeb586a91b64f0d4a2e5073d` (NTSC)
 and `4f6e93c6bf80a73a58a96bde7884b3eee6811b907121c42f4bdb325c406e47ea` (PAL).
 
+Both privately supplied original board programs move the drawing cursor by
+two pixels on an isolated Right press in bsnes v115. Near the right edge,
+the default pen leaves a 2×2 red mark after the cursor moves away. The
+comparison restores the same drawing state and repeats the movements without
+pressing A to remove cursor pixels from the measurement. The replacement
+fine brush still uses 4×4 quadrants. Representing four independent 2×2
+marks inside each former quadrant requires a different canvas encoding.
+The successor test should check both isolated marks within one quadrant
+and a stroke that crosses a character boundary. [Drawing controls](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+
 ## Remaining work
 
 | Area | Remaining work |
