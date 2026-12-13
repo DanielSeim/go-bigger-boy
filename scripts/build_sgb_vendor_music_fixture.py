@@ -68,6 +68,8 @@ PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
 PAIRED_TREMOLO_CASES = ('tremolo-paired', 'tremolo-paired-steady')
 SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
+ASSET_TUNING_CASE = 'asset-tuning'
+ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -90,6 +92,19 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case == ASSET_TUNING_CASE:
+        owned = bytearray(bank(echo=False))
+        events = bytes((0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 16, 127))
+        events += b''.join(bytes((0xE0, 7 + index, 0xA5))
+                           for index in range(len(ASSET_TUNING_WORDS)))
+        owned[0x60:0x90] = (events + b'\0').ljust(48, b'\0')
+        directory = struct.pack('<HH', 0x3B00, 0x3B00)
+        instruments = b''.join(bytes((4, 0x8F, 0x6F, 0x40)) + word.to_bytes(2, 'big')
+                               for word in ASSET_TUNING_WORDS)
+        sample = bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD))
+        asset_chunks = ((0x4B10, directory), (0x4C30 + 7 * 6, instruments), (0x3B00, sample))
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)), payload(asset_chunks)),
+                               ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case in PAIRED_TREMOLO_CASES:
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)

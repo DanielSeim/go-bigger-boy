@@ -1180,6 +1180,47 @@ profiles pass all eight DSP-trace cases in GBB and all eight PCM cases in
 bsnes v115. The existing simultaneous, asynchronous, first-rest and
 solo-tie regressions also pass in GBB.
 
+Later additions brought the eight-voice pattern transition to 93,066 and
+92,994 SPC cycles on SGB1 and SGB2, exceeding the existing 92,000-cycle
+bound. The portable parser now decrements its 16-bit read budget with
+`DECW` and advances its cursor with `INCW`. The same bounds and one
+budget debit per byte apply. It still services the host mailbox before
+each read. The transition takes 91,334 and 91,328 cycles with these changes.
+Both original programs take 81,269–82,215 cycles in the same trace, so
+the portable transition still has a measurable preparation cost.
+
+Uploaded instrument tuning also uses the SPC hardware multiplier for
+four 8-bit partial products. It computes the existing unsigned
+pitch × tuning / 1024 value, including truncation and 14-bit saturation.
+The `asset-tuning` witness checks six tuning words for note 37, including
+nonzero low bytes, the last input below saturation, and a product that
+exceeds the DSP range. Both portable builds and the preceding
+shift-and-add implementation produce pitches 2, 1523, 2553,
+16383, 16383 and 16383. Independent bsnes v115 playback passes for both
+boards on the tuning and eight-voice cartridges.
+The same build passes 16 uploaded-instrument admission cases, 16 pitch
+slide cases, four voice-inheritance cases and nine cases in bsnes
+qualification shard 7/32.
+
+GBB's bounded SPC700 gained `DECW` to execute the revised firmware.
+Its instruction contract exercises direct-page wrap, low and high
+writes on cycles four and six, borrow and the N/Z flags. Four selected
+SPC, audio engine, DSP timeline and IPL contracts pass. The SPC and audio
+engine contracts also pass ASan/UBSan with leak detection disabled.
+[SPC700 bus cycle table](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=2).
+
+```sh
+suite=build-sgb-portable/uploaded-pitch-product-v4
+python3 scripts/build_sgb_portable.py "$suite"
+for check in asset-tuning polyphony; do
+  python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+    "$suite" "$suite-$check" "--$check"
+done
+```
+
+The NTSC manifest SHA-256 is
+`0c32709198b57d337341d65c9de4d04d5dd3ced0cbc35d1ffd62f57a3a1cd307`.
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-eight-qualified \

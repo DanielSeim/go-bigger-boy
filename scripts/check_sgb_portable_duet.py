@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
+    ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
 
 
@@ -72,6 +73,12 @@ def verify_multi(events, asynchronous=False):
 def verify_invalid(events):
     if events:
         raise ValueError(f'a malformed later track played a valid prefix: {events}')
+
+
+def verify_asset_tuning(events):
+    expected = [(4, {2: min(2268 * word // 1024, 0x3FFF)}) for word in ASSET_TUNING_WORDS]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong fractional or saturated uploaded pitches: {events}')
 
 
 def verify_effect_allocation(events):
@@ -1048,6 +1055,7 @@ def main():
     selection.add_argument('--pitch-envelope', action='store_true', help='check persistent note pitch envelopes')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
+    selection.add_argument('--asset-tuning', action='store_true', help='check fractional and saturated tuning')
     selection.add_argument('--effect-allocation', action='store_true',
                            help='check effects sharing the DSP with an uploaded score')
     args = parser.parse_args()
@@ -1063,6 +1071,8 @@ def main():
                      for case in ('asset-redirect', 'asset-redirect-invalid', 'asset-pair',
                                   'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid',
                                   'asset-extended', 'asset-extended-invalid')]
+    elif args.asset_tuning:
+        witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]

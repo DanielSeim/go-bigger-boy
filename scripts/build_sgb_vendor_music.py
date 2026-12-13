@@ -52,6 +52,19 @@ def build_payload(*, selection_wait=False, portable=False):
         ','.join(f'${byte:02x}' for pitch in measured for byte in pitch.to_bytes(2,'little')) + '\n')
     source += '.byte ' + ','.join(f'${byte:02x}' for pitch in pitches for byte in pitch.to_bytes(2, 'little')) + '\n'
     if portable:
+        effects = ROOT / 'firmware/sgb/portable'
+        pitch_start = source.index('vendor_tuned_pitch:\n')
+        pitch_end = source.index('; Calibrated owned-fixture profiles', pitch_start)
+        source = source[:pitch_start] + (effects / 'vendor_tuned_pitch.asm').read_text() + '\n' + source[pitch_end:]
+        # A word counter consumes one bounded score read per byte. YA and
+        # the caller's X index can be used without saving any parser fields.
+        source = replace(source, '    mov a, $28\n    or a, $29\n    beq vendor_bad\n'
+                         '    mov a, $28\n    bne vendor_budget_low\n    dec $29\n'
+                         'vendor_budget_low:\n    dec $28\n',
+                         '    .byte $ba,$28\n    beq vendor_bad\n    .byte $1a,$28\n')
+        source = replace(source, '    mov $4a, a\n    inc $20\n    mov a, $20\n'
+                         '    bne vendor_read_return\n    inc $21\nvendor_read_return:\n    mov a, $4a\n',
+                         '    .byte $3a,$20\n    or a, #$00\n')
         source = replace(source, 'vendor_service:\n    mov a, $f4\n',
             'vendor_service:\n    call vendor_effect_clock\n    mov a, $f4\n')
         source = replace(source, '    mov $d0, a\n    mov a, $f7\n',
@@ -106,7 +119,6 @@ def build_payload(*, selection_wait=False, portable=False):
                          '$32,$07,$32,$07,$3b,$07,$3b,$07\n.org $0700\n')
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
-        effects = ROOT / 'firmware/sgb/portable'
         gain = (effects / 'vendor_poly_gain.asm').read_text()
         gain_queues, gain_live = gain.split('.org $0350\n', 1)
         gain_step, gain_sustain = gain_live.split('.org $06A0\n', 1)
