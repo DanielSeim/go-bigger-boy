@@ -203,3 +203,6 @@ resident_spc_end:
 vendor_spc:
     .incbin "vendor-spc.bin"
 vendor_spc_end:
+vendor_extension:
+    .incbin "vendor-extension.bin"
+vendor_extension_end:

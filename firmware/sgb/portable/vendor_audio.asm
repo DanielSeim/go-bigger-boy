@@ -300,6 +300,32 @@ vendor_program_byte_sent:
     adc #2
     ora #1
     sta sound_upload_token
+    ; Keep resident code out of the writable sample directory and
+    ; per-voice records. The IPL loads this block above caller assets.
+    stz APU2
+    lda #$50
+    sta APU3
+    jsr start_vendor_block
+    bcc vendor_extension_failed
+    ldx #0
+upload_vendor_extension:
+    lda f:$018000+(vendor_extension-resident_spc),x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc vendor_extension_failed
+    inx
+    cpx #vendor_extension_end - vendor_extension
+    bne upload_vendor_extension
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    bra send_vendor_descriptor
+vendor_extension_failed:
+    jmp vendor_transfer_failed
 send_vendor_descriptor:
     lda #$10
     sta APU2

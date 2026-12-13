@@ -27,6 +27,7 @@ def replace(source, old, new):
 
 
 def build_payload(*, selection_wait=False, portable=False):
+    """Return one legacy program, or the two IPL blocks for the portable host."""
     if type(selection_wait) is not bool:
         raise ValueError('selection_wait must be boolean')
     source = (ROOT / 'firmware/sgb/vendor_music.asm').read_text()
@@ -105,8 +106,6 @@ def build_payload(*, selection_wait=False, portable=False):
                          + '\n.org $06D1\n' + echo_off + '\n.org $0700\n')
         source = replace(source, '.org $0600\n',
                          (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
-        source = replace(source, '.org $0680\n',
-                         (effects / 'vendor_echo_config.asm').read_text() + '\n.org $0680\n')
         envelope = (effects / 'vendor_pitch_envelope.asm').read_text()
         envelope_control, envelope_runtime = envelope.split('.org $208F\n', 1)
         envelope_runtime, envelope_offset = envelope_runtime.split('.org $1600\n', 1)
@@ -399,8 +398,16 @@ local_pitch_slide_tick_done:
         source += '\n.org $2984\n' + fade_live
         source += '\n.org $2998\n' + count_note
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
+        echo_code = (effects / 'vendor_echo_config.asm').read_text()
+        # A separate IPL block keeps caller score, samples, directory and
+        # mutable voice data outside the resident executable's upload.
+        echo_address = 0x5000
+        combined = assemble(long_branches(source + '\n' + echo_code), 'spc', 0x0200)
+        if any(combined[0x2900:echo_address - 0x0200]):
+            raise ValueError('portable vendor code overlaps caller score or sample space')
+        return combined[:0x2900], combined[echo_address - 0x0200:]
     payload = assemble(long_branches(source), 'spc', 0x0200)
-    if len(payload) > (0x2900 if portable else 0x1900):
+    if len(payload) > 0x1900:
         raise ValueError('vendor payload overlaps reserved score space')
     return payload
 

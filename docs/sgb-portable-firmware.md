@@ -1485,6 +1485,14 @@ boards. The owned cartridge hash is
 Exact sub-tick ordering between simultaneous echo commands and reopening a
 disabled echo buffer during playback still need dedicated cases.
 
+The echo-routing code loads through the IPL as a separate block at
+`$5000`. This keeps it clear of the active directory at `$0600`,
+which a cartridge can populate with sources 2–31. Replacing uploaded
+assets retains the resident code and refreshes the caller's directory.
+The first fixture used only resident instruments, so it could not catch
+an overlap with uploaded directory entries. The extended, packed and
+split-asset uploads also pass in bsnes on both boards after relocation.
+
 On a separate `F7` buffer-change prototype, both originals cleared the
 send and return registers and set the DSP write-inhibit bit before changing
 the delay from 1 to 2. They set the echo base page to `EF`. The inhibit

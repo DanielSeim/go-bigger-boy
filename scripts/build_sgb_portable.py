@@ -129,7 +129,9 @@ def build(tools):
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
         (directory / 'resident-spc.bin').write_bytes(build_spc_payload(portable_effects=True))
-        (directory / 'vendor-spc.bin').write_bytes(build_vendor_payload(portable=True))
+        vendor, extension = build_vendor_payload(portable=True)
+        (directory / 'vendor-spc.bin').write_bytes(vendor)
+        (directory / 'vendor-extension.bin').write_bytes(extension)
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools, tools.region)

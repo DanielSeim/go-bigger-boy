@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; An F5 after the first voice event belongs to that voice's lookahead
 ; event. Its return levels and send mask become live after key-on.
-.org $0608                   ; Between the two sample-directory allocations.
+.org $5000                   ; Above the uploaded instruments and voice data.
 vendor_dispatch_echo_send:
     mov a, $96
     beq local_echo_send_initial
