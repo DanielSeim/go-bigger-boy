@@ -36,6 +36,8 @@ pad_sample_missed:
 
 reset_controllers:
     stz controller_mode
+    lda #1
+    sta controller_divider
     jsr reset_mouse
     lda #$FF
     sta WRIO
@@ -55,7 +57,10 @@ receive_controller_mode:
     asl a
     asl a
     sta controller_mode
-    ora #$81                  ; Preserve run and normal GB clock divider
+apply_controller_mode:
+    lda controller_mode
+    ora controller_divider
+    ora #$80
     sta ICD_RUN
 controller_mode_done:
     rts

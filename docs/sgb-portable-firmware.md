@@ -234,6 +234,24 @@ build passes 8 checks for viewport, LCD lifecycle, WRAM and mouse. All five
 cartridge WRAM markers agree in the GBB diagnostic host on both profiles.
 [ICD2 row ring](https://gbdev.gg8.se/wiki/articles/ICD2).
 
+The bounded GBB host can record the DMA request clock and register
+parameters with `--host-dma-schedule`. This CSV includes one record per
+selected channel and caps the run at 262,144 records. The request happens
+before DMA alignment and setup. The capture records bus scheduling and can
+be correlated with external video. GBB's bounded SNES host has no SNES
+pixel renderer.
+
+On the owned all-row fixture both original programs alternate two WRAM
+source locations for a full 5,760-byte VRAM upload and request a 144-byte
+OAM upload alongside it. Both resume individual 320-byte ICD reads about
+50,500–51,000 SNES master clocks later and can read three retained rows
+with request intervals around 3,870 clocks. The portable programs use
+one WRAM stage and frequently take two VBlanks to publish a frame.
+This keeps a complete image visible, but leaves fewer opportunities to
+collect the next frame before ICD banks are reused. The trace establishes
+the different scheduling strategies without requiring proprietary ROM
+content in the test artifacts.
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
@@ -1572,8 +1590,31 @@ Each press and release was scripted at increments from one to twelve
 SNES frames. In both runs the only four control writes belonged to the
 boot sequence and used divider select `01`. This leaves the shortcut
 and its controller sampling conditions unverified. An external
-controller or physical trace can provide a separate observation.
+controller or physical trace can provide a separate observation. A
+follow-up tested direct manual polling with shoulder pulse widths from
+768 to 180,000 SNES master clocks. It likewise saw only boot control
+writes. Independent bsnes runs on the originals retained normal play
+when fed frame-based input. These runs do not establish the Hori
+controller's actual pulse pattern.
 [Reported slowdown shortcut](https://gbasp.ru/sgbsecrets-en.html#slowing-down-the-game).
+
+The portable programs accept the sequence through an ordinary SNES
+gamepad during play. Each next shoulder press can arrive within eleven
+SNES pad samples of the previous press. This is the replacement's input
+window. The documented mode cycle is normal, super slow, slow, then
+normal, using ICD dividers 5, 9 and 7. Holding Up at startup also admits
+the divide-by-4 fast mode after slow. Controller count uses separate
+bits and does not change the selected divider. Cold reset returns to
+normal speed. During a shoulder sequence the display uses the shorter
+DMA path to preserve input sampling. Without that guard, one SGB2 bsnes
+build missed a shoulder edge in the unchanged credits fixture.
+[Hori Commander and SGB timing notes](https://dforce3000.de/pub/d4s_super_gameboy_notes.pdf#page=5).
+
+```sh
+python3 scripts/check_sgb_portable_speed.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/commander-speed-v3 \
+  build-sgb-portable/commander-speed-observations
+```
 
 GBB's bounded host can exercise live `$6003` writes with sound active.
 An owned host program changes dividers repeatedly without resetting

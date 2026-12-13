@@ -125,6 +125,10 @@ vendor_asset_flags = $03A4
 vendor_loading = $03A5
 vendor_instrument_mask = $03EB ; Eight-byte mask. Admitted instrument descriptors.
 vendor_source_mask = $03F3    ; Four bytes. Admitted sample-directory entries.
+commander_speed_progress = $03F7
+commander_speed_deadline = $03F8
+commander_boot_pad = $03F9
+commander_fast_allowed = $03FA
 vendor_descriptor = $0400     ; Eighteen bytes transferred to SPC RAM at $0510.
 vendor_metadata_end = $03CD   ; Word. Exclusive index of a metadata span.
 vendor_new_end = $03B4         ; Word.
@@ -223,6 +227,7 @@ border_phase = $CB             ; Four tile uploads, then one map/palette upload
 border_tile_base = $CC         ; BG12NBA value of the next tile set
 border_chr_dirty = $CD
 controller_mode = $CE          ; ICD2 mode bits, with run and divider separate
+controller_divider = $CF
 fourth_pad = $D0               ; Word assembled from the multitap serial line
 pad_buttons = $D2              ; Raw SNES buttons with B in bit 15
 multitap_present = $D4
@@ -312,6 +317,7 @@ reset:
     stx nmi_target
     stz nmi_target+2
     jsr reset_controllers
+    jsr reset_commander
     stz frame_ready
     stz viewport_recover
     stz in_vblank
@@ -418,8 +424,7 @@ copy_initial_map:
     sta INIDISP
     lda #1
     sta NMITIMEN              ; Standard SNES automatic controller reads
-    lda #$81
-    sta ICD_RUN               ; Release the GB with the board's normal divider
+    jsr apply_controller_mode  ; Release the GB with the board's normal divider
 
 poll:
     jsr check_audio_owner
@@ -490,12 +495,12 @@ menu_ready:
     lda attributes_dirty
     beq attributes_ready
     jsr publish_attributes     ; Reserve this VBlank for the complete map upload.
-    bra controller
+    jmp controller
 attributes_ready:
     lda border_phase
     beq viewport_ready
     jsr publish_border
-    bra controller
+    jmp controller
 viewport_ready:
     lda mask_mode
     ora editor_still
@@ -515,6 +520,12 @@ target_ready:
     ; Poll the mouse after the shorter transfer. A full upload can carry
     ; its manual serial reads across the end of the SNES input frame.
     lda mouse_connected
+    bne viewport_first_half
+    ; A split leaves enough of this VBlank to sample each pending
+    ; shoulder-sequence edge even when a frame is ready at blank entry.
+    lda commander_speed_progress
+    ora credits_progress
+    ora attract_combo
     bne viewport_first_half
     lda SLHV
     lda STAT78
@@ -779,6 +790,7 @@ interrupt:
 .include "transfers.asm"
 .include "border.asm"
 .include "controllers.asm"
+.include "commander.asm"
 .include "mouse.asm"
 .include "audio.asm"
 .include "menu.asm"

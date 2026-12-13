@@ -86,6 +86,7 @@ read_menu_pad:
     beq menu_attraction
     rts
 menu_attraction:
+    jsr read_commander_speed
     jsr read_credits_sequence
     jsr read_attraction_pad
     jsr sample_menu_mouse
