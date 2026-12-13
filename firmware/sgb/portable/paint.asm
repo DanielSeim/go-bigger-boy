@@ -913,5 +913,5 @@ fine_paint_erase:
     .endrepeat
 fine_paint_tiles_end:
 .assert USER_BORDER_TILES + (user_border_tiles_end - user_border_tiles) / 2 <= FINE_PAINT_TILES, error, "user border and drawing tiles overlap"
-.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 <= CREDITS_MAP, error, "drawing tiles and credits map overlap"
+.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 <= STARTUP_MAP, error, "drawing tiles and startup map overlap"
 .assert (FINE_PAINT_TILES - MENU_TILES) / $1000 = (FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles - 1) / 2 - MENU_TILES) / $1000, error, "fine drawing tiles cross map index high-byte boundary"

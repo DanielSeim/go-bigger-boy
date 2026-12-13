@@ -1,6 +1,23 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 .segment "CODE"
 
+prepare_cartridge_startup:
+    ldx #STARTUP_MAP
+    stx VMADD
+    ldx #cartridge_startup_message
+    stx A1T
+    lda #2
+    sta A1B
+    ldx #MAP_SIZE
+    stx DAS
+    jsr copy_vram
+    lda #>STARTUP_MAP
+    sta BG2SC
+    lda #2
+    sta TM
+    inc startup_visible
+    rts
+
 receive_cartridge_header:
     lda cartridge_mode
     bne header_packet_done
@@ -109,6 +126,14 @@ header_offsets:
 cartridge_logo:
     .incbin "cartridge-logo.bin"
 .segment "CHART_DATA"
+cartridge_startup_message:
+    .res 11 * 32 * 2, 0
+    menu_label_row "GO BIGGER BOY"
+    .res 32 * 2, 0
+    menu_label_row "READING GAME"
+    .res 18 * 32 * 2, 0
+.assert * - cartridge_startup_message = MAP_SIZE, error, "startup map has an invalid size"
+
 cartridge_error_message:
     .res 12 * 32 * 2, 0
     menu_label_row "CARTRIDGE ERROR"

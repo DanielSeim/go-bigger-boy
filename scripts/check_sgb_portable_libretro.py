@@ -368,16 +368,23 @@ def verify_cartridge_error(rgb, witness):
     row_bytes = WIDTH * 3
     verify_rgb(rgb[:96 * row_bytes], RGB['r'] * (WIDTH * 96), witness)
     verify_rgb(rgb[112 * row_bytes:], RGB['r'] * (WIDTH * (HEIGHT - 112)), witness)
+    verify_cartridge_labels(rgb, ((96, 'CARTRIDGE ERROR'), (104, 'RELOAD GAME')))
+
+
+def verify_cartridge_labels(rgb, labels):
     # Read the authored glyph strokes independently of the tilemap layout.
     letters = {
         'A': (56, 68, 68, 124, 68, 68, 68), 'C': (56, 68, 64, 64, 64, 68, 56),
-        'D': (120, 68, 68, 68, 68, 68, 120), 'E': (124, 64, 64, 120, 64, 64, 124),
+        'B': (120, 68, 68, 120, 68, 68, 120), 'D': (120, 68, 68, 68, 68, 68, 120),
+        'E': (124, 64, 64, 120, 64, 64, 124),
         'G': (60, 64, 64, 76, 68, 68, 56), 'I': (16, 16, 16, 16, 16, 16, 16),
         'L': (64, 64, 64, 64, 64, 64, 124), 'M': (68, 108, 84, 84, 68, 68, 68),
+        'N': (68, 100, 84, 76, 68, 68, 68), 'Y': (68, 68, 40, 16, 16, 16, 16),
         'O': (56, 68, 68, 68, 68, 68, 56), 'R': (120, 68, 68, 120, 80, 72, 68),
         'T': (124, 16, 16, 16, 16, 16, 16), ' ': (0,) * 7,
     }
-    for row, message in ((96, 'CARTRIDGE ERROR'), (104, 'RELOAD GAME')):
+    row_bytes = WIDTH * 3
+    for row, message in labels:
         for column, letter in enumerate(message):
             x = 80 + column * 8
             strokes = []
@@ -386,7 +393,7 @@ def verify_cartridge_error(rgb, witness):
                 strokes.append(sum(1 << (7 - pixel) for pixel in range(8)
                                    if min(rgb[start + pixel * 3:start + (pixel + 1) * 3]) >= 225))
             if tuple(strokes) != letters[letter]:
-                raise ValueError(f'{witness}: missing error message {message!r} in column {column}')
+                raise ValueError(f'missing cartridge label {message!r} in column {column}')
 
 
 def add_witness_options(parser, *, libretro=False):
@@ -408,6 +415,8 @@ def add_witness_options(parser, *, libretro=False):
     selection.add_argument('--lcd-lifecycle', action='store_const', const='lcd', dest='witness',
                            help='exercise a stopped and restarted Game Boy LCD')
     if libretro:
+        selection.add_argument('--startup', action='store_const', const='startup', dest='witness',
+                               help='verify the startup screen and handoff after cartridge validation')
         selection.add_argument('--retail-commands', action='store_const', const='retail-commands',
                                dest='witness', help='check the two unused retail command slots')
         selection.add_argument('--multiplayer', action='store_const', const='multiplayer', dest='witness',
@@ -703,6 +712,20 @@ def exercise_header(harness, output, boot_model, witness):
         # This command would replace the default palette with saturated colors.
         harness.exercise(output, boot_model, f'{phase}-palette-attempt', 32,
                          button='right', witness=witness)
+        if phase == 'cold':
+            harness.core.retro_reset()
+
+
+def exercise_startup(harness, output, boot_model):
+    labels = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
+    for phase in ('cold', 'reset'):
+        # Verify the original startup card during the APU upload and again
+        # while the GB bootstrap is sending cartridge header packets.
+        for elapsed, frames in ((25, 25), (50, 25)):
+            harness.exercise(output, boot_model, f'{phase}-{elapsed}', frames,
+                             verifier=lambda rgb: verify_cartridge_labels(rgb, labels))
+        harness.exercise(output, boot_model, f'{phase}-game', 100)
+        harness.exercise(output, boot_model, f'{phase}-input', 32, 'a')
         if phase == 'cold':
             harness.core.retro_reset()
 
@@ -2136,7 +2159,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
-    rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
+    rom_witness = {'startup': 'viewport', 'menu': 'viewport', 'menu-port2': 'multiplayer',
                    'palette-presets': 'viewport',
                    'credits': 'viewport', 'border-banks': 'viewport',
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
@@ -2183,6 +2206,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 exercise_header(harness, output, boot_model, witness)
+            elif args.witness == 'startup':
+                multiplayer_steps = []
+                audio_results = {}
+                exercise_startup(harness, output, boot_model)
             elif args.witness == 'multiplayer':
                 multiplayer_steps = exercise_multiplayer(harness, output, boot_model)
                 audio_results = {}

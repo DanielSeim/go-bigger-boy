@@ -3029,8 +3029,10 @@ caller-owned directory at `$0608–067F`.
 
 The same fixture completes all eight key-ons in GBB on both profiles.
 Write inhibit, zero returns and stereo refresh occur at the same
-relative cycles as the earlier settled dry-catalog control. The
-cartridge SHA-256 is
+relative cycles as the earlier settled control with no uploaded catalog.
+In bsnes v115, both boards play the new witness, the settled combined
+send and disable witness, the rapid sample bank and the extended catalog.
+The cartridge SHA-256 is
 `c7b1b2f0054817a06af92d0f1c3c6ff4d62d72bacd5768a1ab21adc59ac4f917`.
 The `echo-directory-fixed` manifest SHA-256 is
 `9e65c5e498a347064ecc6e4a09b1cd3273aefd6ffd92beaabe5fb4c5b464ddd4`.
@@ -3473,6 +3475,37 @@ from that format.
 [SNES NMITIMEN and RDNMI behavior](https://snes.nesdev.org/wiki/MMIO_registers#NMITIMEN).
 
 ## Cartridge start-up checks
+
+The portable ROM displays an independently drawn **GO BIGGER BOY** /
+**READING GAME** card while uploading the resident SPC code and
+receiving the Game Boy header packets. It restores the gameplay layers
+as soon as the header is accepted. A rejected header takes the existing
+error path. Startup continues polling controllers and permits the
+Commander power-on option. The card adds no wait to cartridge startup.
+The retail program runs a longer animated presentation. The card uses
+the replacement font and no retail art, animation or new samples.
+
+With the authored `viewport.gb` in bsnes v115, the `--startup`
+witness verifies the text during setup, followed by the entire
+viewport and a worked A input, at cold boot and after reset. Both
+profiles pass in NTSC and PAL. The previous firmware fails at the
+first text checkpoint. In ares v147 both boards also boot through to
+the game and pass all eight press and release checks using their own
+Game Boy bootstrap. Both Xvfb runs require forced shutdown.
+The `startup-splash-v1` full-suite manifest
+SHA-256 is
+`6d4546ade371c93c3d537da8306699e7385ee6a974170af59c675735e25269b1`
+for NTSC and
+`37bab0eddefdf9b6991fb73120f92a14855ecb9c52e792617a6364ff2c8b3cdb`
+for PAL. All seven files in each `standalone-startup-v1` region folder
+are byte-identical to their full-suite equivalents.
+
+```sh
+suite=build-sgb-portable/startup-splash-v1
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-startup" --startup
+```
 
 The SNES program assembles the six boot packets in order and checks each
 payload sum, all 48 cartridge logo bytes, and the cartridge header checksum.

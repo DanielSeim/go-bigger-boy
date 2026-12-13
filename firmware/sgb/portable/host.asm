@@ -179,6 +179,7 @@ paint_undo_last = $05AE        ; Word, last bitmap byte.
 paint_undo_budget = $05B0
 paint_restore_scan = $05B1     ; Word, next journal cell when recovering a clear.
 paint_cleared = $05B3          ; Canvas bytes cleared with a full-canvas journal.
+startup_visible = $05B4
 VENDOR_MAX_REGIONS = 16
 VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE
@@ -264,6 +265,7 @@ MENU_TILES = $4000
 MENU_MAP = $7000
 USER_BORDER_TILES = $5000
 FINE_PAINT_TILES = $5200
+STARTUP_MAP = $6000
 CREDITS_MAP = $6400
 USER_BORDER_MAP = $6C00
 PAINT_MAP = $6800
@@ -375,6 +377,7 @@ attribute_pending = $1F
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
+.assert STARTUP_MAP + MAP_SIZE / 2 <= CREDITS_MAP, error, "startup and credits maps overlap"
 .assert MENU_TILES + $1000 <= USER_BORDER_TILES, error, "menu overlaps user border tiles"
 .assert USER_BORDER_MAP + MAP_SIZE / 2 <= MENU_MAP, error, "user border and menu maps overlap"
 .assert MENU_TILES + $1000 <= MENU_MAP, error, "menu tiles overlap map"
@@ -414,6 +417,7 @@ reset:
     stz mask_mode
     stz pending_packets
     stz cartridge_mode
+    stz startup_visible
     stz header_bytes
     stz header_bytes+1
     stz legacy_capture_active
@@ -502,10 +506,11 @@ copy_initial_map:
     sta CGADD
     stz CGDATA
     stz CGDATA
-    jsr boot_audio
-
+    jsr prepare_cartridge_startup
     lda #$0F
     sta INIDISP
+    jsr boot_audio
+
     lda #1
     sta NMITIMEN              ; Standard SNES automatic controller reads
     jsr apply_controller_mode  ; Release the GB with the board's normal divider
@@ -578,6 +583,16 @@ check_driver_signature:
     bne check_palette_dirty
     jsr audio_offline
 check_palette_dirty:
+    lda startup_visible
+    beq startup_display_ready
+    lda cartridge_mode
+    bne finish_cartridge_startup
+    jmp controller
+finish_cartridge_startup:
+    stz startup_visible
+    lda #>MENU_MAP
+    sta BG2SC
+startup_display_ready:
     ; A plain viewport can start DMA before the menu and border work.
     ; Changes to those layers still use their regular ordered path.
     lda viewport_prepared

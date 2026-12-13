@@ -18,7 +18,7 @@ from build_sgb_vendor_music_fixture import (
     SOUND_UPLOAD_ORDER_CASES)
 
 CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
-WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
+WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--transfers',),
              ('--attribute-files',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--menu-commands',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
              ('--palette-chart',), ('--palette-presets',),

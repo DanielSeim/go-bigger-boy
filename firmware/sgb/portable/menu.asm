@@ -88,6 +88,8 @@ read_menu_pad:
     rts
 menu_attraction:
     jsr read_commander_speed
+    lda startup_visible
+    bne menu_startup_wait
     jsr read_credits_sequence
     jsr read_attraction_pad
     jsr sample_menu_mouse
@@ -100,6 +102,8 @@ menu_attraction:
     stx menu_pad_edges
     ldx menu_last_secondary
     bra check_menu_chord
+menu_startup_wait:
+    rts
 check_mouse_chord:
     ldx menu_last_pad
     lda mouse_buttons
