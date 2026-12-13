@@ -42,7 +42,8 @@ WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
                 'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb',
                 'resident-music': 'resident-music.gb',
-                'lcd': 'lcd-lifecycle.gb', 'retail-commands': 'retail-commands.gb'}
+                'lcd': 'lcd-lifecycle.gb', 'retail-commands': 'retail-commands.gb',
+                'menu-commands': 'menu-commands.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -442,6 +443,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
                                dest='witness', help='exercise the SNES settings panel')
+        selection.add_argument('--menu-commands', action='store_const', const='menu-commands',
+                               dest='witness', help='verify PAL_PRI and ICON_EN together with user settings')
         selection.add_argument('--menu-port2', action='store_const', const='menu-port2',
                                dest='witness', help='let player two use settings during play')
         selection.add_argument('--credits', action='store_const', const='credits',
@@ -727,6 +730,62 @@ def exercise_menu(harness, output, boot_model):
     harness.core.retro_reset()
     capture('reset')
     capture('standard-mapping', ('b',), game_button='b')
+    return results
+
+
+def exercise_menu_commands(harness, output, boot_model):
+    results = []
+    gray = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
+    user = tuple(RGB[key] for key in 'wygr')
+    cyan = tuple(RGB[key] for key in 'crgb')
+    magenta = tuple(RGB[key] for key in 'mbgr')
+
+    def check(name, *buttons, palette=None):
+        def verify(screen):
+            if palette is None:
+                return
+            indices = expected_frame(boot_model, command_fixture=True)
+            verify_rgb(screen, b''.join(palette[index] for index in indices), name)
+
+        harness.exercise(output, boot_model, f'{name}-pressed', 32, pads=(buttons,),
+                         verifier=lambda _: None)
+        harness.exercise(output, boot_model, name, 32, verifier=verify)
+        results.append(name)
+
+    harness.exercise(output, boot_model, 'cold', 150, witness='menu-commands')
+    check('open', 'l', 'r')
+    check('choose-user-color', 'a')
+    check('close', 'l', 'r', palette=user)
+    check('non-priority-color', 'right', palette=user)
+    check('enable-priority', 'up', palette=user)
+    check('priority-color', 'left', palette=magenta)
+    check('restore-user-color', 'x', palette=user)
+    check('disable-priority', 'down', palette=user)
+    check('non-priority-again', 'right', palette=user)
+    check('disable-colors', 'a', palette=cyan)
+    check('color-toggle-disabled', 'x', palette=cyan)
+    check('color-menu-open', 'l', 'r')
+    check('color-menu-disabled', 'a')
+    check('color-menu-close', 'l', 'r', palette=cyan)
+    check('re-enable-settings', 'select', palette=cyan)
+    check('color-toggle-restored', 'x', palette=user)
+    check('disable-buttons', 'b', palette=user)
+    check('mapping-open', 'l', 'r')
+    check('mapping-border-row', 'down')
+    check('mapping-item', 'down')
+    check('mapping-disabled', 'a')
+    check('mapping-close', 'l', 'r', palette=user)
+    # B must still reach the fixture as Game Boy B and keep colors enabled.
+    # If remapped, it sends the A command which disables user colors.
+    check('mapping-unchanged', 'b', palette=user)
+    check('lock-packets', 'start', palette=user)
+    check('select-game-colors', 'x', palette=cyan)
+    check('blocked-palette', 'left', palette=cyan)
+    check('blocked-unlock', 'select', palette=cyan)
+    check('still-blocked-palette', 'left', palette=cyan)
+    harness.core.retro_reset()
+    harness.exercise(output, boot_model, 'reset', 150, witness='menu-commands')
+    check('palette-after-reset', 'left', palette=magenta)
     return results
 
 
@@ -2074,6 +2133,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_menu(harness, output, boot_model)
+            elif args.witness == 'menu-commands':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_menu_commands(harness, output, boot_model)
             elif args.witness == 'menu-port2':
                 multiplayer_steps = []
                 audio_results = {}

@@ -213,6 +213,9 @@ ENDC
 IF DEF(GBB_RETAIL_COMMAND_WITNESS)
     INCLUDE "retail_commands.asm"
 ENDC
+IF DEF(GBB_MENU_COMMAND_WITNESS)
+    INCLUDE "menu_commands.asm"
+ENDC
 IF DEF(GBB_LCD_WITNESS)
     INCLUDE "lcd_lifecycle.asm"
 ENDC

@@ -35,6 +35,7 @@ The builder creates a fresh directory with these files.
 | `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
 | `viewport.gb` | Owned 32 KiB monochrome Game Boy fixture with model and button markers |
 | `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
+| `menu-commands.gb` | Owned GB fixture for palette priority, user controls and the packet lock |
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
@@ -3110,6 +3111,18 @@ while the user palette is active. `PAL_PRI` allows the next game palette
 change to restore game colors. `ICON_EN` can disable palette selection,
 button settings or subsequent packet dispatch. [Palette priority](https://eldred.fr/pandocs/SGB_Command_Palettes.html#sgb-command-19--pal_pri) ·
 [Icon controls](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0e--icon_en).
+
+The `--menu-commands` witness checks all three disable bits through the
+cartridge and SNES controller interfaces. It selects a user palette, sends
+game palette changes with priority off and on, disables and restores user
+palette selection, and tries to remap the SNES buttons with setup disabled.
+The game's B action distinguishes the two mappings. The packet-lock check
+attempts both a palette change and an unlock after the lock takes effect.
+A cold reset then restores packet handling. The owned cartridge SHA-256
+is `58f48982f9662001193f1b6a9e53c68ebcc219538094143dcee02281338ec8ef`.
+All 29 checkpoints pass in bsnes v115 on both boards. The fixture
+adds coverage to the existing implementation without changing
+either SNES program or the existing display-command cartridge.
 
 Use the `settings-final` build and pass `--menu` to the Libretro checker. It
 checks the displayed cursor, color changes, gameplay input suppression,
