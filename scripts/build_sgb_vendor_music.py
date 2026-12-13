@@ -94,6 +94,20 @@ def build_payload(*, selection_wait=False, portable=False):
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         effects = ROOT / 'firmware/sgb/portable'
+        source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
+                         'vendor_instrument:\n    mov a, $54\n    beq vendor_builtin_instrument\n'
+                         '    mov a, $0517\n    cmp a, $49\n    beq vendor_use_uploaded\n'
+                         'vendor_builtin_instrument:\n    mov a, $49\n')
+        source = replace(source, 'vendor_instrument_ok:\n', 'vendor_use_uploaded:\n'
+                         '    mov a, $49\nvendor_instrument_ok:\n')
+        assets_start = source.index('    mov a, $4c3c\n')
+        assets_header = source.index('vendor_asset_header:\n', assets_start)
+        source = source[:assets_start] + '    jmp vendor_load_asset\n' + source[assets_header:]
+        directory_start = source.index('    .byte $cd, $00\nvendor_asset_directory:\n')
+        directory_end = source.index('; Authored pitch curve', directory_start)
+        source = (source[:directory_start] + '    jmp vendor_copy_asset_directory\n'
+                  'vendor_assets_done:\n    ret\n' + (effects / 'vendor_assets.asm').read_text() + '\n'
+                  + source[directory_end:])
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text().split('.org $0900\n', 1)[1]
         for channel in ('a', 'b'):
@@ -183,6 +197,14 @@ def build_payload(*, selection_wait=False, portable=False):
         score_body_end = source.index('vendor_fir_addresses:\n')
         body = source[score_body_start:score_body_end]
         body = re.sub(r'    mov \$f2, #(\$2[0-7])\n', r'    mov a, #\1\n    call vendor_select_voice\n', body)
+        body = replace(body, '    mov a, $54\n    beq vendor_resident_pitch\n    mov a, $36\n'
+                       '    cmp a, #$02\n    bne vendor_resident_pitch\n',
+                       '    call vendor_is_uploaded_instrument\n    bcc vendor_resident_pitch\n')
+        body = replace(body, '    mov $f3, #$02\n    mov a, #$25\n',
+                       '    mov a, $59\n    mov $f3, a\n    mov a, #$25\n')
+        for old, address in (('4c3d', '4c31'), ('4c3e', '4c32'), ('4c3f', '4c33')):
+            body = replace(body, f'    mov a, ${old}\n',
+                           f'    mov x, $55\n    mov a, ${address}+x\n')
         body = replace(body, '    and a, #$7f\n    mov $4c, a\n',
                        '    call vendor_play_pitch_index\n    mov $4c, a\n')
         body = replace(body, 'vendor_tuning_ready:\n    call vendor_tuned_pitch\n',
@@ -236,6 +258,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n',
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
+        source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
+                         'vendor_measured_volume:\n    call vendor_is_uploaded_instrument\n'
+                         '    bcc vendor_volume_done\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()

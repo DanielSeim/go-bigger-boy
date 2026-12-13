@@ -86,6 +86,26 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
+def verify_asset_redirect(events, trace):
+    observed = [voices.get(2, 0) for _, mask, voices in events if mask == 4]
+    reference = (1602, 1698, 1800)
+    if len(events) != len(reference) or len(observed) != len(reference) or any(
+            abs(actual - target) > 2 for actual, target in zip(observed, reference)):
+        raise ValueError(f'wrong pitches for redirected sample: {events}')
+    registers, setups = {}, []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            registers[address] = value
+            if address == 0x4C and value & 4:
+                setups.append([registers.get(register) for register in range(0x24, 0x28)])
+    if setups != [[4, 0x8F, 0x6F, 0x40]] * len(reference):
+        raise ValueError(f'wrong SRCN or envelope for redirected sample: {setups}')
+    return {'voice_setups': setups}
+
+
 def verify_pitch_controls(events, case):
     reference = {
         'transpose': ((1068, 1068), (1272, 952), (1700, 1272), (1428, 1428), (1068, 1068)),
@@ -363,13 +383,17 @@ def main():
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
+    selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.inherit:
+    if args.asset_redirect:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('asset-redirect', 'asset-redirect-invalid')]
+    elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]
     elif args.mix_slides:
@@ -463,6 +487,8 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
+                elif args.asset_redirect and cartridge == 'uploaded-music-asset-redirect.gb':
+                    report[name].update(verify_asset_redirect(events, output))
                 else:
                     verify(events)
             except ValueError as error:

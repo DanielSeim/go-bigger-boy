@@ -49,18 +49,16 @@ advance_vendor_score:
     clc
     adc sound_block_length
     cmp #$3B01
-    bcs ordinary_sound_list
+    bcs ordinary_vendor_block
     sta vendor_score_cursor
     bra advance_vendor_block
 ordinary_vendor_block:
     jmp ordinary_sound_list
 classify_vendor_asset:
-    cmp #$4B08
-    beq vendor_directory
-    cmp #$4C3C
-    beq vendor_instrument
     cmp vendor_sample_cursor
-    bne ordinary_sound_list
+    beq vendor_sample
+    jmp classify_vendor_metadata
+vendor_sample:
     clc
     adc sound_block_length
     cmp #$4B01
@@ -74,6 +72,17 @@ vendor_directory:
     lda vendor_asset_flags
     bit #2
     bne ordinary_sound_list
+    lda sound_block_target
+    and #$003F
+    bit #3                     ; Low two bits must be zero.
+    bne ordinary_sound_list
+    lsr a
+    lsr a
+    sep #$20
+    .a8
+    sta vendor_asset_source
+    rep #$20
+    .a16
     lda #2
     bra mark_vendor_asset
 vendor_instrument:
@@ -82,6 +91,24 @@ vendor_instrument:
     lda vendor_asset_flags
     bit #4
     bne ordinary_sound_list
+    ldy #0
+    lda sound_block_target
+    sec
+    sbc #$4C30
+vendor_descriptor_index:
+    beq vendor_descriptor_aligned
+    sbc #6
+    bcc ordinary_sound_list
+    iny
+    cmp #0
+    bra vendor_descriptor_index
+vendor_descriptor_aligned:
+    tya
+    sep #$20
+    .a8
+    sta vendor_asset_instrument
+    rep #$20
+    .a16
     lda #4
 mark_vendor_asset:
     sep #$20
@@ -105,6 +132,21 @@ ordinary_sound_list:
     sec
     rts
 
+.a16
+classify_vendor_metadata:
+    cmp #$4B08
+    bcc ordinary_sound_list
+    cmp #$4B40
+    bcc vendor_directory_allowed
+    cmp #$4C30
+    bcc ordinary_sound_list
+    cmp #$4CF0
+    bcs ordinary_sound_list
+    jmp vendor_instrument
+vendor_directory_allowed:
+    jmp vendor_directory
+.a8
+
 qualify_vendor_extents:
     ldx vendor_score_cursor
     cpx #$2B00
@@ -113,6 +155,7 @@ qualify_vendor_extents:
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy #0
+    ldx #0
     bra qualify_vendor_assets
 require_prior_vendor_bank:
     lda audio_version
@@ -123,13 +166,16 @@ require_prior_vendor_bank:
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy vendor_sample_end
+    ldx vendor_asset_mapping
 qualify_vendor_assets:
     lda vendor_asset_flags
     beq vendor_extents_ready
     cmp #7
     bne invalid_vendor_list
     ldy vendor_sample_cursor
+    ldx vendor_asset_source
 vendor_extents_ready:
+    stx vendor_descriptor+6
     ldx vendor_new_end
     stx vendor_descriptor
     sty vendor_descriptor+3
@@ -201,13 +247,13 @@ upload_vendor_descriptor:
     jsr wait_audio_echo
     bcc vendor_transfer_failed
     inx
-    cpx #6
+    cpx #8
     bne upload_vendor_descriptor
     stz APU1
     stz APU2
     lda #4
     sta APU3
-    lda #7
+    lda #9
     sta APU0
     jsr wait_audio_echo
     bcc vendor_transfer_failed
@@ -215,6 +261,8 @@ upload_vendor_descriptor:
     stx vendor_bank_end
     ldx vendor_descriptor+3
     stx vendor_sample_end
+    ldx vendor_descriptor+6
+    stx vendor_asset_mapping
     sec
     rts
 start_vendor_block:

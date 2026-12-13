@@ -543,6 +543,30 @@ and no rejections on either board profile. The trace used the existing
 instruction bound. The two positive song requests arrived at GB frames
 2472 and 2521. The source ROM, traces and PCM are local private evidence.
 
+The portable loader also accepts a cartridge-defined instrument at
+`$4C30 + 6 × instrument` (0–31) bound to a separate directory slot at
+`$4B00 + 4 × source` (2–15). Each asset update admits one complete
+descriptor and one matching directory entry with contiguous BRR data
+starting at `$3B00`. The two indices remain distinct through IPL and
+restart. The SPC checks tuning, validates the referenced BRR blocks
+against the uploaded extent and writes the directory outside the
+resident source slots. An unmatched source ID rejects before key-on.
+
+An authored score uses instrument 7 with sample source 4, envelope
+`8F 6F 40`, and tuning `0600`. Both original programs produce pitches
+1602, 1698 and 1800 on DSP voice 2. Both portable builds reproduce those
+pitches and the exact source/envelope registers in GBB. The previous
+portable firmware played neither valid case. Both malformed controls
+remain silent, including after the startup chime in bsnes v115.
+Uploading and playing multiple sample bindings from one score is a
+separate capability.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/asset-redirect-qualified \
+  build-sgb-portable/asset-redirect-dsp --asset-redirect
+```
+
 The portable loader accepts uploaded song IDs 1–15. The SPC reads the
 selected directory word at `$2B00 + 2 × (ID − 1)` within the supplied
 extent and validates the whole selected score before playing it. The
