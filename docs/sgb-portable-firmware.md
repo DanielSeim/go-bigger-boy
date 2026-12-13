@@ -202,6 +202,13 @@ in NTSC bsnes. The separate PAL builds passed viewport, LCD lifecycle and
 WRAM on both models. GBB reproduced all five cartridge WRAM markers on both
 NTSC images.
 
+The longer DMA could also delay manual mouse serial reads until the SNES
+input frame ended. The unchanged one-frame motion fixture reproduced this
+on SGB1 after the full-DMA change. When a mouse is detected, both profiles
+use the shorter transfer and reserve time for its serial read. The fixture
+passes on both profiles in NTSC and PAL. With ordinary gamepad input the
+same 64-update floor still passes, at 66 and 67 updates for SGB1 and SGB2.
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \

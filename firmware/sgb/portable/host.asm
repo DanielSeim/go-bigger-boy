@@ -510,6 +510,10 @@ target_ready:
     lda frame_ready
     cmp #2
     beq viewport_second_half
+    ; Poll the mouse after the shorter transfer. A full upload can carry
+    ; its manual serial reads across the end of the SNES input frame.
+    lda mouse_connected
+    bne viewport_first_half
     lda SLHV
     lda STAT78
     lda OPVCT
