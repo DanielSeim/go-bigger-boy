@@ -190,6 +190,14 @@ The other 40 stopped at a missing Python import in the harness. All 40
 passed a targeted rerun with the same core and firmware bytes after the
 import was restored, covering all 374 cases across the two runs.
 
+On the later `paint-clear-recover-v1` binaries, the standalone
+qualification passed 443 of 444 cases. The only timeout was SGB1's
+complete effect sweep. A dedicated rerun qualified the same core,
+firmware and cartridge bytes, reporting all 75 sound observations.
+This covers all 444 cases for that manifest. The newer
+`boundary-echo-order-v2` and `mouse-palette-tools-v1` builds have separate
+focused reports below.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
@@ -1705,6 +1713,18 @@ all-row witness gives 139/179 and 151/179 coherent updates at a
 viewport cadence improvement. The
 `viewport-transfer-safe-v1` manifest SHA-256 is
 `d2e26654bfd0fbea49ef9d7c6cd76fe1382985d3d0c7752ca3d2ae8b09d6037f`.
+
+A second early-poll trial guarded pending packet fragments and every
+sound-capture, queued SOUND, promotion and driver-install state. bsnes
+passed the valid and truncated six-frame score banks and the rapid
+11 KiB sample bank on both profiles. At 650 settling frames, the all-row
+witness measured 140/179 and 156/179 complete updates with the guard,
+against 143/179 and 156/179 with the `mouse-palette-tools-v1` firmware.
+All 18 rows agreed throughout all four captures. The extra polling
+checks produced no throughput gain in this trial. The released source
+keeps regular polling order. The trial binaries are in
+`build-sgb-portable/viewport-audio-guard-trial`, manifest SHA-256
+`741c4e9c366ef4ed06a89474814bf7a10594bd6b282fff6f6616174ef6263f08`.
 
 ```sh
 suite=build-sgb-portable/viewport-transfer-safe-v1
