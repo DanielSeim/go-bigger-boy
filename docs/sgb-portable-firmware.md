@@ -1575,6 +1575,28 @@ and its controller sampling conditions unverified. An external
 controller or physical trace can provide a separate observation.
 [Reported slowdown shortcut](https://gbasp.ru/sgbsecrets-en.html#slowing-down-the-game).
 
+GBB's bounded host can exercise live `$6003` writes with sound active.
+An owned host program changes dividers repeatedly without resetting
+the Game Boy. Both oscillator profiles preserve the elapsed clock
+phase, sample boundaries and save-state continuation.
+[GBB clock and snapshot model](sgb-host.md#experimental-combined-audio).
+
+For a program that polls a pad manually, `--snes-timed-pad-script`
+uses the `GBB SNES timed pad v1` header and decimal SNES master-clock
+timestamps. A change stays live until the next event. A manual strobe
+captures both pad words. Bits shift out most significant first, and
+standard pads return ones after bit 16. This opt-in path and the
+frame-based automatic latch can use separate scripts in the same trace.
+The host test covers bus-order and bit reconstruction on both ports.
+[SNES manual controller polling](https://snes.nesdev.org/wiki/Controller_reading).
+
+```text
+GBB SNES timed pad v1
+0 0000
+202000000 0020
+202003072 0000
+```
+
 ## RAM transfers and cartridge code
 
 `DATA_SND` writes 1–11 bytes to cartridge work RAM. `DATA_TRN` receives
@@ -1678,8 +1700,9 @@ advanced from a zero opcode at `$7F:2000` to executed code at
 The bounded GBB host can now deliver a VBlank NMI to cartridge code. The
 test checks the vector with IRQs masked and restores a pending interrupt
 into a separate host instance. The internal `GBBSHOST` snapshot format
-is version 4. Version 3 restores the current NMI input level and clears
-the pending edge, which was absent from that format.
+is version 5 and retains the live divider phase. Version 3 restores the
+current NMI input level and clears the pending edge, which was absent
+from that format.
 [SNES NMITIMEN and RDNMI behavior](https://snes.nesdev.org/wiki/MMIO_registers#NMITIMEN).
 
 ## Cartridge start-up checks

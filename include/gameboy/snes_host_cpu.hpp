@@ -153,6 +153,13 @@ public:
     void set_autojoy_source(AutojoySource source, void* context) noexcept {
         autojoy_source_ = source; autojoy_context_ = context;
     }
+    // Optional standard joypads for a diagnostic that strobes $4016 itself.
+    // The callback samples the two data words at the manual latch timestamp.
+    using ManualJoySource = std::uint16_t (*)(void*, std::uint64_t, unsigned) noexcept;
+    void set_manual_joy_source(ManualJoySource source, void* context) noexcept {
+        manual_joy_source_ = source;
+        manual_joy_context_ = context;
+    }
     using ApuPortObserver = void (*)(void*, std::uint64_t, char,
                                      std::uint16_t, std::uint8_t) noexcept;
     void set_apu_port_observer(ApuPortObserver observer, void* context = nullptr) noexcept {
@@ -255,6 +262,10 @@ private:
     SnesIcdSource* icd_{};
     AutojoySource autojoy_source_{};
     void* autojoy_context_{};
+    ManualJoySource manual_joy_source_{};
+    void* manual_joy_context_{};
+    std::array<std::uint16_t, 2> manual_joy_shift_{};
+    bool manual_joy_strobe_{};
     std::uint64_t spc_cycles_{};
     unsigned apu_clock_hz_{1024000};
     SpcStepObserver spc_step_observer_{};

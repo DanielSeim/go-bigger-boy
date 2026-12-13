@@ -442,10 +442,17 @@ std::uint8_t SnesHostCpu::read8_raw(const std::uint8_t bank,
         sample_nmi();
         return value;
     }
-    if (system_bank && address == 0x4016 && (timing_.hvbjoy() & 1U) == 0)
-        return 0; // No controller attached: both data lines are low.
-    if (system_bank && address == 0x4017 && (timing_.hvbjoy() & 1U) == 0)
-        return 0x1C; // No controller data; fixed bits 2..4 are high.
+    if (system_bank && (address == 0x4016 || address == 0x4017) &&
+        (timing_.hvbjoy() & 1U) == 0) {
+        const auto port = address - 0x4016;
+        const auto fixed = port == 0 ? 0 : 0x1C;
+        if (!manual_joy_source_) return fixed;
+        auto& shift = manual_joy_shift_[port];
+        const auto word = manual_joy_strobe_
+            ? manual_joy_source_(manual_joy_context_, timing_.clocks(), port) : shift;
+        if (!manual_joy_strobe_) shift = static_cast<std::uint16_t>((shift << 1) | 1);
+        return static_cast<std::uint8_t>((open_bus_ & 0xE0) | fixed | (word >> 15));
+    }
     if (system_bank && address == 0x4211 &&
         (interrupt_enable_ & 0x30U) != 0x10U) {
         const auto value = static_cast<std::uint8_t>(irq_latched_ ? 0x80U : 0U);
@@ -686,6 +693,15 @@ void SnesHostCpu::write8(const std::uint8_t bank,
         if ((value & 0x30U) == 0) irq_latched_ = false;
         nmi_was_enabled_ |= (value & 0x80U) != 0;
         timing_.write_autojoy(value);
+        return;
+    }
+    if (system_bank && address == 0x4016 && manual_joy_source_) {
+        const bool latch = value & 1U;
+        if (manual_joy_strobe_ && !latch) {
+            for (unsigned port = 0; port < manual_joy_shift_.size(); ++port)
+                manual_joy_shift_[port] = manual_joy_source_(manual_joy_context_, timing_.clocks(), port);
+        }
+        manual_joy_strobe_ = latch;
         return;
     }
     if (system_bank && address >= 0x4207 && address <= 0x420A) {

@@ -1362,6 +1362,46 @@ void test_scripted_autojoy() {
           "the next completed auto-read exposes a different frame's controller state");
 }
 
+void test_scripted_manual_joy() {
+    std::vector<std::uint8_t> code{0xA9, 1, 0x8D, 0x16, 0x40};
+    code.insert(code.end(), {0xAD, 0x16, 0x40, 0x29, 1, 0x85, 0x10,
+                             0xAD, 0x16, 0x40, 0x29, 1, 0x85, 0x11,
+                             0x9C, 0x16, 0x40});
+    for (unsigned port = 0; port < 2; ++port) {
+        for (unsigned n = 0; n < 18; ++n) {
+            code.insert(code.end(), {0xAD, static_cast<std::uint8_t>(0x16 + port), 0x40,
+                0x29, 1, 0x85, static_cast<std::uint8_t>(0x20 + port * 18 + n)});
+        }
+    }
+    const auto image = program(code);
+    gameboy::SnesApuBus bus;
+    sgb_test::Snes65c816TraceCpu cpu(image, bus);
+    struct Latch {
+        unsigned calls{};
+        std::uint64_t clock{};
+    } latch;
+    cpu.set_manual_joy_source([](void* context, std::uint64_t timestamp, unsigned port) noexcept {
+        auto& latch = *static_cast<Latch*>(context);
+        ++latch.calls;
+        latch.clock = timestamp;
+        return static_cast<std::uint16_t>(port ? 0x42A0 : 0xA520);
+    }, &latch);
+    for (unsigned step = 0; step < 117; ++step)
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none, "manual pad bus program executes");
+    check(cpu.debug_wram_byte(0x10) == 1 && cpu.debug_wram_byte(0x11) == 1,
+          "strobe held high reads the first bit repeatedly");
+    check(latch.calls == 4 && latch.clock > 0 && latch.clock < cpu.timing().clocks(),
+          "two latch callbacks share a bus timestamp and the shift reads use latched data");
+    for (unsigned port = 0; port < 2; ++port) {
+        const auto word = port ? 0x42A0 : 0xA520;
+        for (unsigned n = 0; n < 18; ++n) {
+            const auto expected = n < 16 ? (word >> (15 - n)) & 1 : 1;
+            check(cpu.debug_wram_byte(0x20 + port * 18 + n) == expected,
+                  "manual pad ports shift MSB first and return ones after all 16 bits");
+        }
+    }
+}
+
 void test_status_latch_overscan_and_refresh() {
     sgb_test::SnesTraceTiming timing;
     timing.write_overscan(4);
@@ -1531,6 +1571,7 @@ int main(int argc, char** argv) {
     test_subtract_immediate();
     test_ntsc_status_boundaries();
     test_scripted_autojoy();
+    test_scripted_manual_joy();
     test_status_latch_overscan_and_refresh();
     test_16_bit_direct_page_store();
     test_post_upload_arithmetic_and_indexed_clear();

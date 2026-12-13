@@ -28,10 +28,11 @@ namespace {
 
 using SnesPadEvents = std::vector<std::pair<std::uint64_t, std::uint16_t>>;
 
-SnesPadEvents read_snes_pad_script(const std::filesystem::path& path) {
+SnesPadEvents read_snes_pad_script(const std::filesystem::path& path, bool master_clock) {
     std::ifstream input(path);
     std::string line;
-    if (!std::getline(input, line) || line != "GBB SNES pad v1")
+    if (!std::getline(input, line) ||
+        line != (master_clock ? "GBB SNES timed pad v1" : "GBB SNES pad v1"))
         throw std::runtime_error("invalid SNES pad script header");
     SnesPadEvents events;
     while (std::getline(input, line)) {
@@ -39,7 +40,7 @@ SnesPadEvents read_snes_pad_script(const std::filesystem::path& path) {
         std::uint64_t frame{};
         std::string mask, extra;
         if (!(row >> frame >> mask) || row >> extra || mask.size() != 4 ||
-            frame > 100000 || events.size() == 1024 ||
+            frame > (master_clock ? 10'000'000'000ULL : 100'000ULL) || events.size() == 1024 ||
             (!events.empty() && frame <= events.back().first))
             throw std::runtime_error("invalid SNES pad script event");
         std::uint16_t word{};
@@ -136,6 +137,7 @@ int main(int argc, char** argv) {
     std::filesystem::path host_startup_path;
     std::filesystem::path input_script_path;
     std::filesystem::path snes_pad_script_path;
+    std::filesystem::path snes_timed_pad_path;
     std::filesystem::path pcm_output_path;
     std::filesystem::path host_wram_path;
     std::filesystem::path core_apu_benchmark_path;
@@ -200,6 +202,8 @@ int main(int argc, char** argv) {
                 native_gb_input = true;
             } else if (option == "--snes-pad-script" && snes_pad_script_path.empty() && index + 1 < argc) {
                 snes_pad_script_path = argv[++index];
+            } else if (option == "--snes-timed-pad-script" && snes_timed_pad_path.empty() && index + 1 < argc) {
+                snes_timed_pad_path = argv[++index];
             } else if (option == "--apu-history-window-half" && history_window[1] == 0 && index + 2 < argc) {
                 for (auto& value : history_window) {
                     const std::string_view number(argv[++index]);
@@ -295,7 +299,8 @@ int main(int argc, char** argv) {
                      "--upload-three|--upload-boot|--driver-probe|--sync-probe|"
                      "--sync-gb-sgb1 GB-ROM GB-BOOT|"
                      "--sync-gb-sgb2 GB-ROM GB-BOOT"
-                     " [--input-script PATH] [--snes-pad-script PATH] [--pcm-output WAV] [--instruction-limit N]"
+                     " [--input-script PATH] [--snes-pad-script PATH] [--snes-timed-pad-script PATH]"
+                     " [--pcm-output WAV] [--instruction-limit N]"
                      " [--host-wram-output BIN]"
                      " [--icd-packet-trace]"
                      " [--icd-control-trace]"
@@ -344,15 +349,22 @@ int main(int argc, char** argv) {
         sgb_test::Snes65c816TraceCpu cpu(rom, apu,
                                           path_count == 2 ? &spc : nullptr);
         auto snes_pad_events = snes_pad_script_path.empty()
-            ? SnesPadEvents{} : read_snes_pad_script(snes_pad_script_path);
+            ? SnesPadEvents{} : read_snes_pad_script(snes_pad_script_path, false);
+        auto snes_timed_pad_events = snes_timed_pad_path.empty()
+            ? SnesPadEvents{} : read_snes_pad_script(snes_timed_pad_path, true);
+        const auto scripted_input = [](void* context, std::uint64_t time, unsigned player) noexcept {
+            const auto& events = *static_cast<const SnesPadEvents*>(context);
+            auto event = std::upper_bound(events.begin(), events.end(), time,
+                [](std::uint64_t timestamp, const SnesPadEvents::value_type& change) {
+                    return timestamp < change.first;
+                });
+            return player == 0 && event != events.begin() ? (--event)->second : std::uint16_t{0};
+        };
         if (!snes_pad_events.empty()) {
-            cpu.set_autojoy_source([](void* context, std::uint64_t frame, unsigned player) noexcept {
-                const auto& events = *static_cast<const SnesPadEvents*>(context);
-                auto event = std::upper_bound(events.begin(), events.end(), frame,
-                    [](std::uint64_t f, const SnesPadEvents::value_type& change) { return f < change.first; });
-                return player == 0 && event != events.begin() ? (--event)->second : std::uint16_t{0};
-            }, &snes_pad_events);
+            cpu.set_autojoy_source(scripted_input, &snes_pad_events);
         }
+        if (!snes_timed_pad_events.empty())
+            cpu.set_manual_joy_source(scripted_input, &snes_timed_pad_events);
         struct BootTimeline {
             struct Event { char kind; std::uint64_t master, half, value, count, digest; };
             std::vector<Event> events;
