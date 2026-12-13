@@ -36,7 +36,9 @@ LCD_STEPS = (('right', 'lcd-off'), ('left', 'lcd-on'))
 RETAIL_COMMAND_STEPS = tuple(zip(tuple(BUTTONS)[:6], (
     'control-yellow', 'test-enable', 'obj-enable', 'test-disable', 'obj-disable', 'control-cyan')))
 MONOCHROME_WITNESSES = tuple(f'header-{case}' for case in (
-    'dmg', 'old-license', 'marioland', 'marioland2', 'same-prefix', 'same-title'))
+    'dmg', 'old-license', 'marioland', 'marioland2', 'same-prefix', 'same-title',
+    'alleyway', 'baseball', 'dr-mario', 'golf', 'kid-icarus', 'kirby', 'metroid2',
+    'tennis', 'tetris'))
 HEADER_CASES = tuple(name.removeprefix('header-') for name in MONOCHROME_WITNESSES) + (
     'invalid-logo', 'invalid-checksum')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
@@ -405,6 +407,15 @@ def verify_monochrome_picture(rgb, boot_model, button, witness):
     colors = {
         'header-marioland': (0x7BFF, 0x4F5F, 0x2D5A, 0x1C89),
         'header-marioland2': (0x7FBB, 0x6AB5, 0x49D4, 0x202B),
+        'header-alleyway': (0x7FFF, 0x7F13, 0x614A, 0x2803),
+        'header-baseball': (0x7BDE, 0x5AD5, 0x354B, 0x1803),
+        'header-dr-mario': (0x6BFE, 0x46F7, 0x2D89, 0x18C3),
+        'header-golf': (0x7BFE, 0x6FF0, 0x2A4B, 0x090B),
+        'header-kid-icarus': (0x73FF, 0x575D, 0x1514, 0x0829),
+        'header-kirby': (0x77FF, 0x5EFF, 0x7CB3, 0x3C0C),
+        'header-metroid2': (0x7FBD, 0x7EDD, 0x5D76, 0x2C89),
+        'header-tennis': (0x7FFF, 0x7E4B, 0x3945, 0x2124),
+        'header-tetris': (0x7FFE, 0x5359, 0x25B2, 0x082C),
     }.get(witness, (0x7FFF, 0x56B5, 0x294A, 0x0842))
     shades = tuple(bytes(round(((word >> shift) & 31) * 255 / 31) for shift in (0, 5, 10))
                    for word in colors)

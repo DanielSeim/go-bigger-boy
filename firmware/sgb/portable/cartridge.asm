@@ -212,9 +212,25 @@ cartridge_error_idle:
 .segment "RODATA"
 header_offsets:
     .byte 0,14,28,42,56,70,84
+.macro monochrome_title title, preset
+    .assert .strlen(title) <= 16, error, "cartridge title exceeds the header field"
+    .assert preset >= 1 .and preset <= USER_PALETTE_COUNT, error, "invalid cartridge palette preset"
+    .byte title
+    .res 16 - .strlen(title), 0
+    .byte preset
+.endmacro
 monochrome_titles:
-    .byte "SUPER MARIOLAND",0,6
-    .byte "MARIOLAND2",0,0,0,0,0,0,21
+    monochrome_title "SUPER MARIOLAND", 6
+    monochrome_title "MARIOLAND2", 21
+    monochrome_title "ALLEY WAY", 7
+    monochrome_title "BASEBALL", 9
+    monochrome_title "DR.MARIO", 13
+    monochrome_title "GOLF", 16
+    monochrome_title "KID ICARUS", 24
+    monochrome_title "KIRBY DREAM LAND", 10
+    monochrome_title "METROID2", 26
+    monochrome_title "TENNIS", 15
+    monochrome_title "TETRIS", 29
     .byte 0
 cartridge_logo:
     .incbin "cartridge-logo.bin"

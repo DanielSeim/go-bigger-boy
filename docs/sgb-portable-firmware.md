@@ -93,6 +93,15 @@ region matched the qualified full-suite images and the extracted archives.
 | `sgb-firmware-ntsc.tar.gz` | `e7a6ac2acbff6d04e44dcc39fe27c684b297f7113b940035056f48f15ae227c7` |
 | `sgb-firmware-pal.tar.gz` | `b9369353e6f562f23cb175fe7fc381623b054fa7085e273cf3c6bbcb348a9c59` |
 
+The newer `monochrome-title-palette-final-archives/` exports add nine
+startup palette selections. Independent builds reproduce the exported
+files and all extracted member checksums.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `031f375dc317165b52cb8e286a2c0a97afbd8ddbbf829780d4ecaeae3d50b6f1` |
+| `sgb-firmware-pal.tar.gz` | `c0b3e357562972c2f49cd7866690bae5b1762869adfc4a13e61daab882d248d1` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -3996,6 +4005,47 @@ done
 
 The NTSC suite manifest SHA-256 is
 `d4c8e75cfbdb263b40bf7bac8754f46e747c944b30be01d3ad39bf558388c9f6`.
+
+The original SGB1 and SGB2 programs also choose distinct startup palettes
+for nine more title fields. The comparison used the same independently
+authored cartridge code throughout, changing only the header metadata.
+All nine checked headers have old licensee `01`. The replacement assigns
+the existing authored presets below and retains full-title matching. The
+presets are independent of the original RGB555 values.
+
+| Title field | Replacement preset |
+| --- | ---: |
+| `ALLEY WAY` | 7 |
+| `BASEBALL` | 9 |
+| `DR.MARIO` | 13 |
+| `GOLF` | 16 |
+| `KID ICARUS` | 24 |
+| `KIRBY DREAM LAND` | 10 |
+| `METROID2` | 26 |
+| `TENNIS` | 15 |
+| `TETRIS` | 29 |
+
+The preceding firmware displays its grayscale palette on the exact new
+Tetris fixture. The checker verifies the complete colored viewport at
+cold boot and reset and tries a forbidden palette command on each pass.
+
+```sh
+suite=build-sgb-portable/monochrome-title-palette-final
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-tetris" --header tetris
+```
+
+The NTSC and PAL full-suite manifests hash to
+`28d7b9f0355c31de5f5864d8120779b4545fdd759862cdfcf4e83789fb702260`
+and `3b9ffd8a5c512c66176b0caed2aa094c8f9f8f876cd2190e2365bcbcb5d181f1`.
+All 32 NTSC and six selected PAL header checks pass in all-open bsnes
+v115. Mesen 2.1.1 passes both startup and input witnesses and shows
+105 and 101 out of 179 complete updates with every row coherent.
+The same bsnes cadence test remains at 140 and 148 updates after 150
+settling fields and 144 and 148 after 650. ares v147 completes the
+cold and eight-button press/release checks on both boards, with the
+documented Xvfb teardown timeout in both runs.
 
 ## Custom palette editing
 
