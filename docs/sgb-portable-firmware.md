@@ -43,6 +43,7 @@ The builder creates a fresh directory with these files.
 | `uploaded-music-duet*.gb` | Owned two-track scores covering notes, rests and the first-ending-track rule |
 | `uploaded-music-solo-*.gb` | Owned scores for either solo channel, inherited timing and finite calls |
 | `uploaded-music-multi*.gb` | Owned same-tick and independent voice changes, plus a late malformed track |
+| `uploaded-music-pending-*.gb`, `uploaded-music-final-*.gb` | Prepared notes held across patterns or at score completion |
 | `uploaded-music-fade.gb` | Captures fade-out, silence and fade-in after a native-format upload |
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
@@ -2597,7 +2598,7 @@ A returning note retriggers that voice without an intervening KOF. An
 immediate or later rest rearms the gate using the rest's own timing.
 The departing event's gain stays in the parser state until a returning
 note publishes it. The two measured rest controls add no pending KON.
-Terminal key-on and exact mix trajectories still need qualification.
+Exact mix trajectories still need qualification.
 [Inactive-pattern measurements](sgb-native-score-pending.md) and
 [following-rest measurements](sgb-native-score-follow-rest.md).
 
@@ -2632,6 +2633,36 @@ python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
   "$suite" "$suite-gbb" --pattern-handoff
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-sgb2-handoff" --uploaded-music pending-follow-note
+```
+
+At a completed score, the portable player now releases the departing mix,
+clears the key-off latch and keys any note that was prepared before the
+last track ended. A pending rest leaves the voice silent. The clock stops
+processing score gates after completion, so the final note retains its DSP
+envelope until the instrument decays or a later command takes over.
+This matches the measured note-versus-rest distinction in
+[the original completion traces](sgb-native-score-final.md). The portable
+player releases score voices and preserves independent effects. The
+originals' full-mask key-off write in the isolated fixture is not the
+portable player's contract when effects can also own voices.
+
+On both GBB profiles, the final-note cartridge now produces KON `04`
+after clearing KOF. Voice 2 remains at ENVX 84 in the samples taken more
+than 150,000 SPC cycles after its final KON. The final-rest control stays
+at ENVX zero. The earlier portable images pass the rest controls and
+drop both terminal notes. In bsnes v115 the new notes extend the audible
+score span from 8,192 stereo frames to 65,536–66,560. Both then decay to
+silence. Two `pattern-final-v2` builds reproduce the
+manifest SHA-256
+`6ccc3270311b115e7c364cd989a02edaf76a6e958f8e621066b2f3ab177eb5e1`.
+
+```sh
+suite=build-sgb-portable/pattern-final-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb-final" --pattern-final
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-final" --uploaded-music final-note
 ```
 
 The paired `F5` witness changes the send mask from `0C` to `08` and

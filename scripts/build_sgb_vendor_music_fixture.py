@@ -6,6 +6,7 @@ import hashlib
 import struct
 from pathlib import Path
 from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_score_final_fixture import CASES as PATTERN_FINAL_CASES, build as build_final_pattern
 from build_sgb_score_follow_rest_fixture import build as build_following_rest
 from build_sgb_score_pending_fixture import CASES as PENDING_PATTERN_CASES, build as build_pending_pattern
 from build_sgb_score_reverse_fixture import CASES as BOUNDARY_CASES, build as build_boundary
@@ -96,6 +97,7 @@ PATTERN_HANDOFF_CASES = {
     **{f'pending-{case}': (build_pending_pattern, case) for case in PENDING_PATTERN_CASES},
     'pending-follow-note': (build_following_rest, 'boundary-note'),
     'pending-follow-rest': (build_following_rest, 'boundary-rest'),
+    **{case: (build_final_pattern, case) for case in PATTERN_FINAL_CASES},
 }
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 

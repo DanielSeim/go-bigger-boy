@@ -14,7 +14,8 @@ from gb_hardware_rom import checksums
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
-    BOUNDARY_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
+    BOUNDARY_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
+    SOUND_UPLOAD_ORDER_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -1770,11 +1771,22 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                                  if after - before > 4096]
         if len(regions) != 3:
             raise ValueError(f'expected three accepted directory selections: {regions}')
+    terminal_span = None
+    if variant in PATTERN_FINAL_CASES:
+        # This fixture has two 16-tick notes before the terminal event.
+        # Exclude the chime and check the score's extension separately from
+        # its eventual instrument decay.
+        score = [frame for frame in active if frame >= 60000]
+        if not score:
+            raise ValueError('terminal fixture did not play its opening score')
+        terminal_span = score[-1] - score[0]
+        if (terminal_span >= 20000) != (variant == 'final-note'):
+            raise ValueError(f'wrong terminal PCM duration: {terminal_span} frames')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
     return {'variant': variant, 'stereo_frames': len(samples) // 2,
             'first_score_sample': first_score_sample,
-            'peak': max(map(abs, samples)),
+            'peak': max(map(abs, samples)), 'terminal_span': terminal_span,
             'active_loud_frames': [active[0], active[-1]] if active else []}
 
 

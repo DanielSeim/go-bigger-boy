@@ -14,7 +14,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    PATTERN_HANDOFF_CASES)
+    PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES)
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -243,6 +243,42 @@ def verify_pattern_handoff(events, trace, case):
     elif releases:
         raise ValueError(f'unexpected release while voice 2 is held or idle: {releases}')
     return {'held_voice_gains': gains, 'held_voice_release_clocks': releases}
+
+
+def verify_pattern_final(events, trace, *, note):
+    expected = [(12, {2: pitch, 3: pitch}) for pitch in (1068, 1132)]
+    if note:
+        expected.append((4, {2: 1695}))
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong terminal key-on sequence: {events}')
+    gains, releases, key_values, envelope = [], [], [], []
+    last_normal_note = events[1][0]
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            address, value, cycle = (int(row[key]) for key in ('address', 'value', 'spc_cycle'))
+            if row['kind'] == 'E' and address == 0x28:
+                envelope.append((cycle, value))
+            if row['kind'] != 'D' or cycle <= last_normal_note:
+                continue
+            if address in (0x20, 0x21, 0x30, 0x31):
+                gains.append((address, value))
+            if address == 0x5C:
+                releases.append((cycle, value))
+            if address == 0x4C:
+                key_values.append((cycle, value))
+    if gains:
+        raise ValueError(f'departing control changed the installed gain: {gains}')
+    if not releases or releases[-1][1]:
+        raise ValueError('terminal boundary lacks a bounded post-release observation')
+    if note and (key_values[-1][0] <= releases[-1][0]
+                 or any(mask & 4 and cycle > events[-1][0] for cycle, mask in releases)):
+        raise ValueError('terminal release must clear before KON and stay clear afterward')
+    terminal_cycle = events[-1][0] if note else releases[-1][0]
+    after_release = [value for cycle, value in envelope if cycle > terminal_cycle + 150000]
+    if not after_release or any(bool(value) != note for value in after_release):
+        raise ValueError('wrong terminal envelope after all ordinary note gates expire')
+    return {'final_key_on': note, 'final_key_off_writes': releases,
+            'terminal_envx': after_release[-1], 'terminal_envx_samples': len(after_release)}
 
 
 def verify_pitch_controls(events, case):
@@ -1182,6 +1218,7 @@ def main():
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     selection.add_argument('--pattern-boundary', action='store_true', help='verify simultaneous note and track end ordering')
     selection.add_argument('--pattern-handoff', action='store_true', help='verify pending notes carried into later patterns')
+    selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--live-tempo', action='store_true', help='cancel a running tempo fade')
@@ -1229,7 +1266,10 @@ def main():
     elif args.pattern_boundary:
         witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
     elif args.pattern_handoff:
-        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_HANDOFF_CASES]
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in PATTERN_HANDOFF_CASES if case not in PATTERN_FINAL_CASES]
+    elif args.pattern_final:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_FINAL_CASES]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
                       verify_invalid if case.endswith('-invalid') else verify_upper_score)
@@ -1352,6 +1392,8 @@ def main():
                        '--sound-event-trace-output', str(output)]
             if full:
                 command.extend(('--apu-ram-output', str(ram)))
+            if args.pattern_final:
+                command.append('--voice-envelope-trace')
             result = subprocess.run(command, capture_output=True, timeout=180)
             log = result.stdout + result.stderr
             (args.output / f'{name}.log').write_bytes(log)
@@ -1370,6 +1412,8 @@ def main():
                 elif args.pattern_handoff:
                     case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_handoff(events, output, case))
+                elif args.pattern_final:
+                    report[name].update(verify_pattern_final(events, output, note=cartridge.endswith('-note.gb')))
                 elif args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':

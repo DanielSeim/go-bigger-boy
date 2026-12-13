@@ -90,6 +90,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_bad:\n    call vendor_release\n    mov $d1, #$00\n')
         source = replace(source, 'vendor_prepare:\n    call vendor_mute\n',
                          'vendor_prepare:\n    call vendor_release\n    mov $5E, #$00\n    mov $15, #$00\n')
+        source = replace(source, '    call vendor_song\n    call vendor_release\n',
+                         '    call vendor_song\n    call vendor_complete_pattern_score\n')
         source = replace(source, '    mov a, $0508\n    mov $df, a\n',
                          '    call vendor_restore_gain\n')
         echo_start = source.index('vendor_echo_apply:\n')
@@ -167,6 +169,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '.org $1000\n', '.org $1000\n' +
                          asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
         boundary, handoff = (effects / 'vendor_pattern_boundary.asm').read_text().split('\n.org $1550\n', 1)
+        handoff, completion = handoff.split('\n.org $0E48\n', 1)
         source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
@@ -402,7 +405,8 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n',
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
-        source = source.replace('.org $1000\n', (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch +
+        source = source.replace('.org $1000\n', '\n.org $0E48\n' + completion + '\n' +
+                                (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch +
                                 '\n.org $1000\n')
         source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'

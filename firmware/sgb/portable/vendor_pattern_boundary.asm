@@ -77,3 +77,14 @@ vendor_rearm_carried_gate:
     call vendor_gate_length
     mov a, $40
     jmp vendor_prepare_due_gate
+
+.org $0E48
+vendor_complete_pattern_score:
+    ; Only an exchange at an actual pattern end can leave a pending KON.
+    call vendor_release
+    mov a, $9B
+    beq local_score_complete
+    mov $A8, #$00             ; The release has already cleared DSP KOF.
+    jmp vendor_duet_key_pending
+local_score_complete:
+    ret
