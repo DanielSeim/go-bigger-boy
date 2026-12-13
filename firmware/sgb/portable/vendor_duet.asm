@@ -173,7 +173,7 @@ vendor_duet_track_end:
     ret
 
 vendor_duet_prepare_due:
-    call vendor_rewind_voices
+    call vendor_prepare_gain_and_rewind
 vendor_prepare_due_voice:
     mov a, $9E
     and a, $A9

@@ -61,10 +61,10 @@ local_start_fade:
 vendor_clear_pattern_modulation:
     mov $5B, #$00             ; Voices with a sounding vibrato envelope.
     mov $A1, #$00             ; Voices with a pending tempo change.
+    mov $A2, #$00             ; Voices with a pending song gain change.
     ret
 vendor_reset_pending_controls:
     .byte $d5,$49,$05         ; No sounding vibrato until the first note.
-    .byte $d5,$88,$05         ; No tempo command queued for this pattern.
     ret
 vendor_mark_tempo_pending:
     mov a, $A1

@@ -397,6 +397,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'pitch-envelope-to', 'pitch-envelope-from',
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady',
+                                                          'volume-paired', 'volume-paired-steady',
                                                           'vibrato', 'vibrato-steady',
                                                           'vibrato-paired', 'vibrato-paired-steady',
                                                           'vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired',

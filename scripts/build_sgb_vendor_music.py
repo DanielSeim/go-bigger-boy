@@ -209,7 +209,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    cmp a, #$E6\n    beq vendor_song_volume_slide\n'
                          '    cmp a, #$EE\n    beq vendor_voice_volume_slide\n    cmp a, #$e5\n')
         source = replace(source, 'vendor_volume:\n    mov a, $49\n',
-                         'vendor_volume:\n    .byte $cd,$06\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
+                         'vendor_volume:\n    mov a, $96\n    bne vendor_queue_song_gain\n'
+                         '    .byte $cd,$06\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
         source = replace(source, 'vendor_track_volume:\n    mov a, $49\n',
                          'vendor_track_volume:\n    .byte $cd,$0c\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
         source = replace(source, 'vendor_tempo:\n    mov a, $49\n    beq vendor_bad\n'
@@ -219,7 +220,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
                          '    call vendor_echo_mask\n    mov $37, a\n')
-        for control in ('volume', 'echo_send', 'echo_setup'):
+        for control in ('echo_send', 'echo_setup'):
             source = replace(source, f'vendor_{control}:\n',
                              f'vendor_{control}:\n    call vendor_duet_shared_control\n')
         source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n'
@@ -373,6 +374,7 @@ local_pitch_slide_tick_done:
                       '    mov $AD, a\n    call vendor_begin_tremolo_note\n    call vendor_play\n')
         source += '\n' + tie + gate_length
         source += '\n.org $229B\n' + tempo_key
+        source += '\n' + (effects / 'vendor_poly_gain.asm').read_text()
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()

@@ -163,6 +163,7 @@ def build(tools):
         for variant in ('tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
                         'tempo-fade', 'tempo-zero', 'tempo-steady', 'vibrato', 'vibrato-steady',
                         'tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady',
+                        'volume-paired', 'volume-paired-steady',
                         'vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired', 'tremolo',
                         'long-form', 'long-form-invalid', 'poly-tie', 'poly-tie-rest',
                         'poly-tie-invalid', 'repeat-two', 'repeat-loop', 'repeat-invalid',

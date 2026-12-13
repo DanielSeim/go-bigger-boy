@@ -167,6 +167,39 @@ def verify_poly_tempo(events, case):
     return {'intervals': intervals}
 
 
+def verify_poly_gain(events, trace, *, steady):
+    expected = ((1068, 1700), (1068, 1700), (1132, 1800))
+    if len(events) != 3 or any(mask != 12 or set(pitches) != {2, 3} or
+                               abs(pitches[2] - left) > 5 or abs(pitches[3] - right) > 5
+                               for (_, mask, pitches), (left, right) in zip(events, expected)):
+        raise ValueError(f'wrong paired gain onsets: {events}')
+    onsets = [time for time, _, _ in events]
+    snapshots = []
+    levels = {address: 0 for address in (0x20, 0x21, 0x30, 0x31)}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            if address in levels:
+                if onsets[0] + 3000 < time < onsets[1] - 4000:
+                    raise ValueError('lookahead changed the still-playing first note')
+                levels[address] = value
+            elif address == 0x4C and value:
+                snapshots.append(tuple(levels.values()))
+    if len(snapshots) != 3:
+        raise ValueError(f'missing paired gain snapshots: {snapshots}')
+    left = [snapshot[1] for snapshot in snapshots]
+    right = [snapshot[2] for snapshot in snapshots]
+    if any(snapshot[0] or snapshot[3] for snapshot in snapshots) or left != right or left[0] < 8:
+        raise ValueError(f'shared song gain disturbed independent voice pan: {snapshots}')
+    if steady and not left[0] == left[1] == left[2]:
+        raise ValueError(f'unchanged shared gain varied: {snapshots}')
+    if not steady and not left[0] // 2 >= left[1] == left[2]:
+        raise ValueError(f'shared gain did not attenuate both voices together: {snapshots}')
+    return {'gain_registers_at_key_on': snapshots}
+
+
 def verify_long_form(events):
     authored = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600, 1695, 1796, 1903, 2016)
     if len(events) != len(authored) or any(
@@ -766,6 +799,7 @@ def main():
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
+    selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
@@ -839,6 +873,9 @@ def main():
     elif args.poly_tempo:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady')]
+    elif args.poly_gain:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('volume-paired', 'volume-paired-steady')]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -903,6 +940,8 @@ def main():
                     report[name].update(verify_tremolo(events, output))
                 elif args.poly_tempo:
                     report[name].update(verify_poly_tempo(events, rom.stem.removeprefix('uploaded-music-')))
+                elif args.poly_gain:
+                    report[name].update(verify_poly_gain(events, output, steady=cartridge.endswith('-steady.gb')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))

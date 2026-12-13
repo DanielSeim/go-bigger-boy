@@ -929,8 +929,8 @@ steps. The tuning witness holds 1100/1132 across two note onsets after
 using `80` and `FF` fractional settings. Both portable profiles pass
 all four state and pitch checks within five DSP pitch units of these
 references. bsnes v115 independently plays both fixtures on both
-profiles. Shared volume and echo commands in concurrent tracks are still
-bounded by the initial-setup rule below.
+profiles. Shared echo commands in concurrent tracks are still bounded by
+the initial-setup rule below.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
@@ -1038,6 +1038,24 @@ event and ordering against a simultaneous pattern end remain open.
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-tempo-v10 \
   build-sgb-portable/poly-tempo-observations --poly-tempo
+```
+
+An `E5` in a concurrent score publishes the shared gain before the due
+notes are sent to the DSP. Queued settings from a future event leave the
+currently sounding note alone. The fixture lowers song volume from 160 to
+48 on one track while both tracks play successive chords. Their opposite
+pan positions remain independent. Both original programs produce gain
+registers `(0,11,11,0)` at the first key-on and `(0,0,0,0)` at the latter
+two. The authored portable gain curve gives `(0,38,38,0)` and
+`(0,10,10,0)`. The preceding firmware rejects the changed-gain case and
+passes the steady control. GBB improves from 2/4 to 4/4. Both profiles pass
+the steady and changed-gain bsnes checks. Concurrent song fades and updating
+another track that sustains across a change still need qualification.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-gain-v1 \
+  build-sgb-portable/poly-gain-observations --poly-gain
 ```
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
