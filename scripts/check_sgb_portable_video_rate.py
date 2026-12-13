@@ -7,6 +7,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from check_sgb_portable_libretro import Harness, WIDTH
 
@@ -41,6 +42,28 @@ def decode_frame(screen, *, model, all_rows=False):
     return counts[0]
 
 
+def sample_frames(args, program, rom, directory):
+    model = int(args.model[-1])
+    harness = Harness(args.core.resolve(), directory)
+    frames = []
+    harness.core.retro_init()
+    try:
+        harness.load(program, rom)
+        try:
+            harness.exercise(directory, model, 'cold', args.settle_frames, verifier=lambda _: None)
+            for index in range(180):
+                try:
+                    harness.exercise(directory, model, f'frame-{index:03d}', 1, verifier=lambda rgb:
+                                     frames.append(decode_frame(rgb, model=model, all_rows=args.all_rows)))
+                except ValueError as error:
+                    raise ValueError(f'frame {index}: {error}') from error
+        finally:
+            harness.core.retro_unload_game()
+    finally:
+        harness.core.retro_deinit()
+    return frames
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -51,26 +74,17 @@ def main():
     parser.add_argument('--settle-frames', type=int, default=150)
     parser.add_argument('--min-updates', type=int, default=0)
     parser.add_argument('--all-rows', action='store_true', help='check a counter in every tile row')
+    parser.add_argument('--keep-captures', action='store_true', help='retain the sampled PPM frames')
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    model = int(args.model[-1])
     rom = args.suite.resolve() / ('video-rate-all-rows.gb' if args.all_rows else 'video-rate.gb')
     program = (args.firmware or args.suite).resolve() / f'{args.model}.sfc'
-    harness = Harness(args.core.resolve(), output)
-    frames = []
-    harness.core.retro_init()
-    try:
-        harness.load(program, rom)
-        try:
-            harness.exercise(output, model, 'cold', args.settle_frames, verifier=lambda _: None)
-            for index in range(180):
-                harness.exercise(output, model, f'frame-{index:03d}', 1, verifier=lambda rgb:
-                                 frames.append(decode_frame(rgb, model=model, all_rows=args.all_rows)))
-        finally:
-            harness.core.retro_unload_game()
-    finally:
-        harness.core.retro_deinit()
+    if args.keep_captures:
+        frames = sample_frames(args, program, rom, output)
+    else:
+        with TemporaryDirectory(prefix='gbb-sgb-rate-', dir=output) as scratch:
+            frames = sample_frames(args, program, rom, Path(scratch))
     advances = Counter((after - before) % 256 for before, after in zip(frames, frames[1:]))
     report = {'model': args.model, 'new_frames': sum(count for delta, count in advances.items() if delta),
               'counter_rows': 18 if args.all_rows else 2,

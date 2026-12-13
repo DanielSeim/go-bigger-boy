@@ -286,6 +286,8 @@ after each run and keeps the captures and result report at the chosen path.
 tile rows during Game Boy VBlank. The bsnes runner samples 180 consecutive
 SNES frames after startup, checks that the two counters agree, and verifies
 the static pattern in every other tile. Repeated counters denote a held image.
+The checker keeps the decoded counters in `report.json`. Pass
+`--keep-captures` when the individual frame images are needed.
 
 The separate `video-rate-all-rows.gb` witness puts the counter in all 18
 tile rows. Four base-4 digits per row keep the cartridge's writes inside
