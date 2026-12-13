@@ -59,6 +59,16 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('pitch-envelope-to', 'pitch-envelope-from'):
+        owned = bytearray(bank(echo=False))
+        opcode = 0xF1 if case.endswith('-to') else 0xF2
+        offset = 12 if case.endswith('-to') else 0xF4
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                        opcode, 3, 12, offset, 40, 127, 0x98, 0x9A,
+                        0xF3, 16, 127, 0x9C, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('percussion', 'percussion-paired', 'percussion-invalid'):
         owned = bytearray(bank(echo=False))
         shared = (0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96)

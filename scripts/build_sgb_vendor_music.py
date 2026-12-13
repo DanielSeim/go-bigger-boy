@@ -96,6 +96,10 @@ def build_payload(*, selection_wait=False, portable=False):
         effects = ROOT / 'firmware/sgb/portable'
         source = replace(source, '.org $0600\n',
                          (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
+        envelope = (effects / 'vendor_pitch_envelope.asm').read_text()
+        envelope_control, envelope_runtime = envelope.split('.org $208F\n', 1)
+        envelope_runtime, envelope_offset = envelope_runtime.split('.org $1600\n', 1)
+        source = replace(source, '.org $0800\n', envelope_control + '\n.org $0800\n')
         source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
                          'vendor_instrument:\n    mov a, $49\n'
                          '    call vendor_instrument_available\n    bcs vendor_use_uploaded\n'
@@ -144,6 +148,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
+                         '    call vendor_reset_pitch_envelopes\n'
                          '    call vendor_reset_vibrato\n    call vendor_reset_mix_slides\n')
         # Permit longer finite lists, with the original read and event
         # budgets still bounding both validation and live parsing.
@@ -174,11 +179,14 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    beq vendor_tempo\n    cmp a, #$ed\n',
                          '    beq vendor_tempo\n    cmp a, #$E8\n    beq vendor_tempo_fade\n    cmp a, #$ed\n')
         source = replace(source, 'vendor_control:\n    cmp a, #$f6\n',
-                         'vendor_control:\n    cmp a, #$E4\n    beq vendor_vibrato_off\n    cmp a, #$f6\n')
+                         'vendor_control:\n    cmp a, #$E4\n    beq vendor_vibrato_off\n'
+                         '    cmp a, #$F3\n    beq vendor_pitch_envelope_off\n    cmp a, #$f6\n')
         source = replace(source, '    beq vendor_echo_setup\n    jmp vendor_bad\n',
                          '    beq vendor_echo_setup\n    cmp a, #$F8\n'
                          '    beq vendor_echo_slide\n    cmp a, #$FA\n'
-                         '    beq vendor_percussion_base\n    jmp vendor_bad\n')
+                         '    beq vendor_percussion_base\n    cmp a, #$F1\n'
+                         '    beq vendor_pitch_envelope\n    cmp a, #$F2\n'
+                         '    beq vendor_pitch_envelope\n    jmp vendor_bad\n')
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
@@ -329,10 +337,12 @@ def build_payload(*, selection_wait=False, portable=False):
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         source = source.replace('.org $1700\n',
-                                '\n'.join((phrase_repeat, pan_phase, inheritance, '.org $1700\n')))
+                                '\n'.join((phrase_repeat, '.org $1600\n' + envelope_offset,
+                                           pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
+        source += '\n.org $208F\n' + envelope_runtime
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length

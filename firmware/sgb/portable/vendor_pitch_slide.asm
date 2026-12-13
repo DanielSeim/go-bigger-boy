@@ -2,20 +2,20 @@
 ; F9 immediately following a solo note schedules an in-note pitch slide.
 ; The base pitch follows the selected instrument and tuning. The score
 ; clock accumulator is independent of the integer pitch step.
-.org $0E40
+.org $0E60
 vendor_prepare_pitch_slide:
     mov $15, #$00
     mov a, $21
     cmp a, $27
     bcc local_slide_peek
-    bne vendor_slide_done
+    bne vendor_prepare_pitch_envelope
     mov a, $20
     cmp a, $26
-    bcs vendor_slide_done
+    bcs vendor_prepare_pitch_envelope
 local_slide_peek:
     .byte $8d,$00,$f7,$20      ; MOV Y,#0 / MOV A,[$20]+Y
     cmp a, #$F9
-    bne vendor_slide_done
+    bne vendor_prepare_pitch_envelope
     call vendor_read           ; Consume the F9 seen by the peek.
     call vendor_read
     mov $14, a                 ; Delay in score ticks.
@@ -122,6 +122,7 @@ vendor_slide_publish:
     mov a, $69
     beq vendor_slide_done     ; The vibrato pulse publishes the combined pitch.
 local_slide_dsp:
+vendor_write_slide_pitch:
     mov a, #$22
     call vendor_select_voice
     mov a, $17

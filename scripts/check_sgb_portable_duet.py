@@ -415,6 +415,42 @@ def verify_percussion(events, trace, *, case):
     return {'instruments': instruments}
 
 
+def verify_pitch_envelope(events, trace, *, downward):
+    starts = (2140, 2404, 1348) if downward else (1068, 1200, 1348)
+    ends = (1068, 1200) if downward else (2140, 2404)
+    if len(events) != 3 or any(
+            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 6
+            for (_, mask, voices), pitch in zip(events, starts)):
+        raise ValueError(f'wrong initial envelope pitches: {events}')
+    onsets = [time for time, _, _ in events]
+    ramps = [[], [], []]
+    with trace.open() as stream:
+        low = 0
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            if address == 0x22:
+                low = value
+            elif address == 0x23:
+                for index, (first, last) in enumerate(zip(onsets, onsets[1:] + [onsets[-1] + 80000])):
+                    if first < time < last - 3000:
+                        pitch = low | (value << 8)
+                        if not ramps[index] or ramps[index][-1][1] != pitch:
+                            ramps[index].append((time - first, pitch))
+    for ramp, target in zip(ramps, ends):
+        if len(ramp) < 12 or abs(ramp[-1][1] - target) > 6:
+            raise ValueError(f'envelope did not reach its target: {ramp}')
+        if not 12000 <= ramp[0][0] <= 24000 or not 75000 <= ramp[-1][0] <= 90000:
+            raise ValueError(f'wrong pitch envelope timing: {ramp}')
+        values = [value for _, value in ramp]
+        if values != sorted(values, reverse=downward):
+            raise ValueError(f'wrong pitch envelope direction: {ramp}')
+    if ramps[2]:
+        raise ValueError(f'the final note kept sliding after envelope-off: {ramps[2]}')
+    return {'envelopes': ramps}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -605,6 +641,7 @@ def main():
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
     selection.add_argument('--percussion', action='store_true', help='check timed percussion patch selection')
+    selection.add_argument('--pitch-envelope', action='store_true', help='check persistent note pitch envelopes')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--effect-allocation', action='store_true',
@@ -637,6 +674,9 @@ def main():
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('percussion', 'percussion-paired', 'percussion-invalid')]
+    elif args.pitch_envelope:
+        witnesses = [(f'uploaded-music-pitch-envelope-{direction}.gb', verify_invalid)
+                     for direction in ('to', 'from')]
     elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]
@@ -739,6 +779,9 @@ def main():
                         events, output, case=rom.stem.removeprefix('uploaded-music-'))
                     if result:
                         report[name].update(result)
+                elif args.pitch_envelope:
+                    report[name].update(verify_pitch_envelope(
+                        events, output, downward=cartridge.endswith('-from.gb')))
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))

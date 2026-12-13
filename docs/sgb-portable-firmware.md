@@ -1036,6 +1036,31 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   --uploaded-music pitch-slide-asset
 ```
 
+Single-track scores also accept persistent pitch envelopes `F1` and `F2`
+and clear them with `F3`. Each subsequent note restarts the delay and slide.
+The `F1` fixture slides up an octave from each note's ordinary pitch.
+Both original board programs interpret the `F2` fixture's negative
+12-semitone operand as a starting pitch one octave above the note, then
+slide down to it. The portable driver follows that measured direction.
+A third note after `F3` holds steady in both fixtures.
+[N-SPC pitch envelopes](https://sneslab.net/wiki/N-SPC_Engine#Note_Pitch_Envelope_To_(VCMD_$F1)).
+
+The original traces show 32 distinct writes per envelope. Their first
+changes occur at 14,616–17,655 SPC clocks relative to each key-on, with
+final values at 78,519–80,632. The portable traces step 12 times,
+starting at 20,838–21,474 and ending at 80,191–80,814. Pitches agree
+within six DSP units. Concurrent envelopes and exact interpolation
+remain open. GBB improves from 0/4 to 4/4 trace cases, and bsnes
+passes all four PCM checks. The eight-voice and in-note slide
+regressions both pass 8/8 on the same binaries.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/native-pitch-envelope-v3
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/native-pitch-envelope-v3 \
+  build-sgb-portable/envelope-v3-pitch-envelope --pitch-envelope
+```
+
 Uploaded scores accept the stereo echo-return fade `F8`. A duration of zero
 leaves the return levels alone. The driver advances both return bytes with
 independent fixed-point steps on the score clock and uses the existing
@@ -1322,6 +1347,16 @@ port selection and retention before the next poll. The bounded
 `ICD_CONTROL` trace records the corresponding `$6003` writes along
 with SNES master and Game Boy cycle counts. These observations can
 distinguish a firmware clock change from slow presentation.
+
+The reported slowdown sequence L, R, R, L, L, R did not produce a live
+divider write on either original program in the bounded GBB host. The
+owned viewport fixture was already running when the sequence started.
+Each press and release was scripted at increments from one to twelve
+SNES frames. In both runs the only four control writes belonged to the
+boot sequence and used divider select `01`. This leaves the shortcut
+and its controller sampling conditions unverified. An external
+controller or physical trace can provide a separate observation.
+[Reported slowdown shortcut](https://gbasp.ru/sgbsecrets-en.html#slowing-down-the-game).
 
 ## RAM transfers and cartridge code
 

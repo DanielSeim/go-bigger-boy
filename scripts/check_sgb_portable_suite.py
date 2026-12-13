@@ -29,6 +29,7 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'ca
          'transpose', 'tune', 'pitch-slide-up', 'pitch-slide-down', 'pitch-slide-asset', 'pitch-slide-invalid',
          'echo-slide', 'echo-slide-zero', 'echo-slide-off',
          'percussion', 'percussion-paired', 'percussion-invalid',
+         'pitch-envelope-to', 'pitch-envelope-from',
          'tempo-fade', 'tempo-zero', 'tempo-steady',
          'vibrato', 'vibrato-steady', 'vibrato-paired', 'vibrato-paired-steady',
          'long-form', 'long-form-invalid',
