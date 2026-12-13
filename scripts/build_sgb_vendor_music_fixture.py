@@ -72,7 +72,9 @@ ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
-                      'asset-stream-rapid', 'asset-stream-rapid-invalid')
+                      'asset-stream-rapid', 'asset-stream-rapid-invalid',
+                      'asset-stream-directory-first', 'asset-stream-instrument-first',
+                      'asset-stream-directory-only', 'asset-stream-instrument-only')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
@@ -117,7 +119,8 @@ def build(case='complete', fault=None):
         return build_cartridge(chunks, uploads + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ASSET_RELOCATION_CASES + ASSET_STREAM_CASES:
         owned = bytearray(bank(echo=False))
-        events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
+        instrument = 2 if case.endswith('-only') else 7
+        events = bytes((0xE0, instrument, 0xE1, 10, 0xE5, 160, 0xED, 127,
                         0xE7, 96, 16, 127, 0x98, 0x99, 0x9A, 0))
         owned[0x60:0x90] = events.ljust(48, b'\0')
         # Two complete BRR blocks, with a loop beginning at the second.
@@ -129,6 +132,17 @@ def build(case='complete', fault=None):
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
             start = 0x7200
+            if case.endswith(('-first', '-only')):
+                catalog = ((0x4B10, struct.pack('<HH', start, start + 9)),
+                           (0x4C30 + 6 * instrument, patch))
+                if '-instrument-' in case:
+                    catalog = catalog[::-1]
+                if case.endswith('-only'):
+                    catalog = catalog[:1]
+                payloads = (payload(((0x2B00, bytes(owned)),)), payload(((start, sample),)),
+                            *(payload((record,)) for record in catalog))
+                commands = tuple((6, bytes((0x49,)), index) for index in range(1, len(payloads)))
+                return build_cartridge(payloads, commands + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
             sample_address = start + 0xFF4
             loop = sample_address + (10 if case in ('asset-streamed-invalid', 'asset-stream-rapid-invalid') else 9)
             gap = int(case == 'asset-stream-gap-invalid')

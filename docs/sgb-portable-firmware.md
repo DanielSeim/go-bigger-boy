@@ -1114,8 +1114,7 @@ exclusive end extends that span at the same relocated address. A later
 directory/instrument list binds the staged bytes after the normal SPC BRR
 validation. A new score, a non-adjacent sample upload or an external
 driver leaves the old span unavailable for continuation. The staging limit
-remains `$2700` bytes. A separate list containing only one of the catalog
-tables and non-contiguous banks still need work.
+remains `$2700` bytes. Non-contiguous sample banks still need work.
 
 `asset-streamed` sends two sample lists and then the catalog, after an
 initial score. The first BRR block straddles the two sample lists. The
@@ -1204,6 +1203,45 @@ checks pass. bsnes v115 passes the rapid sample, bad loop, active
 replacement, stopped-LCD and ordinary upload/reset checks on both NTSC
 boards. Both PAL boards play the rapid sample with manifest SHA-256
 `d59d127b2e3b976d17a1409953b727b4b56d1b4ed71c3d0fe1e48d0d533d4ab7`.
+
+#### Separate directory and instrument uploads before playback
+
+Before the first valid `SOUND`, the host can collect the two catalog
+tables in separate `SOU_TRN` lists. It keeps the slot masks already
+loaded for the staged sample span. Once both kinds of records have arrived,
+the normal SPC validation checks each referenced sample and instrument
+before publishing the catalog. A single table stays unbound. The resident
+instruments can still play a valid score in that case. A new sample span
+or score discards the prior pending catalog. Later replacements of an
+active catalog still use the existing complete-list policy.
+
+The directory-first and instrument-first cartridges upload one sample,
+then the two tables through separate screens six guest frame waits apart.
+Both privately supplied original programs play voice-2 pitches
+1602/1698/1800 with SRCN 4 and envelope `8F/6F/40` for both orders. The
+previous replacement stays silent. The new one reproduces the DSP events.
+Two controls stop after one table and check that the replacement uses its
+resident instrument. These controls describe the replacement's validation
+policy. They supply no evidence about partially initialized retail catalogs.
+
+```sh
+suite=build-sgb-portable/split-catalog-v3
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --asset-stream
+```
+
+The NTSC manifest SHA-256 is
+`e3ef0342720a8f47eb7adc5300b35ec72b14fce94b8d2bb3644531a7213cd9fb`.
+GBB passes all 18 stream cases, plus 16 legacy and six previously relocated
+asset cases on the same program images. bsnes plays both catalog orders
+and the two resident controls on both boards. ares v147 passes the full
+viewport and eight-button cold-boot checks on both images with
+`--boot-timeout 60` on the loaded test host. The separately tested
+`SGB2 uploaded-music-effects` case still fails the sustained-effect window.
+It first fails at `72b932b`, while the exact same cartridge passes with
+`b50a60f`. These results keep the narrower catalog fix qualified and the
+effect timing discrepancy open.
 
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
@@ -2788,6 +2826,10 @@ The new motion checks pass in NTSC on both boards and PAL on SGB2. The
 SGB2 drawing, brush and eraser checks also pass in NTSC bsnes v115.
 The NTSC `mouse-remainder-v1` build has manifest SHA-256
 `4b13c0226d44e35357a54d075418d1818ed7eeacb299086fecfb6c747700355a`.
+Those exact images cold boot with their own GB bootstrap trailer in ares
+v147 and pass full viewport and all eight button checks on both boards.
+Libretro shards 2 and 7 out of 32 pass 20 of the 314 cases in that build's
+inventory.
 
 ## Drawing overlay
 

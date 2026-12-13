@@ -307,10 +307,16 @@ load_prior_vendor_bank:
     lda vendor_asset_flags
     beq restore_vendor_extent
     cmp #VENDOR_ASSET_CATALOG
+    beq bind_staged_catalog
+    and #VENDOR_ASSET_SAMPLES
     bne qualify_vendor_assets
+    lda vendor_deferred_install
+    beq invalid_vendor_list
+bind_staged_catalog:
     lda vendor_sample_staged
     beq invalid_vendor_list
     jsr restore_vendor_extent_metadata
+    jsr merge_vendor_catalog
     bra vendor_extents_ready
 restore_vendor_extent_metadata:
     ldx vendor_sample_start
@@ -320,11 +326,13 @@ restore_vendor_extent_metadata:
     rts
 restore_vendor_extent:
     jsr restore_vendor_extent_metadata
+merge_vendor_catalog:
     ldx #2
     rep #$20
     .a16
 restore_vendor_sources:
     lda vendor_source_mask,x
+    ora vendor_descriptor+6,x
     sta vendor_descriptor+6,x
     dex
     dex
@@ -332,6 +340,7 @@ restore_vendor_sources:
     ldx #6
 restore_vendor_instruments:
     lda vendor_instrument_mask,x
+    ora vendor_descriptor+10,x
     sta vendor_descriptor+10,x
     dex
     dex
@@ -344,10 +353,12 @@ qualify_vendor_assets:
     cmp #VENDOR_ASSET_SAMPLES | VENDOR_ASSET_CATALOG
     beq select_new_sample_end
     cmp #VENDOR_ASSET_SAMPLES
-    bne invalid_vendor_list
+    bne invalid_sample_extent
     ldx vendor_new_sample_start
     cpx #VENDOR_SAMPLE_DOCUMENTED
-    bcc invalid_vendor_list
+    bcs select_new_sample_end
+invalid_sample_extent:
+    jmp invalid_vendor_list
 select_new_sample_end:
     ldy vendor_sample_cursor
 vendor_extents_ready:
@@ -370,12 +381,23 @@ store_vendor_extents:
     lda #0
     cpy #0
     beq store_vendor_descriptor
+    lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
+    bne check_vendor_catalog
+    ora vendor_staged_catalog
+check_vendor_catalog:
+    and #VENDOR_ASSET_CATALOG
+    cmp #VENDOR_ASSET_CATALOG
+    bne store_empty_vendor_catalog
     lda vendor_descriptor+6
     ora vendor_descriptor+7
     ora vendor_descriptor+8
     ora vendor_descriptor+9
     beq store_vendor_descriptor
     lda #1
+    bra store_vendor_descriptor
+store_empty_vendor_catalog:
+    lda #0
 store_vendor_descriptor:
     sta vendor_descriptor+2
     lda #1
@@ -490,7 +512,7 @@ upload_vendor_descriptor:
     txa
     sta APU0
     jsr wait_audio_echo
-    bcc vendor_transfer_failed
+    bcc vendor_descriptor_done
     inx
     cpx #22
     bne upload_vendor_descriptor
@@ -501,7 +523,9 @@ upload_vendor_descriptor:
     lda #23
     sta APU0
     jsr wait_audio_echo
-    bcc vendor_transfer_failed
+    bcs remember_vendor_extents
+vendor_descriptor_done:
+    rts
 remember_vendor_extents:
     ldx vendor_descriptor
     stx vendor_bank_end
@@ -511,6 +535,17 @@ remember_vendor_extents:
     stx vendor_sample_start
     ldx vendor_descriptor+20
     stx vendor_sample_bias
+    lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
+    bne store_vendor_catalog_flags
+    ora vendor_staged_catalog
+store_vendor_catalog_flags:
+    and #VENDOR_ASSET_CATALOG
+    ldx vendor_sample_end
+    bne remember_vendor_catalog_flags
+    lda #0
+remember_vendor_catalog_flags:
+    sta vendor_staged_catalog
     stz vendor_sample_staged
     ldx vendor_new_sample_start
     cpx #VENDOR_SAMPLE_DOCUMENTED
@@ -545,10 +580,6 @@ start_vendor_block:
     lda sound_upload_token
     sta APU0
     jmp wait_audio_echo
-vendor_transfer_failed:
-    clc
-    rts
-
 receive_vendor_sound:
     lda packet+4
     cmp #$80

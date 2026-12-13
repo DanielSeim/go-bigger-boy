@@ -13,6 +13,7 @@ boot_audio:
     stz vendor_install_phase
     stz vendor_sample_staged
     stz vendor_deferred_install
+    stz vendor_staged_catalog
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
@@ -186,6 +187,7 @@ audio_offline:
     stz vendor_install_phase
     stz vendor_sample_staged
     stz vendor_deferred_install
+    stz vendor_staged_catalog
     rts
 
 send_commander_mute:

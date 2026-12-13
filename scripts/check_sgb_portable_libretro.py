@@ -1558,6 +1558,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     intervals = [(index // 2, max(map(abs, samples[index:index + 2048])))
                  for index in range(first_score_sample * 2, len(samples), 2048)]
     active = [index for index, peak in intervals if peak >= 32]
+    with (output / 'uploaded-music.pcm').open('wb') as stream:
+        samples.tofile(stream)
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
@@ -1597,8 +1599,6 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
             raise ValueError(f'expected three accepted directory selections: {regions}')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
-    with (output / 'uploaded-music.pcm').open('wb') as stream:
-        samples.tofile(stream)
     return {'variant': variant, 'stereo_frames': len(samples) // 2,
             'peak': max(map(abs, samples)),
             'active_loud_frames': [active[0], active[-1]] if active else []}

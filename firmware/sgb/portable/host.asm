@@ -143,6 +143,7 @@ vendor_install_offset = $043F ; Word. IPL offset in the current driver block.
 vendor_install_slice = $0441
 vendor_sample_staged = $0442  ; Sample bytes present, with no bound catalog.
 vendor_deferred_install = $0443 ; Score bytes loaded, with no installed vendor driver yet.
+vendor_staged_catalog = $0444  ; Catalog tables already loaded before the first SOUND.
 VENDOR_SAMPLE_LEGACY = $3B00
 VENDOR_SCORE_BASE = $2B00
 VENDOR_SCORE_END = $4B00

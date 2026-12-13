@@ -1274,6 +1274,12 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
+                elif args.asset_stream and cartridge.endswith('-only.gb'):
+                    verify_upper_score(events)
+                    with output.open() as stream:
+                        if any(row['kind'] == 'D' and int(row['address']) == 0x24 and
+                               int(row['value']) == 4 for row in csv.DictReader(stream)):
+                            raise ValueError('incomplete catalog selected the uploaded sample')
                 elif (args.asset_redirect or args.asset_relocation or args.asset_stream) and not cartridge.endswith('-invalid.gb'):
                     second_source = {'uploaded-music-asset-pair.gb': 14,
                                      'uploaded-music-asset-packed.gb': 5}.get(cartridge)

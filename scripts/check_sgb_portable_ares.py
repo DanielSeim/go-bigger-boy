@@ -37,8 +37,8 @@ def viewport_origin(screen, color=(255, 255, 255)):
 
 
 def check(app, display, output, boot_model, name, button=None, *, origin=None,
-          witness='viewport', step=None):
-    deadline = time.monotonic() + 10
+          witness='viewport', step=None, timeout=10):
+    deadline = time.monotonic() + timeout
     error = 'no frame captured'
     while time.monotonic() < deadline:
         if app.poll() is not None:
@@ -66,8 +66,12 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
+    parser.add_argument('--boot-timeout', type=int, default=10,
+                        help='seconds to wait for the full initial viewport on this host')
     add_witness_options(parser)
     args = parser.parse_args()
+    if not 1 <= args.boot_timeout <= 120:
+        parser.error('--boot-timeout must be between 1 and 120 seconds')
     if not os.environ.get('DISPLAY'):
         parser.error('run in an isolated X11 display, for example xvfb-run -a')
     for name in ('Super Famicom.bml', 'Super Famicom Boards.bml'):
@@ -98,7 +102,8 @@ def main():
     with (output / 'ares.log').open('w') as log:
         app = subprocess.Popen(command, env=env, cwd=output, stdout=log, stderr=subprocess.STDOUT)
         try:
-            origin = check(app, display, output, boot_model, 'cold', witness=witness)
+            origin = check(app, display, output, boot_model, 'cold', witness=witness,
+                           timeout=args.boot_timeout)
             window, = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid',
                                                str(app.pid)], text=True, timeout=5).splitlines()
             subprocess.run(['xdotool', 'windowfocus', window], check=True, timeout=5)
