@@ -1601,6 +1601,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
+                   'loop-offset-empty-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
                    'asset-extended-invalid', 'asset-relocated-invalid', 'asset-streamed-invalid',
                    'asset-stream-gap-invalid', 'asset-stream-rapid-invalid',
@@ -1616,7 +1617,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:
         raise ValueError('finite calls did not produce the repeated body and continuation')
-    if variant == 'repeat-loop' and active[-1] - active[0] < 120000:
+    if variant in ('repeat-loop', 'loop-offset', 'loop-offset-tie') and active[-1] - active[0] < (
+            120000 if variant == 'repeat-loop' else 66000):
         raise ValueError('persistent phrase stopped before the explicit stop request')
     if variant in ('tie', 'tie-rest'):
         # Near the middle of the first note and its successor. At the

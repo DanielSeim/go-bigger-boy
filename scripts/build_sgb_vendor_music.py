@@ -217,6 +217,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $B4, #$00\n    call vendor_reset_voice_settings\nvendor_phrase:\n')
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
+        source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
+                         '    cmp a, #$41\n    bcs vendor_bad\n    call vendor_record_phrase\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -459,7 +461,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5E00  # First byte of live polyphonic pitch state.
+        extension_end = 0x5800  # Phrase validation addresses and event cursors.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
@@ -469,7 +471,7 @@ local_pitch_slide_tick_done:
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:
-            raise ValueError('portable vendor extension overlaps live voice state')
+            raise ValueError('portable vendor extension overlaps phrase validation state')
         return combined[:0x2900], combined[echo_address - 0x0200:]
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > 0x1900:

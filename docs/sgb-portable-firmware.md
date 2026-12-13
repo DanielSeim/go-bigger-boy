@@ -2236,20 +2236,50 @@ python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
 
 The exact NTSC suite manifest SHA-256 is
 `4a8e054033fbc9d21a85e8a5c5ed7b1a3169c49368b3e340062afbb31ff01e9b`.
-Two builds produce identical `SHA256SUMS`. GBB passes all 16 repeat and
-branch checks. bsnes v115 passes all ten new branch checks. The two valid
+Two builds produce identical `SHA256SUMS`. GBB passes the ten new branch
+checks, as does bsnes v115. The two valid
 cartridges also match the original programs' pitch sequence within five
 DSP units. The ares cold viewport and eight press/release captures
 completed, but ares did not exit within the harness timeout, so that run
 has no passing report.
 
-The privately supplied programs also accept an unconditional branch to
-a later phrase, and the nested counted-branch probe becomes a repeating
-sequence on both. The replacement still rejects these two forms. The
-measured sequence for the nested probe is 1068, 1348, 1348, 1700 once,
-then repeated 1068, 1348, 1700. A stack of repeat counters would produce
-a different sequence for this case. More measurements are needed to
-characterize nested repeat semantics.
+That build failed the two older `repeat-invalid` checks. The branch target
+was `$2B22`, a zero channel pointer inside the already traversed eight-voice
+table at `$2B20`. The broader branch parser read the zero as the end of the
+song and played the three-note prefix. Both original programs also play
+that prefix with the identical malformed cartridge. The replacement keeps
+its established full-path rejection contract and checks each newly taken
+branch against the channel tables already validated.
+
+A terminal branch can now return to a later pattern in the same list. The
+silent pass records each visited pattern's address and event cursor. A live
+loop reuses the gate masks of the target and its successors. A loop with
+timed events only in the introduction is rejected. The previously validated
+root loop still accepts a root that starts with a branch command. The new
+fixtures use these exact hashes.
+
+| Cartridge | SHA-256 | Original program SGB1 and SGB2 evidence |
+| --- | --- | --- |
+| `uploaded-music-loop-offset.gb` | `54bf277229b4e33fe292033d7e472ecd07ee7b679d11abf7a2f9102f575e66f8` | One 1068 introduction note, then 1348 until the stop. 36 and 38 total key-ons. |
+| `uploaded-music-loop-offset-tie.gb` | `0b6f3465d8481cf54b16346540a9b2a9cd9f3e17edebc7b7ed21897de73e8d0a` | Same pitches, with a tie in the repeated pattern. 19 and 20 key-ons, recurring every 86,400–88,100 SPC clocks. |
+| `uploaded-music-loop-offset-empty-invalid.gb` | `4d84c2aaf99c478907e4dbd0027df6441fd079797b959526acd3de5e442ecb23` | Independently authored malformed control. The replacement requires a timed event within the loop. |
+
+The reproducible `phrase-loop-offset-v3` manifest SHA-256 is
+`bfb28f73ba6bebff9d833557d19d0d68f30590f9a5543fa5c6d60a1035af7fb1`.
+GBB passes all 22 repeat checks on this manifest. The ordinary later-entry
+loop plays 38 and 39 notes in GBB. Its tied form plays 20 on each board.
+bsnes v115 passes six new PCM checks and both older malformed controls.
+The wider bsnes run also exposed a separate SGB1 palette-screen recovery
+failure, investigated below in the viewport timing notes.
+
+The originals also share a countdown across nested counted branches. With
+inner and outer counts 1/1, each plays 1068, 1348, 1348, 1700 once and then
+repeats 1068, 1348, 1700. With 1/2, each repeats the four-note sequence.
+With 2/1, each initially plays three 1348 notes between 1068 and 1700,
+then repeats the three-note sequence. Both originals play sequential,
+non-overlapping repeat sections to completion. The portable player still
+rejects nested counted branches. Before accepting them, its silent pass
+needs to prove a timed cycle at the same phrase address and countdown.
 
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,

@@ -276,12 +276,21 @@ def verify_phrase_repeat(events, *, loop):
 
 
 def verify_phrase_branch(events, case):
-    expected = (1068, 1348, 1348, 1348, 1700) if case == 'branch-non-root' else (1068, 1700)
+    if case.startswith('loop-offset'):
+        tied = case == 'loop-offset-tie'
+        lo, hi = (17, 22) if tied else (34, 41)
+        if not lo <= len(events) <= hi:
+            raise ValueError(f'wrong number of loop notes before stop: {events}')
+        expected = [1068] + [1348] * (len(events) - 1)
+    else:
+        expected = (1068, 1348, 1348, 1348, 1700) if case == 'branch-non-root' else (1068, 1700)
     if len(events) != len(expected) or any(
             mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
             for (_, mask, voices), pitch in zip(events, expected)):
         raise ValueError(f'wrong branch note order: {events}')
-    if any(not 42000 <= after[0] - before[0] <= 59000 for before, after in zip(events, events[1:])):
+    if any(not (84000 <= after[0] - before[0] <= 94000 if case == 'loop-offset-tie' and index else
+                42000 <= after[0] - before[0] <= 59000)
+           for index, (before, after) in enumerate(zip(events, events[1:]))):
         raise ValueError(f'wrong elapsed time between branch notes: {events}')
 
 
