@@ -1396,7 +1396,14 @@ With the original SGB1 program, the 9.75 KiB control reaches the
 `SOUND` delivery and 51,362 nonzero samples after that packet. The rapid
 11 KiB case advances past the old `$0C2D/$06` stop, then stops at
 `$0C1D/$17` in the same SNES instruction. The rapid-case divergence
-in the bounded GBB host remains unresolved.
+in the bounded GBB host remains unresolved. GBB now executes that indexed
+indirect OR and reaches `$0C21/$FF` (STOP) in the same SNES instruction,
+with the same 742 nonzero post-SOUND samples before the stop. This
+extends the trace without establishing why the original took that path.
+The new opcode contract checks both address wraps and the read order.
+All 1,000 SingleStepTests vectors put the indexing wait before the two
+pointer reads for `$17`.
+[SPC700 single-step reference vectors](https://github.com/SingleStepTests/ProcessorTests/blob/bb11756436da8fd16cce86aef63dc6725f48836f/spc700/v1/17.json).
 
 #### Full documented sample address band
 
@@ -2584,10 +2591,15 @@ size unchanged. The paired score still passes five of six timing checks.
 Its SGB2 first onset interval is 48,040 SPC cycles, the same as the prior
 images and 40 cycles above the existing bound.
 
-This boundary is qualified for a following note that immediately replaces
-the preceding setup. Pending notes across inactive and rest patterns,
-terminal pending KON, and exact mix values at these edges remain separate
-from this implementation.
+The portable sequencer carries pending key-ons across a pattern change.
+If the next pattern does not use a carried voice, its gate remains frozen.
+A returning note retriggers that voice without an intervening KOF. An
+immediate or later rest rearms the gate using the rest's own timing.
+The departing event's gain stays in the parser state until a returning
+note publishes it. The two measured rest controls add no pending KON.
+Terminal key-on and exact mix trajectories still need qualification.
+[Inactive-pattern measurements](sgb-native-score-pending.md) and
+[following-rest measurements](sgb-native-score-follow-rest.md).
 
 ```sh
 suite=build-sgb-portable/poly-boundary-v6
@@ -2596,6 +2608,30 @@ python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
   "$suite" "$suite-gbb" --pattern-boundary
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-sgb2-pattern" --uploaded-music pattern-end-3-note
+```
+
+The `pattern-handoff-v5` suite includes six of the previously measured
+cartridges. The older portable build drops each of the four pending notes
+on both boards. The new build preserves the notes and the prior DSP gain
+of 19/19, and applies 9/9 at the returning note. Both original programs
+preserve the same gain transition at their own 7/7 and 1/1 levels.
+The 8- and 16-tick returning rests release the carried note during their
+own gates. The timed loop starts at the first occupied slot and skips
+the empty prefix, reducing renderer overhead without changing SPC timer
+prescaling or score durations. The paired interval is 47,976 SPC cycles
+on both boards, within the existing bounds.
+GBB passes all 12 handoff checks and 12 earlier pattern-boundary checks.
+bsnes v115 produces audible score PCM on all 12 handoff runs.
+The two builds produce identical `SHA256SUMS`, with SHA-256
+`92b29b1ac49e4581c4fa648735ea6a778c46986bb594929d344cd5548aefa0e5`.
+
+```sh
+suite=build-sgb-portable/pattern-handoff-v5
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pattern-handoff
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-handoff" --uploaded-music pending-follow-note
 ```
 
 The paired `F5` witness changes the send mask from `0C` to `08` and

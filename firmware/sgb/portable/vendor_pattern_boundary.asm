@@ -15,7 +15,7 @@ vendor_execute_boundary_prefix:
     ; Keep the terminating voice in a separate mask for its own tail.
     mov $A9, a
     beq vendor_boundary_tail
-    call vendor_duet_prepare_due
+    call vendor_prepare_boundary_due
 vendor_boundary_tail:
     call vendor_rewind_voices
 vendor_boundary_find_end:
@@ -31,3 +31,49 @@ vendor_boundary_commit_end:
     call vendor_load_voice
     mov x, $9A
     jmp vendor_remember_voice_settings
+
+.org $1550
+; $C0 holds carried voices until the returning note/rest. The transient
+; $9B KON mask can cross one pattern entry, then clears at the normal KON.
+; $C1 suppresses DSP gain writes only while running the departing prefix.
+vendor_prepare_boundary_due:
+    mov $C1, #$01
+    call vendor_duet_prepare_due
+    mov $C1, #$00
+    ret
+
+vendor_finish_boundary:
+    mov $f2, #$5c
+    mov a, $C0
+    .byte $48,$FF             ; EOR A,#$FF
+    and a, $8F
+    mov $f3, a                ; Release departing voices, excluding held ones.
+    mov a, $8F
+    and a, $C0
+    mov $8F, a
+    mov a, $9B
+    or a, $C0
+    mov $C0, a
+    ret
+
+vendor_clear_carried_voice:
+    mov a, $9E
+    .byte $48,$FF
+    and a, $C0
+    mov $C0, a
+    ret
+
+vendor_select_solo_renderer:
+    mov a, $96
+    beq local_boundary_single
+    mov a, $C0
+    bne vendor_duet_begin
+local_boundary_single:
+    mov $96, #$00
+    jmp vendor_single_start
+
+vendor_rearm_carried_gate:
+    call vendor_clear_carried_voice
+    call vendor_gate_length
+    mov a, $40
+    jmp vendor_prepare_due_gate

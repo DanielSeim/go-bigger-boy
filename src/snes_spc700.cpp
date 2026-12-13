@@ -119,7 +119,7 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
         if (instruction_cycle_ == 2) {
             switch (opcode_) {
             case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x34: case 0x94: case 0xB4:
-            case 0x9B: case 0xBB: case 0xD4: case 0xDE: idle_cycle(); break;
+            case 0x17: case 0x9B: case 0xBB: case 0xD4: case 0xDE: idle_cycle(); break;
             default: break;
             }
         } else if (instruction_cycle_ == 3) {
@@ -556,6 +556,17 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
                cycles = 3; break; // OR A,dp
     case 0x06: registers_.a |= read_direct(registers_.x); set_nz8(registers_.a);
                cycles = 3; break; // OR A,(X)
+    case 0x17: { // OR A,[dp]+Y
+        const auto offset = fetch();
+        const auto lo = read_direct(offset);
+        const auto hi = read_direct(static_cast<std::uint8_t>(offset + 1));
+        const auto address = static_cast<std::uint16_t>(
+            (lo | (static_cast<unsigned>(hi) << 8)) + registers_.y);
+        registers_.a |= read_memory(address);
+        set_nz8(registers_.a);
+        cycles = 6;
+        break;
+    }
     case 0x05: case 0x15: case 0x16: { // OR A,!abs / !abs+X / !abs+Y
         const auto low = fetch();
         const auto high = fetch();

@@ -14,7 +14,7 @@ from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
-    BOUNDARY_CASES, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
+    BOUNDARY_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
 
 CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
@@ -55,6 +55,7 @@ MUSIC += (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
           + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES + (ASSET_TUNING_CASE,))
 MUSIC += tuple(f'voice-{voice}' for voice in range(8))
 MUSIC += tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
+MUSIC += tuple(PATTERN_HANDOFF_CASES)
 
 
 def verify_inventory(suite):

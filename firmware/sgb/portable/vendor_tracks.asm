@@ -45,8 +45,7 @@ vendor_next_voice:
     mov a, $AA
     cmp a, #$02
     bcs vendor_duet_begin
-    mov $96, #$00
-    jmp vendor_single_start
+    jmp vendor_select_solo_renderer
 vendor_voice_bits:
     .byte $01,$02,$04,$08,$10,$20,$40,$80
 

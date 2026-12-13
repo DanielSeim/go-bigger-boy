@@ -6,6 +6,8 @@ import hashlib
 import struct
 from pathlib import Path
 from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_score_follow_rest_fixture import build as build_following_rest
+from build_sgb_score_pending_fixture import CASES as PENDING_PATTERN_CASES, build as build_pending_pattern
 from build_sgb_score_reverse_fixture import CASES as BOUNDARY_CASES, build as build_boundary
 
 
@@ -90,6 +92,11 @@ PHRASE_BRANCH_CASES = ('branch-non-root', 'branch-forward', 'branch-target-inval
                        'loop-offset', 'loop-offset-tie', 'loop-offset-empty-invalid',
                        'repeat-shared-11', 'repeat-shared-12', 'repeat-shared-21',
                        'repeat-disjoint')
+PATTERN_HANDOFF_CASES = {
+    **{f'pending-{case}': (build_pending_pattern, case) for case in PENDING_PATTERN_CASES},
+    'pending-follow-note': (build_following_rest, 'boundary-note'),
+    'pending-follow-rest': (build_following_rest, 'boundary-rest'),
+}
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -114,6 +121,9 @@ def voice_opcode_probe(case):
 def build(case='complete', fault=None):
     if case.startswith('pattern-') and case[8:] in BOUNDARY_CASES:
         return build_boundary(127, case[8:])
+    if case in PATTERN_HANDOFF_CASES:
+        builder, scenario = PATTERN_HANDOFF_CASES[case]
+        return builder(case=scenario)
     if case in PHRASE_BRANCH_CASES:
         words = {
             'branch-non-root': (0x2B40, 0x2B50, 2, 0x2B12, 0x2B60, 0),

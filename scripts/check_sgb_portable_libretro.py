@@ -14,7 +14,7 @@ from gb_hardware_rom import checksums
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
-    BOUNDARY_CASES, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
+    BOUNDARY_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -430,6 +430,7 @@ def add_witness_options(parser, *, libretro=False):
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
+                               + tuple(PATTERN_HANDOFF_CASES)
                                + (ASSET_TUNING_CASE,)
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')

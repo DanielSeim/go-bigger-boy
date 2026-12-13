@@ -1394,6 +1394,42 @@ void test_accumulator_logic_indexed_direct_page() {
           "indexed logic places the dummy read and indexing idle before the data reads");
 }
 
+void test_or_a_indirect_direct_y() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0x40, 0x80,       // SETP; SETC
+        0x8D, 0x05,       // MOV Y,#5
+        0xE8, 0x21,       // MOV A,#$21
+        0x17, 0xFF,       // OR A,[$FF]+Y
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x01FF, 0xFE);
+    bus.spc_write(0x0100, 0xFF);
+    bus.spc_write(0x0200, 0x40);
+    bus.spc_write(0x0003, 0x80);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned index = 0; index < 4; ++index)
+        check(cpu.step().supported, "indexed indirect OR fixture setup");
+
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::vector<Access> accesses;
+    accesses.reserve(6);
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                   std::uint16_t address, std::uint8_t value) noexcept {
+        if (kind == 'R' || kind == 'I')
+            static_cast<std::vector<Access>*>(context)->emplace_back(cycle, kind, address, value);
+    }, &accesses);
+    const auto result = cpu.step();
+    check(result.supported && result.cycles == 6 && cpu.registers().pc == 0xFFC8 &&
+              cpu.registers().a == 0xA1 && cpu.registers().y == 5 && cpu.registers().psw == 0xA1,
+          "OR A,[dp]+Y wraps both the pointer within its page and the final address");
+    check(accesses == std::vector<Access>{
+              {9, 'R', 0xFFC6, 0x17}, {10, 'R', 0xFFC7, 0xFF}, {11, 'I', 0, 0},
+              {12, 'R', 0x01FF, 0xFE}, {13, 'R', 0x0100, 0xFF}, {14, 'R', 0x0003, 0x80}},
+          "indexed indirect OR idles before reading the pointer and reads data on clock six");
+}
+
 void test_clear_overflow() {
     gameboy::SnesApuBus bus;
     const gameboy::SnesApuBus::IplRom ipl{
@@ -2298,6 +2334,7 @@ int main() {
     test_indirect_direct_page_arithmetic();
     test_or_a_absolute_indexed();
     test_accumulator_logic_indexed_direct_page();
+    test_or_a_indirect_direct_y();
     test_clear_overflow();
     test_store_x_absolute();
     test_store_a_direct_indexed_x();

@@ -9,11 +9,11 @@ vendor_duet_begin:
     call vendor_clear_pattern_modulation
     mov $A0, #$00             ; Parsed track terminators
     mov $A5, #$00             ; Tracks with at least one event
-    mov $9B, #$00             ; Pending key-on mask
     mov $A8, #$00             ; Latched key-off mask for the current pattern
     mov $A9, #$00             ; Due voices
     mov $AB, #$00             ; Tracks with a note available to tie
     call vendor_rewind_voices
+    .byte $d8,$C2             ; First active slot offset for timed ticks.
 vendor_load_first_events:
     mov a, #$00
     call vendor_reset_pending_controls
@@ -118,10 +118,7 @@ poly_clock_modulate:
 
 poly_clock_end_pattern:
     call vendor_execute_boundary_prefix
-    mov $f2, #$5c
-    mov a, $8F
-    mov $f3, a
-    mov $8F, #$00
+    call vendor_finish_boundary
 vendor_finish_poly_pattern:
     call vendor_rewind_voices
     call vendor_load_voice
@@ -194,6 +191,10 @@ poly_prepare_due_pitch:
     beq poly_due_rest
     cmp a, #$C8
     beq poly_due_tie
+    mov a, $C0
+    beq local_no_held_note
+    call vendor_clear_carried_voice
+local_no_held_note:
     call vendor_play
     bra poly_prepare_due_next
 poly_due_tie:
@@ -202,6 +203,9 @@ poly_due_tie:
     mov a, $40
     bra vendor_prepare_due_gate
 poly_due_rest:
+    mov a, $C0
+    and a, $9E
+    bne vendor_rearm_carried_gate
     mov x, $9A
     mov a, #$00
     .byte $d5,$49,$05
@@ -310,7 +314,8 @@ poly_key_ready:
 
 vendor_tick_poly_pattern:
     mov $99, #$00             ; Gates ending on this tick
-    .byte $cd,$00
+    mov x, $C2
+    clrc                      ; Slot steps stay below $100 and keep C clear.
 poly_tick_find_slot:
     mov a, $268F+x
     beq poly_tick_next
@@ -334,7 +339,6 @@ poly_tick_next:
     ; Tick slots in place. The normal iterator also publishes the selected
     ; voice in $9A, which the countdown path does not use between slots.
     mov a, x
-    clrc
     adc a, #$10
     mov x, a
     bpl poly_tick_find_slot   ; Slot offsets are $00 through $70.

@@ -166,7 +166,7 @@ def build_payload(*, selection_wait=False, portable=False):
         asset_lookup, asset_tail = asset_lookup.split('vendor_is_uploaded_instrument:\n', 1)
         source = replace(source, '.org $1000\n', '.org $1000\n' +
                          asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
-        boundary = (effects / 'vendor_pattern_boundary.asm').read_text()
+        boundary, handoff = (effects / 'vendor_pattern_boundary.asm').read_text().split('\n.org $1550\n', 1)
         source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
@@ -200,6 +200,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
+                         '    mov $C0, #$00\n    mov $C1, #$00\n    mov $9B, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
                          '    mov $A3, #$00\n'
                          '    call vendor_reset_pitch_envelopes\n'
@@ -361,7 +362,9 @@ def build_payload(*, selection_wait=False, portable=False):
         volume_start = body.index('vendor_voice_volume:\n') + len('vendor_voice_volume:\n')
         volume_end = body.index('    call vendor_gate_length\n', volume_start)
         volume = 'vendor_publish_volume:\n' + body[volume_start:volume_end] + '    ret\n'
-        body = body[:volume_start] + '    call vendor_publish_volume\n' + body[volume_end:] + volume
+        body = (body[:volume_start] + '    mov a, $C1\n    bne local_boundary_mix_preserved\n'
+                '    call vendor_publish_volume\nlocal_boundary_mix_preserved:\n'
+                + body[volume_end:] + volume)
         body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
                        '    bcc vendor_profile_boundary\n    call vendor_tempo_fade_tick\n'
                        '    mov a, $10\n    beq local_echo_slide_tick_done\n'
@@ -413,7 +416,8 @@ def build_payload(*, selection_wait=False, portable=False):
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         source = source.replace('.org $1700\n',
-                                '\n'.join((poly_tempo, phrase_repeat, tremolo_control, '.org $1600\n' + envelope_offset,
+                                '\n'.join((poly_tempo, phrase_repeat, '.org $1550\n' + handoff,
+                                           tremolo_control, '.org $1600\n' + envelope_offset,
                                            pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1A90\n' + tremolo_live
         source += '''
