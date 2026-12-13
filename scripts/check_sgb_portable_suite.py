@@ -18,7 +18,7 @@ WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--menu',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
              ('--palette-still',), ('--mouse',),
              ('--paint',), ('--paint-brush',), ('--paint-wram',),
-             ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
+             ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))
 HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')

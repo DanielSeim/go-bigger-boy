@@ -18,6 +18,7 @@ reset_user_border:
     stx border_phase_clock
     stz user_border
     stz user_border_dirty
+    stz classic_border_set
     stz game_border_base
     ldx #USER_BORDER_TILES
     stx VMADD
@@ -46,14 +47,14 @@ select_user_border:
     beq select_previous_border
     lda user_border
     inc a
-    cmp #9
+    cmp #PLAIN_BORDER + 1
     bcc update_border_choice
     lda #0
     bra update_border_choice
 select_previous_border:
     lda user_border
     bne previous_border
-    lda #9
+    lda #PLAIN_BORDER + 1
 previous_border:
     dec a
 update_border_choice:
@@ -97,6 +98,9 @@ check_attraction_allowed:
     bne clear_attraction_combo
     ldx menu_last_pad
     bne read_attraction_combo
+    lda user_border
+    cmp #PLAIN_BORDER
+    beq attraction_command_done
     ldx border_idle
     inx
     cpx #ATTRACTION_IDLE_FRAMES + 1
@@ -123,7 +127,7 @@ read_attraction_combo:
     cmp attraction_chord,x
     bne clear_attraction_combo
     inc attract_combo
-    cpx #5
+    cpx #4
     beq begin_attraction
     rts
 clear_attraction_combo:
@@ -131,6 +135,16 @@ clear_attraction_combo:
     rts
 begin_attraction:
     stz attract_combo
+    lda user_border
+    cmp #PLAIN_BORDER
+    bne animate_user_border
+.if SGB2
+    lda classic_border_set
+    eor #1
+    sta classic_border_set
+.endif
+    rts
+animate_user_border:
     ldx #0
     stx border_phase_clock
     lda #1
@@ -141,6 +155,8 @@ begin_attraction:
 update_user_border:
     lda user_border
     beq show_game_border_map
+    cmp #PLAIN_BORDER
+    beq show_plain_border
     lda #>USER_BORDER_MAP
     sta BG1SC
     lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
@@ -157,6 +173,21 @@ update_user_border:
 select_color_theme:
     lda user_border_dirty
     bne publish_user_border_colors
+    rts
+show_plain_border:
+    lda #>USER_BORDER_MAP
+    sta BG1SC
+    lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
+    sta BG12NBA
+    lda user_border_dirty
+    beq plain_border_done
+    stz user_border_dirty
+    lda #49
+    sta CGADD
+    .repeat 6
+        stz CGDATA
+    .endrepeat
+plain_border_done:
     rts
 show_game_border_map:
     lda #>BORDER_MAP
@@ -184,10 +215,23 @@ publish_user_border_colors:
     lsr a
     clc
     adc #1
-    and #7
+    and #USER_BORDER_THEMES - 1
     tax
 user_border_theme_ready:
+.if SGB2
+    lda classic_border_set
+    and #$00FF
+    bne classic_border_palette
     txa
+    clc
+    adc #USER_BORDER_THEMES
+    bra user_border_palette_ready
+classic_border_palette:
+    txa
+user_border_palette_ready:
+.else
+    txa
+.endif
     asl a
     asl a
     asl a
@@ -205,7 +249,7 @@ user_border_theme_ready:
 
 .segment "RODATA"
 attraction_chord:
-    .byte $10,$20,$20,$20,$20,$10 ; R, L four times, R.
+    .byte $20,$20,$20,$20,$10 ; L four times, R.
 user_border_colors:
     .word 0,$52EA,$3585,$2142
     .word 0,$47BE,$2677,$1D08
@@ -215,6 +259,16 @@ user_border_colors:
     .word 0,$631F,$40D5,$282C
     .word 0,$7BB7,$5ED0,$3D8C
     .word 0,$777B,$5651,$35EB
+.if SGB2
+    .word 0,$739F,$5089,$2804
+    .word 0,$2FF6,$1E8F,$0D07
+    .word 0,$6FEC,$49A4,$2526
+    .word 0,$2BEF,$1589,$08C4
+    .word 0,$737F,$6155,$346E
+    .word 0,$3F3F,$19F6,$0D11
+    .word 0,$6FFF,$56F8,$2D2D
+    .word 0,$7BD6,$6650,$3C89
+.endif
 user_border_tiles:
     .res 32, 0
     .byte $AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA

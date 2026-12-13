@@ -421,6 +421,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise built-in borders and ATRC_EN')
         selection.add_argument('--attraction-idle', action='store_const', const='attraction-idle',
                                dest='witness', help='exercise the seven-minute idle trigger')
+        selection.add_argument('--border-banks', action='store_const', const='border-banks',
+                               dest='witness', help='switch the SGB2 border bank from the plain border')
         selection.add_argument('--replay', action='store_const', const='replay',
                                dest='witness', help='restore the whole SGB with active sound')
         selection.add_argument('--palette-still', action='store_const', const='palette-still',
@@ -1128,7 +1130,7 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
         harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
 
     def chord():
-        for key in ('r', 'l', 'l', 'l', 'l', 'r'):
+        for key in ('l', 'l', 'l', 'l', 'r'):
             harness.pressed = {(0, SNES_BUTTONS[key])}
             for _ in range(3):
                 harness.core.retro_run()
@@ -1144,8 +1146,10 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
         harness.pressed.clear()
         for _ in range(4):
             harness.core.retro_run()
-    observe('return-theme-one-first', ('right',))
-    observe('return-theme-one-release')
+    observe('plain-border', ('right',))
+    observe('plain-border-release')
+    observe('game-border', ('right',))
+    observe('game-border-release')
     observe('return-theme-one', ('right',))
     observe('close-menu', ('l', 'r'))
     observe('theme-one-idle')
@@ -1193,7 +1197,51 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
         raise ValueError('attraction mode failed to animate')
     if results['cold'] != results['reset']:
         raise ValueError('reset did not restore game border selection')
+    if results['plain-border'] != bytes(32 * 3) or results['game-border'] != results['cold']:
+        raise ValueError('plain black border did not cycle back to the game border')
     return list(results)
+
+
+def exercise_border_banks(harness, output, boot_model):
+    observed = {}
+
+    def observe(name, keys=(), frames=12):
+        harness.exercise(output, boot_model, name, frames, pads=(keys,),
+                         verifier=lambda rgb: observed.update({name: rgb[:32 * 3]}))
+
+    def tap(name, *keys):
+        observe(f'{name}-pressed', keys)
+        observe(name)
+
+    def select_from_game(name, *direction):
+        tap(f'{name}-menu', 'l', 'r')
+        tap(f'{name}-border', 'down')
+        tap(name, *direction)
+        tap(f'{name}-close', 'l', 'r')
+
+    observe('cold', frames=150)
+    select_from_game('initial-theme', 'right')
+    tap('to-plain-menu', 'l', 'r')
+    tap('to-game', 'left')
+    tap('plain', 'left')
+    tap('leave-plain-menu', 'l', 'r')
+    for index, key in enumerate('llllr'):
+        tap(f'border-chord-{index}', key)
+    tap('switched-menu', 'l', 'r')
+    tap('switch-game', 'right')
+    tap('switched-theme', 'right')
+    tap('switched-close', 'l', 'r')
+    harness.core.retro_reset()
+    observe('reset', frames=150)
+    select_from_game('reset-theme', 'right')
+    if observed['plain'] != bytes(32 * 3) or observed['cold'] != observed['reset']:
+        raise ValueError('plain border or reset did not preserve the game viewport configuration')
+    changed = observed['initial-theme'] != observed['switched-theme']
+    if changed != (boot_model == 2) or observed['reset-theme'] != observed['initial-theme']:
+        raise ValueError('incorrect board-specific border bank selection')
+    return {'changed_theme_bank': changed,
+            'initial': observed['initial-theme'][:6].hex(),
+            'switched': observed['switched-theme'][:6].hex()}
 
 
 def exercise_audio(harness, output, boot_model, witness):
@@ -1435,7 +1483,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
-                   'credits': 'viewport',
+                   'credits': 'viewport', 'border-banks': 'viewport',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-brush': 'viewport', 'paint-wram': 'wram',
@@ -1530,6 +1578,10 @@ def main():
                 audio_results = {}
                 menu_steps = exercise_attraction(harness, output, boot_model,
                                                  21000 if region == 'pal' else 25200)
+            elif args.witness == 'border-banks':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_border_banks(harness, output, boot_model)
             elif args.witness == 'replay':
                 multiplayer_steps = []
                 audio_results = {}

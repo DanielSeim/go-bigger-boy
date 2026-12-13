@@ -1352,15 +1352,24 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 ## User borders and attraction mode
 
 The Border settings row keeps A as the visible/hidden toggle. Right and
-Left cycle through the game border and eight independently authored color
-themes. The themes use a shared geometric 4bpp frame and a separate map,
-so changing the theme preserves the game's uploaded border. A hard reset
-selects the game border again.
+Left cycle through the game border, eight independently authored color
+themes, and a plain black border. The themes use a shared geometric 4bpp
+frame and a separate map, so changing the theme preserves the game's
+uploaded border. A hard reset selects the game border again.
 
 The selected theme animates after about seven minutes of inactivity or the
-shoulder sequence R, L, L, L, L, R. The next controller input dismisses it.
+shoulder sequence L, L, L, L, R. The next controller input dismisses it.
 `ATRC_EN` can disable and subsequently re-enable animation. The built-in
 animation cycles colors of the frame. [Attraction command](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0c--atrc_en).
+
+On SGB2, choose the plain black border and enter the same sequence with
+settings closed to switch between two sets of eight themes. SGB1 keeps
+its regular set. The plain border remains black until another border is
+selected. A reset on SGB2 restores its own set. The second set uses
+independently authored colors. [Original border set shortcut](https://gbasp.ru/sgbsecrets-en.html#the-sgb-1-border-set).
+
+The `--border-banks` checker verifies the plain border, the visible theme
+before and after the shortcut, and reset on both models.
 
 Use the `attraction-verified` build and pass `--attraction` to the bsnes
 checker. Both models passed eight distinct theme checks, wraparound,
