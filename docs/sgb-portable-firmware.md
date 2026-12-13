@@ -901,12 +901,33 @@ for panning, 86,800 for song volume and 90,800 for voice volume. A zero
 pan duration leaves the previous pan in place. The ramps keep note
 onsets independent of gain updates. The authored gain magnitudes and
 intermediate ramp samples still differ. The exact ramp clock law and
-concurrent-track fades remain open.
+concurrent voice-volume and song-volume fades remain open.
 [N-SPC mixer commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+In a score with multiple tracks, each voice can start its own `E2` pan
+fade. The parser records the command for its next note, tie or rest.
+The scheduler applies it only when that event becomes due, so prefetch
+cannot change a sounding voice early. An immediate `E1` cancels the
+fade at its own event. The current pan survives subsequent events,
+and voices occupied by a sound effect keep their effect gains.
+
+The paired witness sends opposite 16- and 24-unit ramps on DSP voices
+2 and 3. Both original programs key on masks `0C,04,08,0C`. Relative
+to the first key-on, the original programs reach the opposite channels
+at about 157,300 and 234,100 SPC cycles. The replacement reaches them
+at about 154,000 and 223,700, with the same four note groups and no
+early changes on either channel. The preceding firmware rejected this
+score before playback. The relative direction and timing are checked
+independently of the original volume curve and sample levels.
+The first implementation added enough parser time to move the eight-voice
+fixture's next-pattern interval beyond 92,000 SPC cycles. The sequencer now
+uses short local branches and increments DSPADDR directly between adjacent
+register writes. The interval returns to 91,733/91,679 cycles on SGB1/SGB2
+under the existing assertion.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-mix-slide-pulse-suite \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/paired-pan-qualified-v8 \
   build-sgb-portable/mix-slide-observations --mix-slides
 ```
 

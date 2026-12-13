@@ -4,6 +4,10 @@
 ; remainder and original duration.
 .org $24C0
 vendor_pan_slide:
+    mov a, $96
+    beq vendor_solo_pan_slide
+    jmp vendor_queue_poly_pan
+vendor_solo_pan_slide:
     .byte $cd,$00
     jmp vendor_begin_mix_slide
 vendor_song_volume_slide:
@@ -62,6 +66,8 @@ vendor_cancel_mix_slide:
 
 vendor_reset_mix_slides:
     mov $BB, #$00
+    mov $5C, #$00
+    mov $BA, #$00
     mov a, #$00
     .byte $c5,$21,$26,$c5,$27,$26,$c5,$2d,$26
     ret

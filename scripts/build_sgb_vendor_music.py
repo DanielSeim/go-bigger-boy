@@ -171,7 +171,10 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
-                         'vendor_pan:\n    .byte $cd,$00\n    call vendor_cancel_mix_slide\n'
+                         'vendor_pan:\n    mov a, $96\n    beq vendor_cancel_solo_pan\n'
+                         '    call vendor_queue_static_pan\n    bra vendor_static_pan\n'
+                         'vendor_cancel_solo_pan:\n    .byte $cd,$00\n    call vendor_cancel_mix_slide\n'
+                         'vendor_static_pan:\n'
                          '    mov a, $49\n    and a, #$C0\n    mov $B7, a\n'
                          '    mov a, $49\n    and a, #$1F\n')
         source = replace(source, '    beq vendor_pan\n    cmp a, #$e5\n',
@@ -256,6 +259,19 @@ def build_payload(*, selection_wait=False, portable=False):
         body = replace(body, '    call vendor_gate_pulse\n    mov a, $41\n',
                        '    call vendor_gate_pulse\n    call vendor_vibrato_pulse\n'
                        '    call vendor_mix_slide_pulse\n    mov a, $41\n')
+        # These targets remain within a short branch of their only caller.
+        # Avoid a synthetic inverse branch plus jump in DSP voice setup.
+        for label in ('vendor_timer_started', 'vendor_duet_setup_note',
+                      'vendor_tuning_ready', 'vendor_voice_volume'):
+            body = body.replace(label, 'local_' + label.removeprefix('vendor_'))
+        # A channel write does not change DSPADDR. Advance adjacent addresses
+        # directly where the intervening code has no other DSP accesses.
+        for register in (0x21, 0x23, 0x24, 0x25, 0x26, 0x27):
+            body = body.replace(f'    mov a, #${register:02x}\n    call vendor_select_voice\n',
+                                '    inc $f2\n')
+        # The alternate resident instrument returns to SRCN after its ADSR.
+        body = replace(body, '    beq local_voice_volume\n    inc $f2\n',
+                       '    beq local_voice_volume\n    mov a, #$24\n    call vendor_select_voice\n')
         body = replace(body, '    call vendor_gate_lookup\n',
                        '    call vendor_gate_lookup\n    mov a, $AD\n    beq vendor_hold_gate_ready\n'
                        '    mov $70, #$00\n    mov $71, #$00\nvendor_hold_gate_ready:\n')
@@ -271,9 +287,11 @@ def build_payload(*, selection_wait=False, portable=False):
         source = source.replace('.org $1700\n',
                                 '\n'.join((phrase_repeat, pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
+        source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
+        source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()

@@ -208,6 +208,8 @@ def verify_pan_phase(events, trace, *, paired):
 
 
 def verify_mix_slide(events, trace, *, case):
+    if case == 'paired':
+        return verify_paired_pan_slide(events, trace)
     expected = (1068, 1132, 1200)
     if len(events) != len(expected) or any(
             mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
@@ -250,6 +252,49 @@ def verify_mix_slide(events, trace, *, case):
         raise ValueError(f'volume ramp retained too much gain: {changes}')
     return {'initial_volume': initial, 'final_volume': pairs[-1],
             'last_change_offset': changes[-1][0], 'changed_writes': len(changes)}
+
+
+def verify_paired_pan_slide(events, trace):
+    notes = [(12, {2: 1068, 3: 1132}), (4, {2: 1132}),
+             (8, {3: 1200}), (12, {2: 1200, 3: 1272})]
+    if len(events) != len(notes) or any(
+            mask != target_mask or voices.keys() != pitches.keys()
+            or any(abs(voices[voice] - pitch) > 5 for voice, pitch in pitches.items())
+            for (_, mask, voices), (target_mask, pitches) in zip(events, notes)):
+        raise ValueError(f'wrong notes while sliding two voices: {events}')
+    first, left_start, right_start, end = [event[0] for event in events]
+    if not first < left_start < right_start < end:
+        raise ValueError(f'expected staggered note starts: {events}')
+    levels, changes = {}, {2: [], 3: []}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            if address in (32, 33, 48, 49):
+                levels[address] = value
+            if address in (33, 49) and first - 2000 <= time < end - 2000:
+                pairs = changes[address >> 4]
+                pair = levels.get(address - 1, 0), value
+                if not pairs or pairs[-1][1] != pair:
+                    pairs.append((time - first, pair))
+    for voice, start, duration in ((2, left_start, 16), (3, right_start, 24)):
+        pairs = changes[voice]
+        if len(pairs) < 9:
+            raise ValueError(f'voice {voice} does not have a visible pan ramp: {pairs}')
+        origin = pairs[0][1]
+        source, destination = (1, 0) if voice == 2 else (0, 1)
+        if origin[source] < 8 or origin[destination] or pairs[-1][1] != origin[::-1]:
+            raise ValueError(f'voice {voice} did not reach the opposite channel: {pairs}')
+        if not (start - first <= pairs[1][0] <= start - first + 20000
+                and abs(pairs[-1][0] - (start - first + duration * 4096)) <= 14000):
+            raise ValueError(f'voice {voice} panned before its own note or at the wrong rate: {pairs}')
+        if any(after[source] > before[source] or after[destination] < before[destination]
+               for (_, before), (_, after) in zip(pairs, pairs[1:])):
+            raise ValueError(f'voice {voice} reversed during its slide: {pairs}')
+    if changes[2][-1][0] <= changes[3][1][0]:
+        raise ValueError('the two pan ramps did not overlap')
+    return {'voice_pan_changes': changes}
 
 
 def verify_inherit(events, trace, *, paired):
@@ -460,7 +505,7 @@ def main():
                      for case in ('solo', 'paired')]
     elif args.mix_slides:
         witnesses = [(f'uploaded-music-mix-slide-{case}.gb', verify_invalid)
-                     for case in ('pan', 'voice', 'global', 'pan-zero')]
+                     for case in ('pan', 'voice', 'global', 'pan-zero', 'paired')]
     elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]

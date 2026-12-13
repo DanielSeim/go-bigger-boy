@@ -17,6 +17,8 @@ vendor_reset_voice_slot:
     mov $7E, #$00
     mov $7F, #$00
     call vendor_remember_voice_settings
+    mov a, #$00
+    .byte $d5,$80,$04          ; Clear uncommitted polyphonic pan updates.
     .byte $7d                 ; MOV A,X
     clrc
     adc a, #$10

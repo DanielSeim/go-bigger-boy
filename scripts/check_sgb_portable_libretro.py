@@ -399,6 +399,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'pan-phase', 'pan-phase-paired',
                                                           'mix-slide-pan', 'mix-slide-voice',
                                                           'mix-slide-global', 'mix-slide-pan-zero',
+                                                          'mix-slide-paired',
                                                           'inherit-solo', 'inherit-paired',
                                                           'asset-redirect', 'asset-redirect-invalid',
                                                           'asset-pair', 'asset-pair-invalid',

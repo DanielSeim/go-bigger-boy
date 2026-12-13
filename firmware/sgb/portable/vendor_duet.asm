@@ -34,21 +34,21 @@ vendor_load_first_events:
     ; Parse each complete track before playback, even tails which will be
     ; clipped when another track ends the pattern.
     call vendor_rewind_voices
-vendor_validate_voice:
+poly_validate_voice:
     call vendor_load_voice
     mov a, $9D
     mov $95, a
 vendor_validate_events:
     mov a, $A0
     and a, $9E
-    bne vendor_valid_voice
+    bne poly_valid_voice
     call vendor_track
     bra vendor_validate_events
-vendor_valid_voice:
+poly_valid_voice:
     mov x, $9A
     call vendor_remember_voice_settings
     call vendor_next_pattern_voice
-    bcs vendor_validate_voice
+    bcs poly_validate_voice
     jmp vendor_finish_poly_pattern
 
 vendor_duet_play:
@@ -63,45 +63,51 @@ vendor_duet_play:
 vendor_duet_first_onset:
     call vendor_duet_key_pending
     call vendor_duet_prefetch
-vendor_duet_wait:
+poly_clock_wait:
     call vendor_service
     mov a, $3e
-    bne vendor_duet_pulse
+    bne poly_clock_pulse
     mov a, $fd
     mov $3e, a
-vendor_duet_pulse:
+poly_clock_pulse:
     mov a, $3e
-    beq vendor_duet_wait
+    beq poly_clock_wait
     dec $3e
+    mov a, $5C
+    beq poly_clock_tempo
+    call vendor_poly_pan_pulse
+poly_clock_tempo:
     mov a, $41
     clrc
     adc a, $32
     mov $41, a
-    bcc vendor_duet_modulate
+    bcc poly_clock_modulate
     mov a, $5B
-    beq vendor_duet_advance
+    beq poly_clock_advance
     mov $5A, #$01
     call vendor_poly_vibrato_now
-vendor_duet_advance:
+poly_clock_advance:
+    mov a, $6D
+    beq poly_steady_tempo
     call vendor_tempo_fade_tick
+poly_steady_tempo:
     call vendor_tick_poly_pattern
-    mov a, $A0
-    and a, $A9
-    bne vendor_duet_end_pattern
     mov a, $A9
-    beq vendor_duet_pulse
+    beq poly_clock_pulse
+    and a, $A0
+    bne poly_clock_end_pattern
     call vendor_duet_prepare_due
     call vendor_duet_key_pending
     call vendor_duet_prefetch
-    jmp vendor_duet_wait
-vendor_duet_modulate:
+    bra poly_clock_wait
+poly_clock_modulate:
     mov a, $5B
-    beq vendor_duet_pulse
+    beq poly_clock_pulse
     mov $5A, #$00
     call vendor_poly_vibrato_now
-    jmp vendor_duet_pulse
+    bra poly_clock_pulse
 
-vendor_duet_end_pattern:
+poly_clock_end_pattern:
     mov $f2, #$5c
     mov a, $8F
     mov $f3, a
@@ -114,32 +120,32 @@ vendor_finish_poly_pattern:
 
 vendor_duet_note:
     mov a, $96
-    beq vendor_duet_single
+    beq poly_note_single
     mov a, $42
     cmp a, #$C8
-    bne vendor_duet_non_tie
+    bne poly_note_non_tie
     mov a, $AB
     and a, $9E
     beq vendor_bad
     ret
-vendor_duet_non_tie:
+poly_note_non_tie:
     mov a, $9E
     or a, $A5
     mov $A5, a
     mov a, $42
     cmp a, #$C9
-    beq vendor_duet_forget_note
+    beq poly_forget_note
     mov a, $9E
     or a, $AB
     mov $AB, a
     ret
-vendor_duet_forget_note:
+poly_forget_note:
     mov a, $9E
     .byte $48,$FF             ; EOR A,#$FF
     and a, $AB
     mov $AB, a
     ret
-vendor_duet_single:
+poly_note_single:
     jmp vendor_single_event
 
 ; Later shared controls require parsing at their due tick. This scheduler
@@ -167,31 +173,34 @@ vendor_duet_prepare_due:
 vendor_prepare_due_voice:
     mov a, $9E
     and a, $A9
-    beq vendor_prepare_due_next
+    beq poly_prepare_due_next
     call vendor_load_voice
     mov x, $9A
+    mov a, $BA
+    bne poly_prepare_due_pan
+vendor_prepare_due_settings:
     call vendor_remember_voice_settings
     mov a, $2702+x
-    beq vendor_prepare_due_pitch
+    beq poly_prepare_due_pitch
     mov a, $9D
     mov $95, a
-vendor_prepare_due_pitch:
+poly_prepare_due_pitch:
     mov a, $9E
     and a, $9F
-    bne vendor_prepare_due_next
+    bne poly_prepare_due_next
     mov a, $42
     cmp a, #$C9
-    beq vendor_duet_rest
+    beq poly_due_rest
     cmp a, #$C8
-    beq vendor_duet_tie
+    beq poly_due_tie
     call vendor_play
-    bra vendor_prepare_due_next
-vendor_duet_tie:
+    bra poly_prepare_due_next
+poly_due_tie:
     ; A continuation replaces only the gate countdown.
     call vendor_gate_length
     mov a, $40
     bra vendor_prepare_due_gate
-vendor_duet_rest:
+poly_due_rest:
     mov x, $9A
     mov a, #$00
     .byte $d5,$49,$05
@@ -204,18 +213,24 @@ vendor_duet_rest:
 vendor_prepare_due_gate:
     mov x, $9A
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
-vendor_prepare_due_next:
+poly_prepare_due_next:
     call vendor_next_pattern_voice
-    bcs vendor_prepare_due_voice
+    bcs poly_prepare_due_continue
     ret
+poly_prepare_due_continue:
+    jmp vendor_prepare_due_voice
+poly_prepare_due_pan:
+    call vendor_apply_poly_pan
+    bra vendor_prepare_due_settings
 
 vendor_duet_prefetch:
     call vendor_rewind_voices
 vendor_prefetch_due_voice:
     mov a, $9E
     and a, $A9
-    beq vendor_prefetch_next_voice
+    beq poly_prefetch_next_voice
     call vendor_load_voice
+    mov $5D, #$00
     mov $98, #$00             ; Global pitch change for this pending event
     .byte $fa,$95,$A7         ; Save the current global pitch during lookahead
     call vendor_track
@@ -223,20 +238,22 @@ vendor_prefetch_due_voice:
     ; The successor is ready before the previous gate can expire.
     mov a, $42
     cmp a, #$C8
-    bne vendor_prefetch_pitch
+    bne poly_prefetch_pitch
     mov a, #$00
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
-vendor_prefetch_pitch:
+poly_prefetch_pitch:
     .byte $fa,$A7,$95
-vendor_prefetch_next_voice:
+poly_prefetch_next_voice:
     call vendor_next_pattern_voice
-    bcs vendor_prefetch_due_voice
+    bcs poly_prefetch_due
     mov $A9, #$00
     ret
+poly_prefetch_due:
+    jmp vendor_prefetch_due_voice
 
 vendor_duet_keyon:
     mov a, $96
-    beq vendor_single_keyon
+    beq poly_single_keyon
     mov a, $40
     mov x, $9A
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
@@ -245,7 +262,7 @@ vendor_duet_keyon:
     mov $9B, a
     ret
 
-vendor_single_keyon:
+poly_single_keyon:
     mov a, $9E
     mov $8F, a
     mov $f2, #$5c
@@ -265,7 +282,7 @@ vendor_echo_mask:
 
 vendor_duet_key_pending:
     mov a, $9B
-    beq vendor_duet_key_ready
+    beq poly_key_ready
     or a, $8F
     mov $8F, a
     mov a, $9B
@@ -278,58 +295,69 @@ vendor_duet_key_pending:
     mov a, $9B
     mov $f3, a
     mov $99, a
-vendor_poly_count_key:
+poly_count_key:
     lsr a
-    bcc vendor_poly_not_keyed
+    bcc poly_not_keyed
     mov $99, a
     call vendor_count_note
     mov a, $99
-vendor_poly_not_keyed:
-    bne vendor_poly_count_key
-vendor_duet_key_ready:
+poly_not_keyed:
+    bne poly_count_key
+poly_key_ready:
     mov $9B, #$00
     ret
 
 vendor_count_note:
     inc $d7
     mov a, $d7
-    bne vendor_note_counted
+    bne poly_note_counted
     inc $d8
-vendor_note_counted:
+poly_note_counted:
     ret
 
 vendor_tick_poly_pattern:
     mov $99, #$00             ; Gates ending on this tick
-    call vendor_rewind_voices
-vendor_poly_tick_voice:
+    .byte $cd,$00
+poly_tick_find_slot:
+    mov a, $268F+x
+    beq poly_tick_next
+    mov $9E, a
+poly_tick_voice:
     mov a, $268E+x
-    beq vendor_poly_tick_duration
+    beq poly_tick_duration
     .byte $9C,$d5,$8e,$26     ; DEC A / MOV !$268E+X,A
-    bne vendor_poly_tick_duration
+    bne poly_tick_duration
     mov a, $9E
     or a, $99
     mov $99, a
-vendor_poly_tick_duration:
+poly_tick_duration:
     mov a, $268D+x
     .byte $9C,$d5,$8d,$26     ; DEC A / MOV !$268D+X,A
-    bne vendor_poly_tick_next
+    bne poly_tick_next
     mov a, $2682+x
     .byte $d5,$8d,$26         ; MOV !$268D+X,A
     mov a, $9E
     or a, $A9
     mov $A9, a
-vendor_poly_tick_next:
-    call vendor_next_pattern_voice
-    bcs vendor_poly_tick_voice
+poly_tick_next:
+    ; Tick slots in place. The normal iterator also publishes the selected
+    ; voice in $9A, which the countdown path does not use between slots.
+    mov a, x
+    clrc
+    adc a, #$10
+    mov x, a
+    cmp x, #$80
+    bcc poly_tick_find_slot
+poly_tick_gate_mask:
     mov a, $9F
     .byte $48,$FF             ; EOR A,#$FF
     and a, $99
-    beq vendor_poly_tick_done
+    beq poly_tick_done
     or a, $A8
     mov $A8, a
     mov $f2, #$5c
     mov $f3, a
-vendor_poly_tick_done:
+poly_tick_done:
     ret
 
 vendor_select_voice:
@@ -349,18 +377,18 @@ vendor_next_pattern_voice:
     .byte $5d                 ; MOV X,A
 vendor_find_pattern_voice:
     cmp x, #$80
-    bcs vendor_no_pattern_voice
+    bcs poly_no_pattern_voice
     mov a, $268F+x
-    bne vendor_pattern_voice_found
+    bne poly_pattern_voice_found
     .byte $7d                 ; MOV A,X
     clrc
     adc a, #$10
     .byte $5d                 ; MOV X,A
     bra vendor_find_pattern_voice
-vendor_no_pattern_voice:
+poly_no_pattern_voice:
     clrc
     ret
-vendor_pattern_voice_found:
+poly_pattern_voice_found:
     mov $9E, a
     .byte $d8,$9a             ; MOV $9A,X
     .byte $80                 ; SETC
@@ -375,6 +403,7 @@ vendor_prepare_voice:
     call vendor_restore_voice_settings
     mov $98, #$00
     mov $90, #$00
+    mov $5D, #$00
     call vendor_track
     ret
 
@@ -418,12 +447,17 @@ vendor_store_voice:
     .byte $d5,$03,$27          ; MOV !$2703+X,A
     mov a, $98
     .byte $d5,$02,$27          ; MOV !$2702+X,A
+    mov a, $5D
+    bne poly_store_pan
+vendor_store_pending_vibrato:
     mov a, $7D
     .byte $d5,$4C,$05
-    bne vendor_pending_vibrato_active
+    bne poly_store_vibrato
     ret
-vendor_pending_vibrato_active:
+poly_store_vibrato:
     jmp vendor_save_pending_vibrato
+poly_store_pan:
+    jmp vendor_save_pending_pan
 
 vendor_load_voice:
     mov x, $9A
@@ -463,7 +497,7 @@ vendor_load_voice:
     mov $9D, a
     mov a, $054C+x
     mov $7D, a
-    bne vendor_pending_vibrato_load
+    bne poly_load_vibrato
     ret
-vendor_pending_vibrato_load:
+poly_load_vibrato:
     jmp vendor_load_pending_vibrato

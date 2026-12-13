@@ -131,6 +131,17 @@ def build(case='complete', fault=None):
             owned[offset:offset + len(events)] = bytes(events)
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case == 'mix-slide-paired':
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        first = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                       16, 127, 0x98, 0xE2, 16, 20, 64, 127, 0x99, 16, 127, 0x9A, 0))
+        second = bytes((0xE0, 2, 0xE1, 20, 0xED, 127,
+                        24, 127, 0x99, 0xE2, 24, 0, 56, 127, 0x9A, 16, 127, 0x9B, 0))
+        owned[0x60:0x90] = first.ljust(48, b'\0')
+        owned[0x90:0xC0] = second.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case.startswith('mix-slide-'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0x90] = bytes(48)
