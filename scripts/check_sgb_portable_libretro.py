@@ -1035,7 +1035,6 @@ def exercise_mouse(harness, output, boot_model):
     observe('left-click', (0, 0, 1, 0))
     observe('release-again')
     observe('close', (0, 0, 1, 1))
-    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     for name, expected in (('both-buttons', [0]), ('port1-direction-with-mouse-panel', [0]),
                            ('port1-action-with-mouse-panel', [0]),
                            ('border-selected', [1]),
@@ -1048,6 +1047,23 @@ def exercise_mouse(harness, output, boot_model):
     colors = tuple(RGB[key] for key in ('w', 'y', 'g', 'r'))
     expected = b''.join(colors[index] for index in expected_frame(boot_model))
     verify_rgb(closed, expected, 'mouse selected palette after closing')
+    # A mouse-only path can open the drawing surface from the Border row,
+    # leave a mark and return to gameplay without borrowing port 1.
+    observe('release-close')
+    observe('open-for-drawing', (0, 0, 1, 1))
+    observe('release-open-drawing')
+    observe('move-drawing-row', (0, 9, 0, 0), 1)
+    observe('drawing-row')
+    observe('open-drawing', (0, 0, 0, 1))
+    observe('release-drawing')
+    observe('mouse-only-paint', (0, 0, 1, 0))
+    observe('release-paint')
+    observe('close-drawing', (0, 0, 1, 1))
+    painted = (output / 'close-drawing.ppm').read_bytes().split(b'\n', 3)[3]
+    mark = (28 * WIDTH + 36) * 3
+    if painted[mark:mark + 3] != RGB['r']:
+        raise ValueError(f'mouse could not paint without using the gamepad: {painted[mark:mark + 3].hex()}')
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     return observed
 
 

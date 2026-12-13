@@ -3575,6 +3575,8 @@ word and reads its signed Y and X movement from the remaining serial bits.
 Click both buttons to open or close settings. Motion moves the selected row
 or shade, left click selects or increases a value, and right click selects the
 previous choice or decreases an RGB value. Port 1 remains the game controller.
+On the Border row, a right click opens the drawing surface. Left click
+draws, right click erases, and the two-button chord closes the drawing.
 The host leaves the second Game Boy pad released when a mouse is connected.
 This replacement panel uses row and field selection. The original interface
 uses a free-moving pointer. [SNES Mouse serial format](https://snes.nesdev.org/wiki/Mouse).
@@ -3595,6 +3597,11 @@ input. The mouse now owns its panel independently. The witness checks that
 port-1 direction and action presses reach the game while leaving the mouse
 cursor and palette unchanged. It passes in NTSC on both boards and PAL on
 SGB2. The port-2 joypad and drawing checks also pass on both NTSC boards.
+The extended mouse witness opens the drawing surface, paints a mark and
+returns to gameplay using only port 2. The previous firmware leaves
+the canvas blank. The same witness passes on both `mouse-drawing-entry-v1`
+NTSC images. Their manifest SHA-256 is
+`c5476ad7ff92a18648ab413c1d1d85f2ea24a6507bc0422e5b983e96503afab8`.
 The NTSC `mouse-menu-ownership-v1` manifest SHA-256 is
 `741166b697c37f816e4768a0b79c598ab6f9ee65bb98e18cfab09150dc2ef459`.
 

@@ -227,6 +227,17 @@ merge_mouse_menu_input:
     bne mouse_menu_done        ; Right button erases at the drawing cursor.
     lda palette_editor
     bne mouse_decrement_color
+    lda menu_open
+    cmp #MENU_MOUSE
+    bne mouse_previous_setting
+    lda menu_row
+    cmp #1                    ; Right click opens drawing from the Border row.
+    bne mouse_previous_setting
+    lda menu_pad_edges+1
+    ora #$40                  ; Right click opens the editor like Y.
+    sta menu_pad_edges+1
+    rts
+mouse_previous_setting:
     ; In the settings panel, right click selects the previous choice.
     lda #2
     ora menu_pad_edges+1
