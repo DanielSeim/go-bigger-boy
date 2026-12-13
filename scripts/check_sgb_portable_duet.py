@@ -454,6 +454,31 @@ def verify_echo_slide(events, trace, *, case, paired=False):
     return {'echo_returns': returns, 'echo_write_disabled': echo_write_disabled}
 
 
+def verify_echo_send(events, trace):
+    pitches = ((1068, 1700), (1132, 1800), (1200, 1908))
+    if len(events) != 3 or any(
+            mask != 12 or voices.keys() != {2, 3}
+            or any(abs(voices[voice] - pitch) > 5 for voice, pitch in zip((2, 3), expected))
+            for (_, mask, voices), expected in zip(events, pitches)):
+        raise ValueError(f'wrong notes while changing echo send: {events}')
+    first, second, third = (event[0] for event in events)
+    controls = {0x4D: (0x0C, 0x08), 0x2C: (0x10, 0x18), 0x3C: (0x18, 0xE0)}
+    with trace.open() as stream:
+        rows = [tuple(int(row[key]) for key in ('spc_cycle', 'address', 'value'))
+                for row in csv.DictReader(stream) if row['kind'] == 'D']
+    writes = {}
+    for register, (initial, target) in controls.items():
+        relevant = [(time, value) for time, address, value in rows
+                    if address == register and first - 60000 < time < third]
+        initial_times = [time for time, value in relevant if value == initial]
+        target_times = [time for time, value in relevant if value == target]
+        if (not initial_times or initial_times[0] >= second or not target_times
+                or not second <= target_times[0] <= second + 1500):
+            raise ValueError(f'echo register {register:02X} changed before or after its due event: {relevant}')
+        writes[f'{register:02X}'] = target_times[0] - second
+    return {'echo_send_after_second_keyon': writes}
+
+
 def verify_percussion(events, trace, *, case):
     if case == 'percussion-invalid':
         return verify_invalid(events)
@@ -864,7 +889,7 @@ def main():
                      for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
     elif args.poly_echo:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off')]
+                     for case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off', 'echo-paired-send')]
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('percussion', 'percussion-paired', 'percussion-invalid')]
@@ -989,8 +1014,11 @@ def main():
                         report[name].update(result)
                 elif args.echo_slide or args.poly_echo:
                     case = rom.stem.rsplit('-', 1)[-1]
-                    report[name].update(verify_echo_slide(
-                        events, output, case=case, paired=args.poly_echo))
+                    if case == 'send':
+                        report[name].update(verify_echo_send(events, output))
+                    else:
+                        report[name].update(verify_echo_slide(
+                            events, output, case=case, paired=args.poly_echo))
                 elif args.percussion:
                     result = verify_percussion(
                         events, output, case=rom.stem.removeprefix('uploaded-music-'))

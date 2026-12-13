@@ -64,6 +64,7 @@ local_key_without_echo:
 .org $06D1
 vendor_clear_echo_queue:
     mov $AC, #$00             ; Voices with a pending echo change.
+    mov $B1, #$00             ; Voices with a pending echo send.
     ret
 
 vendor_echo_off:

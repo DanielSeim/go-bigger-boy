@@ -1467,11 +1467,37 @@ program/boot/IPL inputs and timed options as the fade comparison.
 `4c002c5f05009f937e8e42a589bb089287b2e14fdd4646bfbc8a8ccd3984c1dd`.
 
 The paired renderer accepts tempo and song volume changes when their events
-come due. Echo off and echo fades also support due events. Echo configuration
-and percussion base controls are restricted to initial track setup.
+come due. Echo off, echo fades and changes to echo routing and return
+levels also support due events. Echo buffer configuration and percussion
+base controls are restricted to initial track setup.
 Clipped-peer envelope lifecycle and ordering against a
 same-tick pattern end remain open in the
 [native scheduler research](sgb-native-score-order.md).
+
+The paired `F5` witness changes the send mask from `0C` to `08` and
+the stereo returns from `10/18` to `18/E0` on the second note. Both
+originals write the new mask 92 SPC cycles after the second key-on.
+The portable programs now make the same change 279 cycles after the
+key-on and play all three chords. The preceding implementation rejected
+the score before the first note. bsnes v115 produced audible PCM on both
+boards. The owned cartridge hash is
+`13c0b7d8fd89813857eb82257019df566e9f157b321d3edc0f17c266d97c1617`.
+Exact sub-tick ordering between simultaneous echo commands and reopening a
+disabled echo buffer during playback still need dedicated cases.
+
+On a separate `F7` buffer-change prototype, both originals cleared the
+send and return registers and set the DSP write-inhibit bit before changing
+the delay from 1 to 2. They set the echo base page to `EF`. The inhibit
+write preceded the second key-on by 3,353 SPC cycles. The originals
+released it 21,455 cycles after that key-on and restored the send and
+returns later, now with feedback `40`. This remains a separate scheduling
+problem from the `F5` change. [N-SPC echo commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/echo-send-v5 \
+  build-sgb-portable/echo-send-dsp --poly-echo
+```
 
 Concurrent tracks use their existing one-event lookahead to keep a tied
 voice sounding even when another voice advances. A tie updates one voice's

@@ -394,6 +394,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'pitch-slide-asset', 'pitch-slide-invalid',
                                                           'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                                                           'echo-paired', 'echo-paired-zero', 'echo-paired-off',
+                                                          'echo-paired-send',
                                                           'percussion', 'percussion-paired', 'percussion-invalid',
                                                           'pitch-envelope-to', 'pitch-envelope-from',
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',

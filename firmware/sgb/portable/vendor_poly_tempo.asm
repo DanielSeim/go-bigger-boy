@@ -94,4 +94,4 @@ vendor_key_with_tempo:
     beq local_tempo_ready_to_key
     call vendor_apply_due_tempos
 local_tempo_ready_to_key:
-    jmp vendor_key_with_echo
+    jmp vendor_key_with_echo_send

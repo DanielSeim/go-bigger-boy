@@ -105,6 +105,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          + '\n.org $06D1\n' + echo_off + '\n.org $0700\n')
         source = replace(source, '.org $0600\n',
                          (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
+        source = replace(source, '.org $0680\n',
+                         (effects / 'vendor_echo_config.asm').read_text() + '\n.org $0680\n')
         envelope = (effects / 'vendor_pitch_envelope.asm').read_text()
         envelope_control, envelope_runtime = envelope.split('.org $208F\n', 1)
         envelope_runtime, envelope_offset = envelope_runtime.split('.org $1600\n', 1)
@@ -230,19 +232,17 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
                          '    call vendor_echo_mask\n    mov $37, a\n')
-        for control in ('echo_send', 'echo_setup'):
-            source = replace(source, f'vendor_{control}:\n',
-                             f'vendor_{control}:\n    call vendor_duet_shared_control\n')
+        source = replace(source, 'vendor_echo_setup:\n',
+                         'vendor_echo_setup:\n    call vendor_duet_shared_control\n')
         source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n'
                          '    call vendor_echo_apply\n    jmp vendor_track\n',
                          '    beq vendor_echo_off\n')
         # Try the common operand-taking commands before empty-opcode
         # controls. The latter are checked without consuming an operand.
         source = replace(source, 'vendor_control_operand:\n', 'local_control_operand:\n')
-        source = replace(source, 'vendor_echo_send:\n    call vendor_duet_shared_control\n',
-                         'vendor_echo_send:\n    call vendor_duet_shared_control\n'
-                         '    mov a, $3d\n    beq local_echo_enable_ready\n'
-                         '    mov $f2, #$6C\n    mov $f3, #$00\nlocal_echo_enable_ready:\n')
+        source = replace(source, 'vendor_echo_send:\n',
+                         'vendor_echo_send:\n    jmp vendor_dispatch_echo_send\n'
+                         'vendor_echo_send_initial:\n')
         source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
                          '    jmp vendor_duet_note\n')
         source = replace(source, '    cmp a, #$c8\n    beq vendor_bad\n', '')
