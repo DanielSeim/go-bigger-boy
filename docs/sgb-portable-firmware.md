@@ -1370,7 +1370,8 @@ Both GBB profiles play all three in the bounded trace using the same
 cartridge bytes, at pitches 1602/1698/1800 and SRCN 4/5/5. The existing
 echo slide and shared echo contracts pass 6/6 and 10/10 on this player.
 All six bsnes v115 PCM checks pass, including the silent tail after the
-large echo case. Two builds reproduce every checksum. The NTSC manifest
+large echo case. The full GBB streamed-asset selection passes 40/40.
+Two builds reproduce every checksum. The NTSC manifest
 SHA-256 is `6a9494c42fbd7beaa84fc1ec80931399df21ef76abdf827e903398ebf2770a55`.
 
 ```sh
@@ -1379,6 +1380,17 @@ python3 scripts/build_sgb_portable.py "$suite"
 python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
   "$suite" "$suite-gbb" --asset-stream
 ```
+
+GBB's SPC700 now executes `OR A,(X)`, `AND A,dp+X`, and `CLRV`. An
+authored test verifies direct-page selection and wrap, N/Z and preserved
+flags, the indexed idle, and the dummy successor reads.
+[SPC700 instruction reference](https://wiki.superfamicom.org/spc700-reference).
+With the original SGB1 program, the 9.75 KiB control reaches the
+8,600,000-instruction bound with four `SOU_TRN` deliveries, one
+`SOUND` delivery and 51,362 nonzero samples after that packet. The rapid
+11 KiB case advances past the old `$0C2D/$06` stop, then stops at
+`$0C1D/$17` in the same SNES instruction. The rapid-case divergence
+in the bounded GBB host remains unresolved.
 
 ### Prepare the uploaded-score player at boot
 

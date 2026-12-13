@@ -1353,6 +1353,73 @@ void test_or_a_absolute_indexed() {
     }
 }
 
+void test_accumulator_logic_indexed_direct_page() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0x40, 0x80,       // SETP; SETC
+        0xCD, 0x30,       // MOV X,#$30
+        0xE8, 0x01,       // MOV A,#$01
+        0x06,             // OR A,(X)
+        0x34, 0xF0,       // AND A,$F0+X (wraps to $20 on page one)
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0130, 0x80);
+    bus.spc_write(0x0120, 0x06);
+    bus.spc_write(0x0220, 0x81);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned index = 0; index < 4; ++index)
+        check(cpu.step().supported, "indexed logic fixture setup");
+
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::vector<Access> accesses;
+    accesses.reserve(7);
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                   std::uint16_t address, std::uint8_t value) noexcept {
+        if (kind == 'R' || kind == 'I')
+            static_cast<std::vector<Access>*>(context)->emplace_back(cycle, kind, address, value);
+    }, &accesses);
+    const auto or_result = cpu.step();
+    check(or_result.supported && or_result.cycles == 3 && cpu.registers().pc == 0xFFC7 &&
+              cpu.registers().a == 0x81 && cpu.registers().psw == 0xA1,
+          "OR A,(X) reads the selected direct page and preserves carry");
+    const auto and_result = cpu.step();
+    check(and_result.supported && and_result.cycles == 4 && cpu.registers().pc == 0xFFC9 &&
+              cpu.registers().a == 0 && cpu.registers().psw == 0x23,
+          "AND A,dp+X wraps within the selected direct page and sets zero");
+    check(accesses == std::vector<Access>{
+              {9, 'R', 0xFFC6, 0x06}, {10, 'R', 0xFFC7, 0x34}, {11, 'R', 0x0130, 0x80},
+              {12, 'R', 0xFFC7, 0x34}, {13, 'R', 0xFFC8, 0xF0},
+              {14, 'I', 0, 0}, {15, 'R', 0x0120, 0x06}},
+          "indexed logic places the dummy read and indexing idle before the data reads");
+}
+
+void test_clear_overflow() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0xE8, 0x7F, 0x60, 0x88, 0x01, // MOV A,#$7F; CLRC; ADC A,#1
+        0x80, 0x40,                   // SETC; SETP
+        0xE0, 0x00,                   // CLRV; NOP
+    };
+    bus.install_ipl(ipl);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned index = 0; index < 5; ++index)
+        check(cpu.step().supported, "CLRV fixture setup");
+    check(cpu.registers().psw == 0xE8 + 1, "CLRV fixture begins with V and H set");
+    std::array<std::uint16_t, 2> reads{};
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                   std::uint16_t address, std::uint8_t) noexcept {
+        if (kind == 'R' && cycle >= 11 && cycle <= 12)
+            (*static_cast<decltype(reads)*>(context))[cycle - 11] = address;
+    }, &reads);
+    const auto result = cpu.step();
+    check(result.supported && result.cycles == 2 && cpu.registers().pc == 0xFFC8 &&
+              cpu.registers().psw == 0xA1 &&
+              reads == std::array<std::uint16_t, 2>{0xFFC7, 0xFFC8},
+          "CLRV clears only V and H and reads the successor without advancing PC");
+}
+
 void test_store_x_absolute() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2230,6 +2297,8 @@ int main() {
     test_table_call();
     test_indirect_direct_page_arithmetic();
     test_or_a_absolute_indexed();
+    test_accumulator_logic_indexed_direct_page();
+    test_clear_overflow();
     test_store_x_absolute();
     test_store_a_direct_indexed_x();
     test_store_x_direct();
