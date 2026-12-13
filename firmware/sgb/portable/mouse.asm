@@ -72,11 +72,21 @@ mouse_magnitude_ready:
 mouse_positive_delta:
     tya
 mouse_delta_ready:
+    ; Carry the unspent signed movement across reports. Bound it below
+    ; one step so a large report cannot keep moving a stationary mouse.
     clc
     adc mouse_remainder,x
     bmi mouse_check_negative
     cmp mouse_step_size
     bcc mouse_save_remainder
+    sec
+    sbc mouse_step_size
+    cmp mouse_step_size
+    bcc mouse_positive_remainder
+    lda mouse_step_size
+    dec a
+mouse_positive_remainder:
+    pha
     lda mouse_positive_bits,x
     bra mouse_direction
 mouse_check_negative:
@@ -88,11 +98,21 @@ mouse_check_negative:
     inc a
     bra mouse_save_remainder
 mouse_negative:
+    sec
+    sbc mouse_step_size
+    cmp mouse_step_size
+    bcc mouse_negative_remainder
+    lda mouse_step_size
+    dec a
+mouse_negative_remainder:
+    eor #$FF
+    inc a
+    pha
     lda mouse_negative_bits,x
 mouse_direction:
     ora mouse_motion
     sta mouse_motion
-    lda #0
+    pla
 mouse_save_remainder:
     sta mouse_remainder,x
     inx

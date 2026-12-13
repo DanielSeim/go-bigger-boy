@@ -2777,6 +2777,18 @@ SGB2. The port-2 joypad and drawing checks also pass on both NTSC boards.
 The NTSC `mouse-menu-ownership-v1` manifest SHA-256 is
 `741166b697c37f816e4768a0b79c598ab6f9ee65bb98e18cfab09150dc2ef459`.
 
+The settings cursor retains signed motion left over after consuming an
+eight-pixel step. The four-pixel drawing brush uses the same accumulator
+with its own step size. Each report moves at most one step per axis, and
+the retained remainder is below one step. A quiet report therefore never
+continues a large move on its own. In the bsnes witness, movements of
+11 then 5 pixels move down two rows, and −11 then −5 return to the start.
+The previous build stopped after the first row in the positive direction.
+The new motion checks pass in NTSC on both boards and PAL on SGB2. The
+SGB2 drawing, brush and eraser checks also pass in NTSC bsnes v115.
+The NTSC `mouse-remainder-v1` build has manifest SHA-256
+`4b13c0226d44e35357a54d075418d1818ed7eeacb299086fecfb6c747700355a`.
+
 ## Drawing overlay
 
 Open Settings, select the Border row, and press Y. The game continues beneath

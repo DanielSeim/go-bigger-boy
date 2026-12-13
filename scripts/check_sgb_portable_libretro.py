@@ -951,6 +951,14 @@ def exercise_mouse(harness, output, boot_model):
     observe('border-selected')
     observe('move-up', (0, -9, 0, 0), 1)
     observe('palette-selected')
+    observe('first-short-motion', (0, 11, 0, 0), 1)
+    observe('first-short-motion-settled')
+    observe('second-short-motion', (0, 5, 0, 0), 1)
+    observe('accumulated-motion')
+    observe('short-return-one', (0, -11, 0, 0), 1)
+    observe('short-return-one-settled')
+    observe('short-return-two', (0, -5, 0, 0), 1)
+    observe('after-short-return')
     observe('left-click', (0, 0, 1, 0))
     observe('release-again')
     observe('close', (0, 0, 1, 1))
@@ -958,7 +966,9 @@ def exercise_mouse(harness, output, boot_model):
     for name, expected in (('both-buttons', [0]), ('port1-direction-with-mouse-panel', [0]),
                            ('port1-action-with-mouse-panel', [0]),
                            ('border-selected', [1]),
-                           ('palette-selected', [0]), ('left-click', [0])):
+                           ('palette-selected', [0]), ('first-short-motion-settled', [1]),
+                           ('accumulated-motion', [2]), ('short-return-one-settled', [1]),
+                           ('after-short-return', [0]), ('left-click', [0])):
         if observed[name] != expected:
             raise ValueError(f'{name}: mouse selected rows {observed[name]}, expected {expected}')
     closed = (output / 'close.ppm').read_bytes().split(b'\n', 3)[3]
