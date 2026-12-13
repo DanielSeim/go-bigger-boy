@@ -398,10 +398,16 @@ def verify_pitch_slide(events, trace, *, case):
     return {'first_change': samples[0], 'last_change': samples[-1], 'pitch_changes': len(samples)}
 
 
-def verify_echo_slide(events, trace, *, case):
+def verify_echo_slide(events, trace, *, case, paired=False):
+    pitches = [(1068,), (1132,), (1200,)]
+    if paired:
+        pitches = [(1068, 1700), (1132, 1800), (1200, 1908)]
+    voices_expected = {2, 3} if paired else {2}
     if len(events) != 3 or any(
-            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
-            for (_, mask, voices), pitch in zip(events, (1068, 1132, 1200))):
+            mask != (12 if paired else 4) or voices.keys() != voices_expected
+            or any(abs(voices[voice] - pitch) > 5
+                   for voice, pitch in zip(sorted(voices), chord))
+            for (_, mask, voices), chord in zip(events, pitches)):
         raise ValueError(f'wrong notes while fading echo: {events}')
     first, second, third = [item[0] for item in events]
     returns = {0x2C: [], 0x3C: []}
@@ -424,7 +430,7 @@ def verify_echo_slide(events, trace, *, case):
             raise ValueError(f'wrong starting echo return for {address:02X}: {updates}')
         changes = [(time, value) for time, value in updates if time >= second - first - 2500]
         if case == 'zero':
-            if changes:
+            if changes or echo_write_disabled is not None:
                 raise ValueError(f'zero duration changed echo: {changes}')
             continue
         if len(changes) < 20 or changes[-1][1] != end:
@@ -437,6 +443,8 @@ def verify_echo_slide(events, trace, *, case):
                     0 <= time - echo_write_disabled <= 9000 and value in reset_step
                     for time, value in changes):
                 raise ValueError(f'echo off did not clear the level and inhibit writes: {changes}')
+            if paired and abs(first + echo_write_disabled - third) > 2500:
+                raise ValueError(f'echo switched off before the due event: {echo_write_disabled}')
         elif echo_write_disabled is not None:
             raise ValueError(f'fade unexpectedly inhibited echo writes: {echo_write_disabled}')
         else:
@@ -822,6 +830,7 @@ def main():
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
+    selection.add_argument('--poly-echo', action='store_true', help='check echo fades across concurrent notes')
     selection.add_argument('--percussion', action='store_true', help='check timed percussion patch selection')
     selection.add_argument('--pitch-envelope', action='store_true', help='check persistent note pitch envelopes')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
@@ -853,6 +862,9 @@ def main():
     elif args.echo_slide:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
+    elif args.poly_echo:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off')]
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('percussion', 'percussion-paired', 'percussion-invalid')]
@@ -975,9 +987,10 @@ def main():
                         events, output, case=rom.stem.removeprefix('uploaded-music-pitch-slide-'))
                     if result:
                         report[name].update(result)
-                elif args.echo_slide:
+                elif args.echo_slide or args.poly_echo:
+                    case = rom.stem.rsplit('-', 1)[-1]
                     report[name].update(verify_echo_slide(
-                        events, output, case=rom.stem.removeprefix('uploaded-music-echo-slide-')))
+                        events, output, case=case, paired=args.poly_echo))
                 elif args.percussion:
                     result = verify_percussion(
                         events, output, case=rom.stem.removeprefix('uploaded-music-'))

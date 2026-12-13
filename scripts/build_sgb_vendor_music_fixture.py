@@ -146,6 +146,21 @@ def build(case='complete', fault=None):
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),
                                 payload(((0x4B10, directory), (0x4C5A, patch), (0x3B00, sample)))),
                                ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
+    if case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off'):
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        duration = 0 if case.endswith('-zero') else 24
+        end_echo = (0xF6,) if case.endswith('-off') else ()
+        first = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                       0xF7, 1, 32, 0, 0xF5, 0x0C, 0x20, 0xE8,
+                       16, 127, 0x98, 0xF8, duration, 0xE0, 0x30, 8, 127, 0x99,
+                       *end_echo, 32, 127, 0x9A, 0))
+        second = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, 16, 127, 0xA0,
+                        8, 127, 0xA1, 32, 127, 0xA2, 0))
+        owned[0x60:0x90] = first.ljust(48, b'\0')
+        owned[0x90:0xC0] = second.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off'):
         owned = bytearray(bank(echo=False))
         fade = (0xF8, 0 if case.endswith('-zero') else 24, 0xE0, 0x30)

@@ -98,8 +98,11 @@ def build_payload(*, selection_wait=False, portable=False):
         gain_queues, gain_live = gain.split('.org $0350\n', 1)
         gain_step, gain_sustain = gain_live.split('.org $06A0\n', 1)
         gain_queue, gain_fade = gain_queues.split('.org $2632\n', 1)
-        source = replace(source, '.org $0400\n', '\n.org $0350\n' + gain_step + '\n.org $0400\n')
-        source = replace(source, '.org $0700\n', '\n.org $06A0\n' + gain_sustain + '\n.org $0700\n')
+        echo_queue, echo_off = (effects / 'vendor_poly_echo.asm').read_text().split('.org $06D1\n', 1)
+        source = replace(source, '.org $0400\n', '\n.org $0350\n' + gain_step + '\n'
+                         + echo_queue + '\n.org $0400\n')
+        source = replace(source, '.org $0700\n', '\n.org $06A0\n' + gain_sustain
+                         + '\n.org $06D1\n' + echo_off + '\n.org $0700\n')
         source = replace(source, '.org $0600\n',
                          (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
         envelope = (effects / 'vendor_pitch_envelope.asm').read_text()

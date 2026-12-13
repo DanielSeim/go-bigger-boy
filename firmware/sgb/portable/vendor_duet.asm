@@ -305,9 +305,9 @@ vendor_duet_key_pending:
 poly_count_key:
     lsr a
     bcc poly_not_keyed
-    mov $99, a
+    .byte $fd                 ; MOV Y,A
     call vendor_count_note
-    mov a, $99
+    .byte $dd                 ; MOV A,Y
 poly_not_keyed:
     bne poly_count_key
 poly_key_ready:

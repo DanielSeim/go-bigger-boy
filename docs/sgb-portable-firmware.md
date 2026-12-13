@@ -1244,9 +1244,7 @@ The zero-duration fixture retains `20/E8`. In the echo-off fixture, both
 originals disable writes about 128,340 clocks after the first key-on, then
 continue the fade from zero and reach the original target. The portable
 programs disable writes about 130,900 clocks after key-on and follow the
-same sequence. The exact timing and per-tick rounding differ. The
-multi-track scheduler currently admits shared echo controls during track
-setup, so later shared echo commands in such tracks remain open.
+same sequence. The exact timing and per-tick rounding differ.
 
 The same six fixtures fail on the preceding build and pass on both GBB
 profiles with the updated firmware. Both bsnes profiles also play all six
@@ -1261,6 +1259,27 @@ python3 scripts/check_sgb_portable_duet.py \
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/native-echo-slide-verified sgb2 build-sgb-portable/echo-off-bsnes \
   --uploaded-music echo-slide-off
+```
+
+Concurrent tracks queue `F8` and `F6` until the corresponding note or
+rest comes due. Echo changes apply after the scheduler issues the due
+key-on, matching the ordering observed for `F6` on both retail programs.
+The three witnesses use two voices, a 24-tick fade, a zero-duration
+control, and an echo-off during the fade. Both retail profiles begin the
+fade just after the second key-on and reach `E0/30` about 213,300 SPC
+clocks after the first key-on. The portable profiles reach the same
+endpoint around 219,000 clocks. In the echo-off case the portable
+profiles clear both returns immediately, while the first observed
+retail update after disabling writes is already one step into the
+continued fade. The earlier portable build rejects all six concurrent
+cases. Both GBB and bsnes v115 pass all six updated cases. Late `F5`
+and `F7`, several commands before one event, and exact DSP tick timing
+remain open.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/echo-paired-v3 \
+  build-sgb-portable/echo-paired-observations --poly-echo
 ```
 
 Percussion events `CA–DF` select the catalog entry at the song's percussion
@@ -1362,8 +1381,9 @@ program/boot/IPL inputs and timed options as the fade comparison.
 `4c002c5f05009f937e8e42a589bb089287b2e14fdd4646bfbc8a8ccd3984c1dd`.
 
 The paired renderer accepts tempo and song volume changes when their events
-come due. Shared echo and percussion base controls are restricted to initial
-track setup. Clipped-peer envelope lifecycle and ordering against a
+come due. Echo off and echo fades also support due events. Echo configuration
+and percussion base controls are restricted to initial track setup.
+Clipped-peer envelope lifecycle and ordering against a
 same-tick pattern end remain open in the
 [native scheduler research](sgb-native-score-order.md).
 

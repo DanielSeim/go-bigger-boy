@@ -62,7 +62,7 @@ vendor_clear_pattern_modulation:
     mov $5B, #$00             ; Voices with a sounding vibrato envelope.
     mov $A1, #$00             ; Voices with a pending tempo change.
     mov $A2, #$00             ; Voices with a pending song gain change.
-    ret
+    jmp vendor_clear_echo_queue
 vendor_reset_pending_controls:
     .byte $d5,$49,$05         ; No sounding vibrato until the first note.
     ret
@@ -94,4 +94,4 @@ vendor_key_with_tempo:
     beq local_tempo_ready_to_key
     call vendor_apply_due_tempos
 local_tempo_ready_to_key:
-    jmp vendor_duet_key_pending
+    jmp vendor_key_with_echo

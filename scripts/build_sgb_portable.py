@@ -172,6 +172,7 @@ def build(tools):
                         'inherit-solo', 'inherit-paired',
                         'pitch-slide-up', 'pitch-slide-down', 'pitch-slide-asset', 'pitch-slide-invalid',
                         'echo-slide', 'echo-slide-zero', 'echo-slide-off',
+                        'echo-paired', 'echo-paired-zero', 'echo-paired-off',
                         'percussion', 'percussion-paired', 'percussion-invalid',
                         'pitch-envelope-to', 'pitch-envelope-from',
                         'asset-redirect', 'asset-redirect-invalid', 'asset-pair', 'asset-pair-invalid',

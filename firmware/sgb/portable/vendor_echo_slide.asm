@@ -5,13 +5,17 @@
 ; (destination, fraction, fractional step, whole step).
 .org $1FE0
 vendor_echo_slide:
-    call vendor_duet_shared_control
+    mov a, $96
+    bne vendor_queue_echo_slide
     mov a, $49
     mov $10, a
     call vendor_read
     mov $08, a
     call vendor_read
     mov $0C, a
+    call vendor_start_echo_slide
+    jmp vendor_track
+vendor_start_echo_slide:
     mov a, $10
     beq local_echo_slide_continue
     .byte $cd,$08             ; MOV X,#$08
@@ -21,7 +25,7 @@ vendor_echo_slide:
     mov a, $39
     call vendor_echo_slide_step
 local_echo_slide_continue:
-    jmp vendor_track
+    ret
 
 vendor_echo_slide_step:
     ; Divide an unsigned magnitude, then negate the 8.8 step if needed.
@@ -84,15 +88,3 @@ vendor_echo_slide_add:
     .byte $94,$02,$d4,$01     ; ADC A,$02+X / MOV $01+X,A
     .byte $dd,$94,$03         ; MOV A,Y / ADC A,$03+X
     ret
-
-vendor_echo_off:
-    call vendor_duet_shared_control
-    mov $38, #$00
-    mov $39, #$00
-    mov a, $3d
-    beq local_echo_off_done
-    mov $f2, #$6C
-    mov $f3, #$20
-    call vendor_echo_volume
-local_echo_off_done:
-    jmp vendor_track
