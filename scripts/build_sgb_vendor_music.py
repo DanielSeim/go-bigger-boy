@@ -277,6 +277,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_echo_setup:\n',
                          'vendor_echo_setup:\n    jmp vendor_dispatch_echo_setup\n'
                          'vendor_echo_setup_initial:\n')
+        source = replace(source, '    cmp a, #$10\n    bcs vendor_bad\n    mov $3a, a\n',
+                         '    cmp a, #$10\n    bcs vendor_bad\n    call vendor_limit_echo_delay\n'
+                         '    mov $3a, a\n')
         source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n'
                          '    call vendor_echo_apply\n    jmp vendor_track\n',
                          '    beq vendor_echo_off\n')

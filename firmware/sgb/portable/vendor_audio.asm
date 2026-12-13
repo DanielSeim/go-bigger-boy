@@ -610,6 +610,25 @@ descriptor_set_gain:
     sta vendor_descriptor+5
     lda vendor_new_regions
     sta vendor_descriptor+20
+    rep #$20
+    .a16
+    ; Encode the occupied end rounded up to a page. Convert to the
+    ; largest echo delay whose ring fits above that page.
+    lda vendor_region_bytes
+    clc
+    adc #VENDOR_SAMPLE_STORAGE + $FF
+    xba
+    and #$00FF
+    sta vendor_index_temp
+    lda #$00FF
+    sec
+    sbc vendor_index_temp
+    lsr a
+    lsr a
+    lsr a
+    sep #$20
+    .a8
+    sta vendor_descriptor+21
     ldx #0
 upload_vendor_descriptor:
     lda vendor_descriptor,x

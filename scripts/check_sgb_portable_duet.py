@@ -1320,10 +1320,22 @@ def main():
                 elif (args.asset_redirect or args.asset_relocation or args.asset_stream) and not cartridge.endswith('-invalid.gb'):
                     second_source = {'uploaded-music-asset-pair.gb': 14,
                                      'uploaded-music-asset-packed.gb': 5}.get(cartridge)
+                    capacity = '-capacity' in cartridge
                     report[name].update(verify_asset_redirect(
                         events, output, second_source=second_source,
                         extended=cartridge == 'uploaded-music-asset-extended.gb',
-                        sparse='-sparse-' in cartridge))
+                        sparse='-sparse-' in cartridge or capacity))
+                    if capacity:
+                        echo = cartridge.endswith('-echo.gb')
+                        expected = (0x8F, 14) if echo else (0xFF, 0)
+                        echo_regs = {}
+                        with output.open() as stream:
+                            for row in csv.DictReader(stream):
+                                address = int(row['address'])
+                                if row['kind'] == 'D' and address in (0x6D, 0x7D):
+                                    echo_regs[address] = int(row['value'])
+                        if tuple(echo_regs.get(address) for address in (0x6D, 0x7D)) != expected:
+                            raise ValueError(f'wrong echo capacity settings: {echo_regs}')
                 else:
                     verify(events)
             except ValueError as error:

@@ -1336,6 +1336,50 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-bsnes" --uploaded-music asset-stream-sparse-separate-reverse
 ```
 
+#### Larger sample sets and echo space
+
+The 11 KiB capacity witness splits sample data across three `SOU_TRN`
+screens. Its second sample lies beyond the previous `$2700` allocation.
+The old replacement plays no notes on either board. Both private original
+programs play the three expected pitches in the ordinary and echo variants.
+The six-frame variant also gives the three pitches with the original SGB2
+program. GBB stops in an unsupported SPC opcode when tracing the original
+SGB1 program on that rapid variant. bsnes independently reaches audible
+output with the original program, and the GBB SGB1 trace alone cannot be
+used to classify that original's note sequence.
+
+The replacement can now allocate packed samples up to `$FEFF`, reserving
+the top page. On each catalog install it computes the largest echo ring
+that still fits above the allocated bytes. The SPC uses the same admitted
+delay for `EDL` and `ESA` at initial setup and at later `F7` changes.
+The 11 KiB fixture's requested delay 15 produces `EDL=14` and `ESA=$8F`
+in the replacement and `15/$87` in the original programs. This is a
+compatibility limit of the replacement's RAM layout. The three key-ons
+and their sample IDs agree on both boards. The echo delay and PCM for
+this case still differ. The region table can hold sixteen runs, and the
+documented 40.25 KiB of original sample storage is still beyond the
+available `$9F00` bytes.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-asset-stream-capacity.gb` | `50663ffa64dce3730d0d25a5be4083888f40a8917e4e4eef3e0fd2bbc1e2c1ff` |
+| `uploaded-music-asset-stream-capacity-rapid.gb` | `8697f8744818055923ff5b73c9a8b2ab637600ba1a0f68c37e08d898ed01fe74` |
+| `uploaded-music-asset-stream-capacity-echo.gb` | `7d6ad3a4034922ea85a01c399a6993b06ff2dc30faf364ca7ed40af6b18972c8` |
+
+Both GBB profiles play all three in the bounded trace using the same
+cartridge bytes, at pitches 1602/1698/1800 and SRCN 4/5/5. The existing
+echo slide and shared echo contracts pass 6/6 and 10/10 on this player.
+All six bsnes v115 PCM checks pass, including the silent tail after the
+large echo case. Two builds reproduce every checksum. The NTSC manifest
+SHA-256 is `6a9494c42fbd7beaa84fc1ec80931399df21ef76abdf827e903398ebf2770a55`.
+
+```sh
+suite=build-sgb-portable/sample-capacity-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --asset-stream
+```
+
 ### Prepare the uploaded-score player at boot
 
 The host now loads its own score player into unused SPC RAM at `$A000`

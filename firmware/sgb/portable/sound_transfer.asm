@@ -16,6 +16,13 @@ upload_sound_transfer:
 reject_sound_upload:
     rts
 sound_list_valid:
+    rep #$20
+    .a16
+    lda vendor_new_regions
+    jsr vendor_region_index
+    stx vendor_upload_region
+    sep #$20
+    .a8
     lda vendor_deferred_install
     beq request_sound_ipl
     ; The IPL is still waiting for a block header. The previous list's
@@ -57,6 +64,7 @@ sound_ipl_block:
     cmp #VENDOR_SAMPLE_DOCUMENTED
     bcc sound_ipl_keep_target
     jsr locate_vendor_upload_region
+    bcc sound_region_missing
     sta sound_block_target
 sound_ipl_keep_target:
     sep #$20
@@ -100,6 +108,10 @@ check_sound_block_length:
     ora #1
     sta sound_upload_token
     jmp sound_ipl_block
+sound_region_missing:
+    sep #$20
+    .a8
+    jmp lose_sound_driver
 
 ; Targets were preflighted. Packed runs follow arrival order, so look
 ; up each block by its original range independently.
@@ -107,6 +119,8 @@ check_sound_block_length:
 locate_vendor_upload_region:
     phx
     ldx #0
+    cpx vendor_upload_region
+    beq vendor_upload_region_missing
 next_vendor_upload_region:
     cmp vendor_region_table,x
     bcc skip_vendor_upload_region
@@ -118,11 +132,17 @@ skip_vendor_upload_region:
     adc #VENDOR_REGION_SIZE
     tax
     lda sound_block_target
-    bra next_vendor_upload_region
+    cpx vendor_upload_region
+    bcc next_vendor_upload_region
+vendor_upload_region_missing:
+    plx
+    clc
+    rts
 vendor_upload_region_found:
     clc
     adc vendor_region_table+4,x
     plx
+    sec
     rts
 .a8
 finish_sound_upload:
