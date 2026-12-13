@@ -1444,6 +1444,46 @@ both profiles. The separate `--transfers` and `--menu-port2` checks also
 pass on both. The all-row witness observes 133/179 and 145/179 complete
 updates. Every sampled frame has a coherent counter on all 18 rows.
 
+After initial setup, the host now enables `MEMSEL` and runs its polling
+code from the FastROM mirror at bank `$80`. ROM fetches take six master
+clocks there. The data bank remains zero. Reset, vectors, and the low-bank
+cartridge entry points keep their original addresses. A caller in bank zero
+can still use either original near-entry stub. I/O addresses and the
+eight-master-clock DMA byte slots remain the same.
+[SNES CPU bus timing](https://wiki.superfamicom.org/timing).
+
+| NTSC bsnes v115, all 18 rows | SGB1 updates / 179 | SGB2 updates / 179 |
+| --- | ---: | ---: |
+| Split-path fix, 150 settling frames | 133 | 145 |
+| `viewport-fastrom-v1`, 150 settling frames | 143 | 151 |
+| `viewport-fastrom-v1`, 650 settling frames | 136 | 157 |
+
+Each group's 180 frames has consistent counters in all rows. SGB1 still
+misses the 140-update requirement at the longer settling point. The
+GBB DMA trace reaches its instruction bound in bank `$80` on both boards.
+It records 2,179 and 2,406 ICD row requests with a complete selected bank
+at every request. The score and asset checks still play the shared-repeat
+and reverse-order upload witnesses on both profiles. The exact NTSC
+manifest is `f214a57c6c1ab3f01f7713fc05cd3129f132d9ab9c3a4b3b45970d1bab51d04b`.
+The PAL manifest is `58db9d4b067f8eff93e61126c647dd4fb997159dd7038f1978aff6dc017c1d6b`.
+Two NTSC builds reproduce every checksum. Both regions pass the WRAM
+takeover/return contracts in bsnes, and both NTSC boards pass the palette
+upload and port-2 menu checks. PAL LCD lifecycle and mouse pass on both
+boards. GBB reproduces all five cartridge WRAM markers and the uploaded
+score overlap/stop observation on both boards.
+
+```sh
+suite=build-sgb-portable/viewport-fastrom-v1
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  for settle in 150 650; do
+    python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-$settle" --all-rows \
+      --settle-frames "$settle" --min-updates 140
+  done
+done
+```
+
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
 and bus clocks with and without a page crossing. A first version left

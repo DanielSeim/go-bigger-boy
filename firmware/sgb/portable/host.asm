@@ -44,6 +44,7 @@ NMITIMEN = $4200
 WRIO     = $4201
 MDMAEN  = $420B
 HDMAEN  = $420C
+MEMSEL  = $420D
 HVBJOY  = $4212
 JOY1    = $4218
 JOY2    = $421A
@@ -479,6 +480,11 @@ copy_initial_map:
     lda #1
     sta NMITIMEN              ; Standard SNES automatic controller reads
     jsr apply_controller_mode  ; Release the GB with the board's normal divider
+    lda #1
+    sta MEMSEL
+    ; Run ordinary host polling through the FastROM mirror. The data
+    ; bank and the cartridge-callable low-bank ABI keep their addresses.
+    jml $800000 + poll
 
 poll:
     jsr check_audio_owner
