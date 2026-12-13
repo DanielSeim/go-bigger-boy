@@ -3495,6 +3495,30 @@ control, both controllers after closing, and reset. The preceding build
 fails at the open chord. Both board profiles complete all ten observations
 with port-2 settings support in bsnes v115.
 
+Both privately supplied original programs produce the following Game Boy
+inputs on the owned `viewport.gb` fixture. The comparison opened the
+Button Setting window in bsnes v115, selected Type B, closed the window
+and checked the same input markers again.
+
+| SNES button | Type A | Type B |
+| --- | --- | --- |
+| A | Game Boy A | Game Boy A |
+| B | Game Boy B | Game Boy A |
+| Y | Game Boy B | Game Boy B |
+
+The portable translator now handles the same three buttons in both
+layouts. The preceding images fail the Type A Y check on both boards.
+The menu witness checks the translated input, release and reset alongside
+the existing hotkeys and controller routing. [Button Setting Window](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+
+The menu, menu commands, second-controller menu and multiplayer witnesses
+pass with both boards in NTSC and PAL using the all-open bsnes v115 core.
+The NTSC and PAL suite manifests are respectively
+`4f1a06e1a9963048cbaa53923ad983e03451e81d9fb8d5d3184749b1c671b001`
+and `2de91241c0172bfffe26490968ffb1e89dbac0d02fa446e53f370d8c1c623ae3`.
+
+The following checksums refer to the earlier second-controller menu build.
+
 | File | SHA-256 |
 | --- | --- |
 | `sgb1.sfc` | `10ed50213b7bed9f443dbfc3811d796f92d58665bc0b8bb30aecc50aeb503053` |

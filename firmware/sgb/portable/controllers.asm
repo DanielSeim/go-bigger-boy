@@ -162,27 +162,27 @@ translate_pad:
     asl a
     ora pad
     sta pad
-    lda menu_mapping
-    beq standard_actions
-    lda pad_buttons+1         ; Alternate layout uses SNES B for A and Y for B.
+    lda pad_buttons           ; SNES A remains a GB A input in both layouts.
+    and #$80
+    lsr a
+    lsr a
+    lsr a
+    ora pad
+    sta pad
+    lda pad_buttons+1         ; SNES Y remains a GB B input in both layouts.
     and #$40
     lsr a
     ora pad
     sta pad
-    lda pad_buttons+1
+    lda menu_mapping
+    bne alternate_b_action
+    lda pad_buttons+1         ; Type A maps SNES B to GB B.
     and #$80
-    lsr a
     lsr a
     lsr a
     bra translated_actions
-standard_actions:
-    lda pad_buttons+1
-    and #$80
-    lsr a
-    lsr a
-    ora pad
-    sta pad
-    lda pad_buttons
+alternate_b_action:
+    lda pad_buttons+1         ; Type B maps SNES B to GB A.
     and #$80
     lsr a
     lsr a

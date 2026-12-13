@@ -847,6 +847,8 @@ def exercise_menu(harness, output, boot_model):
         results.append(name)
 
     capture('cold')
+    capture('standard-y', ('y',), game_button='b')
+    capture('standard-y-release')
     capture('open', ('l', 'r'), row=0)
     capture('palette', ('a',), row=0, palette=user)
     capture('border-item', ('down',), row=1, palette=user)
@@ -855,6 +857,9 @@ def exercise_menu(harness, output, boot_model):
     capture('mapping-toggle', ('a',), row=2, palette=user, border=False)
     capture('close', ('l', 'r'), palette=user, border=False)
     capture('alternate-buttons', ('b',), palette=user, game_button='a', border=False)
+    capture('alternate-a', ('a',), palette=user, game_button='a', border=False)
+    capture('alternate-y', ('y',), palette=user, game_button='b', border=False)
+    capture('alternate-y-release', palette=user, border=False)
     capture('game-color', ('x',), border=False)
     capture('user-color', border=False)
     capture('restore-user-color', ('x',), palette=user, border=False)
