@@ -109,8 +109,9 @@ int main(int argc, char** argv) {
     std::filesystem::path pcm_output_path;
     std::filesystem::path host_wram_path;
     std::filesystem::path core_apu_benchmark_path;
-        std::filesystem::path sound_event_trace_path;
-        std::filesystem::path apu_ram_output_path;
+    std::filesystem::path sound_event_trace_path;
+    std::filesystem::path apu_ram_output_path;
+    bool sound_keys_only = false;
     unsigned requested_instruction_limit = 0;
     if (sync_gb) {
         for (int index = 6; index < argc; ++index) {
@@ -195,6 +196,8 @@ int main(int argc, char** argv) {
                     number.data(), number.data() + number.size(), host_serial_passthrough);
                 if (error != std::errc{} || end != number.data() + number.size() ||
                     host_serial_passthrough == 0) return 2;
+            } else if (option == "--sound-keys-only" && !sound_keys_only) {
+                sound_keys_only = true;
             } else if (option == "--sound-event-trace-output" &&
                        sound_event_trace_path.empty() && index + 1 < argc) {
                 sound_event_trace_path = argv[++index];
@@ -219,6 +222,10 @@ int main(int argc, char** argv) {
                 return 2;
             }
         }
+    }
+    if (sound_keys_only && (sound_event_trace_path.empty() || voice_envelope_trace)) {
+        std::cerr << "--sound-keys-only requires a sound event trace without envelope tracing\n";
+        return 2;
     }
     if (voice_envelope_trace && (!fractional_apu_sync || sound_event_trace_path.empty())) {
         std::cerr << "voice envelope trace requires fractional sync and sound event output\n";
@@ -254,7 +261,7 @@ int main(int argc, char** argv) {
                      " [--host-wram-output BIN]"
                      " [--icd-packet-trace]"
                      " [--host-serial-after-frame N]"
-                     " [--sound-event-trace-output CSV] [--voice-envelope-trace]"
+                     " [--sound-event-trace-output CSV] [--sound-keys-only] [--voice-envelope-trace]"
                      " [--clocked-dsp]"
                      " [--core-apu-engine]"
                      " [--core-apu-state-roundtrip]"
@@ -481,6 +488,8 @@ int main(int argc, char** argv) {
             std::optional<std::uint64_t> second_keyon_sample;
             unsigned state_checkpoints{};
             std::vector<SoundTraceEvent>* sound_trace{};
+            bool keys_only{};
+            bool key_trace_overflow{};
             bool envelope_trace{};
             sgb_test::Snes65c816TraceCpu::SpcStepObserver advance{};
             void record_bus(char kind, std::uint64_t half_clock,
@@ -554,6 +563,7 @@ int main(int argc, char** argv) {
             dsp_observation.fractional_bus = fractional_apu_sync;
             dsp_observation.timer_trace = timer_poll_trace;
             dsp_observation.envelope_trace = voice_envelope_trace;
+            dsp_observation.keys_only = sound_keys_only;
             dsp_observation.history_window = history_window;
             dsp_observation.boot_timeline = boot_timeline.enabled ? &boot_timeline : nullptr;
             dsp_observation.cpu = &cpu;
@@ -602,7 +612,7 @@ int main(int argc, char** argv) {
                     }
                     observed.pending_ram[observed.pending_ram_count++] =
                         {address, value};
-                    if (observed.sound_trace != nullptr && !observed.envelope_trace &&
+                    if (observed.sound_trace != nullptr && !observed.keys_only && !observed.envelope_trace &&
                         observed.first_keyon_sample &&
                         observed.pcm_samples >=
                             *observed.first_keyon_sample + 22400 &&
@@ -761,12 +771,16 @@ int main(int argc, char** argv) {
                             }
                             if (observed.sound_trace != nullptr &&
                                 observed.icd->audible_sound_packets_delivered() != 0 &&
+                                (!observed.keys_only || (observed.address == 0x4c && observed.value != 0) ||
+                                 (observed.address == 0x5c && observed.value != 0)) &&
                                 (!observed.envelope_trace || !observed.first_keyon_sample ||
-                                 observed.pcm_samples <= *observed.first_keyon_sample + 12000) &&
-                                observed.sound_trace->size() < 32768) {
-                                observed.sound_trace->push_back({
-                                    'D', 0, cycle, observed.pcm_samples,
-                                    observed.address, observed.value});
+                                 observed.pcm_samples <= *observed.first_keyon_sample + 12000)) {
+                                if (observed.sound_trace->size() < 32768)
+                                    observed.sound_trace->push_back({
+                                        'D', 0, cycle, observed.pcm_samples,
+                                        observed.address, observed.value});
+                                else if (observed.keys_only)
+                                    observed.key_trace_overflow = true;
                             }
                             if (observed.pcm != nullptr) {
                                 if (observed.shared_bus)
@@ -775,7 +789,7 @@ int main(int argc, char** argv) {
                                     observed.pcm->write_dsp(observed.address, observed.value);
                             }
                             if (observed.clock != nullptr &&
-                                observed.sound_trace != nullptr &&
+                                observed.sound_trace != nullptr && !observed.keys_only &&
                                 observed.address == 0x4c && observed.value != 0 &&
                                 observed.icd->audible_sound_packets_delivered() != 0 &&
                                 (!observed.envelope_trace || !observed.first_keyon_sample ||
@@ -948,7 +962,7 @@ int main(int argc, char** argv) {
                     recent_apu_next = (recent_apu_next + 1) % recent_apu_writes.size();
                     if (recent_apu_count < recent_apu_writes.size())
                         ++recent_apu_count;
-                    if (!sound_event_trace_path.empty() &&
+                    if (!sound_event_trace_path.empty() && !sound_keys_only &&
                         icd->audible_sound_packets_delivered() != 0 &&
                         sound_trace.size() < 32768) {
                         sound_trace.push_back({'H', cpu.timing().clocks(), 0,
@@ -1327,6 +1341,8 @@ int main(int argc, char** argv) {
             }
         }
         if (!sound_event_trace_path.empty()) {
+            if (dsp_observation.key_trace_overflow)
+                throw std::runtime_error("sound key trace exceeded its event capacity");
             if (std::filesystem::exists(sound_event_trace_path))
                 throw std::runtime_error("sound event trace already exists");
             if (!sound_event_trace_path.parent_path().empty())
