@@ -59,25 +59,34 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
-    if case in ('asset-pair', 'asset-pair-invalid'):
+    if case in ('asset-pair', 'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid'):
+        packed = case.startswith('asset-packed')
+        second_instrument = 8 if packed else 29
+        second_source = 5 if packed else 14
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)
         notes = ((0x60, (0xE0, 7, 0xE1, 0x00, 0xE5, 160, 0xED, 127,
-                         0xE7, 96, 16, 127, 0x98, 0xE0, 29, 0x99, 0x9A, 0)),
-                 (0x90, (0xE0, 29, 0xE1, 20, 0xED, 127,
+                         0xE7, 96, 16, 127, 0x98, 0xE0, second_instrument, 0x99, 0x9A, 0)),
+                 (0x90, (0xE0, second_instrument, 0xE1, 20, 0xED, 127,
                          16, 127, 0x98, 0xE0, 7, 0x99, 0x9A, 0)))
         for offset, events in notes:
             owned[offset:offset+48] = bytes(events).ljust(48, b'\0')
-        # Source 14 uses a second sample. The malformed control points to
+        # The second source uses a different sample. The malformed control points to
         # a non-header address on a looping sample.
         second_loop = 0x3B0A if case.endswith('-invalid') else 0x3B09
         samples = bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD,
                          0xA3, 0x55, 0xFF, 0x55, 0xFF, 0x55, 0xFF, 0x55, 0xFF))
-        asset_chunks = ((0x4B10, struct.pack('<HH', 0x3B00, 0x3B00)),
-                        (0x4B38, struct.pack('<HH', 0x3B09, second_loop)),
-                        (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 0x06, 0))),
-                        (0x4CDE, bytes((14, 0x8E, 0xAF, 0x60, 0x02, 0))),
-                        (0x3B00, samples))
+        first_directory = struct.pack('<HH', 0x3B00, 0x3B00)
+        second_directory = struct.pack('<HH', 0x3B09, second_loop)
+        first_descriptor = bytes((4, 0x8F, 0x6F, 0x40, 0x06, 0))
+        second_descriptor = bytes((second_source, 0x8E, 0xAF, 0x60, 0x02, 0))
+        if packed:
+            asset_chunks = ((0x4B10, first_directory + second_directory),
+                            (0x4C5A, first_descriptor + second_descriptor), (0x3B00, samples))
+        else:
+            asset_chunks = ((0x4B10, first_directory), (0x4B38, second_directory),
+                            (0x4C5A, first_descriptor), (0x4CDE, second_descriptor),
+                            (0x3B00, samples))
         return build_cartridge((payload(((0x2B00, bytes(owned)),)), payload(asset_chunks)),
                                ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case in ('asset-redirect', 'asset-redirect-invalid'):

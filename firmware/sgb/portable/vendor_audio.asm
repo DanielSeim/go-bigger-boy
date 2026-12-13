@@ -72,56 +72,71 @@ vendor_sample:
     bcs ordinary_vendor_block
     sta vendor_sample_cursor
     lda #1
-    bra mark_vendor_asset
+    jmp mark_vendor_asset
 vendor_directory:
-    cpy #4
-    bne ordinary_sound_list
     lda sound_block_target
-    bit #3                    ; Low two bits must be zero.
-    bne ordinary_sound_list
+    bit #3                     ; Entry and length must be word-pair aligned.
+    bne ordinary_vendor_block
     and #$003F
     lsr a
     lsr a
-    phy                       ; Keep the block length.
-    tay
+    tay                       ; First entry
+    lda sound_block_length
+    bit #3
+    bne ordinary_vendor_block
+    lsr a
+    lsr a
+    sty vendor_metadata_end
+    clc
+    adc vendor_metadata_end
+    cmp #17
+    bcs ordinary_vendor_block
+    sta vendor_metadata_end
+vendor_directory_entries:
     jsr vendor_index_bit
-    ply
     bit vendor_descriptor+6
     bne ordinary_sound_list
     ora vendor_descriptor+6
     sta vendor_descriptor+6
+    iny
+    cpy vendor_metadata_end
+    bcc vendor_directory_entries
     lda #2
     bra mark_vendor_asset
 vendor_instrument:
-    cpy #6
-    bne ordinary_sound_list
-    ldy #0
+    lda sound_block_target
+    clc
+    adc sound_block_length
+    cmp #$4CF1
+    bcs ordinary_sound_list
+    sec
+    sbc #$4C30
+    jsr vendor_divide_six
+    bcc ordinary_sound_list
+    sty vendor_metadata_end
     lda sound_block_target
     sec
     sbc #$4C30
-vendor_descriptor_index:
-    beq vendor_descriptor_aligned
-    sbc #6
+    jsr vendor_divide_six
     bcc ordinary_sound_list
-    iny
-    cmp #0
-    bra vendor_descriptor_index
-vendor_descriptor_aligned:
+vendor_instrument_entries:
+    jsr vendor_index_bit
     cpy #16
     bcc vendor_instrument_low
-    jsr vendor_index_bit
     bit vendor_descriptor+10
     bne ordinary_sound_list
     ora vendor_descriptor+10
     sta vendor_descriptor+10
-    bra vendor_instrument_marked
+    bra vendor_instrument_next
 vendor_instrument_low:
-    jsr vendor_index_bit
     bit vendor_descriptor+8
     bne ordinary_sound_list
     ora vendor_descriptor+8
     sta vendor_descriptor+8
-vendor_instrument_marked:
+vendor_instrument_next:
+    iny
+    cpy vendor_metadata_end
+    bcc vendor_instrument_entries
     lda #4
 mark_vendor_asset:
     sep #$20
@@ -159,12 +174,29 @@ classify_vendor_metadata:
 vendor_directory_allowed:
     jmp vendor_directory
 
+vendor_divide_six:
+    ldy #0
+    cmp #0
+@next:
+    beq @aligned
+    sbc #6
+    bcc @unaligned
+    iny
+    cmp #0
+    bra @next
+@aligned:
+    sec
+@unaligned:
+    rts
+
 vendor_index_bit:
+    phy
     tya
     and #15
     asl a
     tay
     lda vendor_index_bits,y
+    ply
     rts
 vendor_index_bits:
     .word $0001,$0002,$0004,$0008,$0010,$0020,$0040,$0080

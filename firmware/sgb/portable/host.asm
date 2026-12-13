@@ -117,6 +117,7 @@ vendor_loading = $03A5
 vendor_instrument_mask = $03BB ; Four-byte mask. Admitted instrument descriptors.
 vendor_source_mask = $03BF    ; Word. Admitted sample-directory entries.
 vendor_descriptor = $03C1     ; Twelve bytes transferred to SPC RAM at $0510.
+vendor_metadata_end = $03CD   ; Word. Exclusive index of a metadata span.
 vendor_new_end = $03B4         ; Word.
 paint_pad_buttons = $03B6      ; Word. Held buttons from the panel owner.
 paint_motion = $03B8           ; Pad or mouse directions in drawing mode.

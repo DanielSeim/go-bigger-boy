@@ -569,10 +569,20 @@ catalog masks. Its instruction contract checks both accumulator widths,
 all affected flags and the 32/40 master clocks spent on slow-ROM and WRAM
 accesses. [W65C816 data sheet](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/programming/65816_gs/WDC%20W65C816S%20-%20July%202007.pdf#page=33).
 
+Adjacent entries may share one upload block. The packed witness supplies
+sources 4/5 in one eight-byte block and instruments 7/8 in one twelve-byte
+block. Both original programs and the replacement deliver the same
+pitch pairs and select the corresponding sources and envelopes.
+Spans must cover whole records within the supplied table ranges.
+Overlapping records are outside the recognized catalog format. The
+prior loader stays quiet on the valid packed score. The GBB host CPU
+also implements absolute `CPY` for the span iteration, with width, flags
+and bus clocks tested independently.
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/asset-pair-dev \
-  build-sgb-portable/asset-pair-dsp --asset-redirect
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/asset-packed-dev \
+  build-sgb-portable/asset-packed-dsp --asset-redirect
 ```
 
 The portable loader accepts uploaded song IDs 1–15. The SPC reads the

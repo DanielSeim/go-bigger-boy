@@ -86,13 +86,14 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
-def verify_asset_redirect(events, trace, *, paired=False):
+def verify_asset_redirect(events, trace, *, second_source=None):
     reference = [{2: pitch} for pitch in (1602, 1698, 1800)]
-    source_4, source_14 = [4, 0x8F, 0x6F, 0x40], [14, 0x8E, 0xAF, 0x60]
+    source_4 = [4, 0x8F, 0x6F, 0x40]
     expected_setups = [[source_4]] * len(reference)
-    if paired:
+    if second_source is not None:
+        other = [second_source, 0x8E, 0xAF, 0x60]
         reference = [{2: 1602, 3: 534}, {2: 566, 3: 1698}, {2: 600, 3: 1800}]
-        expected_setups = [[source_4, source_14], [source_14, source_4], [source_14, source_4]]
+        expected_setups = [[source_4, other], [other, source_4], [other, source_4]]
     if [voices for _, _, voices in events] != reference:
         raise ValueError(f'wrong pitches for uploaded samples: {events}')
     registers, setups = {}, []
@@ -104,7 +105,7 @@ def verify_asset_redirect(events, trace, *, paired=False):
             registers[address] = value
             if address == 0x4C and value & 4:
                 setups.append([[registers.get(base + field) for field in range(4)]
-                               for base in ((0x24, 0x34) if paired else (0x24,))])
+                               for base in ((0x24, 0x34) if second_source is not None else (0x24,))])
     if setups != expected_setups:
         raise ValueError(f'wrong SRCN or envelope for uploaded samples: {setups}')
     return {'voice_setups': setups}
@@ -397,7 +398,7 @@ def main():
     if args.asset_redirect:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('asset-redirect', 'asset-redirect-invalid', 'asset-pair',
-                                  'asset-pair-invalid')]
+                                  'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid')]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]
@@ -493,8 +494,10 @@ def main():
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
                 elif args.asset_redirect and not cartridge.endswith('-invalid.gb'):
+                    second_source = {'uploaded-music-asset-pair.gb': 14,
+                                     'uploaded-music-asset-packed.gb': 5}.get(cartridge)
                     report[name].update(verify_asset_redirect(
-                        events, output, paired=cartridge.endswith('-pair.gb')))
+                        events, output, second_source=second_source))
                 else:
                     verify(events)
             except ValueError as error:
