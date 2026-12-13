@@ -164,12 +164,17 @@ animate_user_border:
     sta attract_running
     sta user_border_dirty
 play_attraction_chime:
+    lda #$0C
+play_firmware_cue:
+    pha
     lda audio_state
     cmp #1
-    bne attraction_chime_done
+    bne firmware_cue_skipped
     lda audio_version
     cmp #$C4                   ; The resident driver can borrow one voice.
-    bne attraction_chime_done
+    bne firmware_cue_skipped
+    pla
+    sta APU1
     lda #5
     sta APU3
     jsr send_audio_command
@@ -178,6 +183,9 @@ attraction_chime_done:
     rts
 attraction_chime_offline:
     jmp audio_offline
+firmware_cue_skipped:
+    pla
+    rts
 
 update_user_border:
     lda user_border

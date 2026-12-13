@@ -25,7 +25,8 @@ resident_border_chime:
     mov $F2, #$12
     mov $F3, #$00
     mov $F2, #$13
-    mov $F3, #$0C
+    mov a, $F5                      ; Host selects the cue pitch high byte.
+    mov $F3, a
     mov $F2, #$14
     mov $F3, #$01                   ; The resident's authored triangle wave.
     mov $F2, #$15

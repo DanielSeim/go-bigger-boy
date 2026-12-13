@@ -67,6 +67,23 @@ publish_credits:
     ; Use black behind authored text. The game palette is republished
     ; after the final row scrolls offscreen.
 credits_scroll:
+    lda credits_ticks
+    and #15
+    bne credits_scroll_text
+    lda credits_ticks
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    rep #$20
+.a16
+    and #$000F
+    tax
+    sep #$20
+.a8
+    lda credits_pitches,x
+    jsr play_firmware_cue
+credits_scroll_text:
     stz CGADD
     stz CGDATA
     stz CGDATA
@@ -100,6 +117,10 @@ close_credits:
     jmp mark_palette_dirty
 
 .segment "RODATA"
+credits_pitches:
+    ; An authored two-bar motif for the independent credits roll.
+    .byte $0C,$10,$12,$10,$0E,$12,$16,$12
+    .byte $10,$13,$18,$13,$0E,$12,$10,$0C
 credits_sequence:
     .byte $20,$20,$20,$10,$10,$10,$20,$20,$20
     .repeat 7

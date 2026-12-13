@@ -4117,6 +4117,27 @@ same scroll frame returns after save/load, and compares the full gameplay
 picture before and after the roll. It also checks a resumed button press
 and cold reset. The preceding program stays on the gameplay picture.
 
+Both privately supplied original programs play music while the hidden credits
+scroll. Ten one-second windows after the shortcut had audible PCM in bsnes.
+The preceding portable credits remain silent in the same interval. The
+replacement now plays its own short repeating motif through the resident
+SPC driver. It borrows an unused effect voice and leaves a cartridge-uploaded
+driver in control when one is present. The existing credits test also checks
+audible PCM before and after a state restore and silence after the game
+returns. The preceding NTSC SGB1 build failed this check with PCM peaks of 1.
+
+Both boards pass with the `credits-motif-v1` NTSC and PAL images using the
+all-open bsnes v115 build. Credits peaks are 869–879 in NTSC and 868–876
+in PAL. All four runs return to peak 1 during gameplay. The separate
+resident music, effects and attraction checks pass on both NTSC profiles.
+The NTSC all-row viewport witness reports 143/179 and 151/179 complete
+updates on SGB1 and SGB2. The firmware-only exports build reproducibly.
+
+| Export | SHA-256 of firmware archive |
+| --- | --- |
+| NTSC | `aa70a7ae2c87c171666eb465d8aeea9c86f0b63494c61799abf9c5ca424c9b57` |
+| PAL | `e1ea953863445b26cf0899e4510e68cca7a74835a6d3302c0ca9f81996517b7a` |
+
 ## LCD lifecycle and save-state recovery
 
 The custom palette editor also supports Select to recover the last RGB edit and

@@ -1332,10 +1332,18 @@ def exercise_mouse(harness, output, boot_model):
 
 def exercise_credits(harness, output, boot_model):
     observed = {}
+    peaks = {}
 
-    def observe(name, frames=4, keys=(), keep=False):
+    def observe(name, frames=4, keys=(), keep=False, sound=False):
         verifier = lambda rgb: observed.update({name: rgb}) if keep else None
-        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verifier)
+        if sound:
+            harness.samples = array('h')
+        try:
+            harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verifier)
+            if sound:
+                peaks[name] = max(map(abs, harness.samples), default=0)
+        finally:
+            harness.samples = None
 
     def enter():
         for index, key in enumerate('lllrrrlllrrrrrrr'):
@@ -1352,26 +1360,30 @@ def exercise_credits(harness, output, boot_model):
 
     observe('cold', frames=150, keep=True)
     enter()
-    observe('credits-first', frames=92, keep=True)
+    observe('credits-first', frames=92, keep=True, sound=True)
     state = harness.snapshot()
-    observe('credits-second', frames=64, keep=True)
+    observe('credits-second', frames=64, keep=True, sound=True)
     harness.restore(state)
-    observe('credits-restored', frames=64, keep=True)
+    observe('credits-restored', frames=64, keep=True, sound=True)
     first, second = [ink(observed[name]) for name in ('credits-first', 'credits-second')]
     if not first[0] - 18 <= second[0] <= first[0] - 14:
         raise ValueError(f'credits did not scroll 16 pixels: {first[0]}, {second[0]}')
     if observed['credits-second'] != observed['credits-restored']:
         raise ValueError('credits did not replay the same frame after restoring')
+    if any(peak < 64 for peak in peaks.values()):
+        raise ValueError(f'credits cue was silent in a sampled interval: {peaks}')
     observe('after', frames=1100, keep=True)
     if observed['after'] != observed['cold']:
         raise ValueError('credits did not restore the cold gameplay picture')
-    observe('resumed-input', frames=30, keys=('right',), keep=True)
+    observe('resumed-input', frames=30, keys=('right',), keep=True, sound=True)
+    if peaks['resumed-input'] > 32:
+        raise ValueError(f'credits cue continued after gameplay resumed: {peaks}')
     verify_picture(observed['resumed-input'], boot_model, 'right')
     harness.core.retro_reset()
     observe('reset', frames=150, keep=True)
     if observed['reset'] != observed['cold']:
         raise ValueError('reset retained the credits state')
-    return {'first_visible_row': first[0], 'later_visible_row': second[0]}
+    return {'first_visible_row': first[0], 'later_visible_row': second[0], 'pcm_peaks': peaks}
 
 
 def exercise_paint(harness, output, boot_model):
