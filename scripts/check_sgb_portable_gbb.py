@@ -93,7 +93,9 @@ def main():
     button = 'start' if args.extended_effects else 'right'
     events = WRAM_EVENTS if args.wram else [(30, button), (58, 'none')]
     witness = 'wram-commands.gb' if args.wram else 'all-effects.gb' if args.extended_effects else 'audio-commands.gb'
-    instruction_limit = '3100000' if args.wram else '1150000'
+    # The boot-time SPC cache is installed before the guest starts.
+    # Leave enough host instructions for the existing 58-frame witness.
+    instruction_limit = '3100000' if args.wram else '1700000'
     if args.uploaded_effects:
         witness = 'uploaded-music-effects.gb'
         events = [(0, 'none')]

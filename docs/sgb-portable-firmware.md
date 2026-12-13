@@ -272,6 +272,8 @@ unsuitable for checking the complete displayed image.
 The same suite still passes all eight inputs and reset on bsnes v115,
 with 144 and 152 coherent updates out of 179 on SGB1 and SGB2 respectively
 after a 250-frame settle. The remaining Mesen cadence gap is open.
+The later `mirrored-brush-final` images also pass all four viewport
+checkpoints and give 106 and 117 coherent updates on SGB1 and SGB2.
 
 ### Viewport update cadence
 
@@ -3300,6 +3302,14 @@ and stereo PCM is written. Both executions reach the normal instruction
 bound with no unresolved ICD access. This path required GBB to implement
 `TCD`, `PHK`, direct-page index stores, and indexed direct-page byte loads
 and stores in its bounded host.
+
+The boot-time SPC cache increased the number of host steps before the
+cartridge starts. On `mirrored-brush-final` the old GBB audio check
+reaches just 33 guest frames and sees the SOUND packet before its
+release window. With a 1,700,000-step bound, both original 58-frame input
+and output requirements hold. Both profiles deliver one SOUND packet
+and reach at least 77 guest frames. The GBB WRAM and concurrent
+uploaded-score/effect checks also pass on both profiles.
 
 Run the same script with `--wram` and the `wram-markers` build to exercise
 cartridge code without a SNES picture. The authored GB witness writes a
