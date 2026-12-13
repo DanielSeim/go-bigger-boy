@@ -202,6 +202,7 @@ def build_payload(*, selection_wait=False, portable=False):
         body = re.sub(r'    mov \$f2, #(\$2[0-7])\n', r'    mov a, #\1\n    call vendor_select_voice\n', body)
         body = replace(body, '    mov a, $54\n    beq vendor_resident_pitch\n    mov a, $36\n'
                        '    cmp a, #$02\n    bne vendor_resident_pitch\n',
+                       '    mov a, $54\n    beq vendor_resident_pitch\n'
                        '    call vendor_is_uploaded_instrument\n    bcc vendor_resident_pitch\n')
         body = replace(body, '    mov $f3, #$02\n    mov a, #$25\n',
                        '    mov a, $59\n    mov $f3, a\n    mov a, #$25\n')
@@ -262,8 +263,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
         source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
-                         'vendor_measured_volume:\n    call vendor_is_uploaded_instrument\n'
-                         '    bcc vendor_volume_done\n')
+                         'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
+                         '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
@@ -277,6 +278,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
+        source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)

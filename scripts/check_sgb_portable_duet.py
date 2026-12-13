@@ -306,6 +306,48 @@ def verify_vibrato(events, trace, *, active):
             'min_pitch': min(pitches), 'max_pitch': max(pitches)}
 
 
+def verify_poly_vibrato(events, trace, *, active):
+    if [(mask, voices) for _, mask, voices in events] != [
+            (12, {2: 1068, 3: 1132}), (12, {2: 1199, 3: 1270})]:
+        raise ValueError(f'vibrato changed paired note onsets: {events}')
+    first, after = (event[0] for event in events)
+    if not 255000 <= after - first <= 267000:
+        raise ValueError(f'vibrato changed paired note duration: {after - first}')
+    low, modulation = {}, {2: [], 3: []}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            voice, register = divmod(address, 16)
+            if voice not in modulation:
+                continue
+            if register == 2:
+                low[voice] = value
+            elif register == 3 and first < time < after - 3000:
+                modulation[voice].append((time - first, low[voice] | value << 8))
+            elif register == 3 and time >= after:
+                raise ValueError(f'voice {voice} modulated after E4')
+    if not active:
+        if any(modulation.values()):
+            raise ValueError('unchanged pair unexpectedly modulated')
+        return {'pitch_writes': [0, 0]}
+    results = {}
+    for voice, bounds in ((2, (20000, 30000, 1052, 1060, 1079, 1088)),
+                          (3, (40000, 52000, 1108, 1124, 1146, 1160))):
+        earliest, latest, min_lo, min_hi, max_lo, max_hi = bounds
+        writes = modulation[voice]
+        if not writes:
+            raise ValueError(f'voice {voice} never modulated')
+        pitches = [pitch for _, pitch in writes]
+        if (not earliest <= writes[0][0] <= latest or not 85 <= len(writes) <= 125
+                or not min_lo <= min(pitches) <= min_hi or not max_lo <= max(pitches) <= max_hi):
+            raise ValueError(f'voice {voice}: incorrect delay or modulation {writes}')
+        results[voice] = {'delay': writes[0][0], 'writes': len(writes),
+                          'low': min(pitches), 'high': max(pitches)}
+    return {'vibrato': results}
+
+
 def verify_polyphony(events, case):
     voices = VOICES[case]
     steps = (voices, voices[::2], voices[1::2], voices)
@@ -419,7 +461,8 @@ def main():
                      ('uploaded-music-long-form-invalid.gb', verify_invalid)]
     elif args.vibrato:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('vibrato', 'vibrato-steady')]
+                     for case in ('vibrato', 'vibrato-steady',
+                                  'vibrato-paired', 'vibrato-paired-steady')]
     elif args.tempo_fade:
         witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_tempo_fade(events, case))
                      for case in ('tempo-fade', 'tempo-zero', 'tempo-steady')]
@@ -482,8 +525,9 @@ def main():
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.vibrato:
-                    report[name].update(verify_vibrato(
-                        events, output, active=cartridge == 'uploaded-music-vibrato.gb'))
+                    verifier = verify_poly_vibrato if 'paired' in cartridge else verify_vibrato
+                    report[name].update(verifier(
+                        events, output, active=not cartridge.endswith('-steady.gb')))
                 elif args.pan_phase:
                     report[name].update(verify_pan_phase(
                         events, output, paired=cartridge.endswith('-paired.gb')))

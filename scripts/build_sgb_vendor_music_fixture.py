@@ -196,6 +196,24 @@ def build(case='complete', fault=None):
             owned[track:track + len(events)] = events
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in ('vibrato-paired', 'vibrato-paired-steady'):
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        for voice in range(2):
+            events = bytes((0xE0, 2, 0xE1, 20 * voice, 0xED, 127))
+            if not voice:
+                events += bytes((0xE5, 160, 0xE7, 96))
+            active = case == 'vibrato-paired'
+            if active:
+                events += bytes((0xE3, 4 + 4 * voice, 0x24 - 8 * voice, 0x38 + 0x20 * voice))
+            events += bytes((48, 0x7F, 0x98 + voice))
+            if active:
+                events += bytes((0xE4,))
+            events += bytes((16, 0x7F, 0x9A + voice, 0))
+            start = 0x60 + voice * 48
+            owned[start:start+48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('vibrato', 'vibrato-steady'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0x90] = bytes(48)

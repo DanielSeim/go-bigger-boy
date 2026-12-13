@@ -6,6 +6,7 @@
 ; instrument, event, call count/target/return, duration left, gate left, mask.
 
 vendor_duet_begin:
+    mov $5B, #$00             ; Voices with a latched vibrato envelope
     mov $A0, #$00             ; Parsed track terminators
     mov $A5, #$00             ; Tracks with at least one event
     mov $9B, #$00             ; Pending key-on mask
@@ -14,6 +15,8 @@ vendor_duet_begin:
     mov $AB, #$00             ; Tracks with a note available to tie
     call vendor_rewind_voices
 vendor_load_first_events:
+    mov a, #$00
+    .byte $d5,$49,$05         ; No sounding vibrato until the first note.
     call vendor_prepare_voice
     mov a, $A0
     and a, $9E
@@ -74,7 +77,12 @@ vendor_duet_pulse:
     clrc
     adc a, $32
     mov $41, a
-    bcc vendor_duet_pulse
+    bcc vendor_duet_modulate
+    mov a, $5B
+    beq vendor_duet_advance
+    mov $5A, #$01
+    call vendor_poly_vibrato_now
+vendor_duet_advance:
     call vendor_tempo_fade_tick
     call vendor_tick_poly_pattern
     mov a, $A0
@@ -86,6 +94,12 @@ vendor_duet_pulse:
     call vendor_duet_key_pending
     call vendor_duet_prefetch
     jmp vendor_duet_wait
+vendor_duet_modulate:
+    mov a, $5B
+    beq vendor_duet_pulse
+    mov $5A, #$00
+    call vendor_poly_vibrato_now
+    jmp vendor_duet_pulse
 
 vendor_duet_end_pattern:
     mov $f2, #$5c
@@ -178,6 +192,9 @@ vendor_duet_tie:
     mov a, $40
     bra vendor_prepare_due_gate
 vendor_duet_rest:
+    mov x, $9A
+    mov a, #$00
+    .byte $d5,$49,$05
     mov a, $9E
     or a, $A8
     mov $A8, a
@@ -401,7 +418,12 @@ vendor_store_voice:
     .byte $d5,$03,$27          ; MOV !$2703+X,A
     mov a, $98
     .byte $d5,$02,$27          ; MOV !$2702+X,A
+    mov a, $7D
+    .byte $d5,$4C,$05
+    bne vendor_pending_vibrato_active
     ret
+vendor_pending_vibrato_active:
+    jmp vendor_save_pending_vibrato
 
 vendor_load_voice:
     mov x, $9A
@@ -439,4 +461,9 @@ vendor_load_voice:
     mov $9C, a
     mov a, $2703+x
     mov $9D, a
+    mov a, $054C+x
+    mov $7D, a
+    bne vendor_pending_vibrato_load
     ret
+vendor_pending_vibrato_load:
+    jmp vendor_load_pending_vibrato

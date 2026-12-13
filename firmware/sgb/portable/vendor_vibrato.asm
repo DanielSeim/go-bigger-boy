@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Solo vibrato uses a triangular phase interpolated on the SPC timer
+; Vibrato uses a triangular phase interpolated on the SPC timer
 ; pulses. Delay and rate are in the score clock domain. Updating pitch
 ; leaves the active DSP voice and BRR stream running.
 .org $29C0
@@ -8,8 +8,6 @@ vendor_reset_vibrato:
     mov $69, #$00             ; Remaining delay
     ret
 vendor_vibrato_on:
-    mov a, $96
-    bne vendor_bad
     mov a, $49
     mov $7F, a               ; Initial delay
     call vendor_read
@@ -22,9 +20,10 @@ vendor_vibrato_off:
     jmp vendor_track
 vendor_begin_vibrato:
     mov a, $7D
-    beq vendor_vibrato_done
-    mov a, $96
-    bne vendor_vibrato_done
+    bne vendor_vibrato_start
+    mov $69, #$00
+    bra vendor_vibrato_latch
+vendor_vibrato_start:
     mov a, $60
     mov $62, a               ; Base pitch
     mov a, $61
@@ -56,6 +55,22 @@ vendor_begin_vibrato:
     .byte $dd
     adc a, #$00
     mov $6A, a                ; Pitch excursion, high byte
+vendor_vibrato_latch:
+    mov a, $96
+    beq vendor_vibrato_begin_done
+    mov x, $9A
+    mov a, $9E
+    .byte $48,$FF
+    and a, $5B
+    mov $5B, a
+    mov a, $7D
+    beq vendor_vibrato_install
+    mov a, $9E
+    or a, $5B
+    mov $5B, a
+vendor_vibrato_install:
+    jmp vendor_latch_vibrato_note
+vendor_vibrato_begin_done:
 vendor_vibrato_done:
     ret
 vendor_vibrato_score_tick:

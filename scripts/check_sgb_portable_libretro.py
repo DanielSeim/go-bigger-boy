@@ -391,6 +391,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'transpose', 'tune',
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'vibrato', 'vibrato-steady',
+                                                          'vibrato-paired', 'vibrato-paired-steady',
                                                           'long-form', 'long-form-invalid',
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
                                                           'repeat-two', 'repeat-loop', 'repeat-invalid',

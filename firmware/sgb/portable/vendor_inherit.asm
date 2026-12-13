@@ -13,6 +13,9 @@ vendor_reset_voice_slot:
     mov $97, #$00
     mov $9C, #$00
     mov $B7, #$00
+    mov $7D, #$00
+    mov $7E, #$00
+    mov $7F, #$00
     call vendor_remember_voice_settings
     .byte $7d                 ; MOV A,X
     clrc
@@ -39,7 +42,12 @@ vendor_remember_voice_settings:
     .byte $d5,$0b,$27
     mov a, $B7
     .byte $d5,$0c,$27
+    mov a, $7D
+    .byte $d5,$40,$05
+    bne vendor_save_active_vibrato
     ret
+vendor_save_active_vibrato:
+    jmp vendor_save_vibrato_settings
 
 vendor_restore_voice_settings:
     mov a, $2705+x
@@ -58,7 +66,12 @@ vendor_restore_voice_settings:
     mov $9C, a
     mov a, $270C+x
     mov $B7, a
+    mov a, $0540+x
+    mov $7D, a
+    bne vendor_restore_active_vibrato
     ret
+vendor_restore_active_vibrato:
+    jmp vendor_load_vibrato_settings
 
 vendor_end_solo_pattern:
     mov x, $9A
