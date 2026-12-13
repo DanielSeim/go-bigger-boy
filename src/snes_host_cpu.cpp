@@ -92,6 +92,10 @@ std::uint64_t SnesHostTiming::autojoy_start() const noexcept {
     return earliest + (first + 256 - (earliest % 256)) % 256;
 }
 
+std::uint64_t SnesHostTiming::completed_autojoy_frames() const noexcept {
+    return frames_ + (clocks_ >= autojoy_start() + 4224);
+}
+
 std::uint8_t SnesHostTiming::stat78() noexcept {
     const auto result = static_cast<std::uint8_t>(
         0x02 | (field_ ? 0x80 : 0) | (latched_ ? 0x40 : 0));
@@ -468,8 +472,14 @@ std::uint8_t SnesHostCpu::read8_raw(const std::uint8_t bank,
         return static_cast<std::uint8_t>(result >> (8U * (address & 1U)));
     }
     if (system_bank && address >= 0x4218 && address <= 0x421F &&
-        timing_.autojoy_known() && (timing_.hvbjoy() & 1U) == 0)
-        return 0; // Explicit no-button controller profile, after auto-read.
+        timing_.autojoy_known() && (timing_.hvbjoy() & 1U) == 0) {
+        if (!autojoy_source_) return 0;
+        const auto completed = timing_.completed_autojoy_frames();
+        if (!completed) return 0;
+        const auto word = autojoy_source_(autojoy_context_, completed - 1,
+                                         (address - 0x4218U) / 2);
+        return static_cast<std::uint8_t>(word >> ((address & 1U) * 8));
+    }
     if (system_bank && address >= 0x6000 && address <= 0x7FFF) {
         std::uint8_t value{};
         if (icd_ != nullptr && icd_->read(address, timing_.clocks(), value))

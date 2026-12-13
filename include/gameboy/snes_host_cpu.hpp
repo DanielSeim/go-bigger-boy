@@ -38,6 +38,7 @@ public:
         autojoy_enabled_ = (value & 1U) != 0;
     }
     [[nodiscard]] bool autojoy_known() const noexcept;
+    [[nodiscard]] std::uint64_t completed_autojoy_frames() const noexcept;
     void write_overscan(std::uint8_t value) noexcept { overscan_ = (value & 4U) != 0; }
     void write_latch(std::uint8_t value) noexcept;
     [[nodiscard]] bool software_latch() noexcept;
@@ -146,6 +147,12 @@ public:
         spc_step_context_ = context;
     }
     void set_icd_source(SnesIcdSource* source) noexcept { icd_ = source; }
+    // Optional bounded controller input sampled at the automatic-read latch.
+    // Script callbacks are caller-owned, as are the other diagnostic hooks.
+    using AutojoySource = std::uint16_t (*)(void*, std::uint64_t, unsigned) noexcept;
+    void set_autojoy_source(AutojoySource source, void* context) noexcept {
+        autojoy_source_ = source; autojoy_context_ = context;
+    }
     using ApuPortObserver = void (*)(void*, std::uint64_t, char,
                                      std::uint16_t, std::uint8_t) noexcept;
     void set_apu_port_observer(ApuPortObserver observer, void* context = nullptr) noexcept {
@@ -246,6 +253,8 @@ private:
     ApuPortObserver apu_port_observer_{};
     void* apu_port_context_{};
     SnesIcdSource* icd_{};
+    AutojoySource autojoy_source_{};
+    void* autojoy_context_{};
     std::uint64_t spc_cycles_{};
     unsigned apu_clock_hz_{1024000};
     SpcStepObserver spc_step_observer_{};

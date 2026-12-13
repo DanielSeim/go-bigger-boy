@@ -7,6 +7,7 @@
 #include "sgb_score_table_reads.hpp"
 #include "gameboy/snes_spc700.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -23,6 +25,32 @@
 #include <vector>
 
 namespace {
+
+using SnesPadEvents = std::vector<std::pair<std::uint64_t, std::uint16_t>>;
+
+SnesPadEvents read_snes_pad_script(const std::filesystem::path& path) {
+    std::ifstream input(path);
+    std::string line;
+    if (!std::getline(input, line) || line != "GBB SNES pad v1")
+        throw std::runtime_error("invalid SNES pad script header");
+    SnesPadEvents events;
+    while (std::getline(input, line)) {
+        std::istringstream row(line);
+        std::uint64_t frame{};
+        std::string mask, extra;
+        if (!(row >> frame >> mask) || row >> extra || mask.size() != 4 ||
+            frame > 100000 || events.size() == 1024 ||
+            (!events.empty() && frame <= events.back().first))
+            throw std::runtime_error("invalid SNES pad script event");
+        std::uint16_t word{};
+        const auto [end, error] = std::from_chars(mask.data(), mask.data() + mask.size(), word, 16);
+        if (error != std::errc{} || end != mask.data() + mask.size() || (word & 15U))
+            throw std::runtime_error("invalid SNES joypad word");
+        events.emplace_back(frame, word);
+    }
+    if (input.bad() || events.empty()) throw std::runtime_error("incomplete SNES pad script");
+    return events;
+}
 
 void write_pcm_wav(const std::filesystem::path& path,
                    const std::vector<sgb_test::SnesDspPcmRenderer::StereoSample>& samples,
@@ -99,6 +127,7 @@ int main(int argc, char** argv) {
     bool voice_envelope_trace = false;
     bool native_gb_input = false;
     bool icd_packet_trace = false;
+    bool icd_control_trace = false;
     unsigned host_serial_passthrough = 0;
     std::array<std::uint64_t, 2> history_window{};
     std::filesystem::path apu_bus_output_path;
@@ -106,6 +135,7 @@ int main(int argc, char** argv) {
     std::filesystem::path boot_timeline_path;
     std::filesystem::path host_startup_path;
     std::filesystem::path input_script_path;
+    std::filesystem::path snes_pad_script_path;
     std::filesystem::path pcm_output_path;
     std::filesystem::path host_wram_path;
     std::filesystem::path core_apu_benchmark_path;
@@ -168,6 +198,8 @@ int main(int argc, char** argv) {
                 timer_poll_trace = true;
             } else if (option == "--native-gb-input" && !native_gb_input) {
                 native_gb_input = true;
+            } else if (option == "--snes-pad-script" && snes_pad_script_path.empty() && index + 1 < argc) {
+                snes_pad_script_path = argv[++index];
             } else if (option == "--apu-history-window-half" && history_window[1] == 0 && index + 2 < argc) {
                 for (auto& value : history_window) {
                     const std::string_view number(argv[++index]);
@@ -189,6 +221,8 @@ int main(int argc, char** argv) {
                 host_wram_path = argv[++index];
             } else if (option == "--icd-packet-trace" && !icd_packet_trace) {
                 icd_packet_trace = true;
+            } else if (option == "--icd-control-trace" && !icd_control_trace) {
+                icd_control_trace = true;
             } else if (option == "--host-serial-after-frame" &&
                        host_serial_passthrough == 0 && index + 1 < argc) {
                 const std::string_view number(argv[++index]);
@@ -227,6 +261,10 @@ int main(int argc, char** argv) {
         std::cerr << "--sound-keys-only requires a sound event trace without envelope tracing\n";
         return 2;
     }
+    if (!snes_pad_script_path.empty() && (!input_script_path.empty() || native_gb_input)) {
+        std::cerr << "SNES pad scripting requires the firmware's Game Boy input path\n";
+        return 2;
+    }
     if (voice_envelope_trace && (!fractional_apu_sync || sound_event_trace_path.empty())) {
         std::cerr << "voice envelope trace requires fractional sync and sound event output\n";
         return 2;
@@ -257,9 +295,10 @@ int main(int argc, char** argv) {
                      "--upload-three|--upload-boot|--driver-probe|--sync-probe|"
                      "--sync-gb-sgb1 GB-ROM GB-BOOT|"
                      "--sync-gb-sgb2 GB-ROM GB-BOOT"
-                     " [--input-script PATH] [--pcm-output WAV] [--instruction-limit N]"
+                     " [--input-script PATH] [--snes-pad-script PATH] [--pcm-output WAV] [--instruction-limit N]"
                      " [--host-wram-output BIN]"
                      " [--icd-packet-trace]"
+                     " [--icd-control-trace]"
                      " [--host-serial-after-frame N]"
                      " [--sound-event-trace-output CSV] [--sound-keys-only] [--voice-envelope-trace]"
                      " [--clocked-dsp]"
@@ -304,6 +343,16 @@ int main(int argc, char** argv) {
         if (core_apu_engine) core_apu.emplace(spc);
         sgb_test::Snes65c816TraceCpu cpu(rom, apu,
                                           path_count == 2 ? &spc : nullptr);
+        auto snes_pad_events = snes_pad_script_path.empty()
+            ? SnesPadEvents{} : read_snes_pad_script(snes_pad_script_path);
+        if (!snes_pad_events.empty()) {
+            cpu.set_autojoy_source([](void* context, std::uint64_t frame, unsigned player) noexcept {
+                const auto& events = *static_cast<const SnesPadEvents*>(context);
+                auto event = std::upper_bound(events.begin(), events.end(), frame,
+                    [](std::uint64_t f, const SnesPadEvents::value_type& change) { return f < change.first; });
+                return player == 0 && event != events.begin() ? (--event)->second : std::uint16_t{0};
+            }, &snes_pad_events);
+        }
         struct BootTimeline {
             struct Event { char kind; std::uint64_t master, half, value, count, digest; };
             std::vector<Event> events;
@@ -344,6 +393,12 @@ int main(int argc, char** argv) {
             std::size_t count{};
             bool overflow{};
         } icd_packets;
+        struct ControlList {
+            std::array<std::array<std::uint64_t, 3>, 128> records{};
+            std::size_t count{};
+            bool overflow{};
+        } icd_controls;
+        auto control_trace = std::pair{&boot_timeline, icd_control_trace ? &icd_controls : nullptr};
         if (sync_gb) {
             const auto model = std::string_view(argv[3]) == "--sync-gb-sgb2"
                 ? gameboy::HardwareModel::sgb2 : gameboy::HardwareModel::sgb;
@@ -358,10 +413,16 @@ int main(int argc, char** argv) {
                     if (trace.count == trace.entries.size()) trace.overflow = true;
                     else trace.entries[trace.count++] = {clock, packet};
                 }, &icd_packets);
-            if (boot_timeline.enabled) icd->set_boot_observer(
+            if (boot_timeline.enabled || icd_control_trace) icd->set_boot_observer(
                 [](void* context, char kind, std::uint64_t master, std::uint32_t value, std::uint64_t count) noexcept {
-                    static_cast<BootTimeline*>(context)->record(kind, master, value, count);
-                }, &boot_timeline);
+                    const auto& [timeline, controls] =
+                        *static_cast<const std::pair<BootTimeline*, ControlList*>*>(context);
+                    timeline->record(kind, master, value, count);
+                    if (controls && kind == 'C') {
+                        if (controls->count == controls->records.size()) controls->overflow = true;
+                        else controls->records[controls->count++] = {master, value, count};
+                    }
+                }, &control_trace);
             if (!input_script_path.empty())
                 icd->load_input_script(input_script_path);
             if (audible_sound_probe)
@@ -910,6 +971,12 @@ int main(int argc, char** argv) {
                 std::cout << std::dec << '\n';
             }
             if (icd_packets.overflow) std::cerr << "ICD packet history truncated after 512 packets\n";
+            for (std::size_t i = 0; i < icd_controls.count; ++i) {
+                const auto& [clock, value, gb_cycles] = icd_controls.records[i];
+                std::cout << "ICD_CONTROL clocks=" << clock << " value=" << value
+                          << " gb_cycles=" << gb_cycles << '\n';
+            }
+            if (icd_controls.overflow) std::cerr << "ICD control history truncated after 128 writes\n";
         };
         for (unsigned i = 0; i < instruction_bound; ++i) {
             if (host_serial_passthrough != 0 && icd &&
@@ -1387,7 +1454,8 @@ int main(int argc, char** argv) {
             if (!output) throw std::runtime_error("could not create boot timeline");
             output << "{\"format\":\"gbb-sgb-boot-timeline-v1\",\"source\":\"gbb\","
                 "\"master_hz\":21477273,\"apu_half_hz\":" << apu_clock_hz * 2 << ",\"input_mode\":\""
-                << (native_gb_input ? "gb-lcd-frame-held-v1" : "legacy-direct-gb-v1")
+                << (native_gb_input ? "gb-lcd-frame-held-v1" :
+                    snes_pad_events.empty() ? "legacy-direct-gb-v1" : "snes-autojoy-frame-held-v1")
                 << "\",\"ppu_dma_timing\":" << (ppu_dma_timing ? "true" : "false")
                 << ",\"host_bus_timing\":" << (host_bus_timing ? "true" : "false")
                 << ",\"external_boot_reset\":true,\"gb_reset_profile\":\"cold-sgb-v1\",\"events\":[";

@@ -1295,6 +1295,34 @@ All five bytes matched on both SGB models. This required implementing
 `PHD` in the GBB host. The fixture still passes the independent bsnes
 picture checks.
 
+For work that needs the SNES firmware's controller interface, supply
+`--snes-pad-script` to the bounded host in place of a GB input script.
+Start the file with `GBB SNES pad v1` and give each change as a decimal
+SNES frame number followed by the four-digit hexadecimal port-1
+controller word. Frame zero identifies the first SNES field. A word stays
+held until the next event. For example, `0030` presses both shoulders and
+`0400` presses Down. The automatic controller read publishes the word
+at the normal NTSC latch boundary and keeps it visible until the next
+read completes. The firmware receives the inputs through `$4218–4219`.
+This mode supports a standard port-1 pad.
+
+```sh
+suite=build-sgb-portable/native-percussion-v1
+printf 'GBB SNES pad v1\n0 0000\n80 0030\n84 0000\n90 0400\n94 0000\n' > /tmp/sgb-snes-pad.txt
+build/gameboy_snes_65c816_apu_trace "$suite/sgb1.program.rom" "$suite/spc700.rom" \
+  --sync-gb-sgb1 "$suite/viewport.gb" "$suite/sgb1.boot.rom" \
+  --snes-pad-script /tmp/sgb-snes-pad.txt --instruction-limit 2200000 \
+  --ppu-dma-timing --host-bus-timing --icd-control-trace --host-wram-output /tmp/sgb-snes-menu.wram
+```
+
+In both board profiles this script opens settings and selects the Border
+row. The final WRAM bytes at `$00:00E2` and `$00:00E4` are both `01`.
+The 65C816 contract checks the first published word, both register bytes,
+port selection and retention before the next poll. The bounded
+`ICD_CONTROL` trace records the corresponding `$6003` writes along
+with SNES master and Game Boy cycle counts. These observations can
+distinguish a firmware clock change from slow presentation.
+
 ## RAM transfers and cartridge code
 
 `DATA_SND` writes 1–11 bytes to cartridge work RAM. `DATA_TRN` receives

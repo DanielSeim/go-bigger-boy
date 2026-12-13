@@ -1322,6 +1322,46 @@ void test_ntsc_status_boundaries() {
           "odd field line 240 has the short 1360-clock length");
 }
 
+void test_scripted_autojoy() {
+    const auto rom = program({
+        0xA9, 0x01, 0x8D, 0x00, 0x42,       // Enable automatic controller reads.
+        0xAD, 0x18, 0x42, 0x85, 0x10,
+        0xAD, 0x19, 0x42, 0x85, 0x11,
+        0xAD, 0x1B, 0x42, 0x85, 0x12,
+        0x80, 0xEF                          // Repeat the three byte reads.
+    });
+    gameboy::SnesApuBus bus;
+    sgb_test::Snes65c816TraceCpu cpu(rom, bus);
+    cpu.set_autojoy_source([](void*, std::uint64_t frame, unsigned player) noexcept -> std::uint16_t {
+        return player == 0 ? (frame == 0 ? 0x0220 : 0x0810) : 0x8000;
+    }, nullptr);
+    const auto sample = [&](const char* description) {
+        for (unsigned step = 0; step < 24; ++step)
+            check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none, description);
+    };
+    sample("scripted pad initial read");
+    check(cpu.debug_wram_byte(0x10) == 0 && cpu.debug_wram_byte(0x11) == 0,
+          "scripted pad stays released before the first latch");
+    // Busy reads remain outside the bounded host's supported observation
+    // window. Read with the test CPU clock moved past each complete poll.
+    const auto advance = [&](unsigned line) {
+        auto& timing = const_cast<gameboy::SnesHostTiming&>(cpu.timing());
+        timing.advance(line * 1364ULL - timing.clocks());
+    };
+    advance(229);
+    sample("scripted pad complete read");
+    check(cpu.debug_wram_byte(0x10) == 0x20 && cpu.debug_wram_byte(0x11) == 2 &&
+          cpu.debug_wram_byte(0x12) == 0x80, "scripted pad preserves both bytes and port order");
+    advance(263);
+    sample("scripted pad retained read");
+    check(cpu.debug_wram_byte(0x10) == 0x20 && cpu.debug_wram_byte(0x11) == 2,
+          "previous controller word remains visible before the next read completes");
+    advance(492);
+    sample("next scripted pad complete read");
+    check(cpu.debug_wram_byte(0x10) == 0x10 && cpu.debug_wram_byte(0x11) == 8,
+          "the next completed auto-read exposes a different frame's controller state");
+}
+
 void test_status_latch_overscan_and_refresh() {
     sgb_test::SnesTraceTiming timing;
     timing.write_overscan(4);
@@ -1490,6 +1530,7 @@ int main(int argc, char** argv) {
     test_pull_x();
     test_subtract_immediate();
     test_ntsc_status_boundaries();
+    test_scripted_autojoy();
     test_status_latch_overscan_and_refresh();
     test_16_bit_direct_page_store();
     test_post_upload_arithmetic_and_indexed_clear();
