@@ -130,9 +130,9 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 The 65C816 reset handler establishes register widths, stack and bank state,
 sets up a 2bpp SNES viewport, then releases the GB through ICD2. It observes
 completed ICD rows, stages each 320-byte row in WRAM, and only presents a full
-18-row frame. Two VBlanks upload the two halves into an inactive SNES VRAM tile
-set. The firmware switches the visible tile base after the second DMA, keeping
-each transfer within the ordinary NTSC VBlank budget. It maps the SNES auto-read
+18-row frame. An early VBlank can upload the whole frame into an inactive SNES
+VRAM tile set. A later start uses two half transfers across successive VBlanks.
+The firmware switches the visible tile base after the last DMA. It maps the SNES auto-read
 joypad bits into the ICD's active-low controller register. The eight-button
 probe uses actual SNES input, GB JOYP reads, and tile updates through the PPU.
 
@@ -165,6 +165,47 @@ board. Each witness gets a separate report or a failure log.
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paint-wram-fix build-sgb-portable/qualification --jobs 4
+```
+
+### Viewport update cadence
+
+`video-rate.gb` writes an eight-bit guest-frame counter into two widely spaced
+tile rows during Game Boy VBlank. The bsnes runner samples 180 consecutive
+SNES frames after startup, checks that the two counters agree, and verifies
+the static pattern in every other tile. Repeated counters denote a held image.
+
+| Firmware | SGB1 updates / 179 intervals | SGB2 updates / 179 intervals |
+| --- | ---: | ---: |
+| Original, private black-box reference after 650 settling frames | 179 | 178 |
+| `d71a672` after 150 settling frames | 61 | 60 |
+| Guarded full DMA after 150 settling frames | 69 | 67 |
+
+At lines 225–226 the firmware can publish all 5,760 bytes in one DMA. The
+bound leaves at least 35 full VBlank lines on NTSC. At 1,324 available master
+clocks per line after refresh, those lines provide at least 46,336 clocks
+against 46,080 for the payload. This leaves 256 clocks for the bounded setup,
+DMA alignment and tile-base switch. The short line still fits. The firmware
+checks the high bit of the latched vertical counter so late PAL lines cannot
+alias an early NTSC start. [SNES timing](https://snes.nesdev.org/wiki/Timing).
+
+Starting through line 227 in a trial increased the counter rate but corrupted
+the bottom rows in the full-picture witnesses. The WRAM queue trial also
+overlapped the cartridge's `$7E:B000–BFFF` area and failed the mirrored code
+transfer. The released layout keeps cartridge ownership of that area. The
+remaining cadence difference includes missed ICD rows while the host is busy
+and stays visible in the regression report. [ICD2 row ring](https://gbdev.gg8.se/wiki/articles/ICD2).
+
+Both images passed the strict cadence check with a 64-update floor. The
+previous images missed that floor. Both also passed the full-picture
+viewport, commands, LCD lifecycle, borders, WRAM and sound-transfer checks
+in NTSC bsnes. The separate PAL builds passed viewport, LCD lifecycle and
+WRAM on both models. GBB reproduced all five cartridge WRAM markers on both
+NTSC images.
+
+```sh
+python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
+  --min-updates 64
 ```
 
 ## Direct palette and mask commands

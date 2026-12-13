@@ -469,13 +469,13 @@ credits_display:
 normal_display:
     jsr set_mask_display
     ldx transfer_dest
-    bne controller            ; Keep the ICD row receiver ahead of VRAM DMA.
+    bne credits_display       ; Keep the ICD row receiver ahead of VRAM DMA.
     jsr publish_paint
-    bcs controller            ; A map clear takes this frame's DMA budget.
+    bcs credits_display       ; A map clear takes this frame's DMA budget.
     lda editor_dirty
     beq editor_ready
     jsr draw_palette_editor
-    bra controller
+    bra credits_display
 editor_ready:
     jsr draw_palette_code
     jsr draw_editor_selection
@@ -500,22 +500,39 @@ viewport_ready:
     bne controller
     lda frame_ready
     beq controller
-    ; Transfer half the image per SNES VBlank and leave the currently visible
-    ; tile set intact until both halves are ready. Each DMA takes ~17 scanlines.
+    ; Upload the complete image when the full VBlank budget is available.
+    ; Later starts keep the two-half path and the previous visible tile set.
     ldx #0
     lda tile_base
     beq target_ready
     ldx #SECOND_TILES
 target_ready:
     lda frame_ready
-    cmp #1
-    bne second_half
+    cmp #2
+    beq viewport_second_half
+    lda SLHV
+    lda STAT78
+    lda OPVCT
+    tay
+    lda OPVCT
+    lsr a
+    bcs viewport_first_half
+    tya
+    cmp #227
+    bcs viewport_first_half
+    ; NTSC has at least 35 full blank lines left. That allows 46,336
+    ; active master clocks even with refresh, against 46,080 for the data.
+    stx VMADD
+    ldx #FRAME
+    jsr copy_display_frame
+    bra viewport_commit
+viewport_first_half:
     stx VMADD
     ldx #FRAME
     jsr copy_half_frame
     inc frame_ready
     bra controller
-second_half:
+viewport_second_half:
     rep #$20
 .a16
     txa
@@ -526,6 +543,7 @@ second_half:
 .a8
     ldx #FRAME + HALF_FRAME
     jsr copy_half_frame
+viewport_commit:
     lda tile_base
     sta BG34NBA
     eor #SECOND_BASE
@@ -684,11 +702,15 @@ copy_vram:
     rts
 
 copy_half_frame:
+    ldy #HALF_FRAME
+    bra copy_display_chunk
+copy_display_frame:
+    ldy #FRAME_SIZE
+copy_display_chunk:
     stx A1T
     lda #$7E
     sta A1B
-    ldx #HALF_FRAME
-    stx DAS
+    sty DAS
     jmp copy_vram
 
 write_black_tile:

@@ -69,7 +69,7 @@ def build_program(directory, model, tools, region):
 def build_fixture(directory, tools, *, witness='viewport'):
     obj = directory / 'viewport.o'
     linked = directory / 'viewport.gb'
-    defines = ['-DGBB_COMMAND_WITNESS=1'] if witness not in ('viewport', 'lcd') else []
+    defines = ['-DGBB_COMMAND_WITNESS=1'] if witness not in ('viewport', 'lcd', 'video-rate') else []
     if witness == 'attributes':
         defines.append('-DGBB_ATTRIBUTE_WITNESS=1')
     if witness == 'transfers':
@@ -94,6 +94,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_RETAIL_COMMAND_WITNESS=1')
     if witness == 'lcd':
         defines.append('-DGBB_LCD_WITNESS=1')
+    if witness == 'video-rate':
+        defines.append('-DGBB_VIDEO_RATE_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
     run(tools.rgblink, '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -104,6 +106,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
         raise ValueError('fixture code overlaps cartridge header')
     rom[0x104:0x134] = LOGO
     rom[0x134:0x140] = {'viewport': b'GBB SGB TEST', 'commands': b'GBB SGB CMDS',
+                       'video-rate': b'GBB SGB RATE',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
                        'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
@@ -138,6 +141,7 @@ def build(tools):
         run(sys.executable, ROOT / 'scripts/build_spc700_ipl.py', '--check', '--output', ipl)
         files[ipl.name] = ipl.read_bytes()
         files['viewport.gb'] = build_fixture(directory, tools)
+        files['video-rate.gb'] = build_fixture(directory, tools, witness='video-rate')
         files['display-commands.gb'] = build_fixture(directory, tools, witness='commands')
         files['attribute-commands.gb'] = build_fixture(directory, tools, witness='attributes')
         files['palette-transfer.gb'] = build_fixture(directory, tools, witness='transfers')

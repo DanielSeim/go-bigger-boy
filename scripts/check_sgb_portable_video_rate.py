@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Measure how many distinct complete guest frames the SGB display presents."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+
+from check_sgb_portable_libretro import Harness, WIDTH
+
+
+def decode_frame(screen, *, model):
+    def level(x, y):
+        index = ((40 + y) * WIDTH + 48 + x) * 3
+        return tuple(screen[index:index + 3])
+
+    levels = (level(36, 4), level(28, 4), level(20, 4), level(12, 4))
+    if len(set(levels)) != 4 or level(4, 4) != levels[model]:
+        raise ValueError(f'wrong board marker or palette reference: {levels}')
+    counts = []
+    for row in (1, 16):
+        shades = [level(8 * bit + 4, 8 * row + 4) for bit in range(8)]
+        if any(channel not in (levels[0], levels[3]) for channel in shades):
+            raise ValueError(f'not a complete counter row: {shades}')
+        counts.append(sum((channel == levels[3]) << bit for bit, channel in enumerate(shades)))
+    if counts[0] != counts[1]:
+        raise ValueError(f'two rows came from different guest frames: {counts}')
+    for row in range(18):
+        for column in range(20):
+            if (row in (1, 16) and column < 8) or (row == column == 0):
+                continue
+            if level(8 * column + 4, 8 * row + 4) != levels[(row + column * 3) & 3]:
+                raise ValueError(f'wrong viewport shade at tile ({column}, {row})')
+    return counts[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('core', type=Path)
+    parser.add_argument('suite', type=Path)
+    parser.add_argument('model', choices=('sgb1', 'sgb2'))
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--firmware', type=Path)
+    parser.add_argument('--settle-frames', type=int, default=150)
+    parser.add_argument('--min-updates', type=int, default=0)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    model = int(args.model[-1])
+    rom = args.suite.resolve() / 'video-rate.gb'
+    program = (args.firmware or args.suite).resolve() / f'{args.model}.sfc'
+    harness = Harness(args.core.resolve(), output)
+    frames = []
+    harness.core.retro_init()
+    try:
+        harness.load(program, rom)
+        try:
+            harness.exercise(output, model, 'cold', args.settle_frames, verifier=lambda _: None)
+            for index in range(180):
+                harness.exercise(output, model, f'frame-{index:03d}', 1, verifier=lambda rgb:
+                                 frames.append(decode_frame(rgb, model=model)))
+        finally:
+            harness.core.retro_unload_game()
+    finally:
+        harness.core.retro_deinit()
+    advances = Counter((after - before) % 256 for before, after in zip(frames, frames[1:]))
+    report = {'model': args.model, 'new_frames': sum(count for delta, count in advances.items() if delta),
+              'frame_advances': dict(advances), 'counters': frames,
+              'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                         for path in (args.core, rom, program)}}
+    (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    print(f'{args.model}: {report["new_frames"]}/179 display updates, guest frame steps {dict(advances)}')
+    if report['new_frames'] < args.min_updates:
+        raise SystemExit(f'expected at least {args.min_updates} complete guest frames')
+
+
+if __name__ == '__main__':
+    main()

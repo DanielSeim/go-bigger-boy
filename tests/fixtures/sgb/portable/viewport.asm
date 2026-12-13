@@ -64,6 +64,10 @@ IF DEF(GBB_LCD_WITNESS)
     xor a
     ld [countdown], a
 ENDC
+IF DEF(GBB_VIDEO_RATE_WITNESS)
+    xor a
+    ld [frame_counter], a
+ENDC
 
 .sample:
     ldh a, [$FF44]
@@ -71,6 +75,20 @@ ENDC
     jr c, .sample
 IF DEF(GBB_MULTIPLAYER_WITNESS)
     call sample_players
+ELSE
+IF DEF(GBB_VIDEO_RATE_WITNESS)
+    ld a, [frame_counter]
+    inc a
+    ld [frame_counter], a
+    ld d, a
+    ld hl, $9820
+    ld b, 8
+    call write_counter
+    ld a, [frame_counter]
+    ld d, a
+    ld hl, $9A00
+    ld b, 8
+    call write_counter
 ELSE
     ld a, $20
     ldh [$FF00], a
@@ -108,6 +126,7 @@ ELSE
     jr nz, .input_tile
 ENDC
 ENDC
+ENDC
 .wait_visible:
     ldh a, [$FF44]
     cp 144
@@ -123,6 +142,20 @@ copy:
     or c
     jr nz, copy
     ret
+
+IF DEF(GBB_VIDEO_RATE_WITNESS)
+write_counter:
+    xor a
+    srl d
+    jr nc, .store
+    ld a, 3
+.store:
+    ld [hli], a
+    dec b
+    jr nz, write_counter
+    ret
+DEF frame_counter EQU $C080
+ENDC
 
 IF DEF(GBB_COMMAND_WITNESS)
     INCLUDE "display_commands.asm"
