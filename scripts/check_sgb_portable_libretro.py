@@ -1617,8 +1617,9 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:
         raise ValueError('finite calls did not produce the repeated body and continuation')
-    if variant in ('repeat-loop', 'loop-offset', 'loop-offset-tie') and active[-1] - active[0] < (
-            120000 if variant == 'repeat-loop' else 66000):
+    loop_span = {'repeat-loop': 120000, 'loop-offset': 66000, 'loop-offset-tie': 66000,
+                 'repeat-shared-11': 66000, 'repeat-shared-12': 66000, 'repeat-shared-21': 66000}
+    if variant in loop_span and active[-1] - active[0] < loop_span[variant]:
         raise ValueError('persistent phrase stopped before the explicit stop request')
     if variant in ('tie', 'tie-rest'):
         # Near the middle of the first note and its successor. At the

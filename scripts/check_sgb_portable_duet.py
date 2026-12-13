@@ -276,22 +276,34 @@ def verify_phrase_repeat(events, *, loop):
 
 
 def verify_phrase_branch(events, case):
+    tied = case == 'loop-offset-tie'
     if case.startswith('loop-offset'):
-        tied = case == 'loop-offset-tie'
         lo, hi = (17, 22) if tied else (34, 41)
         if not lo <= len(events) <= hi:
             raise ValueError(f'wrong number of loop notes before stop: {events}')
         expected = [1068] + [1348] * (len(events) - 1)
+    elif case.startswith('repeat-shared-'):
+        if not 34 <= len(events) <= 41:
+            raise ValueError(f'wrong number of nested repeat notes before stop: {events}')
+        pattern = (1068, 1348, 1700)
+        if case == 'repeat-shared-12':
+            pattern = (1068, 1348, 1348, 1700)
+            intro = ()
+        else:
+            intro = (1068, *((1348,) * (3 if case == 'repeat-shared-21' else 2)), 1700)
+        expected = (*intro, *(pattern * len(events)))[:len(events)]
+    elif case == 'repeat-disjoint':
+        expected = (1068, 1348, 1348, 1700, 1700, 2140)
     else:
         expected = (1068, 1348, 1348, 1348, 1700) if case == 'branch-non-root' else (1068, 1700)
     if len(events) != len(expected) or any(
             mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
             for (_, mask, voices), pitch in zip(events, expected)):
         raise ValueError(f'wrong branch note order: {events}')
-    if any(not (84000 <= after[0] - before[0] <= 94000 if case == 'loop-offset-tie' and index else
-                42000 <= after[0] - before[0] <= 59000)
-           for index, (before, after) in enumerate(zip(events, events[1:]))):
-        raise ValueError(f'wrong elapsed time between branch notes: {events}')
+    for index, (before, after) in enumerate(zip(events, events[1:])):
+        lo, hi = (84000, 94000) if tied and index else (42000, 59000)
+        if not lo <= after[0] - before[0] <= hi:
+            raise ValueError(f'wrong elapsed time between branch notes: {events}')
 
 
 def verify_pan_phase(events, trace, *, paired):

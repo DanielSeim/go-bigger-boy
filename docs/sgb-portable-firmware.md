@@ -2294,9 +2294,43 @@ inner and outer counts 1/1, each plays 1068, 1348, 1348, 1700 once and then
 repeats 1068, 1348, 1700. With 1/2, each repeats the four-note sequence.
 With 2/1, each initially plays three 1348 notes between 1068 and 1700,
 then repeats the three-note sequence. Both originals play sequential,
-non-overlapping repeat sections to completion. The portable player still
-rejects nested counted branches. Before accepting them, its silent pass
-needs to prove a timed cycle at the same phrase address and countdown.
+non-overlapping repeat sections to completion. The replacement now uses one
+countdown across the commands and follows each command's own target while
+the countdown is nonzero. Its silent pass accepts a cycle only when it
+revisits a pattern address with the same countdown after at least one
+timed event. The live player renews its budget at that repeated state.
+The command-only loop still fails before any note sounds.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-repeat-shared-11.gb` | `7c340ff605a9a2bd3142cbea4694ab81bb3700d660d535ba024c250fa263f13a` |
+| `uploaded-music-repeat-shared-12.gb` | `1336f9b8d6869cc4564e3483eb2d24513999094504e62e6fecf1b612dda4787e` |
+| `uploaded-music-repeat-shared-21.gb` | `715580aeebf3e6b8aa77517b7fb98ac273880b333d112e67918dd4f7683284e1` |
+| `uploaded-music-repeat-disjoint.gb` | `4befaaa3f5c1f0dbd0e283e110069b75384c61b74f48bdb572e16ee25068effd` |
+
+All four hashes match the probes used on the private original programs.
+The three loops play 37 notes on GBB SGB1 and 38 on GBB SGB2, with the
+measured pitch order within five DSP units. Both disjoint-repeat runs
+end after six notes. bsnes v115 independently checks audibility and
+the stopped tail for the same eight cases. Both command-loop controls
+stay silent in GBB and bsnes. The `phrase-loop-shared-v2` NTSC manifest
+SHA-256 is `fc353c1fb8e0d035011a141e23da79d291190621d4cf4422174f2952f7db3538`.
+Independent builds produce identical `SHA256SUMS`.
+ares v147 passes the SGB1 cold viewport and all eight press/release
+pairs with the open boot trailer. The SGB2 capture sequence also reached
+the last release, but the emulator process timed out during teardown.
+The focused native bundle passes 9/9 boot, host CPU, audio bus and IPL
+contracts. The same saved build environment passes 4/4 selected contracts
+under ASan/UBSan with leak detection disabled.
+
+```sh
+suite=build-sgb-portable/phrase-loop-shared-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --repeat
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-bsnes" --uploaded-music repeat-shared-21
+```
 
 Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,

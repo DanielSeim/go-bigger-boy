@@ -82,7 +82,9 @@ SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
 PHRASE_BRANCH_CASES = ('branch-non-root', 'branch-forward', 'branch-target-invalid',
                        'branch-odd-invalid', 'branch-command-loop-invalid',
-                       'loop-offset', 'loop-offset-tie', 'loop-offset-empty-invalid')
+                       'loop-offset', 'loop-offset-tie', 'loop-offset-empty-invalid',
+                       'repeat-shared-11', 'repeat-shared-12', 'repeat-shared-21',
+                       'repeat-disjoint')
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -116,12 +118,16 @@ def build(case='complete', fault=None):
             'loop-offset': (0x2B40, 0x2B50, 0xFF, 0x2B12, 0x2B60, 0),
             'loop-offset-tie': (0x2B40, 0x2B50, 0xFF, 0x2B12, 0),
             'loop-offset-empty-invalid': (0x2B40, 0x2B50, 0xFF, 0x2B12, 0),
+            'repeat-shared-11': (0x2B40, 0x2B50, 1, 0x2B12, 0x2B60, 1, 0x2B10, 0x2B70, 0),
+            'repeat-shared-12': (0x2B40, 0x2B50, 1, 0x2B12, 0x2B60, 2, 0x2B10, 0x2B70, 0),
+            'repeat-shared-21': (0x2B40, 0x2B50, 2, 0x2B12, 0x2B60, 1, 0x2B10, 0x2B70, 0),
+            'repeat-disjoint': (0x2B40, 0x2B50, 1, 0x2B12, 0x2B60, 1, 0x2B18, 0x2B70, 0),
         }[case]
         score = bytearray(256)
         struct.pack_into('<H', score, 0, 0x2B10)
         struct.pack_into(f'<{len(words)}H', score, 0x10, *words)
         notes_by_pattern = (0x98, 0x9C, 0xA0)
-        if case in ('branch-non-root', 'loop-offset-tie'):
+        if case in ('branch-non-root', 'loop-offset-tie') or case.startswith('repeat-'):
             notes_by_pattern += (0xA4,)
         for index, note in enumerate(notes_by_pattern):
             track = 0x80 + index * 0x20
@@ -133,7 +139,8 @@ def build(case='complete', fault=None):
                            0xE7, 96, 8, 127, note, *tie, 0))
             score[track:track + len(notes)] = notes
         requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
-        if case in ('branch-forward', 'branch-target-invalid') or case.startswith('loop-offset'):
+        if (case in ('branch-forward', 'branch-target-invalid') or
+                case.startswith(('loop-offset', 'repeat-'))):
             requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
         return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests)
     if case in SCORE_RANGE_CASES:

@@ -214,7 +214,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $21\n    mov $B6, a\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
         source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
-                         '    mov $B4, #$00\n    call vendor_reset_voice_settings\nvendor_phrase:\n')
+                         '    mov $B4, #$00\n    mov $B3, #$00\n    mov a, $3D\n'
+                         '    bne local_reset_phrase_voices\n    mov $B2, #$00\n'
+                         'local_reset_phrase_voices:\n    call vendor_reset_voice_settings\nvendor_phrase:\n')
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
