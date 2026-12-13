@@ -1036,6 +1036,42 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   --uploaded-music pitch-slide-asset
 ```
 
+Uploaded scores accept the stereo echo-return fade `F8`. A duration of zero
+leaves the return levels alone. The driver advances both return bytes with
+independent fixed-point steps on the score clock and uses the existing
+master-volume envelope for the signed DSP output. It preserves the
+unsigned byte interpolation observed on both original programs across
+the signed DSP boundary. An `F6` clears the return levels and inhibits
+echo writes. An in-progress fade can continue changing the return levels
+with echo writes disabled. `F5` re-enables the writes.
+[N-SPC echo commands](https://sneslab.net/wiki/N-SPC_Engine#Echo_Volume_Fade_(VCMD_$F8)).
+
+In the authored fixture, both original programs fade `20/E8` to `E0/30`.
+Each takes 24 ticks and reaches the target about 209,400 SPC clocks after
+the first key-on. The portable programs take approximately 218,600 clocks.
+The zero-duration fixture retains `20/E8`. In the echo-off fixture, both
+originals disable writes about 128,340 clocks after the first key-on, then
+continue the fade from zero and reach the original target. The portable
+programs disable writes about 130,900 clocks after key-on and follow the
+same sequence. The exact timing and per-tick rounding differ. The
+multi-track scheduler currently admits shared echo controls during track
+setup, so later shared echo commands in such tracks remain open.
+
+The same six fixtures fail on the preceding build and pass on both GBB
+profiles with the updated firmware. Both bsnes profiles also play all six
+fixture comparisons, plus the existing master fade and eight-voice controls.
+The GBB eight-voice, pitch-slide and mix-slide checks pass 8/8, 8/8 and 10/10.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/native-echo-slide-verified
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/native-echo-slide-verified \
+  build-sgb-portable/echo-verified-echo-slide --echo-slide
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/native-echo-slide-verified sgb2 build-sgb-portable/echo-off-bsnes \
+  --uploaded-music echo-slide-off
+```
+
 Finite uploaded scores may now list up to 64 patterns within the unchanged
 2,048-byte-read and 128-event traversal budgets. The previous eight-pattern
 limit rejected complete longer scores before their first note. Both original

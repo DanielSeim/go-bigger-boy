@@ -392,6 +392,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'transpose', 'tune',
                                                           'pitch-slide-up', 'pitch-slide-down',
                                                           'pitch-slide-asset', 'pitch-slide-invalid',
+                                                          'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'vibrato', 'vibrato-steady',
                                                           'vibrato-paired', 'vibrato-paired-steady',

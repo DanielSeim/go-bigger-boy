@@ -59,6 +59,17 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off'):
+        owned = bytearray(bank(echo=False))
+        fade = (0xF8, 0 if case.endswith('-zero') else 24, 0xE0, 0x30)
+        end_echo = (0xF6,) if case.endswith('-off') else ()
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                        0xF7, 1, 32, 0, 0xF5, 4, 0x20, 0xE8,
+                        16, 127, 0x98, *fade, 8, 127, 0x99, *end_echo,
+                        32, 127, 0x9A, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('pitch-slide-up', 'pitch-slide-down', 'pitch-slide-asset', 'pitch-slide-invalid'):
         owned = bytearray(bank(echo=False))
         notes = (0xA4, 0x98) if case.endswith('-down') else (0x98, 0xA4)

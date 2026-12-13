@@ -334,6 +334,54 @@ def verify_pitch_slide(events, trace, *, case):
     return {'first_change': samples[0], 'last_change': samples[-1], 'pitch_changes': len(samples)}
 
 
+def verify_echo_slide(events, trace, *, case):
+    if len(events) != 3 or any(
+            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
+            for (_, mask, voices), pitch in zip(events, (1068, 1132, 1200))):
+        raise ValueError(f'wrong notes while fading echo: {events}')
+    first, second, third = [item[0] for item in events]
+    returns = {0x2C: [], 0x3C: []}
+    echo_write_disabled = None
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            if first - 60000 < time < third + 130000:
+                if address in returns:
+                    updates = returns[address]
+                    if not updates or value != updates[-1][1]:
+                        updates.append((time - first, value))
+                elif address == 0x6C and value & 0x20 and time > second and echo_write_disabled is None:
+                    echo_write_disabled = time - first
+    for address, start, end in ((0x2C, 32, 224), (0x3C, 232, 48)):
+        updates = returns[address]
+        if start not in [value for time, value in updates if time < second - first]:
+            raise ValueError(f'wrong starting echo return for {address:02X}: {updates}')
+        changes = [(time, value) for time, value in updates if time >= second - first - 2500]
+        if case == 'zero':
+            if changes:
+                raise ValueError(f'zero duration changed echo: {changes}')
+            continue
+        if len(changes) < 20 or changes[-1][1] != end:
+            raise ValueError(f'wrong echo fade endpoint: {changes}')
+        if not 111000 <= changes[-1][0] - (second - first) <= 144000:
+            raise ValueError(f'wrong echo fade timing: {changes}')
+        if case == 'off':
+            reset_step = range(0, 9) if address == 0x2C else (0, 248, 249)
+            if echo_write_disabled is None or not any(
+                    0 <= time - echo_write_disabled <= 9000 and value in reset_step
+                    for time, value in changes):
+                raise ValueError(f'echo off did not clear the level and inhibit writes: {changes}')
+        elif echo_write_disabled is not None:
+            raise ValueError(f'fade unexpectedly inhibited echo writes: {echo_write_disabled}')
+        else:
+            values = [value for _, value in changes]
+            if values != sorted(values, reverse=end < start):
+                raise ValueError(f'non-monotonic raw echo return: {changes}')
+    return {'echo_returns': returns, 'echo_write_disabled': echo_write_disabled}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -522,6 +570,7 @@ def main():
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
+    selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--effect-allocation', action='store_true',
@@ -548,6 +597,9 @@ def main():
     elif args.pitch_slide:
         witnesses = [(f'uploaded-music-pitch-slide-{case}.gb', verify_invalid)
                      for case in ('up', 'down', 'asset', 'invalid')]
+    elif args.echo_slide:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
     elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]
@@ -642,6 +694,9 @@ def main():
                         events, output, case=rom.stem.removeprefix('uploaded-music-pitch-slide-'))
                     if result:
                         report[name].update(result)
+                elif args.echo_slide:
+                    report[name].update(verify_echo_slide(
+                        events, output, case=rom.stem.removeprefix('uploaded-music-echo-slide-')))
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))

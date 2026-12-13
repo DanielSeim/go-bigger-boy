@@ -91,6 +91,10 @@ poly_clock_advance:
     beq poly_steady_tempo
     call vendor_tempo_fade_tick
 poly_steady_tempo:
+    mov a, $10
+    beq poly_steady_echo
+    call vendor_echo_slide_tick
+poly_steady_echo:
     call vendor_tick_poly_pattern
     mov a, $A9
     beq poly_clock_pulse
