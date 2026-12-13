@@ -84,6 +84,15 @@ also pass. These are local emulator test builds.
 | `sgb-firmware-ntsc.tar.gz` | `4c06c4d4d67ff3a8d3e8e8437a7ecc2aa40b3539a2b82f8985b380b0bae33920` |
 | `sgb-firmware-pal.tar.gz` | `84b4c3679797d343af62bcc7acb868f476e5218a7debc9e8d733ddbdbf69d38b` |
 
+The local firmware archives in `retail-controller-mapping-final-archives/`
+include both corrected controller layouts. Two independent exports per
+region matched the qualified full-suite images and the extracted archives.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e7a6ac2acbff6d04e44dcc39fe27c684b297f7113b940035056f48f15ae227c7` |
+| `sgb-firmware-pal.tar.gz` | `b9369353e6f562f23cb175fe7fc381623b054fa7085e273cf3c6bbcb348a9c59` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -4678,6 +4687,27 @@ effect on subsequent notes. The portable parser retains its existing
 bounds. Generic N-SPC command definitions alone do not establish which
 late commands the SGB driver accepts. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
 
+A paired follow-up inserts each sequence on voice 2 and leaves voice 3
+running an ordinary track. The control plays both tracks, a subsequent
+pattern, and a second separately requested score. The original SGB1
+program produces only the initial paired key-on in all three modified
+cases through the 11.5-million-instruction bound. GBB previously stopped
+this probe at the missing `ROR dp+X` opcode. Its five-clock implementation
+now wraps the index within the selected direct page, idles between
+operand fetch and data read, and writes the result in cycle five. The
+half-clock contract checks each bus access. The original SGB2 traces
+still fault after the modified command at a different unsupported
+instruction, leaving that board's behavior unresolved. The portable score
+parser keeps its existing bounds.
+[SPC700 instruction set](https://snes.nesdev.org/wiki/SPC-700_instruction_set) ·
+[Indexed ROR bus test corpus](https://github.com/SingleStepTests/spc700/blob/main/v1/7b.json).
+
+Four native contracts pass for the SGB host, SPC700, APU scheduler and
+replacement IPL. The SPC700 and APU scheduler contracts also pass in
+the ASan/UBSan build with leak detection disabled. The original traces
+are summarized in `build-sgb-portable/late-score-opcodes-peer-observation.jsonl`
+and `late-score-opcodes-peer-after-ror.jsonl`.
+
 The viewport can omit Game Boy frames between presentation updates while it
 finishes a complete transfer and reacquires row zero. The bounded GBB host can
 exercise CPU, audio, ICD and DMA behavior independently of external SNES cores.
@@ -4705,6 +4735,23 @@ Mesen, versus 139/154 and 99/105 for the unmodified images. The experiment
 is retained as a trace and manifest only. The firmware keeps the existing
 guards pending a change that improves throughput across both emulators.
 [ICD2 status and readout](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
+
+A separate channel-5 trial preconfigured the ICD DMA transfer mode and
+WRAM port at reset. Each transfer still set its source, length and
+destination. In bsnes v115, the six all-row samples below each contain
+180 coherent frames. The source change is retained as a patch under
+`build-sgb-portable/row-dedicated-channel-trial/`. The firmware keeps the
+shared channel because the effect varies with phase.
+
+| Settle fields | SGB1 shared / dedicated | SGB2 shared / dedicated |
+| ---: | ---: | ---: |
+| 150 | 140 / 147 | 148 / 152 |
+| 250 | 139 / 137 | 156 / 154 |
+| 650 | 144 / 146 | 148 / 152 |
+
+Mesen 2.1.1 boots the unmodified controller-mapping images and passes the
+startup, viewport, A-button and release checkpoints on both models. It
+presents 97 complete updates out of 179 on each with all 18 rows agreeing.
 
 In the exact NTSC `drawing-visibility-v1` images, ares v147 passes
 cold boot, full viewport pixels and all eight button press/release
