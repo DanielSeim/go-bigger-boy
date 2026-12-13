@@ -3016,6 +3016,25 @@ The first fixture used only resident instruments, so it could not catch
 an overlap with uploaded directory entries. The extended, packed and
 split-asset uploads also pass in bsnes on both boards after relocation.
 
+The boundary-return follow-up had placed three routines at `$0610`.
+Catalog validation writes slot 4 there and slot 7 at `$061C`, even when
+all notes use resident instruments. The new
+`uploaded-music-boundary-echo-disable-before-catalog.gb` supplies both
+slots alongside the settled F6 witness. With the preceding ROM, both
+GBB profiles leave the echo routine and reach an unsupported instruction
+at `$0681` after the catalog has replaced its code. The replacement puts
+the mute routine at `$0450–047F` and the two small helpers in the
+existing extension below `$5700`. The builder reserves the entire
+caller-owned directory at `$0608–067F`.
+
+The same fixture completes all eight key-ons in GBB on both profiles.
+Write inhibit, zero returns and stereo refresh occur at the same
+relative cycles as the earlier settled dry-catalog control. The
+cartridge SHA-256 is
+`c7b1b2f0054817a06af92d0f1c3c6ff4d62d72bacd5768a1ab21adc59ac4f917`.
+The `echo-directory-fixed` manifest SHA-256 is
+`9e65c5e498a347064ecc6e4a09b1cd3273aefd6ffd92beaabe5fb4c5b464ddd4`.
+
 On the paired `F7` buffer-change witness, both originals cleared the
 send and return registers and set the DSP write-inhibit bit before changing
 the delay from 1 to 2. They set the echo base page to `EF`. The inhibit

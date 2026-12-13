@@ -26,11 +26,15 @@ ECHO_ORDERS = {
 }
 ECHO_ORDER_SETTLED = 'echo-send-disable-split-settled'
 ECHO_DISABLE_SETTLED = 'echo-disable-before-settled'
+ECHO_DISABLE_CATALOG = 'echo-disable-before-catalog'
 CASES = (tuple(f'{control}-{position}' for control in CONTROLS for position in POSITIONS)
-         + tuple(ECHO_ORDERS) + (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED))
+         + tuple(ECHO_ORDERS) + (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED, ECHO_DISABLE_CATALOG))
 
 
 def build(case):
+    catalog = case == ECHO_DISABLE_CATALOG
+    if catalog:
+        case = ECHO_DISABLE_SETTLED
     settled = case in (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED)
     case = case.removesuffix('-settled') if settled else case
     control, _, position = case.rpartition('-')
@@ -58,6 +62,17 @@ def build(case):
                 else ())
         stream = bytes((*prefix, *ring, 16, 127, 0x98, 0x99, *tail, *peer, 0))
         data[offset:offset + len(stream)] = stream
-    payload = struct.pack('<HH', len(data), 0x2B00) + data + struct.pack('<HH', 0, 0x0400)
+    payload = struct.pack('<HH', len(data), 0x2B00) + data
+    if catalog:
+        # These sources are copied even if the song uses resident instruments.
+        # Slots 4 and 7 cover the old handler and mute entry points.
+        sample_address = 0x4DB0
+        pointer = struct.pack('<HH', sample_address, sample_address)
+        patch = bytes((7, 0x8F, 0x6F, 0x40, 6, 0))
+        for address, record in ((0x4B10, pointer), (0x4B1C, pointer),
+                                (0x4C5A, patch),
+                                (sample_address, bytes.fromhex('a3 33 33 33 33 dd dd dd dd'))):
+            payload += struct.pack('<HH', len(record), address) + record
+    payload += struct.pack('<HH', 0, 0x0400)
     return build_cartridge(payload + bytes(4096 - len(payload)), (1,),
                            wait_frames=96 if settled else 16)

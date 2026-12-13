@@ -10,7 +10,7 @@ from pathlib import Path
 import struct
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
-from build_sgb_score_boundary_controls_fixture import ECHO_ORDERS
+from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
@@ -284,6 +284,8 @@ def verify_pattern_final(events, trace, *, note):
 
 
 def verify_boundary_control(events, trace, case):
+    if case == ECHO_DISABLE_CATALOG:
+        case = ECHO_DISABLE_SETTLED
     settled = case.endswith('-settled')
     case = case.removesuffix('-settled')
     control, _, position = case.rpartition('-')
@@ -1495,7 +1497,7 @@ def main():
             instruction_limit = steps
             if full:
                 instruction_limit = '6100000'
-            elif cartridge.endswith('-settled.gb'):
+            elif cartridge.endswith(('-settled.gb', f'-{ECHO_DISABLE_CATALOG}.gb')):
                 instruction_limit = '3300000'
             ram = args.output / f'{name}.ram'
             command = [str(args.trace), str(program), str(firmware / 'spc700.rom'),

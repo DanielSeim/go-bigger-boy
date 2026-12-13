@@ -275,9 +275,6 @@ vendor_echo_volume_if_ready:
 local_echo_volume_held:
     ret
 
-; A departing F6 inhibits writes and momentarily clears the DSP returns.
-; Keep the logical return levels for the next mixer refresh.
-.org $0610
 vendor_disable_or_defer_echo:
     mov a, $C1
     beq local_disable_echo_now
@@ -286,6 +283,17 @@ vendor_disable_or_defer_echo:
 local_disable_echo_now:
     jmp vendor_apply_echo_off
 
+vendor_restore_boundary_returns:
+    mov a, $4F84
+    beq local_echo_volume_held
+    mov a, #$00
+    .byte $c5,$84,$4f
+    jmp vendor_echo_volume
+
+; A departing F6 inhibits writes and momentarily clears the DSP returns.
+; Reserve the last 48 bytes before the per-voice pan records at $0480.
+; The logical return levels survive for the next mixer refresh.
+.org $0450
 vendor_mute_boundary_echo:
     mov a, $3d
     beq local_echo_mute_done
@@ -307,10 +315,4 @@ vendor_mute_boundary_echo:
     .byte $c5,$84,$4f
 local_echo_mute_done:
     ret
-
-vendor_restore_boundary_returns:
-    mov a, $4F84
-    beq local_echo_mute_done
-    mov a, #$00
-    .byte $c5,$84,$4f
-    jmp vendor_echo_volume
+.org $0480

@@ -469,8 +469,8 @@ local_pitch_slide_tick_done:
         source += '\n.org $2984\n' + fade_live
         source += '\n.org $2998\n' + count_note
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
-        echo_code, echo_boundary = (effects / 'vendor_echo_config.asm').read_text().split('\n.org $0610\n', 1)
-        source = replace(source, '.org $0680\n', '.org $0610\n' + echo_boundary + '\n.org $0680\n')
+        echo_code, echo_boundary = (effects / 'vendor_echo_config.asm').read_text().split('\n.org $0450\n', 1)
+        source = replace(source, '.org $0600\n', '.org $0450\n' + echo_boundary + '\n.org $0600\n')
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.
         echo_address = 0x5000
@@ -490,6 +490,8 @@ local_pitch_slide_tick_done:
                                           + '\nvendor_locate_sample:\n' + asset_lookup
                                           + '\nvendor_check_counted_target:\n' + counted_target),
                             'spc', 0x0200)
+        if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
+            raise ValueError('portable vendor code overlaps the uploaded sample directory')
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:
