@@ -60,6 +60,15 @@ python3 scripts/build_sgb_portable.py build-sgb-portable/firmware-ntsc --firmwar
 (cd build-sgb-portable/firmware-ntsc && sha256sum -c SHA256SUMS)
 ```
 
+The `startup-progress-v2` exports were rebuilt twice and compared with
+their full suites. The manifest hashes are
+`a2bba1a05bf2404a1a6bd19ece93f1c11442f569b3b37765667623d31032fa11`
+for NTSC and
+`f70d8f0dc9b2d831cc19c768a6a7ed2ab2deb6d91b9e306693044547f07e7fb2`
+for PAL. The export directory contains the seven images and checksum files.
+The local firmware archives in `startup-progress-v2-assembly-inventory/`
+were extracted and compared against the respective export directories.
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -199,6 +208,13 @@ resident score on both boards. The previous all-open build measured a
 peak of 1 after reset in both checks. A stock build of the same upstream
 revision passed the SGB1 effect check. The three open boot image hashes
 come from the builder and are recorded alongside the core's reports.
+The `startup-progress-v2` NTSC images present 143 and 151 coherent updates
+out of 179 on SGB1 and SGB2 in this build. The all-row witness checks every
+tile row at every interval. ares v147 passes the full viewport and all
+eight button press/release pairs for both images. Its Xvfb teardown required
+forced termination. The same images show 104 and 112 coherent updates in
+Mesen 2.1.1 at its 250-field settle point. The GBB timed host checks the same
+IPL, GB bootstrap and SNES program through one audible SOUND packet per board.
 
 ## Implementation and external validation
 
@@ -3706,13 +3722,15 @@ for NTSC and
 for PAL. All seven files in each `standalone-startup-v1` region folder
 are byte-identical to their full-suite equivalents.
 
-With `startup-progress-v1`, bsnes v115 observes zero segments at host
+With `startup-progress-v2`, bsnes v115 observes zero segments at host
 frame 25 and two at frame 50 for both NTSC boards. PAL advances from zero
 to four in the same interval. Cold and reset produce the same counts, and
 the following complete viewport and A-button checkpoints pass in all four
 runs. The preceding image leaves the strip empty. The card leaves the
 screen after header validation. The final header packet and display handoff
 occur together.
+The progress byte has its own WRAM address beyond the border animation
+state. The attraction and border-bank checks pass on both NTSC boards.
 
 ```sh
 suite=build-sgb-portable/startup-splash-v1
