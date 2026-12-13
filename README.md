@@ -159,11 +159,11 @@ publicly available technical research, independent testing, and independently
 written code and tests. The repository's diagnostic and replacement boot
 firmware is original project code and is not Nintendo boot firmware.
 
-Users must provide their own legally obtained cartridge ROMs and save data;
-experimental desktop SGB firmware playback also requires user-owned SNES-side
-program images; the original SPC IPL is bundled, with an optional external override. Ordinary HLE and bundled replacement startup do
-not require an external boot ROM. No Nintendo software or game content is
-bundled, downloaded, or distributed by this
+Users supply their own legally obtained cartridge ROMs and save data.
+Experimental desktop SGB firmware playback accepts the project's portable
+SNES program images or user-provided firmware. GBB bundles its own SPC IPL
+and both SGB bootstraps and accepts external overrides. No Nintendo software
+or game content is bundled, downloaded, or distributed by this
 project. This notice describes the project's provenance and is not a guarantee
 of legal status in every jurisdiction; users are responsible for complying
 with applicable law.

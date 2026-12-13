@@ -122,14 +122,15 @@ preferences for that process:
 ```
 
 The directory must contain `sgb2.program.rom` (or `sgb1.program.rom` for SGB1).
-The original SPC700 IPL is bundled; an optional exactly 64-byte `spc700.rom`
-overrides it. Supplied invalid overrides fail explicitly. See
+The [portable firmware export](sgb-portable-firmware.md#build-and-load) supplies
+both raw program images. GBB bundles its SPC700 IPL and accepts an optional
+exactly 64-byte `spc700.rom` override. Supplied invalid overrides fail explicitly. See
 [IPL provenance and validation](spc700-ipl-validation.md).
 For `--sgb-model sgb`, supply `sgb1.program.rom` instead. The original GBB
 256-byte SGB/SGB2 bootstrap is bundled. An optional `sgb2.boot.rom` or
 `sgb.boot.rom` in the directory overrides it; malformed overrides fail rather
-than silently falling back. The default experimental model is SGB2. Private files are loaded
-only after this explicit opt-in; missing/invalid images fail without an HLE
+than silently falling back. The default experimental model is SGB2. GBB loads
+program and override files after this explicit opt-in. Missing or invalid images fail without an HLE
 fallback. No proprietary images are downloaded, bundled, or added to releases.
 
 A single `SgbHost` owns GB execution, live input, and combined GB/SNES audio.
