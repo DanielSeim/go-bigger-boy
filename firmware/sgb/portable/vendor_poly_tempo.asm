@@ -97,4 +97,4 @@ vendor_key_with_tempo:
     call vendor_apply_due_tempos
 local_tempo_ready_to_key:
     call vendor_apply_due_echo_setup
-    jmp vendor_key_with_echo_send
+    jmp vendor_key_with_boundary_echo

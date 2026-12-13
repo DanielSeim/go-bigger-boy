@@ -2735,6 +2735,24 @@ terminal note, echo, gain and tempo contracts all pass. The manifest
 SHA-256 is `f30456687c33a58b29957a5ecf7348eda96bd209680dca0cb5a4c3627fdefe6d`.
 The F7 and F6 boundary variants remain exploratory.
 
+In `boundary-echo-v3`, the portable player keeps the pending F5 send
+through the next track-table entry and publishes it after the first KON.
+It also flushes the send when a score completes without another pattern.
+The order check now rejects a send published before KON. GBB observes
+the new mask 162 SPC cycles after KON in the four applicable cases.
+Both originals publish it at +92. The four echo controls also pass the
+bsnes v115 PCM tests. The IPL upload length is unchanged. The two builds
+reproduce the manifest SHA-256
+`63994dff7ec9a715c3ce41a5fa031b5083a42265f0fb7b938e8b1d5e7850451e`.
+
+The original SGB2 traces also show a boundary F6 inhibit at +42 SPC
+cycles and cleared returns at +192/+242 for the executed cases. The
+SGB1 F6 cartridges, including the control, produce only one late KON
+in the bounded GBB run. The F7-only variants on both boards have no
+EDL update without a prior echo-enable command. Those are separate
+observations, and neither isolated variant qualifies echo buffer changes
+on a playing, enabled ring.
+
 The echo-routing code loads through the IPL as a separate block at
 `$5000`. This keeps it clear of the active directory at `$0600`,
 which a cartridge can populate with sources 2–31. Replacing uploaded

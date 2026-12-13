@@ -169,8 +169,11 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '.org $1000\n', '.org $1000\n' +
                          asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
         boundary, handoff = (effects / 'vendor_pattern_boundary.asm').read_text().split('\n.org $1550\n', 1)
-        handoff, completion = handoff.split('\n.org $0E48\n', 1)
+        handoff, completion = handoff.split('\n.org $0E4C\n', 1)
         completion, boundary_controls = completion.split('\n.org $1A28\n', 1)
+        boundary_controls, defer_echo = boundary_controls.split('\n.org $1AE8\n', 1)
+        defer_echo, echo_handoff = defer_echo.split('\n.org $0FE8\n', 1)
+        echo_dispatch, echo_handoff = echo_handoff.split('\n.org $235C\n', 1)
         source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
@@ -204,7 +207,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
-                         '    mov $C0, #$00\n    mov $C1, #$00\n    mov $9B, #$00\n'
+                         '    mov $C0, #$00\n    mov $C1, #$00\n    mov $C3, #$00\n    mov $9B, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
                          '    mov $A3, #$00\n'
                          '    call vendor_reset_pitch_envelopes\n'
@@ -406,8 +409,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n',
                          '    call vendor_score_key_off\n')
         source = source[:score_body_start] + body + source[score_body_end:]
-        source = source.replace('.org $1000\n', '\n.org $0E48\n' + completion + '\n' +
+        source = source.replace('.org $1000\n', '\n.org $0E4C\n' + completion + '\n' +
                                 (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch +
+                                '\n.org $0FE8\n' + echo_dispatch +
                                 '\n.org $1000\n')
         source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
@@ -439,7 +443,7 @@ local_pitch_slide_tick_done:
     jmp vendor_tremolo_pulse
 '''
         duet, count_note = (effects / 'vendor_duet.asm').read_text().split('.org $2998\n', 1)
-        source += '\n.org $1b00\n' + duet
+        source += '\n.org $1AE8\n' + defer_echo + '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
         source += '\n.org $208F\n' + envelope_runtime
@@ -452,7 +456,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $229B\n' + tempo_key
         source += '\n' + gain_queue
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
-        source += '\n.org $2380\n' + '.byte $00\n' * 128
+        source += '\n.org $235C\n' + echo_handoff + '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $248D\n' + pending_controls
         source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()
@@ -477,12 +481,14 @@ local_pitch_slide_tick_done:
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
         extension_end = 0x5700  # Per-voice envelope state begins on the next page.
+        # Retain the previous extension upload length and cold boot timing.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
                                           + (effects / 'vendor_amplifier.asm').read_text()
                                           + '\nvendor_locate_sample:\n' + asset_lookup
-                                          + '\nvendor_check_counted_target:\n' + counted_target), 'spc', 0x0200)
+                                          + '\nvendor_check_counted_target:\n' + counted_target
+                                          + '\n.org $567F\n'), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:

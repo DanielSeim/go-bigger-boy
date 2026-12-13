@@ -78,16 +78,16 @@ vendor_rearm_carried_gate:
     mov a, $40
     jmp vendor_prepare_due_gate
 
-.org $0E48
+.org $0E4C
 vendor_complete_pattern_score:
     ; Only an exchange at an actual pattern end can leave a pending KON.
     call vendor_release
     mov a, $9B
     beq local_score_complete
     mov $A8, #$00             ; The release has already cleared DSP KOF.
-    jmp vendor_duet_key_pending
+    call vendor_duet_key_pending
 local_score_complete:
-    ret
+    jmp vendor_flush_boundary_echo
 
 .org $1A28
 vendor_commit_boundary_tail:
@@ -101,6 +101,44 @@ vendor_commit_boundary_tail:
     call vendor_apply_song_gain
 local_boundary_tempo:
     call vendor_apply_due_tempos
-    ; Publish the departing pattern's sends before its pending queues are
-    ; reset. The next pattern's entries may replace these at its onset.
+    jmp vendor_defer_boundary_echo
+
+.org $1AE8
+vendor_defer_boundary_echo:
+    mov $C1, #$01
+    call vendor_apply_due_echo_send
+    mov $C1, #$00
+    ret
+
+.org $0FE8
+vendor_publish_or_defer_echo:
+    mov a, $C1
+    beq local_publish_boundary_echo
+    mov $C3, #$01             ; Flush after the next pattern publishes KON.
+    ret
+local_publish_boundary_echo:
+    call vendor_request_echo_enable
+    jmp vendor_publish_echo_send
+
+vendor_wait_after_boundary_echo:
+    call vendor_flush_boundary_echo
+    jmp vendor_wait
+
+.org $235C
+vendor_key_with_boundary_echo:
+    mov a, $C3
+    bne local_key_boundary_echo
+    jmp vendor_key_with_echo_send
+local_key_boundary_echo:
+    call vendor_key_with_echo
+    call vendor_flush_boundary_echo
     jmp vendor_apply_due_echo_send
+
+vendor_flush_boundary_echo:
+    mov a, $C3
+    beq local_boundary_echo_done
+    mov $C3, #$00
+    call vendor_request_echo_enable
+    jmp vendor_publish_echo_send
+local_boundary_echo_done:
+    ret

@@ -314,6 +314,8 @@ def verify_boundary_control(events, trace, case):
     if control == 'echo':
         if applies and (not echo_updates or echo_updates[0][1] != 4):
             raise ValueError(f'boundary echo send was lost: {echo_updates}')
+        if applies and not 0 < echo_updates[0][0] <= 4096:
+            raise ValueError(f'boundary echo send did not follow KON: {echo_updates}')
         if not applies and echo_updates:
             raise ValueError(f'clipped or absent echo command changed routing: {echo_updates}')
         return {'echo_updates': echo_updates}

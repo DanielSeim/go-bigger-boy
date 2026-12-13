@@ -46,8 +46,7 @@ local_echo_send_voice:
     mov a, $4E16+x
     mov $39, a
     mov $10, #$00             ; Replace any older echo-return interpolation.
-    call vendor_request_echo_enable
-    call vendor_publish_echo_send
+    call vendor_publish_or_defer_echo
 local_echo_send_next:
     call vendor_next_pattern_voice
     bcs local_echo_send_voice

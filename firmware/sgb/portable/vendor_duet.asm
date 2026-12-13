@@ -277,7 +277,7 @@ poly_single_keyon:
     mov a, $9E
     mov $f3, a
     call vendor_count_note
-    jmp vendor_wait
+    jmp vendor_wait_after_boundary_echo
 
 vendor_echo_mask:
     mov $37, a
