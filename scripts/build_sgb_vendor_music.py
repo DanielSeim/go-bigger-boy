@@ -100,6 +100,8 @@ def build_payload(*, selection_wait=False, portable=False):
         envelope_control, envelope_runtime = envelope.split('.org $208F\n', 1)
         envelope_runtime, envelope_offset = envelope_runtime.split('.org $1600\n', 1)
         source = replace(source, '.org $0800\n', envelope_control + '\n.org $0800\n')
+        source = replace(source, '.org $0800\n',
+                         (effects / 'vendor_vibrato_fade.asm').read_text() + '\n.org $0800\n')
         source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
                          'vendor_instrument:\n    mov a, $49\n'
                          '    call vendor_instrument_available\n    bcs vendor_use_uploaded\n'
@@ -186,7 +188,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    beq vendor_echo_slide\n    cmp a, #$FA\n'
                          '    beq vendor_percussion_base\n    cmp a, #$F1\n'
                          '    beq vendor_pitch_envelope\n    cmp a, #$F2\n'
-                         '    beq vendor_pitch_envelope\n    jmp vendor_bad\n')
+                         '    beq vendor_pitch_envelope\n    cmp a, #$F0\n'
+                         '    beq vendor_vibrato_fade\n    jmp vendor_bad\n')
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',

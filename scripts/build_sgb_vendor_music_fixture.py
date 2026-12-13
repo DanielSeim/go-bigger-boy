@@ -59,6 +59,15 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('vibrato-fade', 'vibrato-fade-zero'):
+        owned = bytearray(bank(echo=False))
+        settings = (0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96)
+        duration = 24 if case == 'vibrato-fade' else 0
+        events = bytes((*settings, 0xE3, 4, 0x30, 0xB0, 0xF0, duration,
+                        56, 127, 0x98, 0x98, 0xE4, 16, 127, 0x99, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('pitch-envelope-to', 'pitch-envelope-from'):
         owned = bytearray(bank(echo=False))
         opcode = 0xF1 if case.endswith('-to') else 0xF2

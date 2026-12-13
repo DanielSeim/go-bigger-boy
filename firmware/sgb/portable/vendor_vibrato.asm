@@ -6,7 +6,7 @@
 vendor_reset_vibrato:
     mov $7D, #$00             ; Depth
     mov $69, #$00             ; Remaining delay
-    ret
+    jmp vendor_reset_vibrato_fade
 vendor_vibrato_on:
     mov a, $49
     mov $7F, a               ; Initial delay
@@ -30,6 +30,7 @@ vendor_vibrato_start:
     mov $63, a
     mov a, $7F
     mov $69, a
+    call vendor_begin_vibrato_fade
     mov $64, #$00             ; Fractional phase
     mov $65, #$00
     ; Approximate one semitone as pitch*15/256 and scale by depth/256.
@@ -75,7 +76,7 @@ vendor_vibrato_done:
     ret
 vendor_vibrato_score_tick:
     mov a, $69
-    beq vendor_vibrato_done
+    beq vendor_vibrato_fade_tick
     dec $69
     ret
 vendor_vibrato_pulse:
@@ -102,6 +103,7 @@ vendor_vibrato_pulse:
     .byte $48,$FF             ; EOR A,#$FF
 vendor_vibrato_up:
     .byte $1c
+    call vendor_vibrato_fade_position
     mov $66, a                ; Unsigned triangular position
     .byte $eb,$68,$cf,$dd
     mov $67, a

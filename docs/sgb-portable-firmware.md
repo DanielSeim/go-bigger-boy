@@ -1045,6 +1045,33 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/poly-vibrato-observations --vibrato
 ```
 
+Single-track scores also accept `F0` with a vibrato fade duration in score
+ticks. Each new pitched note resets the rise in depth. The fade begins
+after the `E3` delay while the pitch phase continues across each timer pulse.
+Duration zero uses full depth immediately after the delay. `E4` makes the
+next note steady. The concurrent renderer still handles `E3` and `E4`.
+
+The two `vibrato-fade` witnesses each play two 56-tick notes with the same
+pitch under `E3` and `F0`, followed by a steady note after `E4`. With a
+24-tick fade, the maximum excursions of the first note in the early, middle
+and late observation windows were 12, 28 and 44 pitch units on SGB1 and 12,
+28 and 40 on SGB2. Both portable images produced 9, 27 and 41. On the second
+note the depth reset again. The zero-duration controls reached full depth
+in the early window on all four images. This uses owned music banks and
+black-box observations from both original programs. The exact pulse phase
+and pitch quantization still differ. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+The preceding firmware rejected all four new cases. GBB passes all four
+using the bundled IPL and both authored boot overlays, plus all eight
+previous vibrato cases, eight polyphony cases and four pitch-envelope cases.
+bsnes plays all four new cases and completes the score.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/modulation-fade-v2 \
+  build-sgb-portable/vibrato-fade-observations --vibrato-fade
+```
+
 An `F9` directly after a single-track pitched note starts a slide after its
 specified delay. The two counts use the score clock. The voice keeps playing
 while each tick moves its pitch toward the destination, which uses the same

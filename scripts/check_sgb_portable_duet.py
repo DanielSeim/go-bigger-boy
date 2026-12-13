@@ -515,6 +515,46 @@ def verify_vibrato(events, trace, *, active):
             'min_pitch': min(pitches), 'max_pitch': max(pitches)}
 
 
+def verify_vibrato_fade(events, trace, *, zero):
+    expected = [(4, {2: 1068}), (4, {2: 1068}), (4, {2: 1132})]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong vibrato fade note onsets: {events}')
+    onsets = [time for time, _, _ in events]
+    if not all(300000 <= b - a <= 313000 for a, b in zip(onsets, onsets[1:])):
+        raise ValueError(f'vibrato fade changed note spacing: {onsets}')
+    low = 0
+    writes = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            if address == 0x22:
+                low = value
+            elif address == 0x23:
+                writes.append((time, low | value << 8))
+    depths = []
+    for onset in onsets[:2]:
+        # A few reference writes near onset update DSP pitch in separate
+        # byte operations. Sample after both parts of the onset settle.
+        ranges = ((30000, 65000), (85000, 120000), (180000, 240000))
+        windows = [[abs(pitch - 1068) for time, pitch in writes if begin <= time - onset < end]
+                   for begin, end in ranges]
+        if any(len(window) < 10 for window in windows):
+            raise ValueError(f'missing periodic pitch updates for note at {onset}')
+        early, middle, late = (max(window) for window in windows)
+        if not 36 <= late <= 46:
+            raise ValueError(f'unexpected full excursion: {late}')
+        if zero and not 36 <= early <= 46:
+            raise ValueError(f'zero duration incorrectly faded in: {early}')
+        if not zero and not 5 <= early < middle < late:
+            raise ValueError(f'vibrato depth did not rise: {early}, {middle}, {late}')
+        depths.append([early, middle, late])
+    if any(time > onsets[-1] for time, _ in writes):
+        raise ValueError('pitch modulation continued after E4')
+    return {'absolute_pitch_excursions': depths}
+
+
 def verify_poly_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: 1068, 3: 1132}), (12, {2: 1199, 3: 1270})]:
@@ -634,6 +674,7 @@ def main():
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
+    selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--long-form', action='store_true', help='check finite scores past eight patterns')
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
@@ -689,6 +730,9 @@ def main():
     elif args.long_form:
         witnesses = [('uploaded-music-long-form.gb', verify_long_form),
                      ('uploaded-music-long-form-invalid.gb', verify_invalid)]
+    elif args.vibrato_fade:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('vibrato-fade', 'vibrato-fade-zero')]
     elif args.vibrato:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('vibrato', 'vibrato-steady',
@@ -756,6 +800,8 @@ def main():
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
+                elif args.vibrato_fade:
+                    report[name].update(verify_vibrato_fade(events, output, zero=cartridge.endswith('-zero.gb')))
                 elif args.vibrato:
                     verifier = verify_poly_vibrato if 'paired' in cartridge else verify_vibrato
                     report[name].update(verifier(
