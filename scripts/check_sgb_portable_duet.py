@@ -1083,9 +1083,9 @@ def main():
     elif args.asset_relocation:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
     elif args.score_range:
-        valid, invalid = SCORE_RANGE_CASES
-        witnesses = [(f'uploaded-music-{valid}.gb', verify_upper_score),
-                     (f'uploaded-music-{invalid}.gb', verify_invalid)]
+        witnesses = [(f'uploaded-music-{case}.gb',
+                      verify_invalid if case.endswith('-invalid') else verify_upper_score)
+                     for case in SCORE_RANGE_CASES]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]

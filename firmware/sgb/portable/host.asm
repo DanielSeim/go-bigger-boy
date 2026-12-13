@@ -138,6 +138,9 @@ vendor_sample_start = $0436   ; Word. Start of the admitted contiguous sample sp
 vendor_new_sample_start = $0438
 vendor_sample_bias = $043A    ; Word. Relocation applied to the documented sample region.
 vendor_score_changed = $043C  ; Word. This list uploads score data.
+vendor_install_phase = $043E ; Zero, program, or extension.
+vendor_install_offset = $043F ; Word. IPL offset in the current driver block.
+vendor_install_slice = $0441
 VENDOR_SAMPLE_LEGACY = $3B00
 VENDOR_SCORE_BASE = $2B00
 VENDOR_SCORE_END = $4B00
@@ -474,6 +477,10 @@ poll_active:
 poll_capture:
     jsr capture_row
 poll_next:
+    lda vendor_install_phase
+    beq poll_next_packet
+    jsr service_vendor_install
+poll_next_packet:
     bra poll
 vblank:
     lda in_vblank
@@ -722,6 +729,9 @@ process_pending_commands:
 check_sound_pending:
     lda sound_transfer_ready
     beq check_attribute_pending
+    lda vendor_install_phase
+    ora vendor_ready_budget
+    bne check_attribute_pending
     jsr upload_sound_transfer
 check_attribute_pending:
     lda attribute_pending

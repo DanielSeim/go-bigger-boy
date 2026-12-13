@@ -10,6 +10,7 @@ boot_audio:
     stz sound_capture_budget
     stz pending_sound
     stz vendor_ready_budget
+    stz vendor_install_phase
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
@@ -95,10 +96,14 @@ receive_sound:
     lda audio_state
     cmp #1
     beq validate_sound_command
+    lda vendor_install_phase
+    bne queue_sound_command
+    lda audio_state
     cmp #2                    ; A known upload may still be starting.
     bne sound_done
     lda vendor_ready_budget    ; An ordinary executable may own the audio ports.
     beq sound_done
+queue_sound_command:
     inc pending_sound
     rts
 validate_sound_command:
@@ -112,11 +117,12 @@ check_effect_b:
     cmp #$80
     beq check_sound_attributes
     cmp #$1A
-    bcs sound_done
+    bcs invalid_sound_command
 check_sound_attributes:
     lda packet+3
     cmp #$C0
     bcc sound_attributes_valid
+invalid_sound_command:
     rts
 sound_attributes_valid:
     lda audio_version
@@ -171,6 +177,7 @@ audio_offline:
     stz audio_state
     stz pending_sound
     stz vendor_ready_budget
+    stz vendor_install_phase
     rts
 
 send_commander_mute:

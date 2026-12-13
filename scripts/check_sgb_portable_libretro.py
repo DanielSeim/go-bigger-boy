@@ -1551,6 +1551,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
                    'asset-extended-invalid', 'asset-relocated-invalid', 'score-upper-bank-invalid',
+                   'score-rapid-bank-invalid',
                    'percussion-invalid', 'pitch-slide-paired-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')

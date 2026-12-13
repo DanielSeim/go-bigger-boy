@@ -1039,8 +1039,7 @@ asset cases and eight polyphony cases pass with the upper score change.
 This witness spaces requests 30 guest frames apart. In the
 earlier 12-frame trial, the first driver installation was still busy
 when the second screen appeared. A captured later list targeted
-`$4AF0` while the admitted prefix still ended at `$3AF8`. Sustained
-rapid transfers need their own transport test and further work.
+`$4AF0` while the admitted prefix still ended at `$3AF8`.
 [SGB score area and physical transfer size](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
 
 ```sh
@@ -1052,6 +1051,42 @@ python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
 
 The NTSC manifest SHA-256 is
 `0e017ea0427ca55019bfd0babe67825f7be7ac7edd55fa483d2015498442e850`.
+
+#### Keeping screen capture active during the first SPC install
+
+In `cooperative-spc-v2`, the first vendor score still uses IPL. Once the
+captured bytes have been sent, the host uploads its own program and
+extension in slices of up to eight acknowledged bytes. It polls the ICD
+between slices. A second screen can fill the capture buffer during the
+install. Its transfer waits for the driver handshake. A `SOUND` request
+can also wait for that handshake. The ordinary executable path still
+uses the original synchronous IPL transport. The host still has one
+completed screen buffer and has yet to be qualified at the documented
+six-frame transfer boundary. [SOU_TRN timing](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
+
+`score-rapid-bank` sends the same three blocks as `score-upper-bank`,
+12 guest frames apart. The older upper-score programs stay silent in GBB
+and bsnes even though the ICD delivers all three packets in GBB. The new
+programs play the expected three notes. The malformed counterpart stays
+silent in both emulators. GBB passes all eight score range cases, up from
+six. The rapid cases use the exact earlier ROM bytes, with SHA-256
+`de3e200675ee5262548d65558f99b78f91dab63a8fade2e574df8b02e4c40b59` and
+`a490d52637257b0f65c9b9cc4f31c09781bd0fceee050f37644d9be796c6d4e8`,
+respectively. The 16 asset and eight polyphony observations in GBB still
+pass. Both boards also pass the ordinary upload, rejected list, second
+upload and reset checks in bsnes v115.
+
+```sh
+suite=build-sgb-portable/cooperative-spc-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-score" --score-range
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-rapid-sgb2" --uploaded-music score-rapid-bank
+```
+
+The NTSC manifest SHA-256 is
+`f384cb78b6d884deeb352262612116b72654d4a667ac26ff4f296103695e5791`.
 
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths

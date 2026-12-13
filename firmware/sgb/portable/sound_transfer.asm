@@ -96,6 +96,9 @@ finish_sound_upload:
     beq finish_ordinary_upload
     jsr finish_vendor_transfer
     bcc lose_sound_driver
+    lda vendor_install_phase
+    bne sound_transfer_done
+vendor_driver_starting:
     ; Bound the post-IPL handshake, including SPC-side asset validation.
     lda #8
     sta vendor_ready_budget

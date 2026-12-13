@@ -344,27 +344,39 @@ invalid_vendor_list:
 finish_vendor_transfer:
     lda audio_version
     cmp #$DB
-    beq send_vendor_descriptor
+    bne begin_vendor_install
+    jmp send_vendor_descriptor
+begin_vendor_install:
     stz APU2
     lda #2
     sta APU3
     jsr start_vendor_block
-    bcs begin_vendor_program
-    rts
-begin_vendor_program:
+    bcc vendor_install_not_started
     ldx #0
+    stx vendor_install_offset
+    inc vendor_install_phase
+vendor_install_not_started:
+    rts
+
+; The screen data is already in SPC RAM. Leave the IPL waiting for its
+; next byte between short slices so the host can read ICD rows and packets.
+service_vendor_install:
+    lda #8
+    sta vendor_install_slice
+    ldx vendor_install_offset
+    lda vendor_install_phase
+    cmp #1
+    bne upload_vendor_extension
 upload_vendor_program:
     lda f:$018000+(vendor_spc-resident_spc),x
-    sta APU1
-    txa
-    sta APU0
-    jsr wait_audio_echo
-    bcs vendor_program_byte_sent
-    rts
-vendor_program_byte_sent:
-    inx
+    jsr send_vendor_program_byte
+    bcc vendor_install_failed
     cpx #vendor_spc_end - vendor_spc
+    beq vendor_program_installed
+    dec vendor_install_slice
     bne upload_vendor_program
+    bra pause_vendor_install
+vendor_program_installed:
     txa
     clc
     adc #2
@@ -376,33 +388,49 @@ vendor_program_byte_sent:
     lda #$50
     sta APU3
     jsr start_vendor_block
-    bcc vendor_extension_failed
+    bcc vendor_install_failed
     ldx #0
+    inc vendor_install_phase
+    bra pause_vendor_install
 upload_vendor_extension:
     lda f:$018000+(vendor_extension-resident_spc),x
-    sta APU1
-    txa
-    sta APU0
-    jsr wait_audio_echo
-    bcc vendor_extension_failed
-    inx
+    jsr send_vendor_program_byte
+    bcc vendor_install_failed
     cpx #vendor_extension_end - vendor_extension
+    beq vendor_extension_installed
+    dec vendor_install_slice
     bne upload_vendor_extension
+pause_vendor_install:
+    stx vendor_install_offset
+    rts
+vendor_extension_installed:
     txa
     clc
     adc #2
     ora #1
     sta sound_upload_token
-    bra send_vendor_descriptor
-vendor_extension_failed:
-    jmp vendor_transfer_failed
+    stz vendor_install_phase
+    jsr send_vendor_descriptor
+    bcc vendor_install_failed
+    jmp vendor_driver_starting
+vendor_install_failed:
+    jmp lose_sound_driver
+send_vendor_program_byte:
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    inx
+    rts
 send_vendor_descriptor:
     lda #$10
     sta APU2
     lda #5
     sta APU3
     jsr start_vendor_block
-    bcc vendor_extension_failed
+    bcs vendor_descriptor_started
+    rts
+vendor_descriptor_started:
     ; A first install supplies default gain at descriptor byte 5. A
     ; replacement of our own resident driver preserves its current fade.
     lda audio_version
