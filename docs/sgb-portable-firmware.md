@@ -347,6 +347,16 @@ the later transpose, credits, border and drawing milestones. The result
 qualifies those exact saved binaries. Later milestones retain their own
 focused qualification results.
 
+The saved `retail-controller-mapping-final` NTSC build has 501 of 502
+passing checks in `retail-controller-mapping-final-ntsc-suite/report.json`.
+The runner picked up a newer menu assertion for the last SGB2 menu case
+while the suite was running. That assertion expects the settings cue,
+added after the image was built. The same image and cartridge pass the
+SGB2 menu case with the checker from `b71d49a`, as recorded in
+`retail-controller-mapping-final-pinned-menu/sgb2-menu.json`. The original
+failed report is retained. Use a fixed checkout of `scripts/` when running
+a long inventory against an earlier build.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
@@ -363,6 +373,18 @@ frame counter in all 18 rows. The Lua sampler counts SNES end-of-frame
 events only. Mesen also emits Game Boy frame events, which may occur
 before the host finishes presenting an image.
 
+Pass `--open-ipl` to load the open SPC700 IPL through Mesen's Lua debugger
+before the first instruction. The harness verifies all 64 bytes and sets the
+SPC program counter from the image's reset vector. Mesen normally starts
+its built-in loader at `$FFC5`, so copying the bytes alone skips the
+replacement's register setup. The report checks that the first instructions
+execute at `$FFC0`, `$FFC2` and `$FFC4`. This works with Mesen 2.1.1's
+existing test runner and leaves the installed emulator untouched. Ordinary
+Mesen startup uses its integrated IPL.
+Both NTSC `paint-detail-v3` images pass startup, the complete viewport,
+button input and release with all three replacement images loaded this way.
+[Mesen memory and state API](https://github.com/SourMesen/Mesen2/blob/2.1.1/UI/Debugger/Documentation/LuaDocumentation.json).
+
 ```sh
 suite=build-sgb-portable/last-row-sentinel-v1
 mesen=/path/to/Mesen
@@ -370,6 +392,7 @@ python3 scripts/build_sgb_portable.py "$suite"
 for model in sgb1 sgb2; do
   python3 scripts/check_sgb_portable_mesen.py "$mesen" "$suite" "$model" "$suite-mesen-$model"
   python3 scripts/check_sgb_portable_mesen.py "$mesen" "$suite" "$model" "$suite-mesen-rows-$model" --all-rows
+  python3 scripts/check_sgb_portable_mesen.py "$mesen" "$suite" "$model" "$suite-mesen-open-$model" --open-ipl
 done
 ```
 

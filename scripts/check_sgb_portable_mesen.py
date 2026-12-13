@@ -66,6 +66,8 @@ def main():
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
     parser.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
+    parser.add_argument('--open-ipl', action='store_true',
+                        help='load the open SPC700 IPL and its reset vector before execution')
     parser.add_argument('--keep-captures', action='store_true',
                         help='retain the sampled images when measuring all rows')
     parser.add_argument('--min-updates', type=int, default=80,
@@ -81,10 +83,19 @@ def main():
     model = int(args.model[-1])
     program = suite / f'{args.model}.program.rom'
     boot = suite / f'{args.model}.boot.rom'
+    ipl = suite / 'spc700.rom'
+    if args.open_ipl:
+        image = ipl.read_bytes()
+        if len(image) != 64 or image[-2:] != b'\xc0\xff':
+            parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     script = Path(__file__).with_suffix('.lua').resolve()
     env = dict(os.environ, GBB_MESEN_WITNESS='all-rows' if args.all_rows else 'viewport')
+    if args.open_ipl:
+        env['GBB_MESEN_OPEN_IPL'] = str(ipl)
+    else:
+        env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if args.all_rows and not args.keep_captures else nullcontext(output))
@@ -109,9 +120,16 @@ def main():
             evidence, passed = verify_counters(Path(captures), model, args.min_updates)
         else:
             evidence, passed = verify_viewport(Path(captures), model)
+        if args.open_ipl:
+            proof = Path(captures) / 'ipl-execution.txt'
+            operations = proof.read_text().splitlines() if proof.is_file() else []
+            expected = [f'{pc:04X} {image[pc - 0xFFC0]:02X}' for pc in (0xFFC0, 0xFFC2, 0xFFC4)]
+            evidence['ipl_execution'] = operations
+            passed = passed and operations == expected
+    images = (mesen, program, boot, cart, script) + ((ipl,) if args.open_ipl else ())
     report = {'model': args.model, 'exit': result.returncode, **evidence,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                         for path in (mesen, program, boot, cart, script)}}
+                         for path in images}}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     if result.returncode or not passed:
         raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')

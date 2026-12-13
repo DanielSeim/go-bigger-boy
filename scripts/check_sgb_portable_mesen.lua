@@ -4,6 +4,33 @@ local allRows = os.getenv("GBB_MESEN_WITNESS") == "all-rows"
 local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] = "released"}
 local finalFrame = allRows and 459 or 260
 local outputDirectory = assert(os.getenv("GBB_MESEN_CAPTURE"))
+local iplPath = os.getenv("GBB_MESEN_OPEN_IPL")
+
+if iplPath then
+    local file = assert(io.open(iplPath, "rb"))
+    local image = file:read("*a")
+    file:close()
+    assert(#image == 64)
+    local reset = image:byte(63) | (image:byte(64) << 8)
+    for offset = 0, 63 do
+        emu.write(offset, image:byte(offset + 1), emu.memType.spcRom)
+        assert(emu.read(offset, emu.memType.spcRom) == image:byte(offset + 1))
+    end
+    -- Mesen starts its built-in IPL at FFC5. A replacement must start
+    -- at its own vector, including any code preceding that address.
+    emu.setState({["spc.pc"] = reset})
+    assert(emu.getState()["spc.pc"] == reset)
+    local instructions = {}
+    emu.addMemoryCallback(function(address, value)
+        if #instructions == 3 then return end
+        instructions[#instructions + 1] = string.format("%04X %02X", address, value)
+        if #instructions == 3 then
+            local proof = assert(io.open(outputDirectory .. "/ipl-execution.txt", "w"))
+            proof:write(table.concat(instructions, "\n"), "\n")
+            proof:close()
+        end
+    end, emu.callbackType.exec, 0xFFC0, 0xFFFF, emu.cpuType.spc, emu.memType.spcMemory)
+end
 
 local function saveFrame(label)
     local size = emu.getScreenSize()
