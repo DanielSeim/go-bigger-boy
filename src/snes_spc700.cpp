@@ -125,7 +125,7 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
         } else if (instruction_cycle_ == 3) {
             switch (opcode_) {
             case 0xF5: case 0xF6: case 0xB5: case 0xB6: case 0x95:
-            case 0x96: case 0x75: case 0x15: case 0x16:
+            case 0x96: case 0x75: case 0x15: case 0x16: case 0x56:
             case 0xD5: case 0xD6: case 0x1F:
             case 0x2E:
             case 0xBA: case 0x7A: case 0x9A: idle_cycle(); break;
@@ -697,6 +697,16 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
                cycles = 2; break; // EOR A,#imm
     case 0x44: registers_.a ^= read_direct(fetch()); set_nz8(registers_.a);
                cycles = 3; break; // EOR A,dp
+    case 0x56: { // EOR A,!abs+Y
+        const auto low = fetch();
+        const auto high = fetch();
+        const auto address = static_cast<std::uint16_t>(
+            (low | (static_cast<unsigned>(high) << 8)) + registers_.y);
+        registers_.a ^= read_memory(address);
+        set_nz8(registers_.a);
+        cycles = 5;
+        break;
+    }
     case 0x1C: { // ASL A
         const auto value = registers_.a;
         registers_.psw = static_cast<std::uint8_t>(

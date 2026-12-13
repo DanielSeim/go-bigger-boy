@@ -2236,6 +2236,44 @@ void test_eor_a_direct() {
           "EOR A,dp XORs memory and updates N/Z");
 }
 
+void test_eor_a_absolute_indexed_y() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0xCD, 1,           // MOV X,#1
+        0x8D, 5,           // MOV Y,#5
+        0xE8, 0x80,        // MOV A,#$80
+        0x80,              // SETC
+        0x56, 0xFE, 0x20, // EOR A,$20FE+Y
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x20FF, 0xFF);
+    bus.spc_write(0x2103, 0x80);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned index = 0; index < 4; ++index)
+        check(cpu.step().supported, "indexed EOR fixture setup");
+
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::vector<Access> accessed;
+    accessed.reserve(5);
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t clock, char kind,
+                                 std::uint16_t address, std::uint8_t value) noexcept {
+        if (kind != 'T')
+            static_cast<std::vector<Access>*>(context)->emplace_back(clock, kind, address, value);
+    }, &accessed);
+    const auto start = cpu.cycles();
+    const auto result = cpu.step();
+    const std::vector<Access> expected{
+        {start + 1, 'R', 0xFFC7, 0x56}, {start + 2, 'R', 0xFFC8, 0xFE},
+        {start + 3, 'R', 0xFFC9, 0x20}, {start + 4, 'I', 0, 0},
+        {start + 5, 'R', 0x2103, 0x80},
+    };
+    check(result.supported && result.cycles == 5 && accessed == expected &&
+              cpu.registers().a == 0 && cpu.registers().psw == 3 &&
+              bus.spc_read(0x2103) == 0x80,
+          "EOR A,!abs+Y crosses the page, reads on cycle five and preserves carry");
+}
+
 void test_lsr_a() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2455,6 +2493,7 @@ int main() {
     test_load_a_indirect_x();
     test_compare_direct_to_direct();
     test_eor_a_direct();
+    test_eor_a_absolute_indexed_y();
     test_lsr_a();
     test_ror_direct();
     test_ror_direct_indexed_x();

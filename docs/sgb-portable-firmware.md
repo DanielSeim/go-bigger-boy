@@ -3895,6 +3895,14 @@ bounded 65C816 host, which now has a native instruction test. With that
 instruction present, its enhanced boot and PCM witness passed on both
 models with the open IPL.
 
+A separate header-only probe varies byte `$0143` between `00`, `80` and
+`C0` on the same monochrome cartridge program, with and without the
+SGB flag. Both original and both replacement programs display the
+fixture and forward the A-button input in every variant in bsnes v115.
+This tests header admission using code that runs on a monochrome Game
+Boy. Actual CGB software still requires the hardware features it uses.
+The portable programs retain the same header policy.
+
 The `cartridge-error-screen-v1` witness checks every glyph against the
 expected text on the red screen. The previous firmware draws just the
 backdrop. Both new images pass the two rejected and two valid header
@@ -4695,12 +4703,30 @@ cases through the 11.5-million-instruction bound. GBB previously stopped
 this probe at the missing `ROR dp+X` opcode. Its five-clock implementation
 now wraps the index within the selected direct page, idles between
 operand fetch and data read, and writes the result in cycle five. The
-half-clock contract checks each bus access. The original SGB2 traces
-still fault after the modified command at a different unsupported
-instruction, leaving that board's behavior unresolved. The portable score
-parser keeps its existing bounds.
+half-clock contract checks each bus access. The first GBB follow-up on
+the original SGB2 program stopped at the unsupported `EOR A,!abs+Y`
+instruction. This instruction now uses the 16-bit indexed address and
+reads the operand in cycle five. Its contract checks a page crossing and
+the preserved carry. The SGB2 `FC` probe then reaches the instruction
+bound and reports the initial paired key-on only, agreeing with Mesen.
 [SPC700 instruction set](https://snes.nesdev.org/wiki/SPC-700_instruction_set) ·
-[Indexed ROR bus test corpus](https://github.com/SingleStepTests/spc700/blob/main/v1/7b.json).
+[Indexed ROR bus test corpus](https://github.com/SingleStepTests/spc700/blob/main/v1/7b.json) ·
+[Indexed EOR bus test corpus](https://github.com/SingleStepTests/spc700/blob/main/v1/56.json).
+
+Mesen 2.1.1 runs the same four cartridges through field 840 with both
+privately supplied original programs. After their startup notes, both
+controls produce eight key-ons including the second requested score.
+Each of the six modified runs produces only the initial paired key-on.
+This also rules out a mute confined to the modified voice while the other
+voice continues playing the control's notes. The experiment leaves
+undefined late commands outside the portable score parser.
+
+| Owned test cartridge | SHA-256 |
+| --- | --- |
+| Control | `6366613bd3e5f53dd52a996e5e08bcf3915b33782a0878daedf345b7dc00ae3e` |
+| `FB 00 FF` | `880fb7bb1bf4fd985fd542512cb9f27e45a905e26ca4f6f83546b49ee1486343` |
+| `FC` | `cbbd46ddd367f88c152a2ce4a16ef0cee53f24b01f8ad7ea9d9ad253b44d7a50` |
+| `FD 9C FE` | `d5694ba4469330f6c3edf05f03af7bf772b86a6f4105595fcd0a197dbcd1308b` |
 
 Four native contracts pass for the SGB host, SPC700, APU scheduler and
 replacement IPL. The SPC700 and APU scheduler contracts also pass in
