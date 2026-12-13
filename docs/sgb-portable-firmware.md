@@ -1049,7 +1049,7 @@ Single-track scores also accept `F0` with a vibrato fade duration in score
 ticks. Each new pitched note resets the rise in depth. The fade begins
 after the `E3` delay while the pitch phase continues across each timer pulse.
 Duration zero uses full depth immediately after the delay. `E4` makes the
-next note steady. The concurrent renderer still handles `E3` and `E4`.
+next note steady.
 
 The two `vibrato-fade` witnesses each play two 56-tick notes with the same
 pitch under `E3` and `F0`, followed by a steady note after `E4`. With a
@@ -1066,9 +1066,21 @@ using the bundled IPL and both authored boot overlays, plus all eight
 previous vibrato cases, eight polyphony cases and four pitch-envelope cases.
 bsnes plays all four new cases and completes the score.
 
+A paired witness uses `F0 24` on voice 2 and `F0 00` on voice 3. Each voice
+keeps its own programmed fade during lookahead. When a note begins it
+latches the duration and countdown for the sounding voice. An upcoming
+`E4` cannot cancel the current note's fade. Both original programs and the
+portable images restart the rise on the second note and stop modulation
+after the third key-on. For the first portable note the early, middle and
+late maxima on voice 2 are 9, 27 and 41 pitch units. The original programs
+produce 12, 24 and 40. Voice 3 reaches 41–48 units through all three windows.
+The before/after GBB result is 4/6 to 6/6 across the solo and paired cases.
+The unchanged eight-voice timing and existing vibrato checks pass 8/8 each.
+Both bsnes profiles play the paired score through completion.
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/modulation-fade-v2 \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-fade-v2 \
   build-sgb-portable/vibrato-fade-observations --vibrato-fade
 ```
 

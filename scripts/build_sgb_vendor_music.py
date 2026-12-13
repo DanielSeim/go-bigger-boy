@@ -100,8 +100,9 @@ def build_payload(*, selection_wait=False, portable=False):
         envelope_control, envelope_runtime = envelope.split('.org $208F\n', 1)
         envelope_runtime, envelope_offset = envelope_runtime.split('.org $1600\n', 1)
         source = replace(source, '.org $0800\n', envelope_control + '\n.org $0800\n')
-        source = replace(source, '.org $0800\n',
-                         (effects / 'vendor_vibrato_fade.asm').read_text() + '\n.org $0800\n')
+        fade = (effects / 'vendor_vibrato_fade.asm').read_text()
+        fade_solo, fade_live = fade.split('.org $2984\n', 1)
+        source = replace(source, '.org $0800\n', fade_solo + '\n.org $0800\n')
         source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
                          'vendor_instrument:\n    mov a, $49\n'
                          '    call vendor_instrument_available\n    bcs vendor_use_uploaded\n'
@@ -377,6 +378,7 @@ local_pitch_slide_tick_done:
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
+        source += '\n.org $2984\n' + fade_live
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):

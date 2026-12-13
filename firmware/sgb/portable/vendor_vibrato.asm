@@ -6,7 +6,9 @@
 vendor_reset_vibrato:
     mov $7D, #$00             ; Depth
     mov $69, #$00             ; Remaining delay
-    jmp vendor_reset_vibrato_fade
+    mov a, #$00
+    .byte $c5,$f8,$05,$c5,$f9,$05
+    ret
 vendor_vibrato_on:
     mov a, $49
     mov $7F, a               ; Initial delay

@@ -1,20 +1,16 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; The last eight bytes after the envelope records hold solo modulation state.
+; Each voice retains its configured duration even while its vibrato is off.
+; A sounding note latches a separate duration and countdown.
 .org $07A0
 vendor_vibrato_fade:
-    mov a, $96
-    bne vendor_bad
+    mov x, $9A
     mov a, $49
-    .byte $c5,$f8,$05         ; MOV !$05F8,A: requested fade duration
+    .byte $d5,$84,$05         ; MOV !$0584+X,A: configured fade duration
     jmp vendor_track
-vendor_reset_vibrato_fade:
-    mov a, #$00
-    .byte $c5,$f8,$05
-    .byte $c5,$f9,$05         ; Remaining fade ticks
-    ret
 vendor_begin_vibrato_fade:
-    mov a, $05F8
-    .byte $c5,$f9,$05
+    mov x, $9A
+    mov a, $0584+x
+    .byte $c5,$f8,$05,$c5,$f9,$05
     ret
 vendor_vibrato_fade_tick:
     mov a, $05F9
@@ -35,4 +31,16 @@ vendor_vibrato_fade_position:
     ret
 local_fade_full_depth:
     mov a, $66
+    ret
+
+.org $2984
+vendor_save_live_vibrato_fade:
+    mov a, $05F9
+    .byte $d5,$87,$05
+    ret
+vendor_load_live_vibrato_fade:
+    mov a, $0586+x
+    .byte $c5,$f8,$05
+    mov a, $0587+x
+    .byte $c5,$f9,$05
     ret

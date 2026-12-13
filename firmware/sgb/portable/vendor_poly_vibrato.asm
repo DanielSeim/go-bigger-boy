@@ -48,6 +48,9 @@ vendor_latch_vibrato_note:
     .byte $d5,$4a,$05
     mov a, $69
     .byte $d5,$4b,$05
+    mov a, $05F8
+    .byte $d5,$86,$05
+    call vendor_save_live_vibrato_fade
     jmp vendor_save_vibrato_phase
 vendor_poly_vibrato_now:
     call vendor_rewind_voices
@@ -62,11 +65,13 @@ vendor_poly_vibrato_voice:
     mov $7E, a
     mov a, $054B+x
     mov $69, a
+    call vendor_load_live_vibrato_fade
     mov a, $5A
     beq vendor_poly_vibrato_phase
     call vendor_vibrato_score_tick
     mov a, $69
     .byte $d5,$4b,$05
+    call vendor_save_live_vibrato_fade
 vendor_poly_vibrato_phase:
     mov a, $0543+x
     mov $62, a

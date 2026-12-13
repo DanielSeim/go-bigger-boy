@@ -555,6 +555,41 @@ def verify_vibrato_fade(events, trace, *, zero):
     return {'absolute_pitch_excursions': depths}
 
 
+def verify_poly_vibrato_fade(events, trace):
+    expected = ({2: 1068, 3: 1132}, {2: 1068, 3: 1132}, {2: 1132, 3: 1200})
+    if len(events) != 3 or any(mask != 12 or pitches.keys() != reference.keys() or
+                               any(abs(pitches[voice] - pitch) > 1 for voice, pitch in reference.items())
+                               for (_, mask, pitches), reference in zip(events, expected)):
+        raise ValueError(f'wrong paired vibrato-fade onsets: {events}')
+    onsets = [time for time, _, _ in events]
+    if not all(300000 <= b - a <= 320000 for a, b in zip(onsets, onsets[1:])):
+        raise ValueError(f'wrong paired note durations: {onsets}')
+    low = [0, 0]
+    offsets = [[], []]
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            if address in (0x22, 0x32):
+                low[(address - 0x22) // 16] = value
+            elif address in (0x23, 0x33):
+                voice = (address - 0x23) // 16
+                offsets[voice].append((time, abs((low[voice] | value << 8) - expected[0][voice + 2])))
+    results = []
+    for onset in onsets[:2]:
+        windows = [[max((shift for time, shift in writes if begin <= time - onset < end), default=0)
+                    for begin, end in ((33000, 68000), (85000, 120000), (180000, 240000))]
+                   for writes in offsets]
+        early, middle, late = windows[0]
+        if not 5 <= early < middle < late or not 34 <= late <= 48 or not all(34 <= depth <= 50 for depth in windows[1]):
+            raise ValueError(f'concurrent vibrato fades interfered: {windows}')
+        results.append(windows)
+    if any(time > onsets[-1] for writes in offsets for time, _ in writes):
+        raise ValueError('paired vibrato continued after E4')
+    return {'paired_absolute_pitch_excursions': results}
+
+
 def verify_tremolo(events, trace):
     expected = [(4, {2: pitch}) for pitch in (1068, 1068, 1132)]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -774,7 +809,7 @@ def main():
         witnesses = [('uploaded-music-tremolo.gb', verify_invalid)]
     elif args.vibrato_fade:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('vibrato-fade', 'vibrato-fade-zero')]
+                     for case in ('vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired')]
     elif args.vibrato:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('vibrato', 'vibrato-steady',
@@ -845,7 +880,10 @@ def main():
                 elif args.tremolo:
                     report[name].update(verify_tremolo(events, output))
                 elif args.vibrato_fade:
-                    report[name].update(verify_vibrato_fade(events, output, zero=cartridge.endswith('-zero.gb')))
+                    if cartridge.endswith('-paired.gb'):
+                        report[name].update(verify_poly_vibrato_fade(events, output))
+                    else:
+                        report[name].update(verify_vibrato_fade(events, output, zero=cartridge.endswith('-zero.gb')))
                 elif args.vibrato:
                     verifier = verify_poly_vibrato if 'paired' in cartridge else verify_vibrato
                     report[name].update(verifier(
