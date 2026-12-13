@@ -166,7 +166,8 @@ def build_payload(*, selection_wait=False, portable=False):
         asset_lookup, asset_tail = asset_lookup.split('vendor_is_uploaded_instrument:\n', 1)
         source = replace(source, '.org $1000\n', '.org $1000\n' +
                          asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
-        source = replace(source, '.org $1200\n', '.org $1240\n')
+        boundary = (effects / 'vendor_pattern_boundary.asm').read_text()
+        source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
         for channel in ('a', 'b'):

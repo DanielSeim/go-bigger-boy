@@ -117,6 +117,7 @@ poly_clock_modulate:
     bra poly_clock_pulse
 
 poly_clock_end_pattern:
+    call vendor_execute_boundary_prefix
     mov $f2, #$5c
     mov a, $8F
     mov $f3, a

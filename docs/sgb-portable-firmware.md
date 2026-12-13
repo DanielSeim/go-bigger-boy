@@ -172,6 +172,13 @@ validates the full input inventory, selects a disjoint share of its cases,
 and records the firmware manifest hash, core hash and shard number.
 Qualification requires complete coverage with the same hashes.
 
+The `sample-order-v2` bsnes v115 run passed 361 of 362 cases. Its
+SGB1 effect sweep reached the 600-second runner limit and passed on a
+dedicated rerun with the same firmware, cartridge and core hashes.
+The later `full-samples-v1` images cold boot in ares v147 using their
+own 256-byte boot trailers. Both pass the pixel-exact viewport and
+eight button press and release checks.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
@@ -2549,9 +2556,47 @@ program/boot/IPL inputs and timed options as the fade comparison.
 The paired renderer accepts tempo and song volume changes when their events
 come due. Echo routing, return levels, fades, write inhibition, buffer
 changes and the shared percussion base also support due events.
-Clipped-peer envelope lifecycle and ordering against a
-same-tick pattern end remain open in the
-[native scheduler research](sgb-native-score-order.md).
+The portable sequencer now processes ready voices in numerical order
+through the first ready terminator. It commits the ending voice's saved
+settings and any preceding ready note or rest. When the following
+pattern begins with another note on the same voice, that note replaces the
+prepared pitch before KON. Events after the terminator remain clipped.
+The separate [native scheduler research](sgb-native-score-order.md)
+describes the timing and envelope observations behind this behavior.
+
+The six owned `pattern-*` cartridges exercise either ending voice, a
+same-tick note or rest, and explicit or inherited duration for the next
+note. Both original programs write pitches 1700 then 1200 before one
+KON when voice 2's ready note precedes the end. The corresponding
+portable pitches are 1695 and 1199. The rest case and the case where
+voice 2 itself ends have only the new pitch write. Controls on the
+ending voice carry to later patterns. Controls on a ready peer whose
+number follows the ending voice stay clipped. Inherited duration gives
+an approximately half-length continuation interval.
+The portable programs pass 12 cases in the GBB register trace and 12
+PCM cases in bsnes v115. The prior GBB traces fail all 12 on inherited
+controls or the absent pitch write. Both private originals were measured
+on the same six cartridge hashes. Two builds reproduce the
+`poly-boundary-v6` manifest SHA-256
+`925cc102ce28d772ef89b7a148616c5b1f70df0585d1b178cc2ef9b39934b8de`.
+The handler uses space before the pitch helpers, keeping the IPL upload
+size unchanged. The paired score still passes five of six timing checks.
+Its SGB2 first onset interval is 48,040 SPC cycles, the same as the prior
+images and 40 cycles above the existing bound.
+
+This boundary is qualified for a following note that immediately replaces
+the preceding setup. Pending notes across inactive and rest patterns,
+terminal pending KON, and exact mix values at these edges remain separate
+from this implementation.
+
+```sh
+suite=build-sgb-portable/poly-boundary-v6
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pattern-boundary
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-pattern" --uploaded-music pattern-end-3-note
+```
 
 The paired `F5` witness changes the send mask from `0C` to `08` and
 the stereo returns from `10/18` to `18/E0` on the second note. Both
@@ -3433,15 +3478,17 @@ checks on both boards. Libretro shard 2/32 passes 9 of 9 selected
 checks. The attempted unsharded run was interrupted before producing
 a complete result.
 
-Separate private SGB2 bsnes smoke tests reached the stage map in
-Kirby's Dream Land 2 and the opening story in Wario Land II, with the
-cartridge borders visible and audible PCM in each sampled interval.
+Private bsnes smoke tests with the `sample-order-v2` images cover
+Kirby's Dream Land 2, Wario Land II and Donkey Kong v1.1 on both boards.
 The controlled sequence settles for 850 frames, presses Start for
 four frames, releases for 80, presses A for four and advances 130.
-The original program and portable images reach those landmarks with
-different animation/color frames and different PCM peaks. These samples
-qualify progression through those checkpoints. Exact color, audio and
-frame timing need separate comparisons around matched game events.
+Every final sample has audible PCM and the top and bottom border rows
+match the original program in all 18,288 compared pixels. The viewport
+differs with animation phase. Donkey Kong reaches file select on the
+replacement while the original is still at its title screen after the
+same time-based input. These runs establish basic operation and border
+agreement. Waveform and frame-timing comparisons require checkpoints
+aligned to each title's events.
 
 ### SGB2 link connector
 

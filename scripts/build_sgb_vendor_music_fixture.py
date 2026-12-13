@@ -6,6 +6,7 @@ import hashlib
 import struct
 from pathlib import Path
 from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_score_reverse_fixture import CASES as BOUNDARY_CASES, build as build_boundary
 
 
 def bank(*, fault=None, echo=True):
@@ -111,6 +112,8 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case.startswith('pattern-') and case[8:] in BOUNDARY_CASES:
+        return build_boundary(127, case[8:])
     if case in PHRASE_BRANCH_CASES:
         words = {
             'branch-non-root': (0x2B40, 0x2B50, 2, 0x2B12, 0x2B60, 0),

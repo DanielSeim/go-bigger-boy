@@ -13,7 +13,7 @@ from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
-    LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
+    BOUNDARY_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -157,6 +157,45 @@ def verify_full_sample_storage(path):
     if ram[0x5DB0:0xFF00] != expected:
         raise ValueError('complete packed BRR span differs from the uploaded bytes')
     return {'relocated_sample_bytes': len(expected), 'original_sample_range': list(region[:2])}
+
+
+def verify_pattern_boundary(events, trace, case):
+    tones = (1068, 1132, 1199, 1270, 1346, 1426, 2016, 2136)
+    masks = (12, 12, 4, 4, 8, 8, 12, 12)
+    expected = [(mask, {v: pitch for v in (2, 3) if mask & (1 << v)})
+                for mask, pitch in zip(masks, tones)]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong physical key-ons at pattern transitions: {events}')
+    registers, boundary_pitches, levels = {}, [], []
+    start, stop = events[1][0], events[2][0]
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            registers[address] = value
+            if address == 0x23 and start < int(row['spc_cycle']) < stop:
+                boundary_pitches.append(registers[0x22] | value << 8)
+            if address == 0x4C and value & 12:
+                levels.append({voice: [registers[voice * 16], registers[voice * 16 + 1]]
+                               for voice in (2, 3) if value & (1 << voice)})
+    reverse = not case.startswith('end-2-')
+    expected_pitches = [1695, 1199] if reverse and case.endswith('-note') else [1199]
+    if boundary_pitches != expected_pitches:
+        raise ValueError(f'wrong voice 2 setup before the next KON: {boundary_pitches}')
+    for level in levels[2:]:
+        for voice, gains in level.items():
+            quieter = voice == 2 or reverse
+            previous = levels[0][voice]
+            if (quieter and not all(0 < gain < initial for gain, initial in zip(gains, previous))
+                    or not quieter and gains != previous):
+                raise ValueError(f'wrong inherited voice {voice} volume after first track end: {levels}')
+    continuation = events[3][0] - events[2][0]
+    low, high = (34000, 54000) if case.startswith('inherit-') else (74000, 100000)
+    if not low <= continuation <= high:
+        raise ValueError(f'wrong duration after transition: {continuation} clocks')
+    return {'unkeyed_pitch_writes': boundary_pitches[:-1], 'continuation_clocks': continuation,
+            'voice_volumes': levels}
 
 
 def verify_pitch_controls(events, case):
@@ -1094,6 +1133,7 @@ def main():
     selection.add_argument('--directory', action='store_true', help='check high score IDs')
     selection.add_argument('--voices', action='store_true', help='verify all eight isolated DSP voices')
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
+    selection.add_argument('--pattern-boundary', action='store_true', help='verify simultaneous note and track end ordering')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--live-tempo', action='store_true', help='cancel a running tempo fade')
@@ -1138,6 +1178,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
     elif args.asset_stream:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_STREAM_CASES]
+    elif args.pattern_boundary:
+        witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
                       verify_invalid if case.endswith('-invalid') else verify_upper_score)
@@ -1272,7 +1314,10 @@ def main():
             report[name] = {'keyons': events, 'sha256': {
                 path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (rom, program)}}
             try:
-                if args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
+                if args.pattern_boundary:
+                    case = rom.stem.removeprefix('uploaded-music-pattern-')
+                    report[name].update(verify_pattern_boundary(events, output, case))
+                elif args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
