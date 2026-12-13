@@ -196,7 +196,6 @@ paint_mixed_waiting = $05D2    ; At least one tile could not obtain a slot.
 paint_mixed_scan = $05D3       ; Word. Cursor revisiting deferred colors.
 paint_mixed_free = $05D1       ; First available character, $FF if full.
 paint_scan_budget = $05D5      ; Candidate cells remaining in this field.
-startup_progress = $05D6      ; Number of validated header chunks drawn.
 VENDOR_MAX_REGIONS = 16
 VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE

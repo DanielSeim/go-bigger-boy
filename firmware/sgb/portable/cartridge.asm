@@ -2,6 +2,9 @@
 .segment "CODE"
 
 STARTUP_PROGRESS_MAP = STARTUP_MAP + 15 * 32 + 13
+startup_progress = $05D8      ; Number of validated header chunks drawn.
+.assert border_pattern < startup_progress, error, "startup progress overlaps border state"
+.assert startup_progress < LEGACY_PACKET, error, "startup progress overlaps packet storage"
 
 prepare_cartridge_startup:
     ldx #STARTUP_MAP

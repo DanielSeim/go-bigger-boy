@@ -5,7 +5,6 @@
 
 attract_column = $05D6         ; Column of the moving border marks, $FF if hidden.
 border_pattern = $05D7         ; Offset of the selected frame's tile data.
-.assert border_pattern < LEGACY_PACKET, error, "border state overlaps packet storage"
 
 .if REGION = 2
 ATTRACTION_IDLE_FRAMES = 7 * 60 * 50
