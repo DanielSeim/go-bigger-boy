@@ -59,6 +59,22 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('inherit-solo', 'inherit-paired'):
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0xF0] = bytes(144)
+        struct.pack_into('<3H', owned, 0x10, 0x2B20, 0x2B30, 0)
+        struct.pack_into('<H', owned, 0x34, 0x2BC0)
+        if case == 'inherit-paired':
+            struct.pack_into('<H', owned, 0x26, 0x2B90)
+            struct.pack_into('<H', owned, 0x36, 0x2BE0)
+        for offset, events in (
+                (0x60, (0xE0, 2, 0xE1, 0x80, 0xE5, 160, 0xED, 127,
+                        0xE7, 96, 16, 0x7F, 0x98, 0)),
+                (0x90, (0xE0, 2, 0xE1, 0x54, 0xED, 100, 24, 0x6F, 0x99, 0)),
+                (0xC0, (0xA0, 0x9F, 0)), (0xE0, (0x9E, 0x9F, 0))):
+            owned[offset:offset + len(events)] = bytes(events)
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case.startswith('mix-slide-'):
         owned = bytearray(bank(echo=False))
         owned[0x60:0x90] = bytes(48)

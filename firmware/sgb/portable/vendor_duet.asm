@@ -42,6 +42,8 @@ vendor_validate_events:
     call vendor_track
     bra vendor_validate_events
 vendor_valid_voice:
+    mov x, $9A
+    call vendor_remember_voice_settings
     call vendor_next_pattern_voice
     bcs vendor_validate_voice
     jmp vendor_finish_poly_pattern
@@ -154,6 +156,7 @@ vendor_prepare_due_voice:
     beq vendor_prepare_due_next
     call vendor_load_voice
     mov x, $9A
+    call vendor_remember_voice_settings
     mov a, $2702+x
     beq vendor_prepare_due_pitch
     mov a, $9D
@@ -352,14 +355,7 @@ vendor_prepare_voice:
     mov $20, a
     mov a, $2681+x
     mov $21, a
-    mov $30, #$00
-    mov $31, #$7F
-    mov $33, #$0A
-    mov $B7, #$00
-    mov $34, #$7F
-    mov $36, #$02
-    mov $97, #$00
-    mov $9C, #$00
+    call vendor_restore_voice_settings
     mov $98, #$00
     mov $90, #$00
     call vendor_track

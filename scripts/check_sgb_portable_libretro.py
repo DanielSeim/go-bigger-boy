@@ -388,6 +388,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'pan-phase', 'pan-phase-paired',
                                                           'mix-slide-pan', 'mix-slide-voice',
                                                           'mix-slide-global', 'mix-slide-pan-zero',
+                                                          'inherit-solo', 'inherit-paired',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')

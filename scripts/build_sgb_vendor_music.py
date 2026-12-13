@@ -116,7 +116,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_call_return:\n    mov a, $90\n    beq vendor_pattern_done\n',
                          'vendor_call_return:\n    mov a, $90\n    bne vendor_resume_call\n'
                          '    mov a, $96\n    bne vendor_duet_track_end\n'
-                         '    jmp vendor_pattern_done\nvendor_resume_call:\n')
+                         '    jmp vendor_end_solo_pattern\nvendor_resume_call:\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
@@ -130,12 +130,17 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $20\n    mov $B5, a\n'
                          '    mov a, $21\n    mov $B6, a\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
+        source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
+                         '    mov $B4, #$00\n    call vendor_reset_voice_settings\nvendor_phrase:\n')
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
-            '    mov $AF, #$00\n    mov $B7, #$00\n' + source[table_end:]
+            '    mov $AF, #$00\n' + source[table_end:]
+        source = replace(source, '    mov $21, a\n    mov $30, #$00\nvendor_track:\n',
+                         '    mov $21, a\n    mov x, $9A\n    call vendor_restore_voice_settings\n'
+                         'vendor_track:\n')
         source = replace(source, '    beq vendor_track_volume\n    cmp a, #$ef\n',
                          '    beq vendor_track_volume\n'
                          '    cmp a, #$EA\n    beq vendor_channel_transpose\n'
@@ -233,7 +238,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = source[:score_body_start] + body + source[score_body_end:]
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
-        source = source.replace('.org $1700\n', phrase_repeat + '\n' + pan_phase + '\n.org $1700\n')
+        inheritance = (effects / 'vendor_inherit.asm').read_text()
+        source = source.replace('.org $1700\n',
+                                '\n'.join((phrase_repeat, pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length

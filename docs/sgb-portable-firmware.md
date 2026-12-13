@@ -959,6 +959,28 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/poly-tie-observations --poly-tie
 ```
 
+Pattern changes can inherit each voice's duration, articulation, pan,
+polarity, level, instrument, transposition and fine tune. A fresh song
+initializes all eight records. During playback the scheduler saves the
+voice settings when the event becomes due, so a peer's prefetched
+event cannot apply those settings merely because the pattern ended.
+
+The owned solo and paired witnesses begin their second pattern with
+bare notes. Both original boards keep the opposing pan positions and
+independent durations. The paired key-on masks are `0C,0C,04,08`. GBB
+reproduces those masks and the inherited per-voice levels, with the
+paired voice-only onsets separated by about 43,000 SPC cycles instead
+of the original's 45,500. Both prior images rejected the solo and paired
+scores before the first note. GBB and bsnes pass both new witnesses on
+both revisions. Trailing shared controls and state introduced only in
+a clipped track's silent validation still have separate coverage needs.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-inherit-qualified \
+  build-sgb-portable/inheritance-observations --inherit
+```
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/multi-track-suite \

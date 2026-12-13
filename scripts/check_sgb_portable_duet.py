@@ -217,6 +217,38 @@ def verify_mix_slide(events, trace, *, case):
             'last_change_offset': changes[-1][0], 'changed_writes': len(changes)}
 
 
+def verify_inherit(events, trace, *, paired):
+    notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
+    if paired:
+        notes = [(12, {2: 1068, 3: 1132}), (12, {2: 1700, 3: 1512}),
+                 (4, {2: 1604}), (8, {3: 1604})]
+    if len(events) != len(notes) or any(
+            mask != target_mask or voices.keys() != pitches.keys()
+            or any(abs(voices[voice] - pitch) > 5 for voice, pitch in pitches.items())
+            for (_, mask, voices), (target_mask, pitches) in zip(events, notes)):
+        raise ValueError(f'wrong notes with inherited voice settings: {events}')
+    gaps = [after[0] - before[0] for before, after in zip(events, events[1:])]
+    if not all(79000 <= gap <= 100000 for gap in gaps[:2]) or (
+            paired and not 39000 <= gaps[2] <= 51000):
+        raise ValueError(f'voice duration did not survive the pattern transition: {gaps}')
+    levels, observations = {}, []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address in (32, 33, 48, 49):
+                levels[address] = value
+            if address == 0x4C and value & 12:
+                observations.append(tuple(levels.get(index, 0) for index in (32, 33, 48, 49)))
+    left, right, peer_left, peer_right = observations[0]
+    if left or not right or (paired and (not peer_left or peer_right or peer_left == right)):
+        raise ValueError(f'bad starting balance: {observations[0]}')
+    if any(item != observations[0] for item in observations):
+        raise ValueError(f'pan or gain changed after entering the new pattern: {observations}')
+    return {'intervals': gaps, 'gains': observations[0]}
+
+
 def verify_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: 1068}), (4, {2: 1132})]:
         raise ValueError(f'vibrato changed note onsets: {events}')
@@ -330,13 +362,17 @@ def main():
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
+    selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     inputs = args.output / 'input.script'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
-    if args.mix_slides:
+    if args.inherit:
+        witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
+                     for case in ('solo', 'paired')]
+    elif args.mix_slides:
         witnesses = [(f'uploaded-music-mix-slide-{case}.gb', verify_invalid)
                      for case in ('pan', 'voice', 'global', 'pan-zero')]
     elif args.pan_phase:
@@ -424,6 +460,9 @@ def main():
                 elif args.mix_slides:
                     report[name].update(verify_mix_slide(
                         events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
+                elif args.inherit:
+                    report[name].update(verify_inherit(
+                        events, output, paired=cartridge.endswith('-paired.gb')))
                 else:
                     verify(events)
             except ValueError as error:
