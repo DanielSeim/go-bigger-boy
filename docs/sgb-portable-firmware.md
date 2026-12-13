@@ -1675,7 +1675,11 @@ spent forwarding a large captured block to IPL can still prevent
 the host from polling ICD. A cooperative upload would need to keep
 the source buffer and next screen capture separate. The observed
 failure establishes a timing dependency on host polling, not a
-hardware limit on the six-frame cartridge. The
+hardware limit on the six-frame cartridge. The same NTSC images pass
+the rapid score and rapid sample-bank controls on both boards. The
+all-row witness gives 139/179 and 151/179 coherent updates at a
+650-frame settle. The transfer fix takes precedence over the earlier
+viewport cadence improvement. The
 `viewport-transfer-safe-v1` manifest SHA-256 is
 `d2e26654bfd0fbea49ef9d7c6cd76fe1382985d3d0c7752ca3d2ae8b09d6037f`.
 
