@@ -250,6 +250,41 @@ programs used one WRAM stage and frequently took two VBlanks to publish
 a frame. The trace establishes the different schedules without requiring
 proprietary ROM content in the test artifacts.
 
+For row-clock comparisons add `--icd-dma-timing` to `--ppu-dma-timing`
+in the GBB diagnostic. ICD-to-WRAM bytes then use the same eight-master-clock
+DMA slots, setup and refresh accounting as the timing-only PPU channels.
+The host still reads every ICD byte at its own timestamp and writes it through
+the 17-bit WRAM port. The option leaves the default host and its saved states
+unchanged. An authored 65C816 contract checks the read clocks, channel order,
+completed byte counts, WRAM wrap and CPU resumption with both destinations
+in a single request. The six selected host, boot and audio contracts passed,
+as did the 65C816 contract under ASan/UBSan with leak detection disabled.
+[ICD2 row DMA timing](https://gbdev.gg8.se/wiki/articles/ICD2#Timing).
+
+On the current replacement and unchanged all-row cartridge, GBB records
+complete viewport uploads in 74 and 80 of 150 sampled fields for SGB1 and
+SGB2. The original software requests complete uploads in all 150 sampled
+fields on each board. The samples begin 30 fields after the first 320-byte
+ICD transfer. Field and line numbers are those of GBB's bounded timing
+model. They do not establish the originals' physical VRAM write window.
+Both original and replacement traces reach their instruction bounds.
+
+```sh
+suite=build-sgb-portable/percussion-due-v2
+out=build-sgb-portable/icd-dma-timing-repro
+mkdir -p "$out"
+printf 'GBB SGB input v1\n0 none\n' > "$out/input"
+build/gameboy_snes_65c816_apu_trace "$suite/sgb1.program.rom" "$suite/spc700.rom" \
+  --sync-gb-sgb1 "$suite/video-rate-all-rows.gb" "$suite/sgb1.boot.rom" \
+  --instruction-limit 2600000 --input-script "$out/input" --native-gb-input \
+  --ppu-dma-timing --icd-dma-timing --host-bus-timing --core-apu-engine \
+  --host-dma-schedule "$out/sgb1-portable.csv"
+```
+
+For private comparisons supply the corresponding legally obtained program,
+IPL and Game Boy boot images, keep the same cartridge and use a 10,500,000
+instruction bound to allow the original startup sequence.
+
 The replacement now collects the next image while a completed image
 waits to be published. One stage is contiguous at `$7E:2000`. The
 other holds nine rows at `$7E:A000` and nine at `$7E:F000`.

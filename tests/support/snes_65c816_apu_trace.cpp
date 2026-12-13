@@ -121,6 +121,7 @@ int main(int argc, char** argv) {
     bool core_apu_state_roundtrip = false;
     bool allow_unanchored_pcm = false;
     bool ppu_dma_timing = false;
+    bool icd_dma_timing = false;
     unsigned apu_clock_hz = 1024000;
     bool apu_clock_set = false;
     bool host_bus_timing = false;
@@ -185,6 +186,8 @@ int main(int argc, char** argv) {
                 host_startup_path = argv[++index];
             } else if (option == "--ppu-dma-timing" && !ppu_dma_timing) {
                 ppu_dma_timing = true;
+            } else if (option == "--icd-dma-timing" && !icd_dma_timing) {
+                icd_dma_timing = true;
             } else if (option == "--host-bus-timing" && !host_bus_timing) {
                 host_bus_timing = true;
             } else if (option == "--apu-clock-hz" && !apu_clock_set && index + 1 < argc) {
@@ -280,6 +283,10 @@ int main(int argc, char** argv) {
         std::cerr << "APU clock profile requires cycle or fractional APU synchronization\n";
         return 2;
     }
+    if (icd_dma_timing && !ppu_dma_timing) {
+        std::cerr << "ICD DMA timing requires --ppu-dma-timing\n";
+        return 2;
+    }
     if (core_apu_engine && (timer_poll_trace || history_window[1] ||
         !score_table_output_path.empty() || !apu_bus_output_path.empty() || !boot_timeline_path.empty() ||
         !sound_event_trace_path.empty() || !host_startup_path.empty())) {
@@ -320,7 +327,7 @@ int main(int argc, char** argv) {
                      " [--shared-bus-dsp]"
                      " [--cycle-apu-sync]"
                      " [--fractional-apu-sync]"
-                     " [--native-gb-input] [--ppu-dma-timing] [--host-bus-timing]"
+                     " [--native-gb-input] [--ppu-dma-timing] [--icd-dma-timing] [--host-bus-timing]"
                      " [--apu-clock-hz HZ] [--host-startup-output JSON]"
                      " [--apu-bus-output JSON]"
                      " [--score-table-read-output JSON]"
@@ -998,6 +1005,7 @@ int main(int argc, char** argv) {
             std::cout << "Reusable core SPC700/DSP scheduler enabled; frontend playback remains disabled\n";
         }
         cpu.set_ppu_dma_timing_enabled(ppu_dma_timing);
+        cpu.set_icd_dma_timing_enabled(icd_dma_timing);
         cpu.set_host_bus_timing_enabled(host_bus_timing);
         if (!cpu.set_apu_clock_hz(apu_clock_hz)) throw std::runtime_error("invalid APU clock profile");
         const auto report_icd_packets = [&] {
@@ -1472,7 +1480,8 @@ int main(int argc, char** argv) {
             if (!host_startup_path.parent_path().empty()) std::filesystem::create_directories(host_startup_path.parent_path());
             std::ofstream output(host_startup_path);
             output << "{\"format\":\"gbb-sgb-host-startup-v1\",\"source\":\"gbb\",\"master_hz\":21477273,\"ppu_dma_timing\":"
-                   << (ppu_dma_timing ? "true" : "false") << ",\"host_bus_timing\":" << (host_bus_timing ? "true" : "false")
+                   << (ppu_dma_timing ? "true" : "false") << ",\"icd_dma_timing\":" << (icd_dma_timing ? "true" : "false")
+                   << ",\"host_bus_timing\":" << (host_bus_timing ? "true" : "false")
                    << ",\"apu_half_hz\":" << apu_clock_hz * 2 << ",\"instructions\":[";
             for (std::size_t i = 0; i < host_startup.size(); ++i) {
                 if (i) output << ',';
@@ -1500,6 +1509,7 @@ int main(int argc, char** argv) {
                 << (native_gb_input ? "gb-lcd-frame-held-v1" :
                     snes_pad_events.empty() ? "legacy-direct-gb-v1" : "snes-autojoy-frame-held-v1")
                 << "\",\"ppu_dma_timing\":" << (ppu_dma_timing ? "true" : "false")
+                << ",\"icd_dma_timing\":" << (icd_dma_timing ? "true" : "false")
                 << ",\"host_bus_timing\":" << (host_bus_timing ? "true" : "false")
                 << ",\"external_boot_reset\":true,\"gb_reset_profile\":\"cold-sgb-v1\",\"events\":[";
             for (std::size_t index = 0; index < boot_timeline.events.size(); ++index) {
@@ -1525,6 +1535,7 @@ int main(int argc, char** argv) {
                    << "\",\"source\":\"gbb\","
                       "\"master_hz\":21477273,\"apu_half_hz\":" << apu_clock_hz * 2 << ',';
             output << "\"ppu_dma_timing\":" << (ppu_dma_timing ? "true" : "false") << ',';
+            output << "\"icd_dma_timing\":" << (icd_dma_timing ? "true" : "false") << ',';
             output << "\"host_bus_timing\":" << (host_bus_timing ? "true" : "false") << ',';
             if (timer_poll_trace) output << "\"phase_writes_from_reset\":true,";
             if (history_window[1]) output << "\"history_window_half_clocks\":[" << history_window[0] << ',' << history_window[1] << "],";

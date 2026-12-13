@@ -249,9 +249,11 @@ void test_fail_closed() {
 void test_icd_wram_port_dma() {
     struct Stream final : sgb_test::SnesIcdTraceSource {
         unsigned reads{};
-        bool read(std::uint16_t address, std::uint64_t,
+        std::array<std::uint64_t, 3> clocks{};
+        bool read(std::uint16_t address, std::uint64_t clock,
                   std::uint8_t& value) noexcept override {
-            if (address != 0x7800) return false;
+            if (address != 0x7800 || reads == clocks.size()) return false;
+            clocks[reads] = clock;
             value = static_cast<std::uint8_t>(0xA0U + reads++);
             return true;
         }
@@ -275,6 +277,16 @@ void test_icd_wram_port_dma() {
     store(0x4304, 0x00);
     store(0x4305, 0x03);
     store(0x4306, 0x00);
+    const auto icd_setup = code;
+    store(0x4310, 0x08);
+    store(0x4311, 0x18);
+    store(0x4312, 0x00);
+    store(0x4313, 0x40);
+    store(0x4314, 0x7E);
+    store(0x4315, 0x02);
+    store(0x4316, 0x00);
+    auto mixed_code = std::move(code);
+    code = icd_setup;
     store(0x420B, 0x01);
     store(0x2180, 0xA3); // Direct port write after DMA wraps WMADD.
     gameboy::SnesApuBus apu;
@@ -308,6 +320,32 @@ void test_icd_wram_port_dma() {
     check(observed.calls == 1 && observed.channel == 0 && observed.clock < cpu.timing().clocks()
               && observed.registers == std::array<std::uint8_t, 7>{8, 0x80, 0, 0x78, 0, 3, 0},
           "DMA observer sees the original count, mode and addresses before the transfer");
+
+    mixed_code.insert(mixed_code.end(), {0xA9, 3, 0x8D, 0x0B, 0x42, 0xEA});
+    const auto mixed_rom = program(mixed_code);
+    Stream timed_source;
+    sgb_test::Snes65c816TraceCpu timed(mixed_rom, apu);
+    timed.set_icd_source(&timed_source);
+    timed.set_ppu_dma_timing_enabled(true);
+    timed.set_icd_dma_timing_enabled(true);
+    for (unsigned i = 0; i < 36; ++i)
+        check(timed.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "mixed timed DMA setup executes");
+    const auto request = timed.timing().clocks();
+    check(timed_source.reads == 0 && timed.dma_register(0, 5) == 3,
+          "timed ICD DMA waits for the next bus access");
+    check(timed.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              timed.dma_register(0, 5) == 0 && timed.dma_register(1, 5) == 0 &&
+              timed_source.reads == 3 && timed.debug_wram_byte(0x1FFFE) == 0xA0 &&
+              timed.debug_wram_byte(0x1FFFF) == 0xA1 &&
+              timed.debug_wram_byte(0) == 0xA2 && timed.wram_port_address() == 1,
+          "one timed DMA request runs both channels and preserves the ICD byte stream");
+    const auto alignment = 8U - request % 8U;
+    const auto first_slot = request + alignment + 24U;
+    const auto resume_alignment = 8U - alignment % 8U;
+    check(timed_source.clocks == std::array{first_slot, first_slot + 8, first_slot + 16} &&
+              timed.timing().clocks() - timed_source.clocks.back() == 24U + resume_alignment + 14U,
+          "ICD reads and following PPU DMA use eight-clock slots before the CPU resumes");
 
     code.clear();
     store(0x4300, 0x00); // Incrementing source is not modeled here.

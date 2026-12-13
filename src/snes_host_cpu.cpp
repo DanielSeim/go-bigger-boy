@@ -242,12 +242,29 @@ void SnesHostCpu::sample_nmi() noexcept {
     nmi_line_ = line;
 }
 
+bool SnesHostCpu::is_icd_wram_dma(unsigned base) const noexcept {
+    // The ICD exposes a side-effecting byte stream at a fixed A-bus address.
+    return dma_registers_[base] == 0x08 && dma_registers_[base + 4] == 0 &&
+           (dma_registers_[base + 2] & 0xF0) == 0 &&
+           dma_registers_[base + 3] == 0x78;
+}
+
+void SnesHostCpu::record_wram_dma(unsigned base) noexcept {
+    last_wram_dma_target_ = wram_port_address_;
+    for (unsigned offset = 0; offset < last_wram_dma_registers_.size(); ++offset)
+        last_wram_dma_registers_[offset] = dma_registers_[base + offset];
+}
+
+void SnesHostCpu::store_wram_dma_byte(std::uint8_t value) noexcept {
+    wram_[wram_port_address_] = value;
+    wram_port_address_ = (wram_port_address_ + 1U) & 0x1FFFFU;
+}
+
 void SnesHostCpu::service_ppu_dma(unsigned resumed_bus_clocks) noexcept {
     if (!pending_ppu_dma_ || error_ != Error::none) return;
     const auto mask = pending_ppu_dma_;
     pending_ppu_dma_ = 0;
-    // Timing-only PPU DMA. Neither PPU data reads nor pixels are modeled.
-    // No forward source with read side effects is accepted.
+    // PPU transfers contribute only timing. ICD transfers also move data.
     const auto clock = [this](unsigned amount) {
         timing_.cpu_cycle(amount);
         update_irq();
@@ -268,8 +285,20 @@ void SnesHostCpu::service_ppu_dma(unsigned resumed_bus_clocks) noexcept {
             (unsigned(dma_registers_[base + 6]) << 8);
         const unsigned count = size ? size : 65536U;
         const auto mode = dma_registers_[base];
+        const bool icd_to_wram = dma_registers_[base + 1] == 0x80;
+        if (icd_to_wram) record_wram_dma(base);
         for (unsigned i = 0; i < count && error_ == Error::none; ++i) {
             clock(8); // DMA bus slots are always eight clocks, not CPU bus speed.
+            if (icd_to_wram && error_ == Error::none) {
+                std::uint8_t byte{};
+                if (!icd_ || !icd_->read(address, timing_.clocks(), byte)) {
+                    error_ = Error::unsupported_read;
+                    error_address_ = address;
+                    return;
+                }
+                open_bus_ = byte;
+                store_wram_dma_byte(byte);
+            }
             if (!(mode & 8)) address += (mode & 16) ? -1 : 1;
         }
         dma_clocks += count * 8U;
@@ -551,11 +580,19 @@ void SnesHostCpu::write8(const std::uint8_t bank,
         }
         if (ppu_dma_timing_ && value) {
             // Validate every selected channel before queuing any timing.
-            bool ppu_only = true;
+            bool legacy_wram = false;
             for (unsigned ch = 0; ch < 8; ++ch) {
                 if (!(value & (1U << ch))) continue;
                 const auto base = ch * 16U;
-                if (dma_registers_[base + 1] == 0x80) { ppu_only = false; continue; }
+                if (dma_registers_[base + 1] == 0x80) {
+                    if (icd_dma_timing_ && !is_icd_wram_dma(base)) {
+                        error_ = Error::unsupported_write;
+                        error_address_ = (static_cast<std::uint32_t>(bank) << 16) | address;
+                        return;
+                    }
+                    legacy_wram |= !icd_dma_timing_;
+                    continue;
+                }
                 const auto source_bank = dma_registers_[base + 4];
                 const auto source = dma_registers_[base + 2] |
                     (unsigned(dma_registers_[base + 3]) << 8);
@@ -580,7 +617,7 @@ void SnesHostCpu::write8(const std::uint8_t bank,
                     return;
                 }
             }
-            if (ppu_only) {
+            if (!legacy_wram) {
                 for (unsigned ch = 0; ch < 8; ++ch)
                     if (value & (1U << ch)) ++dma_destination_counts_[dma_registers_[ch * 16U + 1]];
                 pending_ppu_dma_ = value;
@@ -597,20 +634,14 @@ void SnesHostCpu::write8(const std::uint8_t bank,
             if ((value & (1U << channel)) != 0) {
                 ++dma_destination_counts_[dma_registers_[channel * 16U + 1U]];
                 if (dma_registers_[channel * 16U + 1U] == 0x80) {
-                    last_wram_dma_target_ = wram_port_address_;
-                    for (unsigned offset = 0; offset < 7; ++offset)
-                        last_wram_dma_registers_[offset] =
-                            dma_registers_[channel * 16U + offset];
                     const auto base = channel * 16U;
-                    const auto mode = dma_registers_[base];
+                    record_wram_dma(base);
                     const auto source = static_cast<std::uint16_t>(
                         dma_registers_[base + 2U] |
                         (static_cast<unsigned>(dma_registers_[base + 3U]) << 8));
-                    const auto source_bank = dma_registers_[base + 4U];
                     // This bounded host trace models only the observed ICD
                     // fixed-source byte stream into the WRAM data port.
-                    if (mode != 0x08 || source_bank != 0 ||
-                        source < 0x7800 || source > 0x780F) {
+                    if (!is_icd_wram_dma(base)) {
                         error_ = Error::unsupported_write;
                         error_address_ = (static_cast<std::uint32_t>(bank) << 16) |
                             address;
@@ -621,10 +652,9 @@ void SnesHostCpu::write8(const std::uint8_t bank,
                         (static_cast<unsigned>(dma_registers_[base + 6U]) << 8));
                     const auto count = size != 0 ? size : 65536U;
                     for (unsigned i = 0; i < count; ++i) {
-                        const auto byte = read8(source_bank, source);
+                        const auto byte = read8(0, source);
                         if (error_ != Error::none) return;
-                        wram_[wram_port_address_] = byte;
-                        wram_port_address_ = (wram_port_address_ + 1U) & 0x1FFFFU;
+                        store_wram_dma_byte(byte);
                     }
                     dma_registers_[base + 5U] = 0;
                     dma_registers_[base + 6U] = 0;

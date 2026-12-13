@@ -211,6 +211,8 @@ public:
     // Experimental timing-only PPU DMA path. No SNES PPU pixels are modeled.
     // Historical audio baselines retain their explicitly bounded legacy path.
     void set_ppu_dma_timing_enabled(bool enabled) noexcept { ppu_dma_timing_ = enabled; }
+    // Include bounded ICD-to-WRAM streams in the timed DMA path above.
+    void set_icd_dma_timing_enabled(bool enabled) noexcept { icd_dma_timing_ = enabled; }
     [[nodiscard]] const SnesHostTiming& timing() const noexcept { return timing_; }
     [[nodiscard]] std::uint8_t interrupt_enable() const noexcept {
         return interrupt_enable_;
@@ -252,6 +254,9 @@ private:
     void update_irq() noexcept;
     void sample_nmi() noexcept;
     void service_ppu_dma(unsigned resumed_bus_clocks) noexcept;
+    [[nodiscard]] bool is_icd_wram_dma(unsigned base) const noexcept;
+    void record_wram_dma(unsigned base) noexcept;
+    void store_wram_dma_byte(std::uint8_t value) noexcept;
     void rmw_dummy(std::uint8_t bank, std::uint16_t address, std::uint8_t old) noexcept;
 
     const gameboy::SgbProgramRom& rom_;
@@ -262,6 +267,7 @@ private:
     bool cycle_apu_sync_{};
     bool fractional_apu_sync_{};
     bool ppu_dma_timing_{};
+    bool icd_dma_timing_{};
     bool host_bus_timing_{};
     std::uint8_t pending_ppu_dma_{};
     ApuPortObserver apu_port_observer_{};
