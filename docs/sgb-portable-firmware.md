@@ -3877,6 +3877,23 @@ all-row bsnes sample retains 143 and 150 coherent updates out of 179.
 The `low-wram-hook-v2` NTSC and PAL full suite manifest hashes are
 `9c265d1cbcd77699734301c3b5f96bb2815c7db28186d71d64762fdeab6d0c85` and
 `81241525bc3bf1182524c3282114e8c4a05aa9f1a9f6618e24b5f15c5122c888`.
+All eight WRAM and drawing-isolation checks pass across the four board
+and region combinations. The updated cartridge fails at the near jump
+with both preceding NTSC firmware images.
+
+A bounded Mesen comparison reads the hook page after each field. With
+the replacement, the eight game writes first change the page over SNES
+fields 207–236. The old replacement page stays constant during those
+fields. The reference's page already contains different code at field
+160 and remains constant during that interval. This suggests an earlier
+deployment or an existing callable routine. The observations do not
+identify who initialized the page or whether those bytes execute during
+the sampled play sequence. The next comparison needs to capture hook
+entry and subsequent cartridge-visible events before assuming either
+mechanism. The local reports are `toshinden-wram-page-packets.csv`,
+`toshinden-wram-packet-metadata.log` and `low-wram-hook-v1-title-check.json`.
+The protocol observations do not require preserving executable ROM or
+WRAM contents from the original.
 
 The North American Space Invaders cartridge with SHA-256
 `1d272eb5ea816c24a6dc8a6c09e3068f1948a636bd9a7e4b7f9cb23aab609d79`
