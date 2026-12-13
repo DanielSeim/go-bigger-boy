@@ -2914,10 +2914,12 @@ interpolation commands open.
 
 The `boundary-echo-order-v2` builds reproduce the manifest SHA-256
 `50adeb598ebc86a2f0d0d74c29ce079bfe37958850164b28b94bc1ed27e0d12d`.
-All eight focused GBB register traces pass. The previous replacement
-disagreed in both disable-last cases on the SGB1 control build.
+All 48 GBB boundary-control traces pass, including the eight new echo
+order checks. The previous replacement disagreed in both disable-last
+cases on the SGB1 control build.
 bsnes v115 also plays a representative score of each order on both
-boards and completes the six-frame upload witness on both.
+boards and completes the six-frame upload, streamed samples and
+extended sample catalog witnesses on both.
 
 ```sh
 suite=build-sgb-portable/boundary-echo-order-v2
