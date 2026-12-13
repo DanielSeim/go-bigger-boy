@@ -18,6 +18,11 @@ IF DEF(GBB_EFFECT_WITNESS)
     and $80
     jp nz, play_both
     ld a, b
+ELIF DEF(GBB_RESIDENT_MUSIC_WITNESS)
+    ld a, b
+    and $03
+    jp nz, play_resident_number
+    ld a, b
 ENDC
     ld hl, sound_packets
     ld de, 16
@@ -70,6 +75,36 @@ play_both:
     jp send_packet
 ENDC
 
+IF DEF(GBB_RESIDENT_MUSIC_WITNESS)
+DEF resident_index EQU $C102
+DEF resident_packet EQU $C110
+
+play_resident_number:
+    bit 0, a                     ; Right selects the next ID, Left repeats it.
+    ld a, [resident_index]
+    jr z, .selected
+    inc a
+    ld [resident_index], a
+.selected
+    ld [resident_packet + 4], a
+    ld hl, resident_select
+    ld de, resident_packet
+    ld bc, 4
+    call copy
+    xor a
+    ld hl, resident_packet + 5
+    ld b, 11
+.clear
+    ld [hli], a
+    dec b
+    jr nz, .clear
+    ld hl, resident_packet
+    jp send_packet
+
+resident_select:
+    db $41, $80, $80, $00
+ENDC
+
 MACRO sound_packet
     db $41, \1, \2, \3, \4
     ds 11, 0
@@ -86,6 +121,15 @@ IF DEF(GBB_EFFECT_WITNESS)
     sound_packet $80, $80, $00, $80
 concurrent_effects:
     sound_packet $30, $19, $00, $80
+ELIF DEF(GBB_RESIDENT_MUSIC_WITNESS)
+    sound_packet $80, $80, $00, $00 ; Right and Left handled above.
+    sound_packet $80, $80, $00, $00
+    sound_packet $80, $80, $00, $00 ; Up keeps the current score.
+    sound_packet $80, $80, $00, $80 ; Down stops.
+    sound_packet $80, $80, $00, $10 ; A requests an out-of-range ID.
+    sound_packet $80, $80, $0C, $00 ; B mutes without stopping.
+    sound_packet $80, $80, $00, $00 ; Select unmutes without changing score.
+    sound_packet $80, $19, $00, $00 ; Start plays an independent effect.
 ELSE
     sound_packet $80, $01, $00, $80 ; Sustained B, pitch 0.
     sound_packet $80, $00, $30, $80 ; B retriggers at pitch 3.

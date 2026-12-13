@@ -179,7 +179,92 @@ resident_b_pitch:
 resident_music_tick:
     ; The resident score uses DSP voices 3/4. An effect on voice 4 takes
     ; precedence until it is stopped. Leave noncolliding scores alone.
+    mov a, $30
+    beq resident_builtin_music
+    jmp $0700
+resident_builtin_music:
+    mov a, $1B
+    bmi resident_music_stop
+    beq resident_music_advance
+    ; The host admits IDs 1..15. Each identifies an eight-note row.
+    clrc
+    adc a, #$FF
+    asl a
+    asl a
+    asl a
+    mov $20, a
+    mov $1B, #$00
+    mov $1F, #$01
+    mov $1C, #$00
+    mov $1D, #$00
+resident_music_advance:
     mov a, $C8
     and a, #$10
-    bne resident_effect_done
-    jmp $0700
+    bne resident_music_done
+    mov a, $1F
+    beq resident_music_done
+    mov a, $1C
+    beq resident_music_note
+    dec $1C
+resident_music_done:
+    ret
+resident_music_note:
+    mov a, $1D
+    clrc
+    adc a, $20
+    mov x, a
+    mov $F2, #$5C
+    mov $F3, #$10
+    mov $F2, #$47
+    mov $F3, #$50
+    cmp x, #$10
+    bcc resident_music_patchable_note
+    mov a, resident_music_pitches+x
+    bra resident_music_publish_pitch
+resident_music_patchable_note:
+    mov a, $07D0+x            ; Preserve the two score rows writable by SOU_TRN.
+resident_music_publish_pitch:
+    mov $F2, #$43
+    mov $F3, a
+    mov $F2, #$5C
+    mov $F3, #$00             ; KON must not inherit the previous note's KOF.
+    mov $F2, #$4C
+    mov $F3, #$10
+    mov a, $1D
+    clrc
+    adc a, #$01
+    and a, #$07
+    mov $1D, a
+    mov $1C, #$0F
+    ret
+resident_music_stop:
+    mov $1B, #$00
+    mov $1F, #$00
+    mov a, $C8
+    and a, #$10
+    bne resident_music_done
+    mov $F2, #$47
+    mov $F3, #$00
+    mov a, $48
+    or a, #$10
+    mov $F2, #$5C
+    mov $F3, a
+    ret
+resident_music_pitches:
+    ; Offset the new phrases by the two rows in the established patchable table.
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    .byte $00,$00,$00,$00,$00,$00,$00,$00
+    ; The rows are newly composed phrases in author-defined pitch units.
+    .byte $05,$07,$0D,$0A,$09,$0B,$06,$07
+    .byte $06,$09,$0B,$0D,$0F,$09,$0C,$07
+    .byte $07,$0B,$0E,$11,$0C,$0B,$09,$05
+    .byte $09,$0C,$10,$0E,$0D,$07,$08,$05
+    .byte $0A,$0E,$0C,$14,$10,$0E,$12,$07
+    .byte $0B,$10,$15,$12,$14,$17,$0F,$09
+    .byte $0C,$12,$10,$16,$0F,$10,$15,$0A
+    .byte $0D,$13,$19,$17,$20,$1A,$1B,$11
+    .byte $0E,$15,$13,$11,$18,$16,$14,$10
+    .byte $0F,$17,$16,$1A,$1F,$19,$12,$0D
+    .byte $10,$19,$22,$18,$20,$24,$1C,$16
+    .byte $11,$1B,$13,$16,$0F,$1A,$1D,$14
+    .byte $12,$1D,$26,$24,$23,$19,$1E,$16

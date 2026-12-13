@@ -41,6 +41,7 @@ WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
                 'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb',
+                'resident-music': 'resident-music.gb',
                 'lcd': 'lcd-lifecycle.gb', 'retail-commands': 'retail-commands.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
@@ -389,6 +390,8 @@ def add_witness_options(parser, *, libretro=False):
                                help='exercise the SPC700 SOUND command and check stereo PCM')
         selection.add_argument('--all-effects', action='store_const', const='all-effects', dest='witness',
                                help='exercise every documented resident effect index')
+        selection.add_argument('--resident-music', action='store_const', const='resident-music', dest='witness',
+                               help='exercise the complete resident music selection range')
         selection.add_argument('--sound-transfers', action='store_const', const='sound-transfers',
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
         selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects',
@@ -1598,36 +1601,86 @@ def exercise_audio(harness, output, boot_model, witness):
     return results
 
 
-def exercise_all_effects(harness, output, boot_model):
+def observe_sound(harness, button, frames):
+    pcm = array('h')
+    harness.samples = pcm
+    harness.pressed = {(0, BUTTONS[button])} if button else set()
+    try:
+        for _ in range(frames):
+            harness.core.retro_run()
+    finally:
+        harness.samples = None
+    if not pcm or len(pcm) % 2:
+        raise ValueError('missing stereo PCM')
+    return pcm
+
+
+def exercise_resident_music(harness, output, boot_model):
     results = {}
 
     def observe(button, frames):
-        pcm = array('h')
-        harness.samples = pcm
-        harness.pressed = {(0, BUTTONS[button])} if button else set()
-        try:
-            for _ in range(frames):
-                harness.core.retro_run()
-        finally:
-            harness.samples = None
-        if not pcm or len(pcm) % 2:
-            raise ValueError('missing stereo PCM')
-        return pcm
+        pcm = observe_sound(harness, button, frames)
+        channel = pcm[::2]
+        # Halfway through each of the first two 256-ms notes, well away
+        # from key-on and playback transients.
+        pitch = []
+        for start in (5000, 17288):
+            note = channel[start:start + 4096]
+            pitch.append(sum(a <= 0 < b for a, b in zip(note, note[1:])))
+        return {'peak': max(map(abs, channel[-12000:])), 'pitch': pitch}
+
+    harness.exercise(output, boot_model, 'cold', 150, witness='audio')
+    for number in range(1, 16):
+        if number > 1:
+            stopped = observe('down', 20)
+            if stopped['peak'] > 128:
+                raise ValueError(f'previous resident track did not stop: {stopped}')
+        results[f'{number:02X}'] = observe('right', 42)
+    results['continue'] = observe('up', 30)
+    results['invalid'] = observe('a', 30)
+    results['mute'] = observe('b', 60)
+    results['unmute'] = observe('select', 60)
+    results['stop'] = observe('down', 60)
+    results['restart'] = observe('left', 42)
+    results['effect'] = observe('start', 42)
+    harness.core.retro_reset()
+    results['reset'] = observe(None, 150)
+    return results
+
+
+def verify_resident_music(results):
+    selected = [results[f'{number:02X}'] for number in range(1, 16)]
+    if any(entry['peak'] < 256 for entry in selected):
+        raise ValueError(f'resident track selection was silent: {results}')
+    if len({tuple(entry['pitch']) for entry in selected}) != 15:
+        raise ValueError(f'resident selections did not play distinct phrases: {results}')
+    if any(results[key]['peak'] < 256 for key in ('continue', 'invalid', 'unmute', 'restart', 'effect')):
+        raise ValueError(f'resident track stopped unexpectedly: {results}')
+    if any(results[key]['peak'] > 128 for key in ('mute', 'stop', 'reset')):
+        raise ValueError(f'expected muted or stopped resident playback: {results}')
+    if results['effect']['peak'] <= results['restart']['peak']:
+        raise ValueError(f'concurrent effect was inaudible: {results}')
+    if any(abs(a - b) > 4 for a, b in zip(results['0F']['pitch'], results['restart']['pitch'])):
+        raise ValueError(f'resident selection did not restart from the same phrase: {results}')
+
+
+def exercise_all_effects(harness, output, boot_model):
+    results = {}
 
     def silent(button, frames=30):
-        peak = max(map(abs, observe(button, frames)[-8000:]))
+        peak = max(map(abs, observe_sound(harness, button, frames)[-8000:]))
         if peak > 128:
             raise ValueError(f'{button}: expected silence, peak={peak}')
 
     def effect(button, label, decays):
-        pcm = observe(button, 85 if decays else 30)
+        pcm = observe_sound(harness, button, 85 if decays else 30)
         peak = max(map(abs, pcm))
         tail_peak = max(map(abs, pcm[-8000:]))
         if peak < 256 or (tail_peak > 128 if decays else tail_peak < 256):
             raise ValueError(f'{label}: unexpected sound envelope {peak}/{tail_peak}')
         results[label] = {'peak': peak, 'tail_peak': tail_peak,
                           'sha256': hashlib.sha256(pcm.tobytes()).hexdigest()}
-        observe(None, 4)
+        observe_sound(harness, None, 4)
 
     harness.exercise(output, boot_model, 'cold', 150, witness='all-effects')
     for channel, button, last in (('A', 'right', 0x30), ('B', 'left', 0x19)):
@@ -1878,6 +1931,10 @@ def main():
             elif args.witness == 'all-effects':
                 multiplayer_steps = []
                 audio_results = exercise_all_effects(harness, output, boot_model)
+            elif args.witness == 'resident-music':
+                multiplayer_steps = []
+                audio_results = exercise_resident_music(harness, output, boot_model)
+                verify_resident_music(audio_results)
             elif args.witness == 'menu':
                 multiplayer_steps = []
                 audio_results = {}

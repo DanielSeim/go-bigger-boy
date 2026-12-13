@@ -40,6 +40,7 @@ The builder creates a fresh directory with these files.
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
 | `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
+| `resident-music.gb` | Owned SOUND requests for all fifteen resident IDs, with restart, stop and mute controls |
 | `uploaded-music-duet*.gb` | Owned two-track scores covering notes, rests and the first-ending-track rule |
 | `uploaded-music-solo-*.gb` | Owned scores for either solo channel, inherited timing and finite calls |
 | `uploaded-music-multi*.gb` | Owned same-tick and independent voice changes, plus a late malformed track |
@@ -771,6 +772,48 @@ Both models also passed the ares viewport and border checks.
 | `sgb1.sfc` | `3f9192e1e87ec540a67e6139a046f620e4980675d859bcd08f06badda8aa435a` |
 | `sgb2.sfc` | `48a893c6813d291d016674a3a7c20e7e163c3c084feb1f560d386973fdc40eba` |
 | `audio-commands.gb` | `11e201a33895c0fd43d5919e78fa7c26016bf062a9e7676ab83498e0afb0fcf4` |
+
+### Resident music selections
+
+The portable driver accepts all fifteen resident SOUND music IDs
+`01`–`0F` before a cartridge uploads a score. ID `00` keeps the
+current score and `80` stops it. The two existing GBB motifs keep
+their pitch and duration and remain writable at their established SPC
+addresses for cartridge uploads. IDs `03`–`0F` use independently composed
+eight-note phrases, with the same original BRR instrument. The
+separate uploaded-score directory and driver keep their own selection
+rules. The catalog provides the documented selection range and
+playback controls. The replacement phrases have different melodies,
+instrumentation and timing from the retail music.
+[SGB BGM flags and resident playback](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=184).
+
+On both NTSC boards in bsnes v115, the `--resident-music` witness
+measures fifteen distinct two-note pitch pairs. It checks stop between
+selections, keep, an invalid request during playback, mute, unmute,
+repeat of ID `0F`, a concurrent B effect and quiet output after reset.
+In the earlier image, ID `03` is silent after stopping ID `02`.
+The resident catalog check also passes with the PAL SGB2 image. Both
+NTSC images pass the existing effect, sound-transfer and score-patch
+checks. In the first catalog build, the sound-transfer fixture could
+no longer replace the first two motifs. Keeping the original table
+addresses restores both the low- and high-pitch uploads from that
+fixture. A bounded GBB run on both profiles receives all fifteen
+selections through JOYP and observes the expected first pitch and KON
+on DSP voice 4 for each one.
+
+Two builds reproduce the `resident-catalog-v2` NTSC manifest SHA-256
+`37a97ff9219ff9a18923ed2e102adb7f18436bd53de6aa054d1bb12756866ae2`.
+The shared witness ROM SHA-256 is
+`a0e1fd484dd111ba154b77bea309d7646fb5b4c2b89fdf1cafe7fd4f749a6f39`.
+
+```sh
+suite=build-sgb-portable/resident-catalog-v2
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-resident" --resident-music
+done
+```
 
 ## Full effect index range
 
@@ -1649,8 +1692,9 @@ three requests and stayed silent for 16. Single-request controls for
 42 and 127 also stayed silent. Both portable profiles produce three
 corresponding note onsets, while the previous firmware produces none.
 bsnes v115 independently records three separate audible intervals for
-each profile. This checks uploaded song selection. The original
-resident music catalog is still partial. [BGM flag range, page 184](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=184).
+each profile. This checks uploaded song selection. The
+[resident music selections](#resident-music-selections) have their own
+catalog and test.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
@@ -3647,7 +3691,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
+| Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The resident music slots use replacement compositions. The known next-pattern delay is documented above. |
 | Menu | Direct retail-password entry, freehand drawing and brush sizes, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |

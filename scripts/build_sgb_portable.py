@@ -86,10 +86,12 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_BORDER_WITNESS=1')
     if witness == 'multiplayer':
         defines.append('-DGBB_MULTIPLAYER_WITNESS=1')
-    if witness in ('audio', 'all-effects'):
+    if witness in ('audio', 'all-effects', 'resident-music'):
         defines.append('-DGBB_AUDIO_WITNESS=1')
     if witness == 'all-effects':
         defines.append('-DGBB_EFFECT_WITNESS=1')
+    if witness == 'resident-music':
+        defines.append('-DGBB_RESIDENT_MUSIC_WITNESS=1')
     if witness == 'sound-transfers':
         defines.append('-DGBB_SOUND_TRANSFER_WITNESS=1')
     if witness == 'wram':
@@ -120,6 +122,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
                        'all-effects': b'GBB SGB FX  ',
+                       'resident-music': b'GBB SGB BGM ',
                        'sound-transfers': b'GBB SGB SONG', 'wram': b'GBB SGB WRAM',
                        'attraction': b'GBB SGB IDLE', 'lcd': b'GBB SGB LCD ',
                        'retail-commands': b'GBB SGB CTRL'}[witness]
@@ -175,6 +178,7 @@ def build(tools):
         files['multiplayer.gb'] = build_fixture(directory, tools, witness='multiplayer')
         files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')
         files['all-effects.gb'] = build_fixture(directory, tools, witness='all-effects')
+        files['resident-music.gb'] = build_fixture(directory, tools, witness='resident-music')
         files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
         files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
         files['attraction.gb'] = build_fixture(directory, tools, witness='attraction')

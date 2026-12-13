@@ -196,7 +196,7 @@ resident_sound_request:
     bra stage_sound
 resident_score_check:
     lda packet+4
-    cmp #3
+    cmp #$10
     bcc stage_sound
 unknown_resident_sound:
     rts

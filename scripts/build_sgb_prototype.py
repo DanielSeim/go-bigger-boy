@@ -19,7 +19,8 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
     implied = ({'sei': 0x78, 'clc': 0x18, 'xce': 0xfb, 'txa': 0x8a,
                 'inx': 0xe8, 'dey': 0x88, 'tax': 0xaa, 'tya': 0x98,
                 'rts': 0x60, 'iny': 0xc8, 'dex': 0xca}
-               if cpu == 'host' else {'clrc': 0x60, 'lsr a': 0x5c, 'xcn a': 0x9f, 'ret': 0x6f})
+               if cpu == 'host' else {'clrc': 0x60, 'asl a': 0x1c, 'lsr a': 0x5c,
+                                      'xcn a': 0x9f, 'ret': 0x6f})
     branches = ({'bne': 0xd0, 'beq': 0xf0, 'bra': 0x80, 'bcs': 0xb0, 'bcc': 0x90} if cpu == 'host'
                 else {'bne': 0xd0, 'beq': 0xf0, 'bpl': 0x10, 'bmi': 0x30, 'bra': 0x2f, 'bcs': 0xb0, 'bcc': 0x90})
     labels = dict(constants or {})
