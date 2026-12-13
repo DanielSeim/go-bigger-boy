@@ -115,7 +115,7 @@ check_mouse_chord:
     bne handle_menu_chord
     lda #MENU_MOUSE
     sta menu_open
-    rts
+    jmp play_menu_open_cue
 read_mouse_panel:
     lda mouse_connected
     beq handle_menu_chord       ; Unplugging the owner closes its panel.
@@ -143,22 +143,23 @@ check_menu_chord:
 handle_menu_chord:
     lda paint_active
     beq check_palette_close_chord
-    jmp close_paint
+    jsr close_paint
+    jmp play_menu_close_cue
 check_palette_close_chord:
     lda palette_editor
     beq toggle_menu
     jsr close_palette_editor
-    stz menu_open
-    rts
+    jmp close_menu
 toggle_menu:
     lda menu_open
     beq open_primary_menu
-    stz menu_open
-    rts
+    jmp close_menu
 open_primary_menu:
     lda #MENU_PORT1
     sta menu_open
-    rts
+play_menu_open_cue:
+    lda #$11
+    jmp play_firmware_cue
 .a16
 menu_no_chord:
     sep #$20
@@ -180,7 +181,7 @@ menu_no_chord:
 .a8
     lda #MENU_PORT2
     sta menu_open
-    rts
+    bra play_menu_open_cue
 .a16
 menu_gameplay_input:
     sep #$20
@@ -195,7 +196,12 @@ open_menu_input:
     jsr merge_mouse_menu_input
     lda paint_active
     beq check_palette_input
-    jmp read_paint
+    jsr read_paint
+    lda menu_open
+    beq paint_menu_closed
+    rts
+paint_menu_closed:
+    jmp play_menu_close_cue
 check_palette_input:
     lda palette_editor
     beq read_settings_input
@@ -273,6 +279,9 @@ activate_menu_item:
     beq toggle_menu_mapping
 close_menu:
     stz menu_open
+play_menu_close_cue:
+    lda #$09
+    jmp play_firmware_cue
 menu_input_done:
     rts
 toggle_menu_border:

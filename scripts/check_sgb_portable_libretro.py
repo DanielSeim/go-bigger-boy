@@ -853,8 +853,17 @@ def exercise_menu(harness, output, boot_model):
             if max(rgb[panel:panel+3]) > 120:
                 raise ValueError(f'{name}: settings panel is missing')
 
-        harness.exercise(output, boot_model, name, 150 if name in ('cold', 'reset') else 24,
-                         pads=(keys,), verifier=verify_menu)
+        harness.samples = array('h')
+        try:
+            harness.exercise(output, boot_model, name, 150 if name in ('cold', 'reset') else 24,
+                             pads=(keys,), verifier=verify_menu)
+            peak = max(map(abs, harness.samples), default=0)
+        finally:
+            harness.samples = None
+        if name in ('open', 'close') and peak < 100:
+            raise ValueError(f'{name}: expected an audible settings cue, peak {peak}')
+        if name == 'standard-y' and peak > 8:
+            raise ValueError(f'{name}: ordinary game input played a settings cue, peak {peak}')
         results.append(name)
 
     capture('cold')

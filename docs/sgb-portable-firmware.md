@@ -102,6 +102,15 @@ files and all extracted member checksums.
 | `sgb-firmware-ntsc.tar.gz` | `031f375dc317165b52cb8e286a2c0a97afbd8ddbbf829780d4ecaeae3d50b6f1` |
 | `sgb-firmware-pal.tar.gz` | `c0b3e357562972c2f49cd7866690bae5b1762869adfc4a13e61daab882d248d1` |
 
+The `settings-cue-v1-archives/` exports add the two audible settings
+transitions. The firmware-only builds and extracted files match across
+independent rebuilds.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `98b4b203e80a04a592e8311d9da9358c3838dcaae8c26aa22119ea9de0ede26b` |
+| `sgb-firmware-pal.tar.gz` | `e782ef3ab4d2241ccd4c2498ad1e0419c5a5fd157a2091d0c4fd1f279a11c5b9` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -3534,6 +3543,27 @@ pass with both boards in NTSC and PAL using the all-open bsnes v115 core.
 The NTSC and PAL suite manifests are respectively
 `4f1a06e1a9963048cbaa53923ad983e03451e81d9fb8d5d3184749b1c671b001`
 and `2de91241c0172bfffe26490968ffb1e89dbac0d02fa446e53f370d8c1c623ae3`.
+
+The original SGB1 and SGB2 programs play a short cue when the settings
+overlay opens and closes. On the silent `viewport.gb` witness in bsnes
+v115, the original programs reach peaks between 12,297 and 12,782 during
+the two transitions. Idle, navigation and ordinary gameplay input remain
+at peak 1. The preceding replacement measures peak 1 during both
+transitions. The portable program now uses two independently authored
+pitches through its existing brief resident cue. Pad 1, pad 2 and mouse
+entry and drawing or settings exit use the same path. The cue uses an
+available resident effect voice and leaves installed cartridge audio
+drivers in control. The menu witness checks audible opening and closing
+and quiet gameplay input alongside its full-picture assertions.
+
+The `settings-cue-v1` NTSC and PAL full suite manifest hashes are
+`1e5fe4a72c6128c721e9f2f8616dd6237e1e751158b53f3646560f38b80dbe9d` and
+`559ce190860f95a1f320abb49eab5d1cbf198a8db8d5804be79f0cf9d041283d`.
+All 24 focused settings, input, audio, drawing, and replay checks pass
+in all-open bsnes. The two previous NTSC images fail the opening cue
+assertion with peak 1.
+The 18-row video witness retains 140 and 148 updates out of 179 after
+150 settling fields and 144 and 148 after 650 in all-open bsnes.
 
 The following checksums refer to the earlier second-controller menu build.
 
