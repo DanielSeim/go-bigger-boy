@@ -3,14 +3,10 @@
 ; 6D count, 6E target, 6F fractional accumulator, 7B/7C signed 8.8 step.
 .org $2900
 vendor_tempo_fade:
-    call vendor_duet_shared_control
-    mov a, $49
-    mov $6D, a
     call vendor_read
     beq vendor_bad
-    mov $6E, a
-    mov a, $6D
-    beq vendor_tempo_fade_ignored
+    jmp vendor_tempo_fade_dispatch
+vendor_start_tempo_fade:
     mov a, $6E
     cmp a, $32
     bcc vendor_tempo_decreasing
@@ -37,9 +33,7 @@ vendor_tempo_decreasing:
     mov $7C, a
 vendor_tempo_step_ready:
     mov $6F, #$00
-    jmp vendor_track
-vendor_tempo_fade_ignored:
-    jmp vendor_track
+    ret
 
 vendor_tempo_divide:
     ; Integer quotient first, fractional remainder divided on a second pass.

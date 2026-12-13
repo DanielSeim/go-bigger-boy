@@ -149,6 +149,24 @@ def verify_tempo_fade(events, case):
         raise ValueError(f'wrong tempo progression in {case}: {intervals}')
 
 
+def verify_poly_tempo(events, case):
+    reference = zip((1068, 1132, 1200, 1272, 1348, 1428),
+                    (1700, 1800, 1908, 2020, 2140, 2268))
+    if len(events) != 6 or any(mask != 12 or set(pitches) != {2, 3} or
+                               abs(pitches[2] - left) > 5 or abs(pitches[3] - right) > 5
+                               for (_, mask, pitches), (left, right) in zip(events, reference)):
+        raise ValueError(f'wrong paired tempo onsets in {case}: {events}')
+    intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
+    bounds = [(88000, 94000)] + [(41000, 48000)] * 4
+    if case.endswith('-fade'):
+        bounds[1] = (62000, 72000)
+    elif case.endswith('-steady'):
+        bounds[1:] = [(83000, 91000)] * 4
+    if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
+        raise ValueError(f'wrong shared tempo progression in {case}: {intervals}')
+    return {'intervals': intervals}
+
+
 def verify_long_form(events):
     authored = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600, 1695, 1796, 1903, 2016)
     if len(events) != len(authored) or any(
@@ -747,6 +765,7 @@ def main():
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
+    selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
@@ -817,6 +836,9 @@ def main():
     elif args.tempo_fade:
         witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_tempo_fade(events, case))
                      for case in ('tempo-fade', 'tempo-zero', 'tempo-steady')]
+    elif args.poly_tempo:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady')]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -879,6 +901,8 @@ def main():
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.tremolo:
                     report[name].update(verify_tremolo(events, output))
+                elif args.poly_tempo:
+                    report[name].update(verify_poly_tempo(events, rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))

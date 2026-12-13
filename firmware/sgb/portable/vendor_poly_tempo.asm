@@ -1,0 +1,97 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Stored with the pending pattern event. $0588 and $0589 are the target
+; and duration. A zero target means that the pending event has no update.
+.org $1494
+vendor_tempo_fade_dispatch:
+    mov $4A, a
+    mov a, $49
+    beq local_tempo_ignored
+    mov a, $96
+    bne local_queue_tempo_fade
+    mov a, $49
+    mov $6D, a
+    mov a, $4A
+    mov $6E, a
+    call vendor_start_tempo_fade
+local_tempo_ignored:
+    jmp vendor_track
+local_queue_tempo_fade:
+    mov x, $9A
+    mov a, $4A
+    .byte $d5,$88,$05
+    mov a, $49
+    .byte $d5,$89,$05
+    bra local_tempo_queued
+
+vendor_queue_tempo:
+    mov a, $49
+    beq vendor_bad
+    mov a, $96
+    bne local_queue_tempo_change
+    mov $6D, #$00
+    mov a, $49
+    mov $32, a
+    jmp vendor_track
+local_queue_tempo_change:
+    mov x, $9A
+    mov a, $49
+    .byte $d5,$88,$05
+    mov a, #$00
+    .byte $d5,$89,$05
+local_tempo_queued:
+    call vendor_mark_tempo_pending
+    jmp vendor_track
+vendor_apply_pending_tempo:
+    mov a, $0588+x
+    beq local_tempo_ready
+    mov $6E, a
+    mov a, $0589+x
+    mov $6D, a
+    bne local_start_fade
+    mov a, $6E
+    mov $32, a
+local_tempo_ready:
+    ret
+local_start_fade:
+    call vendor_start_tempo_fade
+    mov x, $9A
+    ret
+
+.org $248D
+vendor_clear_pattern_modulation:
+    mov $5B, #$00             ; Voices with a sounding vibrato envelope.
+    mov $A1, #$00             ; Voices with a pending tempo change.
+    ret
+vendor_reset_pending_controls:
+    .byte $d5,$49,$05         ; No sounding vibrato until the first note.
+    .byte $d5,$88,$05         ; No tempo command queued for this pattern.
+    ret
+vendor_mark_tempo_pending:
+    mov a, $A1
+    or a, $9E
+    mov $A1, a
+    ret
+vendor_apply_due_tempos:
+    call vendor_rewind_voices
+local_due_tempo_voice:
+    mov a, $A1
+    and a, $9E
+    and a, $A9
+    beq local_next_tempo_voice
+    mov a, $9E
+    .byte $48,$ff
+    and a, $A1
+    mov $A1, a
+    call vendor_apply_pending_tempo
+local_next_tempo_voice:
+    call vendor_next_pattern_voice
+    bcs local_due_tempo_voice
+    ret
+
+.org $229B
+vendor_key_with_tempo:
+    mov a, $A1
+    beq local_tempo_ready_to_key
+    call vendor_apply_due_tempos
+local_tempo_ready_to_key:
+    jmp vendor_duet_key_pending

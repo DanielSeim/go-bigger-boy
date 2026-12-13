@@ -929,8 +929,8 @@ steps. The tuning witness holds 1100/1132 across two note onsets after
 using `80` and `FF` fractional settings. Both portable profiles pass
 all four state and pitch checks within five DSP pitch units of these
 references. bsnes v115 independently plays both fixtures on both
-profiles. Later shared tempo, volume and echo commands remain bounded
-by the initial-setup rule below.
+profiles. Shared volume and echo commands in concurrent tracks are still
+bounded by the initial-setup rule below.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
@@ -998,8 +998,8 @@ python3 scripts/check_sgb_portable_duet.py \
 In a single-track score, `E8` adjusts the tempo once per score tick
 until the requested target is reached. The replacement uses a signed
 8.8 step and sets the exact integer target on the final tick.
-An `E7` cancels a fade. A zero-length `E8` cancels it while
-retaining the current tempo.
+An `E7` cancels a fade. The tested zero-length `E8` leaves the current
+tempo unchanged.
 
 The owned fixture starts at tempo 96 and requests 192 over 32 ticks.
 Both original program traces shorten four successive onset intervals
@@ -1016,6 +1016,28 @@ contract confirms selected-page reads, flags and three-clock execution.
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/score-tempo-fade-suite \
   build-sgb-portable/tempo-observations --tempo-fade
+```
+
+Concurrent scores also apply `E7` and `E8` to the shared clock. A lookahead
+only records the target and duration. The scheduler applies pending controls
+in voice order when those events come due, before the next timer pulse.
+The paired witness places the change on voice 2 after its first note while
+voice 3 plays the same durations. Both voices key on together six times.
+On both original programs the opening interval is about 91,500 clocks.
+The following interval is about 42,450 clocks for `E7 192`, 64,860 for a
+24-tick `E8` to 192 and 85,600 in the steady control. The portable builds
+produce about 44,590, 69,080 and 88,040 clocks, respectively. Their remaining
+fast intervals are within the observed timing bounds. GBB improves from
+2/6 to 6/6 while preserving the original 6/6 solo, 6/6 vibrato fade and
+8/8 polyphony contracts. All six paired PCM checks pass in bsnes. This
+witness qualifies one tempo change per due event and
+the tested same-voice layout. Several interleaved commands before one
+event and ordering against a simultaneous pattern end remain open.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-tempo-v10 \
+  build-sgb-portable/poly-tempo-observations --poly-tempo
 ```
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay

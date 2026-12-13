@@ -212,13 +212,14 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_volume:\n    .byte $cd,$06\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
         source = replace(source, 'vendor_track_volume:\n    mov a, $49\n',
                          'vendor_track_volume:\n    .byte $cd,$0c\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
-        source = replace(source, '    mov $32, a\n    jmp vendor_track\n',
-                         '    mov $32, a\n    mov $6D, #$00\n    jmp vendor_track\n')
+        source = replace(source, 'vendor_tempo:\n    mov a, $49\n    beq vendor_bad\n'
+                         '    mov $32, a\n    jmp vendor_track\n',
+                         'vendor_tempo:\n    jmp vendor_queue_tempo\n')
         source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
                          '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
                          '    call vendor_echo_mask\n    mov $37, a\n')
-        for control in ('volume', 'tempo', 'echo_send', 'echo_setup'):
+        for control in ('volume', 'echo_send', 'echo_setup'):
             source = replace(source, f'vendor_{control}:\n',
                              f'vendor_{control}:\n    call vendor_duet_shared_control\n')
         source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n'
@@ -272,11 +273,10 @@ def build_payload(*, selection_wait=False, portable=False):
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
                        '    mov a, $42\n    cmp a, #$c8\n    beq vendor_play_tie\n'
-                       '    mov a, $96\n    bne vendor_note_voice_ready\n'
+                       '    mov a, $96\n    bne local_poly_note_ready\n'
                        '    mov a, $9E\n    and a, $9F\n    bne vendor_wait\n'
-                       'vendor_note_voice_ready:\n'
-                       '    mov a, $96\n    bne vendor_duet_setup_note\n    mov $f2, #$5c\n'
-                       '    mov a, $9e\n    mov $f3, a\nvendor_duet_setup_note:\n    mov a, $42\n')
+                       '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n'
+                       'local_poly_note_ready:\n    mov a, $42\n')
         body = replace(body, 'vendor_gate_off:\n    mov $f2, #$5c\n    mov $f3, #$04\n',
                        'vendor_gate_off:\n    call vendor_score_gate_off\n')
         body = replace(body, '    call vendor_measured_volume\n',
@@ -309,7 +309,7 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    call vendor_gate_pulse\n    call vendor_solo_modulation\n    mov a, $41\n')
         # These targets remain within a short branch of their only caller.
         # Avoid a synthetic inverse branch plus jump in DSP voice setup.
-        for label in ('vendor_timer_started', 'vendor_duet_setup_note', 'vendor_voice_volume'):
+        for label in ('vendor_timer_started', 'vendor_voice_volume'):
             body = body.replace(label, 'local_' + label.removeprefix('vendor_'))
         # A channel write does not change DSPADDR. Advance adjacent addresses
         # directly where the intervening code has no other DSP accesses.
@@ -339,12 +339,14 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
                          '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
+        poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
+        pending_controls, tempo_key = pending_controls.split('.org $229B\n', 1)
         tremolo = (effects / 'vendor_tremolo.asm').read_text()
         tremolo_control, tremolo_live = tremolo.split('.org $1A90\n', 1)
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         source = source.replace('.org $1700\n',
-                                '\n'.join((phrase_repeat, tremolo_control, '.org $1600\n' + envelope_offset,
+                                '\n'.join((poly_tempo, phrase_repeat, tremolo_control, '.org $1600\n' + envelope_offset,
                                            pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1A90\n' + tremolo_live
         source += '''
@@ -370,9 +372,11 @@ local_pitch_slide_tick_done:
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_begin_tremolo_note\n    call vendor_play\n')
         source += '\n' + tie + gate_length
+        source += '\n.org $229B\n' + tempo_key
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
+        source += '\n.org $248D\n' + pending_controls
         source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()

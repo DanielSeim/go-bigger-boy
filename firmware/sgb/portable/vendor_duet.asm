@@ -6,7 +6,7 @@
 ; instrument, event, call count/target/return, duration left, gate left, mask.
 
 vendor_duet_begin:
-    mov $5B, #$00             ; Voices with a latched vibrato envelope
+    call vendor_clear_pattern_modulation
     mov $A0, #$00             ; Parsed track terminators
     mov $A5, #$00             ; Tracks with at least one event
     mov $9B, #$00             ; Pending key-on mask
@@ -16,7 +16,7 @@ vendor_duet_begin:
     call vendor_rewind_voices
 vendor_load_first_events:
     mov a, #$00
-    .byte $d5,$49,$05         ; No sounding vibrato until the first note.
+    call vendor_reset_pending_controls
     call vendor_prepare_voice
     mov a, $A0
     and a, $9E
@@ -61,7 +61,7 @@ vendor_duet_play:
     mov a, $fd
     mov $4F, #$01
 vendor_duet_first_onset:
-    call vendor_duet_key_pending
+    call vendor_key_with_tempo
     call vendor_duet_prefetch
 poly_clock_wait:
     call vendor_service
@@ -101,7 +101,7 @@ poly_steady_echo:
     and a, $A0
     bne poly_clock_end_pattern
     call vendor_duet_prepare_due
-    call vendor_duet_key_pending
+    call vendor_key_with_tempo
     call vendor_duet_prefetch
     bra poly_clock_wait
 poly_clock_modulate:
