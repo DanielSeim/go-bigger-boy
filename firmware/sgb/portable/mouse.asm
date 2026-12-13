@@ -231,8 +231,10 @@ merge_mouse_menu_input:
     cmp #MENU_MOUSE
     bne mouse_previous_setting
     lda menu_row
-    cmp #1                    ; Right click opens drawing from the Border row.
+    beq mouse_open_editor
+    cmp #1
     bne mouse_previous_setting
+mouse_open_editor:
     lda menu_pad_edges+1
     ora #$40                  ; Right click opens the editor like Y.
     sta menu_pad_edges+1

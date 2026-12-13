@@ -1063,6 +1063,36 @@ def exercise_mouse(harness, output, boot_model):
     mark = (28 * WIDTH + 36) * 3
     if painted[mark:mark + 3] != RGB['r']:
         raise ValueError(f'mouse could not paint without using the gamepad: {painted[mark:mark + 3].hex()}')
+    harness.core.retro_reset()
+    observe('reset-for-editor', frames=150)
+    observe('open-for-editor', (0, 0, 1, 1))
+    observe('release-open-editor')
+    observe('open-rgb-editor', (0, 0, 0, 1))
+    observe('release-open-rgb')
+    observe('select-second-shade', (9, 0, 0, 0), 1)
+    observe('second-shade')
+    observe('increase-red', (0, 0, 1, 0))
+    observe('release-increase')
+    observe('decrease-red', (0, 0, 0, 1))
+    observe('release-decrease')
+    observe('close-editor', (0, 0, 1, 1))
+
+    def swatches(name):
+        screen = (output / f'{name}.ppm').read_bytes().split(b'\n', 3)[3]
+        offsets = [(84 * WIDTH + 90 + 16 * index) * 3 for index in range(4)]
+        return [tuple(screen[offset:offset + 3]) for offset in offsets]
+
+    original = [(level,) * 3 for level in (255, 173, 66, 5)]
+    edited = original.copy()
+    edited[1] = (181, 173, 173)
+    for name, expected in (('open-rgb-editor', original), ('increase-red', edited),
+                           ('decrease-red', original)):
+        if swatches(name) != expected:
+            raise ValueError(f'{name}: incorrect RGB editor swatches {swatches(name)}')
+    colors = tuple(bytes(color) for color in original)
+    closed = (output / 'close-editor.ppm').read_bytes().split(b'\n', 3)[3]
+    verify_rgb(closed, b''.join(colors[index] for index in expected_frame(boot_model)),
+               'mouse closed RGB editor')
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     return observed
 

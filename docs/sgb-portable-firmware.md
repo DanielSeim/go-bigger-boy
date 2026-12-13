@@ -3618,6 +3618,10 @@ or shade, left click selects or increases a value, and right click selects the
 previous choice or decreases an RGB value. Port 1 remains the game controller.
 On the Border row, a right click opens the drawing surface. Left click
 draws, right click erases, and the two-button chord closes the drawing.
+On the Palette row, right click opens the RGB editor. Move horizontally
+to select the shade and vertically to select the component. Left and right
+click increase and decrease that component. Use the two-button chord to
+return to gameplay.
 The host leaves the second Game Boy pad released when a mouse is connected.
 This replacement panel uses row and field selection. The original interface
 uses a free-moving pointer. [SNES Mouse serial format](https://snes.nesdev.org/wiki/Mouse).
@@ -3645,6 +3649,13 @@ NTSC images. Their manifest SHA-256 is
 `c5476ad7ff92a18648ab413c1d1d85f2ea24a6507bc0422e5b983e96503afab8`.
 The NTSC `mouse-menu-ownership-v1` manifest SHA-256 is
 `741166b697c37f816e4768a0b79c598ab6f9ee65bb98e18cfab09150dc2ef459`.
+
+The extended mouse witness also opens the RGB editor, selects the second
+shade, increments and decrements red, then closes the editor. It checks all
+four swatches and the full gameplay picture on return. Both `mouse-rgb-entry-v1`
+images pass in bsnes v115. The earlier SGB2 image remains in the settings
+panel at the editor entry checkpoint. The manifest SHA-256 is
+`34308cf0fe16c9a626daf35fecc5de8993214caef357dd5e3941373ba5c604c9`.
 
 The settings cursor retains signed motion left over after consuming an
 eight-pixel step. In settings, one report moves at most one step per axis,
