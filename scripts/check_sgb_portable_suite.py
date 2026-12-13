@@ -21,7 +21,7 @@ CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--attribute-files',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--menu-commands',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
-             ('--palette-chart',),
+             ('--palette-chart',), ('--palette-presets',),
              ('--palette-still',), ('--mouse',),
              ('--paint',), ('--paint-brush',), ('--mouse-stroke',), ('--paint-eraser',), ('--paint-wram',),
              ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--wram',),

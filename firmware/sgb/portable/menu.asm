@@ -248,6 +248,9 @@ check_palette_menu_row:
     jmp open_palette_editor
 palette_step_back:
     lda menu_pad_edges+1
+    and #$10                    ; Start advances one group of eight presets.
+    bne advance_palette_group
+    lda menu_pad_edges+1
     and #2
     bne previous_user_palette
 standard_menu_select:
@@ -287,7 +290,7 @@ cycle_user_palette:
     bne menu_input_done
     inc menu_palette
     lda menu_palette
-    cmp #USER_PALETTE_COUNT + 1
+    cmp #CUSTOM_PALETTE_ID + 1
     bcc remember_menu_palette
     lda #0
     bra remember_menu_palette
@@ -297,9 +300,26 @@ previous_user_palette:
     bne menu_input_done
     lda menu_palette
     bne decrement_palette
-    lda #USER_PALETTE_COUNT + 1
+    lda #CUSTOM_PALETTE_ID + 1
 decrement_palette:
     dec a
+    bra remember_menu_palette
+advance_palette_group:
+    lda icon_disable
+    and #1
+    bne menu_input_done
+    lda menu_palette
+    beq select_first_palette_group
+    cmp #CUSTOM_PALETTE_ID
+    beq select_first_palette_group
+    dec a
+    clc
+    adc #8
+    and #31
+    inc a
+    bra remember_menu_palette
+select_first_palette_group:
+    lda #1
 remember_menu_palette:
     sta menu_palette
     beq mark_palette_dirty
@@ -332,9 +352,11 @@ mark_palette_dirty:
 disable_menu_icons:
     sta icon_disable
     and #1
-    beq menu_input_done
+    beq menu_icons_done
     stz menu_palette
     bra mark_palette_dirty
+menu_icons_done:
+    rts
 
 apply_user_palette:
     cmp #CUSTOM_PALETTE_ID
@@ -422,7 +444,8 @@ user_palettes:
     .word $7FFE,$5359,$25B2,$082C
     .word $7FFF,$79F6,$44CE,$2487
     .word $7FFF,$46F7,$1134,$0841
-.assert * - user_palettes = (USER_PALETTE_COUNT - 1) * 8, error, "preset table size"
+    .word $7FFB,$6FD6,$4D0A,$2883
+.assert * - user_palettes = USER_PALETTE_COUNT * 8, error, "preset table size"
 menu_cursor_addresses:
     .repeat 4, item
         .word MENU_MAP + (10 + 2 * item) * 32 + 8
@@ -524,7 +547,7 @@ menu_tiles_end:
 menu_tilemap:
     .res 8 * 32 * 2, 0
     menu_label_row "SYSTEM"
-    menu_label_row ""
+    menu_label_row "START PAL SET"
     menu_label_row "PALETTE"
     menu_label_row ""
     menu_label_row "BORDER X Y DRAW"

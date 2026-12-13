@@ -3481,9 +3481,12 @@ models with the open IPL.
 
 ## Custom palette editing
 
-The settings panel includes the game palette, 31 original presets and one
-editable palette. From the palette row, A or Right goes forward, Left goes
-back, and Y opens the editor. Left and Right select one of four Game Boy
+The settings panel includes the game palette, 32 independently authored
+presets and one editable palette. From the palette row, A or Right goes forward, Left goes
+back, and Y opens the editor. Start advances to the next group of eight,
+preserving the selection's position within the group. The first press
+from the game or custom palette selects the first preset.
+In the editor, Left and Right select one of four Game Boy
 shades. Up and Down select its red, green or blue component. A increases the
 component and X decreases it, within the RGB555 range. Select the Tone
 row to lighten or darken all three components by one step, with each
@@ -3504,6 +3507,13 @@ The bsnes `--palette-editor` witness checks captured pixels on both SGB
 models while editing, restoring the game palette, restoring the edited
 palette and resetting. The prior menu and RAM command witnesses still pass.
 Use `editor-first` as the build directory for this milestone.
+
+The `--palette-presets` witness checks all 32 distinct presets, the two
+separate game and custom selections, and cycling through the four groups.
+Both boards pass in bsnes v115.
+The preceding firmware lacked the 32nd preset and the group shortcut.
+The `palette-preset-groups-v1` manifest SHA-256 is
+`aaa6b54988b545678ef70691c997ed6e70eeb1c3516ec082efa9549e37eaa568`.
 
 The `palette-lightness-v2` extension tests a mixed RGB shade, saturation
 at white, darkening and Undo on both boards in bsnes v115. The earlier

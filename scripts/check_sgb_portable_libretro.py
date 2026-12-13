@@ -445,6 +445,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise the SNES settings panel')
         selection.add_argument('--menu-commands', action='store_const', const='menu-commands',
                                dest='witness', help='verify PAL_PRI and ICON_EN together with user settings')
+        selection.add_argument('--palette-presets', action='store_const', const='palette-presets',
+                               dest='witness', help='check all four groups of eight user palettes')
         selection.add_argument('--menu-port2', action='store_const', const='menu-port2',
                                dest='witness', help='let player two use settings during play')
         selection.add_argument('--credits', action='store_const', const='credits',
@@ -731,6 +733,45 @@ def exercise_menu(harness, output, boot_model):
     capture('reset')
     capture('standard-mapping', ('b',), game_button='b')
     return results
+
+
+def exercise_palette_presets(harness, output, boot_model):
+    observed = {}
+    # Measure all four shades in the top viewport row above the panel.
+    shades = expected_frame(boot_model)
+    samples = [shades.index(shade, 40 * WIDTH + 48) * 3 for shade in range(4)]
+
+    def capture(name, buttons=()):
+        def verify(screen):
+            observed[name] = [tuple(screen[offset:offset + 3]) for offset in samples]
+
+        harness.exercise(output, boot_model, name, 12, pads=(buttons,), verifier=verify)
+
+    def action(name, *buttons):
+        capture(f'{name}-pressed', buttons)
+        capture(name)
+
+    harness.exercise(output, boot_model, 'cold', 150)
+    action('open-settings', 'l', 'r')
+    for index in range(1, 33):
+        action(f'preset-{index}', 'right')
+    action('custom', 'right')
+    action('game-colors', 'right')
+    action('group-1', 'start')
+    action('next-in-group', 'right')
+    for group in (2, 3, 4, 1):
+        action(f'group-{group}-second', 'start')
+    for index in range(1, 33):
+        if observed[f'preset-{index}'] in (observed['game-colors'], observed['custom']):
+            raise ValueError(f'preset {index} resolves to the custom or game palette')
+    if len({tuple(observed[f'preset-{index}']) for index in range(1, 33)}) != 32:
+        raise ValueError('the four groups do not expose 32 distinct presets')
+    if observed['group-1'] != observed['preset-1'] or observed['next-in-group'] != observed['preset-2']:
+        raise ValueError('the group control did not enter the first preset group')
+    for group in range(1, 5):
+        if observed[f'group-{group}-second'] != observed[f'preset-{8 * (group - 1) + 2}']:
+            raise ValueError(f'the group control did not preserve the position in group {group}')
+    return observed
 
 
 def exercise_menu_commands(harness, output, boot_model):
@@ -2071,6 +2112,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
+                   'palette-presets': 'viewport',
                    'credits': 'viewport', 'border-banks': 'viewport',
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
@@ -2137,6 +2179,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_menu_commands(harness, output, boot_model)
+            elif args.witness == 'palette-presets':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_palette_presets(harness, output, boot_model)
             elif args.witness == 'menu-port2':
                 multiplayer_steps = []
                 audio_results = {}
