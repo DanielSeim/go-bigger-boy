@@ -160,6 +160,11 @@ The ares check uses Pillow, `xvfb-run`, and `xdotool`. It binds keys A–H
 using the v147 Linux keyboard settings format in an isolated data directory.
 Use an executable with its runtime libraries available on the loader path.
 Both runners use fresh output directories and retain captures and a JSON report.
+The `paint-clear-recover-v1` images pass all 17 cold and input picture
+checks in ares v147 using their own GB boot trailers. Both ares processes
+then time out during Xvfb teardown in this environment. The runner
+preserves the completed witness report with a separate shutdown field
+and returns a failure for the teardown timeout.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
 boot trailers and SHA-256 inventory before running the owned witnesses per
 board. Each witness gets a separate report or a failure log.

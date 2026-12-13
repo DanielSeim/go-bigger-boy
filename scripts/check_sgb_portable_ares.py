@@ -99,6 +99,7 @@ def main():
                f'Paths/Saves={output}', str(firmware), str(cart)]
     boot_model = int(args.model[-1])
     display = env['DISPLAY']
+    shutdown = 'exited'
     with (output / 'ares.log').open('w') as log:
         app = subprocess.Popen(command, env=env, cwd=output, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -124,17 +125,25 @@ def main():
                 check(app, display, output, boot_model, f'{button}-released', **options)
         finally:
             if app.poll() is None:
+                shutdown = 'terminated'
                 app.terminate()
                 try:
                     app.wait(timeout=5)
                 except subprocess.TimeoutExpired:
+                    shutdown = 'forced'
                     app.kill()
-                    app.wait(timeout=5)
+                    try:
+                        app.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        # The Xvfb wrapper can close the display after the
+                        # signaled child stalls. Preserve the witness report.
+                        shutdown = 'timed out'
     report = {
         'core': 'ares', 'model': args.model, 'expected_boot_marker': boot_model,
         'witness': witness,
         'boot_overlay_source': '256-byte SFC trailer', 'cold_boot': 'pass',
         'native_snes_viewport': 'pixel-exact shade pattern',
+        'shutdown': shutdown,
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
@@ -142,6 +151,8 @@ def main():
     }
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
+    if shutdown == 'timed out':
+        raise SystemExit('ares teardown timed out after completing the witness')
 
 
 if __name__ == '__main__':
