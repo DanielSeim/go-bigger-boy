@@ -61,7 +61,7 @@ def build_program(directory, model, tools, region):
         FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
-    if len(rom) != 0x10000 or any(rom[0x7FDC:0x7FE0]):
+    if len(rom) != 0x18000 or any(rom[0x7FDC:0x7FE0]):
         raise ValueError('unexpected linked ROM layout or checksum placeholders')
     rom.extend(bytes(ROM_SIZES[model] - len(rom)))
     checksum = (sum(rom) + 0x1FE) & 0xFFFF

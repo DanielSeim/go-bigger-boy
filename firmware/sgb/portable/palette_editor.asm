@@ -3,6 +3,8 @@
 .segment "CODE"
 
 reset_palette_editor:
+    stz palette_chart_open
+    stz palette_chart_dirty
     stz palette_code_open
     stz palette_code_dirty
     stz palette_editor
@@ -36,6 +38,8 @@ palette_editor_enabled:
     jmp mark_palette_dirty
 
 close_palette_editor:
+    stz palette_chart_open
+    stz palette_chart_dirty
     stz palette_editor
     stz palette_code_open
     stz palette_code_dirty
@@ -47,6 +51,10 @@ close_palette_editor:
     rts
 
 read_palette_editor:
+    lda palette_chart_open
+    beq palette_editor_check_code
+    jmp read_palette_chart
+palette_editor_check_code:
     lda palette_code_open
     beq palette_editor_controls
     jmp read_palette_code
@@ -55,8 +63,13 @@ palette_editor_controls:
     bmi close_palette_editor    ; B returns to settings.
     lda menu_pad_edges
     and #$20                    ; L+R still closes the entire settings panel.
-    beq check_editor_clear
+    beq check_editor_chart
     jmp open_palette_code
+check_editor_chart:
+    lda menu_pad_edges
+    and #$10
+    beq check_editor_clear
+    jmp open_palette_chart
 check_editor_clear:
     lda menu_pad_edges+1
     bit #$40
@@ -220,6 +233,10 @@ draw_palette_editor:
     bne show_editor_map
     jmp publish_menu_map
 show_editor_map:
+    lda palette_chart_open
+    beq show_editor_code_or_rgb
+    jmp show_palette_chart
+show_editor_code_or_rgb:
     lda palette_code_open
     beq show_rgb_editor_map
     ldx #palette_code_tilemap
@@ -230,6 +247,10 @@ show_rgb_editor_map:
     jmp publish_panel_map
 
 draw_editor_selection:
+    lda palette_chart_open
+    beq draw_editor_rgb_selection
+    jmp draw_palette_chart_cursor
+draw_editor_rgb_selection:
     lda palette_code_open
     bne editor_selection_done
     lda editor_cursor_dirty
@@ -315,7 +336,7 @@ component_masks:
 editor_tilemap:
     .res 8 * 32 * 2, 0
     menu_label_row "CUSTOM PALETTE"
-    menu_label_row "START STILL"
+    menu_label_row "R COLOR SET"
     .res 7 * 2, 0
     .repeat 4
         .word $3C01
@@ -328,7 +349,7 @@ editor_tilemap:
     menu_label_row "RED A+ X-"
     menu_label_row "GREEN"
     menu_label_row "BLUE"
-    menu_label_row ""
+    menu_label_row "START STILL"
     menu_label_row "Y CLEAR B EXIT"
     .res 14 * 32 * 2, 0
 .assert * - editor_tilemap = MAP_SIZE, error, "editor tilemap has an invalid size"

@@ -169,6 +169,11 @@ paint_stroke_error = $0523
 paint_dirty_last = $0524       ; Word, last dirty bitmap byte.
 paint_dirty_budget = $0526
 paint_dirty_bits = $0527      ; 128 bytes, one bit per visible or offscreen map tile.
+palette_chart_open = $05A7
+palette_chart_x = $05A8
+palette_chart_y = $05A9
+palette_chart_cursor = $05AA  ; Word, previous cursor tile address.
+palette_chart_dirty = $05AC
 VENDOR_MAX_REGIONS = 16
 VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE
@@ -352,7 +357,8 @@ attribute_pending = $1F
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
 .assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps cartridge space"
 .assert vendor_saved_regions + VENDOR_REGION_BYTES <= paint_mouse_steps, error, "sample regions overlap drawing state"
-.assert paint_dirty_bits + MAP_SIZE / 16 <= LEGACY_PACKET, error, "drawing state overlaps packet storage"
+.assert paint_dirty_bits + MAP_SIZE / 16 <= palette_chart_open, error, "drawing state overlaps palette chart"
+.assert palette_chart_dirty < LEGACY_PACKET, error, "palette chart overlaps packet storage"
 .assert .loword(PAINT_CELLS) >= FRAME + FRAME_SIZE, error, "drawing cells overlap frame staging"
 .assert PAINT_CELLS + MAP_SIZE / 2 <= PAINT_ERASE, error, "drawing cells overlap erase marks"
 .assert .loword(PAINT_ERASE) + MAP_SIZE / 2 <= SYSTEM_PALETTES, error, "erase marks overlap palette storage"
@@ -1184,6 +1190,7 @@ interrupt:
 .include "audio.asm"
 .include "menu.asm"
 .include "palette_editor.asm"
+.include "palette_chart.asm"
 .include "palette_code.asm"
 .include "paint.asm"
 .include "user_border.asm"

@@ -3006,6 +3006,30 @@ models while editing, restoring the game palette, restoring the edited
 palette and resetting. The prior menu and RAM command witnesses still pass.
 Use `editor-first` as the build directory for this milestone.
 
+Press R in the RGB editor for a chart of 52 original color swatches.
+Left and Right select a column. Up and Down move through four rows,
+shown two at a time. A applies the swatch to the selected shade and
+returns to the RGB editor, where Select can undo the selection.
+B leaves the chart without applying a color. The chart uses spare
+CGRAM entries so the guest viewport, black mask and border keep their
+colors.
+
+The bsnes v115 witness checks all 52 distinct swatches, RGB primaries and
+secondaries, wrapped navigation, application to one shade, Undo, Cancel
+and cold and reset frames on SGB1 and SGB2. The preceding firmware fails
+the swatch check. The NTSC `palette-chart-v7` manifest SHA-256 is
+`3537243437f0f683e959139cc610bc4d3a8f59c622809f7e745025f848fcde8b`.
+Two builds reproduce all file hashes. The editor, still preview,
+palette code, transfer, border, mouse, menu and drawing WRAM checks
+also pass on both boards.
+
+```sh
+suite=build-sgb-portable/palette-chart-v7
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-chart" --palette-chart
+```
+
 Press L from the RGB editor to record or enter a portable palette code.
 The panel displays four RGB555 words in shade order, for example
 `7FFF-56B5-294A-0842`. Left and Right select one of sixteen digits.

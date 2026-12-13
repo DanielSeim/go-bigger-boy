@@ -35,7 +35,8 @@ reset_menu:
     stx A1T
     ldx #menu_tiles_end - menu_tiles
     stx DAS
-    stz A1B
+    lda #2
+    sta A1B
     jsr copy_vram
     jsr publish_menu_map
     jsr restore_menu_colors
@@ -426,6 +427,7 @@ menu_cursor_addresses:
     .repeat 4, item
         .word MENU_MAP + (10 + 2 * item) * 32 + 8
     .endrepeat
+.segment "CHART_DATA"
 menu_tiles:
     .res 32, 0                 ; Transparent tile
 .macro glyph row0, row1, row2, row3, row4, row5, row6
@@ -464,14 +466,17 @@ menu_tiles:
     .endrepeat
     glyph $10,$10,$10,$10,$10,$10,$10 ; I
 paint_tiles:
-    .repeat 12, color
+.macro solid_menu_tiles count, first_color
+    .repeat count, color
         .repeat 8
-            .byte $FF * ((color + 1) & 1), $FF * (((color + 1) >> 1) & 1)
+            .byte $FF * ((color + first_color) & 1), $FF * (((color + first_color) >> 1) & 1)
         .endrepeat
         .repeat 8
-            .byte $FF * (((color + 1) >> 2) & 1), $FF * (((color + 1) >> 3) & 1)
+            .byte $FF * (((color + first_color) >> 2) & 1), $FF * (((color + first_color) >> 3) & 1)
         .endrepeat
     .endrepeat
+.endmacro
+    solid_menu_tiles 12,1
     .repeat 2
         .byte $FF,$FF,$81,$81,$81,$81,$81,$81,$81,$81,$81,$81,$81,$81,$FF,$FF
     .endrepeat
@@ -487,8 +492,11 @@ hex_glyphs:
     glyph $38,$44,$44,$38,$44,$44,$38 ; 8
     glyph $38,$44,$44,$3C,$04,$04,$38 ; 9
     glyph $7C,$40,$40,$78,$40,$40,$40 ; F
+chart_extra_tiles:
+    solid_menu_tiles 2,13
 menu_tiles_end:
 
+.segment "RODATA"
 .macro print_menu_text row_text
     .repeat .strlen(row_text), letter
         .repeat .strlen("ABCDELMNOPRSTUYGW+-X"), index

@@ -442,6 +442,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise custom RGB555 editing')
         selection.add_argument('--palette-code', action='store_const', const='palette-code',
                                dest='witness', help='export, cancel and apply a custom palette code')
+        selection.add_argument('--palette-chart', action='store_const', const='palette-chart',
+                               dest='witness', help='check the two color chart pages and shade editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
                                dest='witness', help='exercise built-in borders and ATRC_EN')
         selection.add_argument('--attraction-idle', action='store_const', const='attraction-idle',
@@ -834,6 +836,65 @@ def exercise_palette_editor(harness, output, boot_model):
     harness.core.retro_reset()
     capture('reset', effective=gray)
     return results
+
+
+def exercise_palette_chart(harness, output, boot_model):
+    observed = {}
+
+    def at(rgb, x, y):
+        offset = (y * WIDTH + x) * 3
+        return tuple(rgb[offset:offset+3])
+
+    def step(name, *keys, frames=12):
+        def verify(rgb):
+            observed[name] = {
+                'rows': [[at(rgb, 76 + 8 * i, y) for i in range(13)] for y in (84, 100)],
+                'cursor': [[i for i in range(13) if at(rgb, 74 + 8 * i, y) == (255, 255, 255)]
+                           for y in (92, 108)],
+                'editor': [at(rgb, 90 + 16 * i, 84) for i in range(4)],
+            }
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+
+    def key(name, *keys):
+        step(f'{name}-pressed', *keys)
+        step(name)
+
+    harness.exercise(output, boot_model, 'cold', 150)
+    key('settings', 'l', 'r')
+    key('rgb-editor', 'y')
+    key('shade-one', 'right')
+    key('first-page', 'r')
+    key('last-column', 'left')
+    key('last-row', 'up')
+    key('third-row', 'up')
+    key('first-column', 'right')
+    key('apply-color', 'a')
+    key('undo-color', 'select')
+    key('reopen-chart', 'r')
+    key('move-before-cancel', 'down')
+    key('cancel', 'b')
+    if len(set(sum(observed['first-page']['rows'] + observed['last-row']['rows'], []))) != 52:
+        raise ValueError('the two chart pages did not contain 52 distinct colors')
+    for name, cursor in (('first-page', [[0], []]), ('last-column', [[12], []]),
+                         ('last-row', [[], [12]]), ('third-row', [[12], []]),
+                         ('first-column', [[0], []]), ('reopen-chart', [[0], []]),
+                         ('move-before-cancel', [[], [0]])):
+        if observed[name]['cursor'] != cursor:
+            raise ValueError(f'{name}: incorrect palette chart cursor {observed[name]["cursor"]}')
+    first_page = observed['first-page']['rows']
+    if first_page[0][5:11] != [(255, 0, 0), (0, 255, 0), (0, 0, 255),
+                              (255, 255, 0), (0, 255, 255), (255, 0, 255)]:
+        raise ValueError(f'wrong primary and secondary swatches: {first_page[0]}')
+    original = observed['shade-one']['editor']
+    picked_color = observed['first-column']['rows'][0][0]
+    if observed['apply-color']['editor'] != [original[0], picked_color, *original[2:]]:
+        raise ValueError('the chart did not apply the selected second-page color to shade one')
+    for name in ('undo-color', 'cancel'):
+        if observed[name]['editor'] != original:
+            raise ValueError(f'{name}: the custom palette did not restore its previous colors')
+    harness.core.retro_reset()
+    harness.exercise(output, boot_model, 'reset', 150)
+    return {'distinct_swatches': 52, 'applied_color': picked_color, 'shade': 1}
 
 
 def exercise_palette_code(harness, output, boot_model):
@@ -1723,7 +1784,8 @@ def main():
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
                    'credits': 'viewport', 'border-banks': 'viewport',
-                   'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
+                   'palette-editor': 'viewport', 'palette-code': 'viewport',
+                   'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-brush': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
@@ -1795,6 +1857,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_code(harness, output, boot_model)
+            elif args.witness == 'palette-chart':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_palette_chart(harness, output, boot_model)
             elif args.witness == 'palette-still':
                 multiplayer_steps = []
                 audio_results = {}
