@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
 from PIL import Image, ImageGrab
@@ -80,33 +81,14 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
     raise RuntimeError(f'{name}: {error}; see ares.log and failure screenshot')
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('ares', type=Path, help='ares executable, with libraries on its search path')
-    parser.add_argument('database', type=Path, help='ares v147 Database directory')
-    parser.add_argument('suite', type=Path)
-    parser.add_argument('model', choices=('sgb1', 'sgb2'))
-    parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
-    parser.add_argument('--boot-timeout', type=int, default=10,
-                        help='seconds to wait for the full initial viewport on this host')
-    add_witness_options(parser)
-    args = parser.parse_args()
-    if not 1 <= args.boot_timeout <= 120:
-        parser.error('--boot-timeout must be between 1 and 120 seconds')
-    if not os.environ.get('DISPLAY'):
-        parser.error('run in an isolated X11 display, for example xvfb-run -a')
-    for name in ('Super Famicom.bml', 'Super Famicom Boards.bml'):
-        if not (args.database / name).is_file():
-            parser.error(f'ares database is missing {name}')
-    output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
-    data = output / 'data/ares'
+def exercise_ares(args, output, workspace):
+    data = workspace / 'data/ares'
     data.mkdir(parents=True)
     (data / 'Database').symlink_to(args.database.resolve(), target_is_directory=True)
     settings = 'VirtualPad1\n' + ''.join(f'  {name}: 0x1/0/{35 + i};;\n'
                                          for i, name in enumerate(ARES_BINDINGS))
     (data / 'settings.bml').write_text(settings)
-    env = dict(os.environ, XDG_DATA_HOME=str(data.parent), XDG_CONFIG_HOME=str(output / 'config'),
+    env = dict(os.environ, XDG_DATA_HOME=str(data.parent), XDG_CONFIG_HOME=str(workspace / 'config'),
                SDL_AUDIODRIVER='dummy')
     firmware = args.suite.resolve() / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
@@ -117,12 +99,12 @@ def main():
     command = [str(args.ares.resolve()), '--system', 'Super Famicom', '--no-file-prompt',
                '--setting', 'Video/Multiplier=2', '--setting', 'Video/AspectCorrectionMode=None',
                '--setting', 'Video/ColorEmulation=false', '--setting',
-               f'Paths/Saves={output}', str(firmware), str(cart)]
+               f'Paths/Saves={workspace}', str(firmware), str(cart)]
     boot_model = int(args.model[-1])
     display = env['DISPLAY']
     shutdown = 'exited'
     with (output / 'ares.log').open('w') as log:
-        app = subprocess.Popen(command, env=env, cwd=output, stdout=log, stderr=subprocess.STDOUT)
+        app = subprocess.Popen(command, env=env, cwd=workspace, stdout=log, stderr=subprocess.STDOUT)
         try:
             origin = check(app, display, output, boot_model, 'cold', witness=witness,
                            timeout=args.boot_timeout)
@@ -174,6 +156,30 @@ def main():
     print(json.dumps(report, indent=2))
     if shutdown == 'timed out':
         raise SystemExit('ares teardown timed out after completing the witness')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('ares', type=Path, help='ares executable, with libraries on its search path')
+    parser.add_argument('database', type=Path, help='ares v147 Database directory')
+    parser.add_argument('suite', type=Path)
+    parser.add_argument('model', choices=('sgb1', 'sgb2'))
+    parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
+    parser.add_argument('--boot-timeout', type=int, default=10,
+                        help='seconds to wait for the full initial viewport on this host')
+    add_witness_options(parser)
+    args = parser.parse_args()
+    if not 1 <= args.boot_timeout <= 120:
+        parser.error('--boot-timeout must be between 1 and 120 seconds')
+    if not os.environ.get('DISPLAY'):
+        parser.error('run in an isolated X11 display, for example xvfb-run -a')
+    for name in ('Super Famicom.bml', 'Super Famicom Boards.bml'):
+        if not (args.database / name).is_file():
+            parser.error(f'ares database is missing {name}')
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    with TemporaryDirectory(prefix='gbb-sgb-ares-') as workspace:
+        exercise_ares(args, output, Path(workspace))
 
 
 if __name__ == '__main__':
