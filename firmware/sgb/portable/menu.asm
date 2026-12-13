@@ -209,8 +209,16 @@ menu_select_input:
 check_border_direction:
     lda menu_pad_edges+1
     and #3
-    beq standard_menu_select
+    beq check_drawing_visibility
     jmp select_user_border
+check_drawing_visibility:
+    lda menu_pad_edges
+    and #$40                    ; X selects the saved drawing without opening the editor.
+    beq standard_menu_select
+    lda paint_visible
+    eor #1
+    sta paint_visible
+    rts
 check_palette_menu_row:
     cmp #0
     bne standard_menu_select
@@ -492,7 +500,7 @@ menu_tilemap:
     menu_label_row ""
     menu_label_row "PALETTE"
     menu_label_row ""
-    menu_label_row "BORDER Y PAINT"
+    menu_label_row "BORDER X Y DRAW"
     menu_label_row ""
     menu_label_row "BUTTONS"
     menu_label_row ""

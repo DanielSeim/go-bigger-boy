@@ -2387,8 +2387,9 @@ through twelve colors, X undoes the last
 edited cell, Select clears the drawing, and Start permits drawing over the
 game viewport. The right mouse button erases as it moves. B or the settings
 chord returns to gameplay with the drawing visible. Selecting a game or system
-border hides the drawing until the drawing surface is reopened. Reset clears
-it. R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
+border hides the drawing. Press X on the Border row to hide or restore
+the current drawing without opening its editor. Reset clears the drawing.
+R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
 follow the current brush size. The smaller brush can add or erase individual
 quadrants of a tile. Its quadrants share a color, so painting with a new color
 also recolors the other occupied quadrants of that tile. Per-pixel freehand
@@ -2424,6 +2425,14 @@ code in `$00:1800–1FFF`. The `--paint-wram` witness executes the same
 cartridge-uploaded program before and after the drawing clear. It fails on
 the previous layout and passes on both board profiles with private drawing
 storage.
+
+With `drawing-visibility-v1`, the paint witness hides a drawing
+covering both the border and viewport from the Border row. It checks
+the underlying game picture, selects the drawing again and checks
+that the same marks return. The previous image leaves the drawing
+visible at the hide checkpoint. Both SGB profiles pass the updated
+drawing witness and the brush, eraser, WRAM and menu controls in bsnes.
+[Selecting the saved drawing, Super Game Boy user guide, pages 8 and 14](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
 
 The brush regression checks the exact pixel positions of two neighboring
 4×4 marks, undo back to one mark, an 8×8 fill followed by a partial erase,

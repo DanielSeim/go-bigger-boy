@@ -1028,6 +1028,12 @@ def exercise_paint(harness, output, boot_model):
     key('allow-game', 'start')
     key('draw-over-game', 'a')
     key('close', 'b')
+    key('hide-drawing-menu', 'l', 'r')
+    key('hide-drawing', 'x')
+    key('show-game-without-drawing', 'b')
+    key('restore-drawing-menu', 'l', 'r')
+    key('restore-drawing', 'x')
+    key('show-game-with-drawing', 'b')
     key('reopen-menu', 'l', 'r')
     key('reopen-paint', 'y')
     key('clear', 'select')
@@ -1060,6 +1066,8 @@ def exercise_paint(harness, output, boot_model):
             or observed['move-towards-game'][0] != (0, 255, 0)
             or observed['restricted'][1] != initial
             or observed['close'][:2] != [(0, 255, 0), (0, 255, 0)]
+            or observed['show-game-without-drawing'][:2] != [white, initial]
+            or observed['show-game-with-drawing'] != observed['close']
             or observed['close-cleared'][:2] != [white, initial]
             or observed['reset'][:2] != [white, initial]):
         raise ValueError(f'paint observations differ from authored tile and viewport colors: {observed}')
