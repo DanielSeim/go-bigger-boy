@@ -74,6 +74,16 @@ NTSC and PAL export manifests hash to
 `3567fca1d9cde3bb1cc7a69402de7528a6c0e00ce4d7aa8107f516dba1fec1fb`
 and `4f9558feee3839ab5fe638397d3af0741d31aa37d33737b6d4160e4932379064`.
 
+The `call-replaces-return-v1` firmware-only archives include the later
+credits, default frame, drawing and uploaded-score changes. Two independent
+exports for each region match byte for byte. Extracted member checksums
+also pass. These are local emulator test builds.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4c06c4d4d67ff3a8d3e8e8437a7ecc2aa40b3539a2b82f8985b380b0bae33920` |
+| `sgb-firmware-pal.tar.gz` | `84b4c3679797d343af62bcc7acb868f476e5218a7debc9e8d733ddbdbf69d38b` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -2042,6 +2052,11 @@ bound in the replacement and has no physical reference claim. Both profiles
 pass the existing solo controls in GBB and the normal, replaced and
 recursive call checks in all-open bsnes v115. The NTSC manifest SHA-256 is
 `5eb8d685636e81421e1b8c49ae1cc6bf1fd0c342a6c211a632edd3f4eab68a81`.
+The PAL archives play the same call on both boards in bsnes. The latest
+NTSC archive's corresponding full suite passes all 16 cases of shard 2
+of 32, with 502 cases in the full inventory. The three selected native
+SPC700, IPL and 65C816 contracts also pass under ASan/UBSan with leak
+detection disabled.
 
 ```sh
 suite=build-sgb-portable/call-replaces-return-v1
@@ -4619,6 +4634,15 @@ and `4f6e93c6bf80a73a58a96bde7884b3eee6811b907121c42f4bdb325c406e47ea` (PAL).
 | Menu | Direct retail-password entry, per-pixel freehand drawing, more distinct mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
+
+An authored score inserts the late N-SPC commands `FB 00 FF`, `FC`, or
+`FD` followed by a note and `FE` between two test notes. The control
+plays three expected pitches in both original board traces. Each modified
+score reaches the same instruction bound after only the first key-on.
+These observations do not distinguish a local mute, a track exit or another
+effect on subsequent notes. The portable parser retains its existing
+bounds. Generic N-SPC command definitions alone do not establish which
+late commands the SGB driver accepts. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
 
 The viewport can omit Game Boy frames between presentation updates while it
 finishes a complete transfer and reacquires row zero. The bounded GBB host can
