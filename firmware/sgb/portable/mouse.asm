@@ -31,6 +31,15 @@ sample_menu_mouse:
     tya
     sta mouse_buttons
     stz mouse_motion
+    lda paint_active
+    and paint_fine
+    beq mouse_full_cell
+    lda #4
+    bra mouse_set_step
+mouse_full_cell:
+    lda #8
+mouse_set_step:
+    sta mouse_step_size
     ; Allow at least 336 master clocks from the end of the automatic latch
     ; to the next serial clock. Waiting also accommodates a fast-ROM caller.
     ldy #12
@@ -65,15 +74,19 @@ mouse_positive_delta:
 mouse_delta_ready:
     clc
     adc mouse_remainder,x
-    cmp #$F8
-    beq mouse_negative
-    bcs mouse_save_remainder
-    cmp #$80
-    bcs mouse_negative
-    cmp #8
+    bmi mouse_check_negative
+    cmp mouse_step_size
     bcc mouse_save_remainder
     lda mouse_positive_bits,x
     bra mouse_direction
+mouse_check_negative:
+    eor #$FF
+    inc a
+    cmp mouse_step_size
+    bcs mouse_negative
+    eor #$FF
+    inc a
+    bra mouse_save_remainder
 mouse_negative:
     lda mouse_negative_bits,x
 mouse_direction:

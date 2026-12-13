@@ -9,15 +9,25 @@ reset_paint:
     stz paint_palette_active
     stz paint_color
     stz paint_whole_screen
+    stz paint_fine
     stz paint_direction
     stz paint_repeat
-    lda #4
+    lda #8
     sta paint_x
-    lda #3
+    lda #6
     sta paint_y
     ldx #$FFFF
     stx paint_cursor_cell
-    jmp queue_clear_paint
+    jsr queue_clear_paint
+    ldx #FINE_PAINT_TILES
+    stx VMADD
+    ldx #fine_paint_tiles
+    stx A1T
+    lda #1
+    sta A1B
+    ldx #fine_paint_tiles_end - fine_paint_tiles
+    stx DAS
+    jmp copy_vram
 
 open_paint:
     stz paint_direction
@@ -53,6 +63,13 @@ paint_check_undo:
     beq paint_check_color
     jmp undo_paint_cell
 paint_check_color:
+    lda menu_pad_edges
+    bit #$10
+    beq paint_check_next_color
+    lda paint_fine
+    eor #1
+    sta paint_fine
+paint_check_next_color:
     lda menu_pad_edges+1
     and #$40
     beq paint_check_move
@@ -100,33 +117,55 @@ paint_mouse_direction:
 paint_merge_directions:
     ora mouse_motion
     sta paint_motion
+    ldx #1
+    lda paint_fine
+    bne paint_step_ready
+    inx
+paint_step_ready:
+    lda paint_motion
     bit #1
     beq paint_check_left
     inc paint_x
+    cpx #1
+    beq paint_check_left
+    inc paint_x
 paint_check_left:
+    lda paint_motion
     bit #2
     beq paint_check_down
     dec paint_x
+    cpx #1
+    beq paint_check_down
+    dec paint_x
 paint_check_down:
+    lda paint_motion
     bit #4
     beq paint_check_up
     inc paint_y
+    cpx #1
+    beq paint_check_up
+    inc paint_y
 paint_check_up:
+    lda paint_motion
     bit #8
+    beq paint_finish_move
+    dec paint_y
+    cpx #1
     beq paint_finish_move
     dec paint_y
 paint_finish_move:
     lda paint_x
-    and #31
+    and #63
     sta paint_x
     lda paint_y
     bmi paint_bottom_row
-    cmp #28
+    cmp #56
     bcc paint_store_row
-    lda #0
+    and #1
     bra paint_store_row
 paint_bottom_row:
-    lda #27
+    and #1
+    ora #54
 paint_store_row:
     sta paint_y
     lda mouse_edges
@@ -150,41 +189,62 @@ paint_with_color:
     lda paint_color
     inc a
 store_paint_color:
-    pha
+    sta paint_target_color
     lda paint_whole_screen
     bne paint_target_ready
     lda paint_x
-    cmp #6
+    cmp #12
     bcc paint_target_ready
-    cmp #26
+    cmp #52
     bcs paint_target_ready
     lda paint_y
-    cmp #5
+    cmp #10
     bcc paint_target_ready
-    cmp #23
+    cmp #46
     bcs paint_target_ready
-    pla
     rts
 paint_target_ready:
     jsr calculate_paint_position
-    pla
-    tay
     lda f:PAINT_CELLS,x
     sta paint_previous_cell
-    tya
+    lda paint_fine
+    beq paint_full_cell
+    jsr calculate_paint_quadrant
+    lda paint_target_color
+    beq erase_paint_quadrant
+    lda paint_previous_cell
+    and #$F0
+    ora paint_quadrant_mask,y
+    ora paint_target_color
+    bra record_paint_change
+erase_paint_quadrant:
+    lda paint_quadrant_mask,y
+    eor #$FF
+    and paint_previous_cell
+    bit #$F0
+    bne record_paint_change
+    lda #0
+    bra record_paint_change
+paint_full_cell:
+    lda paint_target_color
+    beq record_paint_change
+    ora #$F0
+record_paint_change:
     cmp paint_previous_cell
-    beq paint_input_done
+    beq paint_change_done
+    tay
     lda paint_previous_cell
     sta paint_undo_value
     stx paint_undo_cell
     stx paint_dirty_cell
     tya
     sta f:PAINT_CELLS,x
+paint_change_done:
     rts
 
 undo_paint_cell:
     ldx paint_undo_cell
-    bmi paint_input_done
+    bmi paint_change_done
     lda paint_undo_value
     sta f:PAINT_CELLS,x
     stx paint_dirty_cell
@@ -214,16 +274,29 @@ calculate_paint_position:
     .a16
     lda paint_y
     and #$00FF
+    lsr a
     .repeat 5
         asl a
     .endrepeat
     sta paint_position
     lda paint_x
     and #$00FF
+    lsr a
     ora paint_position
     tax
     sep #$20
     .a8
+    rts
+
+calculate_paint_quadrant:
+    lda paint_y
+    and #1
+    asl a
+    sta paint_quadrant
+    lda paint_x
+    and #1
+    ora paint_quadrant
+    tay
     rts
 
 publish_paint:
@@ -287,6 +360,14 @@ draw_paint_cursor:
     jsr calculate_paint_position
     stx paint_cursor_cell
     jsr address_paint_cell
+    lda paint_fine
+    beq draw_full_paint_cursor
+    jsr calculate_paint_quadrant
+    clc
+    adc #<((fine_paint_cursor - fine_paint_tiles) / 32 + (FINE_PAINT_TILES - MENU_TILES) / 16)
+    jsr write_fine_paint_tile
+    bra paint_published
+draw_full_paint_cursor:
     lda #(paint_tiles - menu_tiles) / 32 + 12
     sta VMDATA
     lda #$3C
@@ -313,11 +394,34 @@ publish_paint_tile:
     jsr address_paint_cell
     lda f:PAINT_CELLS,x
     beq write_paint_tile
+    and #$F0
+    cmp #$F0
+    bne publish_fine_paint_tile
+    lda f:PAINT_CELLS,x
+    and #$0F
     clc
     adc #(paint_tiles - menu_tiles) / 32 - 1
 write_paint_tile:
     sta VMDATA
     lda #$3C
+    sta VMDATA+1
+    rts
+
+publish_fine_paint_tile:
+    .repeat 4
+        lsr a
+    .endrepeat
+    sta paint_quadrant
+    lda f:PAINT_CELLS,x
+    .repeat 4
+        asl a
+    .endrepeat
+    ora paint_quadrant
+    clc
+    adc #<((FINE_PAINT_TILES - MENU_TILES) / 16 - 16)
+write_fine_paint_tile:
+    sta VMDATA
+    lda #$3C | >((FINE_PAINT_TILES - MENU_TILES) / 16)
     sta VMDATA+1
     rts
 
@@ -338,3 +442,46 @@ transparent_paint_word:
 paint_palette:
     .word 0,$001F,$03E0,$7C00,$03FF,$7FE0,$7C1F,$7FFF
     .word $0000,$021F,$401F,$03F0,$7E10,0,$0000,$7FFF
+paint_quadrant_mask:
+    .byte $10,$20,$40,$80
+
+.segment "PAINT_DATA"
+.macro paint_plane_pair color, quadrants, plane
+    .local upper_bits, lower_bits
+    upper_bits = ($F0 * (quadrants & 1)) | ($0F * ((quadrants >> 1) & 1))
+    lower_bits = ($F0 * ((quadrants >> 2) & 1)) | ($0F * ((quadrants >> 3) & 1))
+    .repeat 2, half
+        .repeat 4
+            .if half = 0
+                .byte upper_bits * ((color >> plane) & 1), upper_bits * ((color >> (plane + 1)) & 1)
+            .else
+                .byte lower_bits * ((color >> plane) & 1), lower_bits * ((color >> (plane + 1)) & 1)
+            .endif
+        .endrepeat
+    .endrepeat
+.endmacro
+fine_paint_tiles:
+    .repeat 12, color
+        .repeat 16, quadrants
+            paint_plane_pair color + 1, quadrants, 0
+            paint_plane_pair color + 1, quadrants, 2
+        .endrepeat
+    .endrepeat
+fine_paint_cursor:
+    .repeat 4, quadrant
+        .repeat 2
+            .repeat 8, row
+                .if row / 4 <> quadrant / 2
+                    .byte 0,0
+                .elseif row .mod 4 = 0 .or row .mod 4 = 3
+                    .byte $F0 >> (4 * (quadrant & 1)), $F0 >> (4 * (quadrant & 1))
+                .else
+                    .byte $90 >> (4 * (quadrant & 1)), $90 >> (4 * (quadrant & 1))
+                .endif
+            .endrepeat
+        .endrepeat
+    .endrepeat
+fine_paint_tiles_end:
+.assert USER_BORDER_TILES + (user_border_tiles_end - user_border_tiles) / 2 <= FINE_PAINT_TILES, error, "user border and drawing tiles overlap"
+.assert FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles) / 2 <= PAINT_MAP, error, "drawing tiles and map overlap"
+.assert (FINE_PAINT_TILES - MENU_TILES) / $1000 = (FINE_PAINT_TILES + (fine_paint_tiles_end - fine_paint_tiles - 1) / 2 - MENU_TILES) / $1000, error, "fine drawing tiles cross map index high-byte boundary"

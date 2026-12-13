@@ -1448,12 +1448,17 @@ edited cell, Select clears the drawing, and Start permits drawing over the
 game viewport. The right mouse button erases as it moves. B or the settings
 chord returns to gameplay with the drawing visible. Selecting a game or system
 border hides the drawing until the drawing surface is reopened. Reset clears
-it. The drawing surface moves and paints in eight-pixel cells. Fine brush
-sizes and the original eraser preview remain open.
+it. R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
+follow the current brush size. The smaller brush can add or erase individual
+quadrants of a tile. Its quadrants share a color, so painting with a new color
+also recolors the other occupied quadrants of that tile. Per-pixel freehand
+movement and the retail eraser preview remain open.
 
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paint-v1 sgb2 build-sgb-portable/paint-bsnes --paint
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/fine-brush-qualified sgb2 build-sgb-portable/brush-bsnes --paint-brush
 ```
 
 In bsnes both profiles passed two color choices, undo, border-only clipping,
@@ -1468,6 +1473,13 @@ code in `$00:1800–1FFF`. The `--paint-wram` witness executes the same
 cartridge-uploaded program before and after the drawing clear. It fails on
 the previous layout and passes on both board profiles with private drawing
 storage.
+
+The brush regression checks the exact pixel positions of two neighboring
+4×4 marks, undo back to one mark, an 8×8 fill followed by a partial erase,
+retention after closing the panel, and reset. The partial erase is repeated
+with a four-pixel mouse movement to expose the completed tile. The new
+patterns load while the SNES screen is blank at startup. The drawing buffer
+stays one byte per tile, now holding a quadrant mask and color.
 
 ## Unused retail command slots
 

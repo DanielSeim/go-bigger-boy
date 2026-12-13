@@ -426,6 +426,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='drive the settings panel with a port-2 SNES mouse')
         selection.add_argument('--paint', action='store_const', const='paint',
                                dest='witness', help='exercise drawing, restriction, undo and clear')
+        selection.add_argument('--paint-brush', action='store_const', const='paint-brush',
+                               dest='witness', help='measure both paint brush sizes pixel by pixel')
         selection.add_argument('--paint-wram', action='store_const', const='paint-wram',
                                dest='witness', help='ensure drawing preserves uploaded cartridge code')
     parser.set_defaults(witness='viewport')
@@ -991,6 +993,56 @@ def exercise_paint(harness, output, boot_model):
     return observed
 
 
+def exercise_paint_brush(harness, output, boot_model):
+    observed = {}
+    left = {(x, y) for y in range(4) for x in range(4)}
+    right = {(x + 4, y) for x, y in left}
+    whole = {(x, y) for y in range(8) for x in range(8)}
+
+    def observe(name, keys=(), frames=8, mouse=(0, 0, 0, 0)):
+        def verify(rgb):
+            observed[name] = {(x, y) for x, y in whole
+                              if rgb[((24 + y) * WIDTH + 32 + x) * 3:
+                                     ((24 + y) * WIDTH + 32 + x) * 3 + 3] == RGB['r']}
+        harness.mouse = mouse
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+        harness.mouse = (0, 0, 0, 0)
+
+    def key(name, *keys):
+        observe(f'{name}-pressed', keys)
+        observe(name)
+
+    observe('cold', frames=150)
+    key('menu', 'l', 'r')
+    key('border', 'down')
+    key('paint', 'y')
+    key('fine', 'r')
+    key('fine-first', 'a')
+    key('right', 'right')
+    key('fine-second', 'a')
+    key('show-both', 'right')
+    key('undo', 'x')
+    key('return-to-cell', 'left')
+    key('coarse', 'r')
+    key('coarse-paint', 'a')
+    key('fine-again', 'r')
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    observe('erase-down', frames=2, mouse=(0, 0, 0, 1))
+    observe('release-erase')
+    observe('move-away', frames=1, mouse=(4, 0, 0, 0))
+    observe('after-move')
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    key('closed', 'b')
+    harness.core.retro_reset()
+    observe('reset', frames=150)
+    expected = {'show-both': left | right, 'undo': left, 'after-move': whole - right,
+                'closed': whole - right, 'reset': set()}
+    for name, pixels in expected.items():
+        if observed[name] != pixels:
+            raise ValueError(f'{name}: brush footprint differs at {sorted(observed[name] ^ pixels)}')
+    return {name: len(observed[name]) for name in expected}
+
+
 def exercise_paint_wram(harness, output, boot_model):
     observed = {}
 
@@ -1338,7 +1390,8 @@ def main():
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-wram': 'wram', 'attraction-idle': 'attraction'}.get(witness, witness)
+                   'paint-brush': 'viewport', 'paint-wram': 'wram',
+                   'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     if args.uploaded_music:
         witness = f'uploaded-music-{args.uploaded_music}'
@@ -1408,6 +1461,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint(harness, output, boot_model)
+            elif args.witness == 'paint-brush':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint_brush(harness, output, boot_model)
             elif args.witness == 'paint-wram':
                 multiplayer_steps = []
                 audio_results = {}
