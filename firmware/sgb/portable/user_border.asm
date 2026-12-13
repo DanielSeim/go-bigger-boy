@@ -38,6 +38,7 @@ reset_user_border:
     jmp copy_vram
 
 select_user_border:
+    stz paint_visible
     stz menu_hide_border
     stz attract_running
     ldx #0

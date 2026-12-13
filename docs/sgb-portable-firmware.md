@@ -3686,6 +3686,12 @@ game viewport. The right mouse button erases as it moves. B or the settings
 chord returns to gameplay with the drawing visible. Selecting a game or system
 border hides the drawing. Press X on the Border row to hide or restore
 the current drawing without opening its editor. Reset clears the drawing.
+The `paint-border-select-v1` witness checks that choosing a theme hides
+the saved drawing, selecting the drawing recovers both marks, and choosing
+the game border returns to the original picture. The earlier SGB2 image
+leaves the drawing visible on border selection. The new SGB1 and SGB2
+images pass in bsnes v115. Their manifest SHA-256 is
+`664b2221cef803ea94d52faf4176cea77fc6dcdee43c3086575f457717928d5a`.
 R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
 follow the current brush size. The smaller brush can add or erase individual
 quadrants of a tile. Its quadrants share a color, so painting with a new color

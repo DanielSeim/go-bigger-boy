@@ -1179,10 +1179,19 @@ def exercise_paint(harness, output, boot_model):
     key('restore-drawing-menu', 'l', 'r')
     key('restore-drawing', 'x')
     key('show-game-with-drawing', 'b')
+    key('choose-border-menu', 'l', 'r')
+    key('choose-theme', 'right')
+    key('show-theme', 'b')
+    key('choose-drawing-menu', 'l', 'r')
+    key('recover-art-over-theme', 'x')
+    key('show-art-over-theme', 'b')
     key('reopen-menu', 'l', 'r')
     key('reopen-paint', 'y')
     key('clear', 'select')
     key('close-cleared', 'b')
+    key('choose-game-border-menu', 'l', 'r')
+    key('choose-game-border', 'left')
+    key('close-game-border-menu', 'b')
     harness.core.retro_reset()
     observe('reset', frames=150)
     key('stroke-menu', 'l', 'r', frames=8)
@@ -1228,7 +1237,10 @@ def exercise_paint(harness, output, boot_model):
             or observed['close'][:2] != [(0, 255, 0), (0, 255, 0)]
             or observed['show-game-without-drawing'][:2] != [white, initial]
             or observed['show-game-with-drawing'] != observed['close']
-            or observed['close-cleared'][:2] != [white, initial]
+            or observed['show-theme'][1] != initial
+            or observed['show-art-over-theme'][:2] != observed['close'][:2]
+            or observed['close-cleared'][:2] != observed['show-theme'][:2]
+            or observed['close-game-border-menu'][:2] != [white, initial]
             or observed['reset'][:2] != [white, initial]):
         raise ValueError(f'paint observations differ from authored tile and viewport colors: {observed}')
     for name in ('close-stroke', 'close-mouse-stroke'):
