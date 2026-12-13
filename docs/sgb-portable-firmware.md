@@ -1583,8 +1583,29 @@ upload and port-2 menu checks. PAL LCD lifecycle and mouse pass on both
 boards. GBB reproduces all five cartridge WRAM markers and the uploaded
 score overlap/stop observation on both boards.
 
+The host now checks for an already prepared viewport at the start of
+VBlank before running the normal audio and packet polling path. If an
+ICD packet is waiting, firmware handles it first, so a ready image cannot
+overtake a mask command or a new transfer. The ordinary display-layer
+tests and conservative full-transfer cutoff still run. At 650 settling
+frames the same all-row cartridge improves from 137 to 144 updates on
+SGB1 and 154 to 155 on SGB2. At 150 settling frames it gives 143 and 157.
+All four 180-frame windows are coherent across the 18 rows. They still
+show repeats and two-frame advances. The originals' 179/178 counts
+remain the comparison target.
+
+The bounded GBB trace reaches 2,400,000 instructions on both boards.
+It records 2,348 and 2,388 row DMA requests, all selecting a full ICD bank
+at the request boundary. Two builds reproduce every checksum for
+`viewport-earliest-v2`, whose NTSC manifest SHA-256 is
+`eb26dd61a026259efd5940ae2bd8f88b79bc5ad402e878870a1d92390f2966ed`.
+GBB paired-note, carried-note and terminal-note checks pass 6/6, 12/12
+and 4/4. The PAL images pass LCD lifecycle, mouse and cartridge WRAM
+on both boards. Their manifest SHA-256 is
+`423e33ce7001e3666401ab5711082f50723cf0ecf22d89a6f647e35809a29d82`.
+
 ```sh
-suite=build-sgb-portable/viewport-fastrom-v1
+suite=build-sgb-portable/viewport-earliest-v2
 python3 scripts/build_sgb_portable.py "$suite"
 for model in sgb1 sgb2; do
   for settle in 150 650; do
