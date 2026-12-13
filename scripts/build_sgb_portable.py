@@ -16,7 +16,7 @@ from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
-    SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES,
+    SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES,
     build as build_vendor_fixture)
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture
@@ -204,7 +204,7 @@ def build(tools, *, firmware_only=False):
             files[f'uploaded-music-pattern-{case}.gb'] = build_vendor_fixture(f'pattern-{case}')
         for case in BOUNDARY_CONTROL_CASES:
             files[f'uploaded-music-boundary-{case}.gb'] = build_vendor_fixture(f'boundary-{case}')
-        for variant in ('tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
+        for variant in (*TRANSPOSE_OWNER_CASES, 'tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
                         'tempo-fade', 'tempo-zero', 'tempo-steady', 'vibrato', 'vibrato-steady',
                         'tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady',
                         'volume-paired', 'volume-paired-fade', 'volume-paired-steady',

@@ -7,6 +7,7 @@
 
 vendor_duet_begin:
     call vendor_clear_pattern_modulation
+    .byte $fa,$95,$A7         ; Save the global transpose before priming the voices.
     mov $A0, #$00             ; Parsed track terminators
     mov $A5, #$00             ; Tracks with at least one event
     mov $A8, #$00             ; Latched key-off mask for the current pattern
@@ -26,6 +27,7 @@ vendor_load_first_events:
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
     call vendor_next_pattern_voice
     bcs vendor_load_first_events
+    .byte $fa,$A7,$95
     mov a, $3d
     bne vendor_duet_play
 
@@ -176,11 +178,7 @@ vendor_prepare_due_settings:
     call vendor_prepare_due_percussion
     mov x, $9A
     call vendor_remember_voice_settings
-    mov a, $2702+x
-    beq poly_prepare_due_pitch
-    mov a, $9D
-    mov $95, a
-poly_prepare_due_pitch:
+    call vendor_commit_global_transpose
     mov a, $9E
     and a, $9F
     bne poly_prepare_due_next

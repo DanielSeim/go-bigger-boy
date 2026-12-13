@@ -68,6 +68,11 @@ for NTSC and
 for PAL. The export directory contains the seven images and checksum files.
 The local firmware archives in `startup-progress-v2-assembly-inventory/`
 were extracted and compared against the respective export directories.
+The later `transpose-voice-order-v2` archives in
+`transpose-voice-order-v2-archives/` were verified the same way. Their
+NTSC and PAL export manifests hash to
+`3567fca1d9cde3bb1cc7a69402de7528a6c0e00ce4d7aa8107f516dba1fec1fb`
+and `4f9558feee3839ab5fe638397d3af0741d31aa37d33737b6d4160e4932379064`.
 
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
@@ -2401,6 +2406,39 @@ python3 scripts/build_sgb_portable.py build-sgb-portable/zero-live-tempo-v2
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/zero-live-tempo-v2 \
   build-sgb-portable/live-tempo-observations --live-tempo
+```
+
+Global transpose `E9` takes effect in voice order. Four authored scores
+move the same `E9 +5` between voices 2 and 3, either at pattern entry or
+after one note. Each voice plays four repetitions of the same pitch.
+Both privately supplied original programs produce these key-on pitches
+when the command starts on voice 3.
+
+| Voice 3 command | First chord | Second chord | Third chord | Fourth chord |
+| --- | --- | --- | --- | --- |
+| Before its first note | 1068 / 1428 | 1428 / 1428 | 1428 / 1068 | 1068 / 1068 |
+| Before its second note | 1068 / 1068 | 1068 / 1428 | 1428 / 1068 | 1068 / 1068 |
+
+The third chord contains `E9 0` on voice 3. Moving both commands to voice 2
+changes both pitches on the same chord. The previous firmware leaked the
+last primed voice's transpose into the first chord. The renderer now
+restores the incoming global value after priming every voice. Each due
+voice publishes its pending change before its own note, leaving already
+prepared notes alone. The replacement's pitch table gives 1426 in the
+five-semitone cases. Trailing transpose commands at a pattern terminator
+need a separate reference witness.
+
+Using byte-identical cartridges, the preceding implementation passes 10/12
+pitch checks and both failures are the voice-3 startup case. The corrected
+images pass 12/12 pitch checks, 8/8 polyphony checks and all 12 simultaneous
+note/terminator checks in GBB. The NTSC test inventory hashes to
+`abb66cce4d4c70c7f24b6ddfa7d73d28b074104b0820ee23ed1af51145f1a83e`.
+
+```sh
+suite=build-sgb-portable/transpose-voice-order-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace "$suite" "$suite-pitch" --pitch-controls
 ```
 
 An `E5` in a concurrent score publishes the shared gain before the due

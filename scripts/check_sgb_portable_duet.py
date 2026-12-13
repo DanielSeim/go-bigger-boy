@@ -16,7 +16,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES)
+    PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES)
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -391,6 +391,10 @@ def verify_pitch_controls(events, case):
     reference = {
         'transpose': ((1068, 1068), (1272, 952), (1700, 1272), (1428, 1428), (1068, 1068)),
         'tune': ((1068, 1068), (1100, 1132), (1100, 1132), (1068, 1068)),
+        'transpose-owner-2-initial': ((1428, 1428), (1428, 1428), (1068, 1068), (1068, 1068)),
+        'transpose-owner-2-later': ((1068, 1068), (1428, 1428), (1068, 1068), (1068, 1068)),
+        'transpose-owner-3-initial': ((1068, 1428), (1428, 1428), (1428, 1068), (1068, 1068)),
+        'transpose-owner-3-later': ((1068, 1068), (1068, 1428), (1428, 1068), (1068, 1068)),
     }[case]
     if len(events) != len(reference) or any(
             mask != 12 or set(voices) != {2, 3}
@@ -1451,7 +1455,7 @@ def main():
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
-                     for case in ('transpose', 'tune')]
+                     for case in ('transpose', 'tune', *TRANSPOSE_OWNER_CASES)]
     elif args.polyphony:
         witnesses = [(f'uploaded-music-poly-{case}.gb',
                       lambda events, case=case: verify_polyphony(events, case)) for case in VOICES]

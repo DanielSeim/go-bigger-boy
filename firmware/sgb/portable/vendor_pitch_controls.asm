@@ -18,6 +18,13 @@ vendor_fine_tune:
     mov $9C, a
     jmp vendor_track
 
+vendor_commit_global_transpose:
+    mov a, $2702+x
+    beq local_pitch_no_global_change
+    .byte $fa,$9D,$95         ; Publish this event's global offset.
+local_pitch_no_global_change:
+    ret
+
 vendor_play_pitch_index:
     call vendor_pitch_index
     cmp a, #$48

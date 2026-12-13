@@ -88,6 +88,8 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full')
+TRANSPOSE_OWNER_CASES = tuple(f'transpose-owner-{voice}-{phase}'
+                              for voice in (2, 3) for phase in ('initial', 'later'))
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid',
@@ -125,6 +127,26 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case in TRANSPOSE_OWNER_CASES:
+        _, _, owner, phase = case.split('-')
+        owner_voice = int(owner)
+        changed_note = 0 if phase == 'initial' else 1
+        score = bytearray(bank(echo=False))
+        score[0x60:0xc0] = bytes(96)
+        struct.pack_into('<H', score, 0x26, 0x2b90)
+        for voice in (2, 3):
+            events = bytearray((0xe0, 2, 0xe1, 10, 0xed, 127, 0xe7, 96, 16, 127))
+            for note in range(4):
+                if voice == owner_voice and note == changed_note:
+                    events.extend((0xe9, 5))
+                if voice == owner_voice and note == 2:
+                    events.extend((0xe9, 0))
+                events.append(0x98)
+            events.append(0)
+            start = 0x60 + 48 * (voice - 2)
+            score[start:start + len(events)] = events
+        return build_cartridge((payload(((0x2b00, score),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case.startswith('boundary-') and case[9:] in BOUNDARY_CONTROL_CASES:
         return build_boundary_control(case[9:])
     if case.startswith('pattern-') and case[8:] in BOUNDARY_CASES:
