@@ -2080,7 +2080,17 @@ done
 
 The NTSC manifest SHA-256 is
 `52dbbed749c96adc055d440421d2e1e5b0ffe7f0dc92f6f76f43c9937c0a49ab`.
-The 16 score-range cases include the new page-boundary fixtures.
+GBB passes all 16 score-range checks, all eight polyphony checks,
+all eight vibrato checks, all six solo tie checks, and all four inheritance
+checks. bsnes v115 passes eight independent cases across both models,
+covering the valid and truncated page-crossing tables, eight-voice
+playback and finite calls.
+
+The `firmware-pattern-ntsc` and `firmware-pattern-pal` firmware-only
+exports pass inventory validation. Their manifest SHA-256 values are
+`89f29d0eccbf710b980ed64d686fa94033a7e6f867df41b77c877555b77ea376`
+and `66ab1ae4a168dbc78c2e80746167d8cd5a97b93427e43aa753544ee4e1458550`.
+All seven NTSC firmware files match the full test suite's bytes.
 
 Uploaded instrument tuning also uses the SPC hardware multiplier for
 four 8-bit partial products. It computes the existing unsigned

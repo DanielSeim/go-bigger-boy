@@ -417,8 +417,11 @@ boot, not a chime. That mode uses no host mute or private post-boot state
 injection. The optional animated mode replaces only the returned pre-handoff
 PCM with its separately synthesized chime, without changing the game APU state.
 Broader title-level and independent-hardware validation remain future
-milestones for the bundled model-specific boot implementations. SNES-side
-SGB1/SGB2 production program ROM replacements are not implemented here yet.
+milestones for the bundled model-specific boot implementations. The
+[standalone SGB1 and SGB2 program replacements](../docs/sgb-portable-firmware.md)
+build independently of the bundled GBB host. They boot in ares, bsnes
+and Mesen with the setup described there. The same document tracks
+command, audio, drawing and cross-emulator coverage and remaining gaps.
 The original [SNES-side diagnostic prototype](../docs/sgb-original-firmware.md)
 now establishes reproducible startup, five presets per effect voice, two original looping scores and
 next-frame SOU_TRN capture/upload/handoff, with repeated transfers and SOUND
