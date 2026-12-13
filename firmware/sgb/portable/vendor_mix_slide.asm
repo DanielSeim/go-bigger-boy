@@ -10,7 +10,7 @@ vendor_pan_slide:
 vendor_solo_pan_slide:
     .byte $cd,$00
     jmp vendor_begin_mix_slide
-vendor_song_volume_slide:
+vendor_solo_song_volume_slide:
     .byte $cd,$06
     jmp vendor_begin_mix_slide
 vendor_voice_volume_slide:

@@ -32,7 +32,7 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'ca
          'pitch-envelope-to', 'pitch-envelope-from',
          'tempo-fade', 'tempo-zero', 'tempo-steady',
          'tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady',
-         'volume-paired', 'volume-paired-steady',
+         'volume-paired', 'volume-paired-fade', 'volume-paired-steady',
          'vibrato', 'vibrato-steady', 'vibrato-paired', 'vibrato-paired-steady',
          'vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired', 'tremolo',
          'long-form', 'long-form-invalid',

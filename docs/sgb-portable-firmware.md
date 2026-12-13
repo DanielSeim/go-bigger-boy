@@ -1049,12 +1049,27 @@ registers `(0,11,11,0)` at the first key-on and `(0,0,0,0)` at the latter
 two. The authored portable gain curve gives `(0,38,38,0)` and
 `(0,10,10,0)`. The preceding firmware rejects the changed-gain case and
 passes the steady control. GBB improves from 2/4 to 4/4. Both profiles pass
-the steady and changed-gain bsnes checks. Concurrent song fades and updating
-another track that sustains across a change still need qualification.
+the steady and changed-gain bsnes checks.
+
+A concurrent `E6` queues a duration and target with the upcoming event.
+The score clock interpolates the shared gain between its start and target.
+Each step republishes the open gates' volume registers using their own
+pan, voice volume and phase. A voice owned by an effect keeps its own
+settings. `E5` replaces an active fade. In the 24-tick fixture both tracks
+start their second note at the previous level, then increase attenuation
+together on opposite sides. The previous firmware rejects the fade but
+passes the other four cases. Both original programs reach zero at the
+tested target of 48. The portable gain curve settles at 10 and takes
+about 6,000 more SPC cycles in the paired fixture. Gain quantization and
+the ordering of several shared changes before one due event remain open.
+The unchanged GBB contracts pass 8/8 for polyphony, 6/6 each for solo
+tempo, concurrent tempo and vibrato fade, and 10/10 for mixer slides.
+The three gain cases pass on both board profiles in GBB and bsnes v115.
+Two independent builds have identical SHA-256 inventories.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-gain-v1 \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-gain-fade-v5 \
   build-sgb-portable/poly-gain-observations --poly-gain
 ```
 
@@ -1346,11 +1361,11 @@ program/boot/IPL inputs and timed options as the fade comparison.
 `0a95f808b4efc77f4b109116816a9f144625b030c034df91eb82434a53f3a76a` and
 `4c002c5f05009f937e8e42a589bb089287b2e14fdd4646bfbc8a8ccd3984c1dd`.
 
-The paired renderer supports initial shared tempo, volume and echo commands.
-It rejects later shared controls during silent validation because lookahead
-would otherwise apply them too early. Rendering clipped-peer envelope
-lifecycle and same-tick end/control ordering is still limited, and those
-cases are covered separately in the [native scheduler research](sgb-native-score-order.md).
+The paired renderer accepts tempo and song volume changes when their events
+come due. Shared echo and percussion base controls are restricted to initial
+track setup. Clipped-peer envelope lifecycle and ordering against a
+same-tick pattern end remain open in the
+[native scheduler research](sgb-native-score-order.md).
 
 Concurrent tracks use their existing one-event lookahead to keep a tied
 voice sounding even when another voice advances. A tie updates one voice's

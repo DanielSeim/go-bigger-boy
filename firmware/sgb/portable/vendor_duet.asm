@@ -95,6 +95,10 @@ poly_steady_tempo:
     beq poly_steady_echo
     call vendor_echo_slide_tick
 poly_steady_echo:
+    mov a, $A3
+    beq poly_steady_gain
+    call vendor_tick_song_fade
+poly_steady_gain:
     call vendor_tick_poly_pattern
     mov a, $A9
     beq poly_clock_pulse
@@ -298,7 +302,6 @@ vendor_duet_key_pending:
     mov $f2, #$4c
     mov a, $9B
     mov $f3, a
-    mov $99, a
 poly_count_key:
     lsr a
     bcc poly_not_keyed
@@ -311,27 +314,17 @@ poly_key_ready:
     mov $9B, #$00
     ret
 
-vendor_count_note:
-    inc $d7
-    mov a, $d7
-    bne poly_note_counted
-    inc $d8
-poly_note_counted:
-    ret
-
 vendor_tick_poly_pattern:
     mov $99, #$00             ; Gates ending on this tick
     .byte $cd,$00
 poly_tick_find_slot:
     mov a, $268F+x
     beq poly_tick_next
-    mov $9E, a
-poly_tick_voice:
     mov a, $268E+x
     beq poly_tick_duration
     .byte $9C,$d5,$8e,$26     ; DEC A / MOV !$268E+X,A
     bne poly_tick_duration
-    mov a, $9E
+    mov a, $268F+x
     or a, $99
     mov $99, a
 poly_tick_duration:
@@ -340,7 +333,7 @@ poly_tick_duration:
     bne poly_tick_next
     mov a, $2682+x
     .byte $d5,$8d,$26         ; MOV !$268D+X,A
-    mov a, $9E
+    mov a, $268F+x
     or a, $A9
     mov $A9, a
 poly_tick_next:
@@ -350,8 +343,7 @@ poly_tick_next:
     clrc
     adc a, #$10
     mov x, a
-    cmp x, #$80
-    bcc poly_tick_find_slot
+    bpl poly_tick_find_slot   ; Slot offsets are $00 through $70.
 poly_tick_gate_mask:
     mov a, $9F
     .byte $48,$FF             ; EOR A,#$FF
@@ -505,3 +497,12 @@ vendor_load_voice:
     ret
 poly_load_vibrato:
     jmp vendor_load_pending_vibrato
+
+.org $2998
+vendor_count_note:
+    inc $d7
+    mov a, $d7
+    bne local_note_counted
+    inc $d8
+local_note_counted:
+    ret

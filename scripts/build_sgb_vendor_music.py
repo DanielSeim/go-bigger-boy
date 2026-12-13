@@ -94,6 +94,12 @@ def build_payload(*, selection_wait=False, portable=False):
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         effects = ROOT / 'firmware/sgb/portable'
+        gain = (effects / 'vendor_poly_gain.asm').read_text()
+        gain_queues, gain_live = gain.split('.org $0350\n', 1)
+        gain_step, gain_sustain = gain_live.split('.org $06A0\n', 1)
+        gain_queue, gain_fade = gain_queues.split('.org $2632\n', 1)
+        source = replace(source, '.org $0400\n', '\n.org $0350\n' + gain_step + '\n.org $0400\n')
+        source = replace(source, '.org $0700\n', '\n.org $06A0\n' + gain_sustain + '\n.org $0700\n')
         source = replace(source, '.org $0600\n',
                          (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
         envelope = (effects / 'vendor_pitch_envelope.asm').read_text()
@@ -151,6 +157,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
+                         '    mov $A3, #$00\n'
                          '    call vendor_reset_pitch_envelopes\n'
                          '    call vendor_reset_vibrato\n    call vendor_reset_tremolo\n'
                          '    call vendor_reset_mix_slides\n')
@@ -363,7 +370,8 @@ local_pitch_slide_tick_done:
     call vendor_mix_slide_pulse
     jmp vendor_tremolo_pulse
 '''
-        source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
+        duet, count_note = (effects / 'vendor_duet.asm').read_text().split('.org $2998\n', 1)
+        source += '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
         source += '\n.org $208F\n' + envelope_runtime
@@ -374,17 +382,19 @@ local_pitch_slide_tick_done:
                       '    mov $AD, a\n    call vendor_begin_tremolo_note\n    call vendor_play\n')
         source += '\n' + tie + gate_length
         source += '\n.org $229B\n' + tempo_key
-        source += '\n' + (effects / 'vendor_poly_gain.asm').read_text()
+        source += '\n' + gain_queue
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $248D\n' + pending_controls
         source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()
+        source += '\n.org $2632\n' + gain_fade
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n.org $2984\n' + fade_live
+        source += '\n.org $2998\n' + count_note
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > (0x2900 if portable else 0x1900):

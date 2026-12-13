@@ -167,7 +167,7 @@ def verify_poly_tempo(events, case):
     return {'intervals': intervals}
 
 
-def verify_poly_gain(events, trace, *, steady):
+def verify_poly_gain(events, trace, *, case):
     expected = ((1068, 1700), (1068, 1700), (1132, 1800))
     if len(events) != 3 or any(mask != 12 or set(pitches) != {2, 3} or
                                abs(pitches[2] - left) > 5 or abs(pitches[3] - right) > 5
@@ -175,6 +175,7 @@ def verify_poly_gain(events, trace, *, steady):
         raise ValueError(f'wrong paired gain onsets: {events}')
     onsets = [time for time, _, _ in events]
     snapshots = []
+    fade_writes = {0x21: [], 0x30: []}
     levels = {address: 0 for address in (0x20, 0x21, 0x30, 0x31)}
     with trace.open() as stream:
         for row in csv.DictReader(stream):
@@ -185,6 +186,8 @@ def verify_poly_gain(events, trace, *, steady):
                 if onsets[0] + 3000 < time < onsets[1] - 4000:
                     raise ValueError('lookahead changed the still-playing first note')
                 levels[address] = value
+                if address in fade_writes and onsets[1] < time < onsets[2] - 4000:
+                    fade_writes[address].append((time - onsets[1], value))
             elif address == 0x4C and value:
                 snapshots.append(tuple(levels.values()))
     if len(snapshots) != 3:
@@ -193,11 +196,21 @@ def verify_poly_gain(events, trace, *, steady):
     right = [snapshot[2] for snapshot in snapshots]
     if any(snapshot[0] or snapshot[3] for snapshot in snapshots) or left != right or left[0] < 8:
         raise ValueError(f'shared song gain disturbed independent voice pan: {snapshots}')
-    if steady and not left[0] == left[1] == left[2]:
+    if case == 'volume-paired-steady' and not left[0] == left[1] == left[2]:
         raise ValueError(f'unchanged shared gain varied: {snapshots}')
-    if not steady and not left[0] // 2 >= left[1] == left[2]:
+    if case == 'volume-paired' and not left[0] // 2 >= left[1] == left[2]:
         raise ValueError(f'shared gain did not attenuate both voices together: {snapshots}')
-    return {'gain_registers_at_key_on': snapshots}
+    result = {'gain_registers_at_key_on': snapshots}
+    if case == 'volume-paired-fade':
+        left_writes, right_writes = fade_writes.values()
+        levels = [value for _, value in left_writes]
+        if (len(left_writes) < 20 or levels != [value for _, value in right_writes] or
+                any(later > earlier for earlier, later in zip(levels, levels[1:])) or
+                not left[0] >= left[1] >= levels[0] > levels[-1] == left[2] or
+                not 111000 <= left_writes[-1][0] <= 131000):
+            raise ValueError(f'wrong shared gain fade: {snapshots}, {fade_writes}')
+        result['gain_fade'] = left_writes
+    return result
 
 
 def verify_long_form(events):
@@ -875,7 +888,7 @@ def main():
                      for case in ('tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady')]
     elif args.poly_gain:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('volume-paired', 'volume-paired-steady')]
+                     for case in ('volume-paired', 'volume-paired-fade', 'volume-paired-steady')]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -941,7 +954,7 @@ def main():
                 elif args.poly_tempo:
                     report[name].update(verify_poly_tempo(events, rom.stem.removeprefix('uploaded-music-')))
                 elif args.poly_gain:
-                    report[name].update(verify_poly_gain(events, output, steady=cartridge.endswith('-steady.gb')))
+                    report[name].update(verify_poly_gain(events, output, case=rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))
