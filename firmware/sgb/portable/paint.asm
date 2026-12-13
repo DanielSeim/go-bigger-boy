@@ -3,6 +3,7 @@
 ; lifetimes so closing the editor keeps the drawing without baking in a cursor.
 .segment "CODE"
 VISIBLE_PAINT_TILES = 32 * 28
+PAINT_SCAN_PER_FIELD = 16
 
 reset_paint:
     stz paint_active
@@ -985,7 +986,8 @@ publish_waiting_paint:
     bcc wait_paint_done
     ; Revisit a small span per VBlank after an erase releases a slot.
     ; Clear/recover and ordinary changes keep their existing priority.
-    ldy #16
+    lda #PAINT_SCAN_PER_FIELD
+    sta paint_scan_budget
     ldx paint_mixed_scan
 check_wait_paint_tile:
     lda f:PAINT_MIXED_TILES,x
@@ -999,12 +1001,22 @@ advance_wait_paint_tile:
     inx
     cpx #VISIBLE_PAINT_TILES
     bcs finish_wait_paint_scan
-    dey
+    dec paint_scan_budget
     bne check_wait_paint_tile
     stx paint_mixed_scan
 wait_paint_done:
     rts
 retry_wait_paint_tile:
+    ; A marked portion may be the only second color in a tile.
+    jsr compose_paint_marks
+    ; Only mixed cells need a private character. A uniform tile must
+    ; leave the free slot and this frame's update time for other work.
+    jsr paint_canvas_mask
+    lda paint_cell_uniform
+    beq advance_wait_paint_tile
+    stx paint_mixed_scan
+    jsr paint_blank_available
+    bcc wait_paint_done
     ; Publishing uses Y internally. A single reconstructed tile is enough
     ; for this visit, so there is no need to retain the scan budget.
     phx
@@ -1036,6 +1048,13 @@ paint_bitmap_tile:
 
 publish_paint_tile:
     jsr read_paint_cell
+    jsr compose_paint_marks
+    jsr paint_canvas_mask
+    jsr address_paint_cell
+    lda paint_cell_uniform
+    beq publish_uniform_tile
+    jmp publish_mixed_tile
+compose_paint_marks:
     jsr read_paint_marks
     beq paint_colors_ready
     jsr paint_nibble_index
@@ -1045,11 +1064,7 @@ publish_paint_tile:
     ldy paint_cell_value
     sty paint_cell_pixels
 paint_colors_ready:
-    jsr paint_canvas_mask
-    jsr address_paint_cell
-    lda paint_cell_uniform
-    beq publish_uniform_tile
-    jmp publish_mixed_tile
+    rts
 publish_uniform_tile:
     jsr release_mixed_tile
     lda paint_cell_first_color

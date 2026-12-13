@@ -4071,6 +4071,28 @@ The NTSC manifest SHA-256 is
 The PAL manifest SHA-256 is
 `58ffb343d5603ee3312e9b13f63b33572f4e82adad1732eb7dcdcddf45fc4f71`.
 
+When a drawing fills the private character pool, the recovery scan now
+skips cells already represented by a shared character. It examines up to
+16 candidates per field, including pending eraser marks, and checks the
+remaining blanking interval before publishing a recovered mixed character.
+The `--paint-recovery` witness puts 96 uniform cells ahead of 224 mixed
+cells, fills the 208 slots, then erases both green quadrants of an earlier
+cell. The old SGB2 firmware still presents the deferred cell as red after
+64 fields of recovery. The corrected NTSC suite restores both lower green
+quadrants on SGB1 and SGB2 in bsnes v115.
+
+```sh
+suite=build-sgb-portable/drawing-restore-v2
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-recovery" --paint-recovery
+done
+```
+
+The NTSC manifest SHA-256 is
+`b1e0cb4ab0b323fe3ee0236be0db538cfae48021c1eefb87fa00ae9753f29288`.
+
 In the drawing panel, each mouse report consumes its full signed movement
 and retains the fraction below one brush step. With a button held, the brush
 draws or erases each intervening cell along the same path in either direction.

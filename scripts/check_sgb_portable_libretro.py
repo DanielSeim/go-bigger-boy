@@ -509,6 +509,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='measure both paint brush sizes pixel by pixel')
         selection.add_argument('--paint-capacity', action='store_const', const='paint-capacity',
                                dest='witness', help='check the colors in 96 mixed drawing tiles')
+        selection.add_argument('--paint-recovery', action='store_const', const='paint-recovery',
+                               dest='witness', help='recover one mixed tile after the drawing character pool fills')
         selection.add_argument('--mouse-stroke', action='store_const', const='mouse-stroke',
                                dest='witness', help='check a full mouse diagonal and reverse erase')
         selection.add_argument('--paint-eraser', action='store_const', const='paint-eraser',
@@ -1505,10 +1507,10 @@ def exercise_paint_brush(harness, output, boot_model):
     return {name: len(observed[name]) for name in expected}
 
 
-def exercise_paint_capacity(harness, output, boot_model):
-    def run(frames, keys=(), motion=(0, 0), drawing=False):
+def exercise_paint_capacity(harness, output, boot_model, *, full=False):
+    def run(frames, keys=(), motion=(0, 0), drawing=False, erasing=False):
         harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
-        harness.mouse = (*motion, int(drawing), 0)
+        harness.mouse = (*motion, int(drawing), int(erasing))
         for _ in range(frames):
             harness.core.retro_run()
         harness.mouse = (0, 0, 0, 0)
@@ -1526,21 +1528,57 @@ def exercise_paint_capacity(harness, output, boot_model):
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
     run(8)
 
-    def paint_rows():
-        # A single relative report spans 24 fine squares. Alternate
+    columns, rows = (16, 14) if full else (12, 8)
+
+    def paint_rows(count=rows):
+        # A single relative report spans up to 32 fine squares. Alternate
         # directions so each row starts where the previous one ended.
-        for row in range(8):
-            run(1, motion=((1 if row % 2 == 0 else -1) * 92, 0), drawing=True)
+        for row in range(count):
+            distance = (columns * 8 - 4) * (1 if row % 2 == 0 else -1)
+            run(1, motion=(distance, 0), drawing=True)
             run(24)
-            if row < 7:
+            if row < count - 1:
                 run(1, motion=(0, 8))
                 run(2)
 
+    top = 24
+    if full:
+        # Uniform tiles precede the mixed cells in scan order. They do
+        # not need a slot when the exhausted pool can allocate again.
+        paint_rows(6)
+        run(1, motion=(0, 8))
+        run(2)
+        top += 48
     paint_rows()
     key('y')
-    run(1, motion=(0, -52))
+    run(1, motion=(0, 4 - 8 * (rows - 1)))
     run(2)
     paint_rows()
+    if full:
+        # The left cell of the final row is deferred at capacity. Erasing
+        # both green quadrants of one earlier cell releases its slot.
+        key('b')
+        top += (rows - 1) * 8
+
+        def verify_deferred(rgb, step, lower):
+            for row in range(8):
+                start = ((top + row) * WIDTH + 32) * 3
+                expected = RGB['r'] if row < 4 else lower
+                verify_rgb(rgb[start:start + 8 * 3], expected * 8, f'{step}, row {row}')
+
+        harness.exercise(output, boot_model, 'full-canvas', 8,
+                         verifier=lambda rgb: verify_deferred(rgb, 'full-canvas', RGB['r']))
+        key('l', 'r')
+        key('y')
+        run(1, motion=(0, -8 * (rows - 1)))
+        run(3)
+        run(1, erasing=True)
+        run(1, motion=(4, 0), erasing=True)
+        run(64)
+        key('b')
+        harness.exercise(output, boot_model, 'recovered-mixed-cell', 8,
+                         verifier=lambda rgb: verify_deferred(rgb, 'recovered-mixed-cell', RGB['g']))
+        return {'canvas_tiles': columns * rows, 'deferred_tile_recovered': True}
     key('b')
 
     def verify(rgb):
@@ -2230,7 +2268,8 @@ def main():
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'paint-capacity': 'viewport', 'mouse-stroke': 'viewport',
+                   'paint-brush': 'viewport', 'paint-capacity': 'viewport',
+                   'paint-recovery': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
@@ -2336,10 +2375,11 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_brush(harness, output, boot_model)
-            elif args.witness == 'paint-capacity':
+            elif args.witness in ('paint-capacity', 'paint-recovery'):
                 multiplayer_steps = []
                 audio_results = {}
-                menu_steps = exercise_paint_capacity(harness, output, boot_model)
+                menu_steps = exercise_paint_capacity(harness, output, boot_model,
+                                                     full=args.witness == 'paint-recovery')
             elif args.witness == 'mouse-stroke':
                 multiplayer_steps = []
                 audio_results = {}
