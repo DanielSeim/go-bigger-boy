@@ -1789,11 +1789,20 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
     results = {}
     marks = {}
     audio_peaks = {}
+    patterns = set()
+    themes_to_sample = {f'theme-{index}' for index in range(1, 9)}
 
     def observe(name, keys=(), frames=18):
         def verify(rgb):
             # Compare side pixels outside both the editor and game viewport.
             results[name] = bytes(rgb[:32 * 3])
+            if name in themes_to_sample:
+                tile = [bytes(rgb[(y * WIDTH + x) * 3:(y * WIDTH + x) * 3 + 3])
+                        for y in range(17, 25) for x in range(8)]
+                colors = tuple(dict.fromkeys(tile))
+                if len(colors) != 2:
+                    raise ValueError(f'{name}: expected two colors in the frame pattern')
+                patterns.add(tuple(colors.index(color) for color in tile))
             lanes = []
             for y in (20, 204):
                 colors = {}
@@ -1874,6 +1883,8 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
     themes = {results[f'theme-{theme}'] for theme in range(1, 9)}
     if len(themes) != 8 or results['cold'] in themes:
         raise ValueError('expected eight visibly distinct user border themes')
+    if len(patterns) != 8:
+        raise ValueError(f'expected eight independently patterned user borders, got {len(patterns)}')
     base = results['theme-1']
     if any(results[name] != base for name in ('theme-one-idle', 'interrupted', 'remains-static')):
         raise ValueError('idle theme, stop or ATRC_EN suppression failed')

@@ -3801,9 +3801,9 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 The Border settings row keeps A as the visible/hidden toggle. Right and
 Left cycle through the game border, eight independently authored color
-themes, and a plain black border. The themes use a shared geometric 4bpp
-frame and a separate map, so changing the theme preserves the game's
-uploaded border. A hard reset selects the game border again.
+themes, and a plain black border. The themes use a geometric 4bpp frame
+with eight tile patterns and a separate map. Changing the theme preserves
+the game's uploaded border. A hard reset selects the game border again.
 
 The selected theme animates after about seven minutes of inactivity or the
 shoulder sequence L, L, L, L, R. The next controller input dismisses it.
@@ -3845,6 +3845,11 @@ triggers and 1 while `ATRC_EN` blocks the trigger, on both boards. The
 previous animated image stays at 1 on all three triggers. The
 `attraction-chime-v1` NTSC manifest SHA-256 is
 `b823ed1116d6490c6275b4ddd28fa15bc5b8bcd70d1613d49e309709d53896a2`.
+The `patterned-borders-v1` check distinguishes each full tile by its
+pixel pattern independently of palette RGB values. The previous firmware
+uses the same pattern for all eight choices. Both NTSC boards pass in
+bsnes v115, including the moving accents and chime. The manifest SHA-256
+is `988547cd38279153511e29ac6f2c68f335bde6e80db7af6e27012304490c5a3b`.
 
 The idle threshold is 25,200 controller samples for NTSC and 21,000 for
 PAL. The controller poll reads all nine bits of the SNES vertical counter

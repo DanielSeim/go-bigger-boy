@@ -4,6 +4,8 @@
 .segment "CODE"
 
 attract_column = $05D6         ; Column of the moving border marks, $FF if hidden.
+border_pattern = $05D7         ; Offset of the selected frame's tile data.
+.assert border_pattern < LEGACY_PACKET, error, "border state overlaps packet storage"
 
 .if REGION = 2
 ATTRACTION_IDLE_FRAMES = 7 * 60 * 50
@@ -17,6 +19,7 @@ reset_user_border:
     stz attract_combo
     lda #$FF
     sta attract_column
+    stz border_pattern
     ldx #0
     stx border_idle
     stx border_phase_clock
@@ -205,6 +208,7 @@ idle_border_marks:
 select_color_theme:
     lda user_border_dirty
     beq border_theme_unchanged
+    jsr publish_border_pattern
     jmp publish_user_border_colors
 border_theme_unchanged:
     rts
@@ -272,6 +276,33 @@ write_border_marks:
 .a8
 border_marks_done:
     rts
+
+; The background tile uses the chosen motif while the accent positions
+; only replace their own map entries. Selection changes upload one tile.
+publish_border_pattern:
+    lda user_border
+    dec a
+    .repeat 4
+        asl a
+    .endrepeat
+    cmp border_pattern
+    beq border_marks_done
+    sta border_pattern
+    rep #$20
+.a16
+    and #$00FF
+    clc
+    adc #user_border_patterns
+    sta A1T
+    sep #$20
+.a8
+    ldx #USER_BORDER_TILES + 16
+    stx VMADD
+    ldx #16
+    stx DAS
+    stz A1B
+    jmp copy_vram
+
 publish_user_border_colors:
     stz user_border_dirty
     rep #$20
@@ -358,6 +389,18 @@ user_border_tiles:
     .byte $FF,$FF,$7F,$FE,$BE,$7D,$5D,$BA
     .res 16, 0
 user_border_tiles_end:
+user_border_patterns:
+    ; Independent repeated two-color patterns. The first is also the
+    ; initial frame loaded by reset, before any choice is made.
+    .byte $AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA
+    .byte $99,$66,$CC,$33,$66,$99,$33,$CC,$99,$66,$CC,$33,$66,$99,$33,$CC
+    .byte $EE,$11,$BB,$44,$BB,$44,$EE,$11,$EE,$11,$BB,$44,$BB,$44,$EE,$11
+    .byte $18,$E7,$3C,$C3,$66,$99,$C3,$3C,$C3,$3C,$66,$99,$3C,$C3,$18,$E7
+    .byte $81,$7E,$42,$BD,$24,$DB,$18,$E7,$18,$E7,$24,$DB,$42,$BD,$81,$7E
+    .byte $CC,$33,$CC,$33,$33,$CC,$33,$CC,$CC,$33,$CC,$33,$33,$CC,$33,$CC
+    .byte $FF,$00,$81,$7E,$BD,$42,$A5,$5A,$A5,$5A,$BD,$42,$81,$7E,$FF,$00
+    .byte $77,$88,$EE,$11,$DD,$22,$BB,$44,$77,$88,$EE,$11,$DD,$22,$BB,$44
+.assert * - user_border_patterns = USER_BORDER_THEMES * 16, error, "user border pattern count"
 user_border_map:
     .repeat 32, row
         .repeat 32, col
