@@ -1785,6 +1785,15 @@ def exercise_paint_wram(harness, output, boot_model):
     return {name: list(rgb) for name, rgb in observed.items()}
 
 
+def border_tile_pattern(rgb):
+    tile = [bytes(rgb[(y * WIDTH + x) * 3:(y * WIDTH + x) * 3 + 3])
+            for y in range(17, 25) for x in range(8)]
+    colors = tuple(dict.fromkeys(tile))
+    if len(colors) != 2:
+        raise ValueError('expected two colors in the frame pattern')
+    return tuple(colors.index(color) for color in tile)
+
+
 def exercise_attraction(harness, output, boot_model, idle_frames=None):
     results = {}
     marks = {}
@@ -1797,12 +1806,7 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
             # Compare side pixels outside both the editor and game viewport.
             results[name] = bytes(rgb[:32 * 3])
             if name in themes_to_sample:
-                tile = [bytes(rgb[(y * WIDTH + x) * 3:(y * WIDTH + x) * 3 + 3])
-                        for y in range(17, 25) for x in range(8)]
-                colors = tuple(dict.fromkeys(tile))
-                if len(colors) != 2:
-                    raise ValueError(f'{name}: expected two colors in the frame pattern')
-                patterns.add(tuple(colors.index(color) for color in tile))
+                patterns.add(border_tile_pattern(rgb))
             lanes = []
             for y in (20, 204):
                 colors = {}
@@ -1911,10 +1915,14 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
 
 def exercise_border_banks(harness, output, boot_model):
     observed = {}
+    patterns = {}
 
     def observe(name, keys=(), frames=12):
-        harness.exercise(output, boot_model, name, frames, pads=(keys,),
-                         verifier=lambda rgb: observed.update({name: rgb[:32 * 3]}))
+        def verify(rgb):
+            observed[name] = rgb[:32 * 3]
+            if name in ('initial-theme', 'switched-theme', 'reset-theme'):
+                patterns[name] = border_tile_pattern(rgb)
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
 
     def tap(name, *keys):
         observe(f'{name}-pressed', keys)
@@ -1946,7 +1954,11 @@ def exercise_border_banks(harness, output, boot_model):
     changed = observed['initial-theme'] != observed['switched-theme']
     if changed != (boot_model == 2) or observed['reset-theme'] != observed['initial-theme']:
         raise ValueError('incorrect board-specific border bank selection')
+    pattern_changed = patterns['initial-theme'] != patterns['switched-theme']
+    if pattern_changed != changed or patterns['reset-theme'] != patterns['initial-theme']:
+        raise ValueError('incorrect board-specific border pattern selection')
     return {'changed_theme_bank': changed,
+            'changed_tile_pattern': pattern_changed,
             'initial': observed['initial-theme'][:6].hex(),
             'switched': observed['switched-theme'][:6].hex()}
 

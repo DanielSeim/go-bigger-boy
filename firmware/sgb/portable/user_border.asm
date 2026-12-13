@@ -19,7 +19,12 @@ reset_user_border:
     stz attract_combo
     lda #$FF
     sta attract_column
+.if SGB2
+    lda #$80
+    sta border_pattern
+.else
     stz border_pattern
+.endif
     ldx #0
     stx border_idle
     stx border_phase_clock
@@ -285,6 +290,18 @@ publish_border_pattern:
     .repeat 4
         asl a
     .endrepeat
+.if SGB2
+    ; Bit 7 selects the table after the eight classic patterns.
+    pha
+    lda classic_border_set
+    bne classic_border_pattern
+    pla
+    ora #$80
+    bra border_pattern_selected
+classic_border_pattern:
+    pla
+border_pattern_selected:
+.endif
     cmp border_pattern
     beq border_marks_done
     sta border_pattern
@@ -378,7 +395,11 @@ user_border_colors:
 .endif
 user_border_tiles:
     .res 32, 0
+.if SGB2
+    .byte $DD,$22,$BB,$44,$77,$88,$EE,$11,$DD,$22,$BB,$44,$77,$88,$EE,$11
+.else
     .byte $AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA,$AA,$55,$55,$AA
+.endif
     .res 16, 0
     .repeat 8
         .byte $FF,$FF
@@ -401,6 +422,18 @@ user_border_patterns:
     .byte $FF,$00,$81,$7E,$BD,$42,$A5,$5A,$A5,$5A,$BD,$42,$81,$7E,$FF,$00
     .byte $77,$88,$EE,$11,$DD,$22,$BB,$44,$77,$88,$EE,$11,$DD,$22,$BB,$44
 .assert * - user_border_patterns = USER_BORDER_THEMES * 16, error, "user border pattern count"
+.if SGB2
+user_border_patterns_pocket:
+    .byte $DD,$22,$BB,$44,$77,$88,$EE,$11,$DD,$22,$BB,$44,$77,$88,$EE,$11
+    .byte $88,$77,$22,$DD,$88,$77,$22,$DD,$88,$77,$22,$DD,$88,$77,$22,$DD
+    .byte $FF,$00,$00,$FF,$FF,$00,$FF,$00,$00,$FF,$00,$FF,$FF,$00,$00,$FF
+    .byte $77,$88,$77,$88,$77,$88,$88,$77,$DD,$22,$DD,$22,$DD,$22,$22,$DD
+    .byte $24,$DB,$66,$99,$E7,$18,$FF,$00,$FF,$00,$E7,$18,$66,$99,$24,$DB
+    .byte $3C,$C3,$66,$99,$C3,$3C,$99,$66,$99,$66,$C3,$3C,$66,$99,$3C,$C3
+    .byte $EB,$14,$D5,$2A,$AE,$51,$5D,$A2,$BA,$45,$75,$8A,$AB,$54,$D7,$28
+    .byte $1E,$E1,$30,$CF,$60,$9F,$C3,$3C,$C3,$3C,$06,$F9,$0C,$F3,$78,$87
+.assert * - user_border_patterns_pocket = USER_BORDER_THEMES * 16, error, "SGB2 border pattern count"
+.endif
 user_border_map:
     .repeat 32, row
         .repeat 32, col

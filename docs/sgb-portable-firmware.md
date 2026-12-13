@@ -3818,11 +3818,18 @@ canvas intact. [Attraction command](https://eldred.fr/pandocs/SGB_Command_System
 On SGB2, choose the plain black border and enter the same sequence with
 settings closed to switch between two sets of eight themes. SGB1 keeps
 its regular set. The plain border remains black until another border is
-selected. A reset on SGB2 restores its own set. The second set uses
-independently authored colors. [Original border set shortcut](https://gbasp.ru/sgbsecrets-en.html#the-sgb-1-border-set).
+selected. A reset on SGB2 restores its own set. Each set has eight
+independently authored palettes and eight tile patterns.
+[Original border set shortcut](https://gbasp.ru/sgbsecrets-en.html#the-sgb-1-border-set).
 
 The `--border-banks` checker verifies the plain border, the visible theme
-before and after the shortcut, and reset on both models.
+before and after the shortcut, and reset on both models. It samples the
+tile shape independently of RGB values. The previous firmware changes
+only the colors. Both `pocket-borders-v2` NTSC profiles pass in bsnes v115.
+The SGB1 control keeps its palette and tile pattern. The SGB2 attraction
+witness also passes for all eight patterns in its regular theme set.
+The NTSC manifest SHA-256 is
+`0c48357be7bc79fbd576b313ae96bf0410a0a725d3cc61bb24d7fdaa603e5be8`.
 
 Use the `attraction-verified` build and pass `--attraction` to the bsnes
 checker. Both models passed eight distinct theme checks, wraparound,
