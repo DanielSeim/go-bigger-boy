@@ -4,6 +4,7 @@
 
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -65,6 +66,8 @@ def main():
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
     parser.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
+    parser.add_argument('--keep-captures', action='store_true',
+                        help='retain the sampled images when measuring all rows')
     parser.add_argument('--min-updates', type=int, default=80,
                         help='minimum distinct updates with --all-rows')
     args = parser.parse_args()
@@ -81,10 +84,12 @@ def main():
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     script = Path(__file__).with_suffix('.lua').resolve()
-    env = dict(os.environ, GBB_MESEN_CAPTURE=str(output),
-               GBB_MESEN_WITNESS='all-rows' if args.all_rows else 'viewport')
+    env = dict(os.environ, GBB_MESEN_WITNESS='all-rows' if args.all_rows else 'viewport')
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
-    with TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
+    capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
+                         if args.all_rows and not args.keep_captures else nullcontext(output))
+    with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
+        env['GBB_MESEN_CAPTURE'] = str(captures)
         portable = Path(name)
         firmware = portable / 'Firmware'
         firmware.mkdir()
@@ -100,10 +105,10 @@ def main():
         with (output / 'mesen.log').open('wb') as log:
             result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
                                     timeout=135, check=False)
-    if args.all_rows:
-        evidence, passed = verify_counters(output, model, args.min_updates)
-    else:
-        evidence, passed = verify_viewport(output, model)
+        if args.all_rows:
+            evidence, passed = verify_counters(Path(captures), model, args.min_updates)
+        else:
+            evidence, passed = verify_viewport(Path(captures), model)
     report = {'model': args.model, 'exit': result.returncode, **evidence,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in (mesen, program, boot, cart, script)}}

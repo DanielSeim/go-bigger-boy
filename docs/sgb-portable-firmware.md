@@ -278,7 +278,11 @@ The later `mirrored-brush-final` images also pass all four viewport
 checkpoints and give 106 and 117 coherent updates on SGB1 and SGB2.
 The `score-word-v14` images pass all four checkpoints and give 117 and
 118 coherent updates. The checker removes its temporary Mesen installation
-after each run and keeps the captures and result report at the chosen path.
+after each run. Single-frame checkpoints are saved at the chosen path.
+The all-row witness keeps its counter report and log. Pass `--keep-captures`
+when the 180 sampled images are needed. Both `automatic-palette-v3` images
+pass the all-row witness with 100 and 110 coherent updates and leave no
+temporary images behind.
 
 ### Viewport update cadence
 
