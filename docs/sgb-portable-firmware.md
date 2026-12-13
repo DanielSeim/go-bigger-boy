@@ -2236,8 +2236,35 @@ The panel displays four RGB555 words in shade order, for example
 Up and Down change its value. A applies all four colors and returns
 to the editor. B discards pending edits. The first digit of each word
 ranges from 0 to 7, so the complete 15-bit color range round-trips.
-The format is specific to this replacement. Importing the original
-firmware's twelve-digit decimal passwords remains open.
+The portable ROM uses this hexadecimal format. To migrate a retail
+twelve-digit decimal password, run the local converter with your original
+program image and the authored viewport cartridge. Enter the returned
+code in the portable editor.
+
+```sh
+python3 scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
+  /path/to/your/sgb1.program.rom build-sgb-portable/drawing-visibility-v1/viewport.gb \
+  7047-0470-4704
+# 67BF-265B-10B5-2866
+```
+
+The converter drives the original password editor with standard pad
+input, verifies the complete displayed digits after each change and
+reads the four color words from CGRAM. It ships without a retail font,
+palette table or firmware blob. It currently recognizes the tested
+bsnes v115 binary with SHA-256
+`65ce563f6f16a6e72f0c6b8ddf58b7e0be1e65656a392b956f55aa8072bde345`.
+Unrecognized layouts and unverified input sequences fail rather than
+printing a guessed code. The resulting replacement image itself works
+with its independent palettes and requires no original firmware.
+Direct decimal entry in the portable menus is still open.
+Both original board programs convert `0500-5005-0050` to four
+`7FFF` words. The SGB1 probe also converts `2012-0120-1201`
+to four `7C00` words and the default four-color password to the
+values above.
+An independent mixed-field input, `1234-5678-9012`, gives
+`67BF-7FE0-0255-777F` on SGB1.
+[Published retail password format](https://gamefaqs.gamespot.com/snes/588731-super-game-boy/faqs/58647).
 
 The checker verifies every code glyph and cursor cell, wraps the high
 digit, cancels an edit, applies changes to the first and fourth colors,
@@ -2455,6 +2482,8 @@ the underlying game picture, selects the drawing again and checks
 that the same marks return. The previous image leaves the drawing
 visible at the hide checkpoint. Both SGB profiles pass the updated
 drawing witness and the brush, eraser, WRAM and menu controls in bsnes.
+The same drawing check passes on both PAL builds. Their manifest hash is
+`aeca2566f7ac0c48da8aa494a9457d24d83f200e984ffa96f05b7481b49d3b23`.
 [Selecting the saved drawing, Super Game Boy user guide, pages 8 and 14](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
 
 The brush regression checks the exact pixel positions of two neighboring
@@ -2499,7 +2528,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Area | Remaining work |
 | --- | --- |
 | Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
-| Menu | Interoperable custom-palette passwords, freehand drawing and brush sizes, and the original range of redraw and input behavior. |
+| Menu | Direct retail-password entry, freehand drawing and brush sizes, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
