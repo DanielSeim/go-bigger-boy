@@ -25,12 +25,14 @@ unsigned SnesSpc700::write_cycle_offset() const noexcept {
     case 0x9B: case 0xBB: case 0xC5: case 0xC9: case 0xCC:
     case 0x4C: case 0x8C: return 5;
     case 0x09: case 0x0E: case 0x4E: case 0xD5: case 0xD6: return 6;
+    case 0x99: case 0xB9: return 5;
     case 0xC7: case 0xD7: return 7;
     case 0x2D: case 0x4D: case 0x6D: return 3;
     case 0xDA: return write_index_ == 0 ? 4 : write_index_ == 1 ? 5 : 0;
     case 0x3A: return write_index_ == 0 ? 4 : write_index_ == 1 ? 6 : 0;
     case 0x3F: return write_index_ == 0 ? 5 : write_index_ == 1 ? 6 : 0;
     default:
+        if ((opcode_ & 0x0FU) == 1) return 4 + write_index_; // TCALL
         return (opcode_ & 0x1FU) == 0x02U || (opcode_ & 0x1FU) == 0x12U ? 4 : 0;
     }
 }
@@ -123,7 +125,8 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
         } else if (instruction_cycle_ == 3) {
             switch (opcode_) {
             case 0xF5: case 0xF6: case 0xB5: case 0xB6: case 0x95:
-            case 0x96: case 0x75: case 0xD5: case 0xD6: case 0x1F:
+            case 0x96: case 0x75: case 0x15: case 0x16:
+            case 0xD5: case 0xD6: case 0x1F:
             case 0xBA: case 0x7A: case 0x9A: idle_cycle(); break;
             default:
                 if ((opcode_ & 0x1FU) == 3 || (opcode_ & 0x1FU) == 0x13)
@@ -179,6 +182,7 @@ void SnesSpc700::begin_bus_instruction() noexcept {
     case 0x1C: case 0x5C: case 0x7C: case 0x9F: case 0xCF: case 0x9E:
     case 0x1D: case 0x3D: case 0x9C: case 0xBC: case 0xFC: case 0xDC:
     case 0xC6: case 0xE6: case 0xAF:
+    case 0x99: case 0xB9:
     case 0x2D: case 0x4D: case 0x6D:
     case 0xAE: case 0xCE: case 0xEE: case 0x6F:
         (void)read_memory(registers_.pc); // Real dummy read; PC does not advance.
@@ -541,13 +545,14 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
                cycles = 2; break; // OR A,#imm
     case 0x04: registers_.a |= read_direct(fetch()); set_nz8(registers_.a);
                cycles = 3; break; // OR A,dp
-    case 0x05: { // OR A,!abs
+    case 0x05: case 0x15: case 0x16: { // OR A,!abs / !abs+X / !abs+Y
         const auto low = fetch();
         const auto high = fetch();
+        const auto index = opcode == 0x15 ? registers_.x : opcode == 0x16 ? registers_.y : 0;
         registers_.a |= read_memory(static_cast<std::uint16_t>(
-            low | (static_cast<unsigned>(high) << 8)));
+            (low | (static_cast<unsigned>(high) << 8)) + index));
         set_nz8(registers_.a);
-        cycles = 4;
+        cycles = opcode == 0x05 ? 4 : 5;
         break;
     }
     case 0x18: { // OR dp,#imm: immediate is encoded first
@@ -616,6 +621,17 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         registers_.a = read_direct(offset);
         add_with_carry(immediate);
         write_direct(offset, registers_.a);
+        registers_.a = saved_a;
+        cycles = 5;
+        break;
+    }
+    case 0x99: case 0xB9: { // ADC/SBC (X),(Y)
+        const auto source = read_direct(registers_.y);
+        const auto saved_a = registers_.a;
+        registers_.a = read_direct(registers_.x);
+        if (opcode == 0x99) add_with_carry(source);
+        else subtract_with_carry(source);
+        write_direct(registers_.x, registers_.a);
         registers_.a = saved_a;
         cycles = 5;
         break;
@@ -881,6 +897,19 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         registers_.y = static_cast<std::uint8_t>(result >> 9);
         set_nz8(registers_.a);
         cycles = 12;
+        break;
+    }
+    case 0x5A: { // CMPW YA,dp
+        const auto offset = fetch();
+        const auto low = read_direct(offset);
+        const auto high = read_direct(static_cast<std::uint8_t>(offset + 1));
+        const auto rhs = static_cast<unsigned>(low) | (static_cast<unsigned>(high) << 8);
+        const auto lhs = static_cast<unsigned>(registers_.a) |
+            (static_cast<unsigned>(registers_.y) << 8);
+        registers_.psw = static_cast<std::uint8_t>((registers_.psw & ~carry) |
+                                                   (lhs >= rhs ? carry : 0));
+        set_nz16(static_cast<std::uint16_t>(lhs - rhs));
+        cycles = 4;
         break;
     }
     case 0x9A: { // SUBW YA,dp; H is from the high-byte subtraction
@@ -1234,6 +1263,21 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         break;
     }
     default:
+        if ((opcode & 0x0FU) == 1) { // TCALL n
+            const auto vector = static_cast<std::uint16_t>(0xFFDE - 2 * (opcode >> 4));
+            if (cycle_bus_) {
+                (void)read_memory(registers_.pc);
+                idle_cycle();
+            }
+            push(static_cast<std::uint8_t>(registers_.pc >> 8));
+            push(static_cast<std::uint8_t>(registers_.pc));
+            if (cycle_bus_) idle_cycle();
+            const auto low = read_memory(vector);
+            const auto high = read_memory(static_cast<std::uint16_t>(vector + 1));
+            registers_.pc = static_cast<std::uint16_t>(low | (static_cast<unsigned>(high) << 8));
+            cycles = 8;
+            break;
+        }
         if ((opcode & 0x1FU) == 0x02U) { // SET1 dp.bit
             const auto offset = fetch();
             write_direct(offset, static_cast<std::uint8_t>(

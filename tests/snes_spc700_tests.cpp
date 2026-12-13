@@ -1,9 +1,12 @@
 #include "gameboy/snes_audio_host.hpp"
 #include "gameboy/snes_spc700.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <tuple>
+#include <vector>
 
 namespace {
 
@@ -1196,6 +1199,134 @@ void test_compare_y_absolute() {
           "CMP Y,!abs reads 16-bit address without changing Y");
 }
 
+void test_compare_word() {
+    for (const bool page_one : {false, true}) {
+        gameboy::SnesApuBus bus;
+        gameboy::SnesApuBus::IplRom ipl{};
+        ipl[0] = page_one ? 0x40 : 0x20; // SETP / CLRP
+        ipl[1] = 0x8D; ipl[2] = 0x81;
+        ipl[3] = 0xE8; ipl[4] = 0x80;
+        ipl[5] = 0x5A; ipl[6] = 0xFF;
+        bus.install_ipl(ipl);
+        const auto base = static_cast<std::uint16_t>(page_one ? 0x0100 : 0);
+        // On page zero $FF is timer 2, whose counter remains zero.
+        if (page_one) bus.spc_write(base + 0xff, 0x81);
+        bus.spc_write(base, 0x81);
+        gameboy::SnesSpc700 cpu(bus);
+        cpu.set_cycle_bus_enabled(true);
+        check(cpu.step().supported && cpu.step().supported && cpu.step().supported,
+              "CMPW fixture enters the selected direct page");
+        const auto before = cpu.registers().psw;
+        const auto start = cpu.cycles();
+        for (auto clock = 1U; clock < 4; ++clock) {
+            const auto part = cpu.clock();
+            check(part.instruction.supported && !part.completed && cpu.cycles() == start + clock,
+                  "CMPW retires after fetch and two reads with no internal idle");
+        }
+        const auto done = cpu.clock();
+        const auto& regs = cpu.registers();
+        check(done.completed && done.instruction.cycles == 4 && regs.a == 0x80 && regs.y == 0x81 &&
+                  (regs.psw & 0x83) == (page_one ? 0x80 : 0x01) &&
+                  (regs.psw & ~0x83) == (before & ~0x83),
+              "CMPW wraps within the selected direct page and sets only N/Z/C");
+    }
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{};
+    ipl[0] = 0x8D; ipl[1] = 0x81;
+    ipl[2] = 0xE8; ipl[3] = 0x80;
+    ipl[4] = 0x5A; ipl[5] = 0x10;
+    bus.install_ipl(ipl);
+    bus.spc_write(0x10, 0x80); bus.spc_write(0x11, 0x81);
+    gameboy::SnesSpc700 cpu(bus);
+    check(cpu.step().supported && cpu.step().supported && cpu.step().cycles == 4 &&
+              (cpu.registers().psw & 0x83) == 3, "CMPW equality sets both Z and C");
+}
+
+void test_table_call() {
+    for (const auto opcode : {0x01, 0x81, 0xF1}) {
+        gameboy::SnesApuBus bus;
+        gameboy::SnesApuBus::IplRom ipl{};
+        ipl[0x20] = static_cast<std::uint8_t>(opcode);
+        const auto vector = 0xFFDE - 2 * (opcode >> 4);
+        ipl[0] = 0x5F; ipl[1] = 0xE0; ipl[2] = 0xFF; // JMP $FFE0
+        // TCALL 15's vector overlaps the reset entry. The entry instruction's
+        // first two bytes form the desired vector in that case.
+        const auto target = static_cast<std::uint16_t>(opcode == 0xF1 ? 0xE05F : 0x2066);
+        ipl[vector - 0xFFC0] = static_cast<std::uint8_t>(target);
+        ipl[vector + 1 - 0xFFC0] = static_cast<std::uint8_t>(target >> 8);
+        bus.install_ipl(ipl);
+        bus.spc_write(target, 0x6F); // RET
+        gameboy::SnesSpc700 cpu(bus);
+        cpu.set_cycle_bus_enabled(true);
+        check(cpu.step().supported && cpu.registers().pc == 0xFFE0,
+              "TCALL fixture starts at its selected opcode");
+        const auto flags = cpu.registers().psw;
+        const auto start = cpu.cycles();
+        std::vector<std::tuple<std::uint64_t, char, std::uint16_t>> accesses;
+        accesses.reserve(12);
+        cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                      std::uint16_t address, std::uint8_t) noexcept {
+            if (kind == 'R' || kind == 'W')
+                static_cast<decltype(accesses)*>(context)->emplace_back(cycle, kind, address);
+        }, &accesses);
+        const auto call = cpu.step();
+        const decltype(accesses) expected{
+            {start + 1, 'R', 0xFFE0}, {start + 2, 'R', 0xFFE1},
+            {start + 4, 'W', 0x0100}, {start + 5, 'W', 0x01FF},
+            {start + 7, 'R', static_cast<std::uint16_t>(vector)},
+            {start + 8, 'R', static_cast<std::uint16_t>(vector + 1)}};
+        check(call.supported && call.cycles == 8 && cpu.registers().pc == target &&
+                  bus.spc_read(0x0100) == 0xFF && bus.spc_read(0x01FF) == 0xE1 &&
+                  cpu.registers().psw == flags && accesses == expected,
+              "TCALL pushes the successor, then reads its selected vector on clocks 7 and 8");
+        check(cpu.step().supported && cpu.registers().pc == 0xFFE1 && cpu.registers().sp == 0,
+              "RET resumes the exact instruction after TCALL");
+    }
+}
+
+void test_indirect_direct_page_arithmetic() {
+    for (const auto opcode : {0x99, 0xB9}) {
+        gameboy::SnesApuBus bus;
+        gameboy::SnesApuBus::IplRom ipl{};
+        const std::uint8_t code[]{0x40, 0x80, 0xCD, 0x20, 0x8D, 0x21, 0xE8, 0x44,
+                                  static_cast<std::uint8_t>(opcode)};
+        std::copy(std::begin(code), std::end(code), ipl.begin());
+        bus.install_ipl(ipl);
+        bus.spc_write(0x0120, 0x7F); bus.spc_write(0x0121, 0xFF);
+        gameboy::SnesSpc700 cpu(bus);
+        cpu.set_cycle_bus_enabled(true);
+        for (auto index = 0; index < 5; ++index)
+            check(cpu.step().supported, "indirect arithmetic fixture setup");
+        const auto result = cpu.step();
+        const bool adc = opcode == 0x99;
+        check(result.supported && result.cycles == 5 && cpu.registers().a == 0x44 &&
+                  bus.spc_read(0x0121) == 0xFF &&
+                  bus.spc_read(0x0120) == (adc ? 0x7F : 0x80) &&
+                  (cpu.registers().psw & 0xCB) == (adc ? 0x09 : 0xC8),
+              "ADC/SBC (X),(Y) update the selected page and preserve A");
+    }
+}
+
+void test_or_a_absolute_indexed() {
+    for (const auto opcode : {0x15, 0x16}) {
+        gameboy::SnesApuBus bus;
+        gameboy::SnesApuBus::IplRom ipl{};
+        const std::uint8_t code[]{0xCD, 4, 0x8D, 5, 0xE8, 0x02,
+                                  static_cast<std::uint8_t>(opcode), 0xFE, 0x20};
+        std::copy(std::begin(code), std::end(code), ipl.begin());
+        bus.install_ipl(ipl);
+        bus.spc_write(0x2102, 0x01); bus.spc_write(0x2103, 0x80);
+        gameboy::SnesSpc700 cpu(bus);
+        cpu.set_cycle_bus_enabled(true);
+        check(cpu.step().supported && cpu.step().supported && cpu.step().supported,
+              "indexed OR fixture setup");
+        const auto result = cpu.step();
+        check(result.supported && result.cycles == 5 &&
+                  cpu.registers().a == (opcode == 0x15 ? 0x03 : 0x82),
+              "OR A,!abs+X/+Y selects the correct index and crosses a page");
+    }
+}
+
 void test_store_x_absolute() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2068,6 +2199,10 @@ int main() {
     test_pop_a();
     test_compare_a_absolute_indexed_x();
     test_compare_y_absolute();
+    test_compare_word();
+    test_table_call();
+    test_indirect_direct_page_arithmetic();
+    test_or_a_absolute_indexed();
     test_store_x_absolute();
     test_store_a_direct_indexed_x();
     test_store_x_direct();

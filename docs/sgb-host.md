@@ -482,7 +482,15 @@ latched byte without repeating bus-schedule decoding. New accesses, internal
 idle slots and incomplete midpoint reads still use the original scheduler.
 `gameboy_snes_spc_replay_cache_contract` compares the fast and original paths
 across all 256 opcodes, both clock modes and changing host ports, including
-per-clock bus events, registers and memory. DSP voice-register phase lookups
+per-clock bus events, registers and memory. Score-control probes exercise
+`CMPW YA,dp`, `TCALL`, indexed absolute `OR` and direct-page indirect
+`ADC` and `SBC`. Their CPU contract checks register and flag results
+alongside the four-clock word comparison, eight-clock vector fetch,
+and stack write order. These instructions also participate in the
+all-opcode continuation/cache comparison.
+[SPC700 bus cycle reference](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf).
+
+DSP voice-register phase lookups
 and narrowed readback scans remove redundant searches without changing phase
 boundaries or ascending-voice ordering for shared latches.
 
