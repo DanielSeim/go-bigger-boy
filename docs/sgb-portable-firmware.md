@@ -375,6 +375,47 @@ with some captured guest counters advancing by three between updates.
 The portable source keeps the prior recovery policy. Exact phase,
 transfer scheduling and retail frame cadence remain open.
 
+The `viewport-head-retry-v1` build gives the post-DMA recovery loop one
+retry when the write head changes while it programs the ICD read. The
+loop recomputes the original row's distance from the new write head and
+still rejects banks outside the three completed rows. It retains the frame
+wrap guard and the check immediately before DMA. A second failed setup
+abandons the partial frame. Screen-transfer capture keeps its existing path.
+
+| Settling frames | Previous SGB1 | Updated SGB1 | Previous SGB2 | Updated SGB2 |
+| ---: | ---: | ---: | ---: | ---: |
+| 150 | 136/179 | 148/179 | 129/179 | 158/179 |
+| 650 | 134/179 | 152/179 | 130/179 | 158/179 |
+
+All 18 counters in each sampled frame agree. Some guest frames are still
+held or skipped, including occasional three-frame advances. The four
+viewport runs include two different points in the relative GB/SNES phase.
+All eight NTSC viewport, LCD lifecycle, attributes and border checks pass.
+The PAL SGB1 Select-release scanout check has no differing pixels.
+
+The timed GBB SGB2 trace over 120 nominal host fields, starting 60 fields
+after the first ICD row request, contains 1,914 ICD row reads before the
+change and 2,041 afterwards. None of the selected banks is marked incomplete
+at either request boundary. The original trace uses 120 complete viewport
+uploads in its corresponding window. The portable trace also uses paired
+channels and half transfers, so individual channel counts alone cannot
+establish display cadence. Use the independent pixel witness for that.
+
+```sh
+suite=build-sgb-portable/viewport-head-retry-v1
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  for settle in 150 650; do
+    python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-$settle" \
+      --all-rows --settle-frames "$settle" --min-updates 140
+  done
+done
+```
+
+The NTSC manifest SHA-256 is
+`bdbdee9cc9700a29c3b13fd6c5e2ee63013d1c7955aa3b2dc6cd8325eb698fb8`.
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \

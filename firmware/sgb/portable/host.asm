@@ -132,6 +132,7 @@ commander_fast_allowed = $03FA
 commander_mute = $0412         ; Amplifier bit, separate from the catalog.
 commander_mute_sequence = $0413
 editor_undo_palette = $0414    ; Eight bytes for a single clear/undo action.
+recover_retries = $041C
 capture_stage = $03FB          ; Stage being filled by the ICD receiver.
 capture_complete = $03FC       ; Both stages have a complete image.
 viewport_dma_mask = $03FD      ; Local to a single VBlank.
@@ -893,6 +894,8 @@ row_return:
 recover_viewport_rows:
     lda capture_complete
     bne row_return
+    lda #2
+    sta recover_retries
     lda old_status
     sta recover_origin
 recover_viewport_next:
@@ -970,7 +973,13 @@ recover_row_distance:
     jsr row_capture
     pla
     cmp next_row
-    beq invalidate_capture_position
+    bne recover_row_copied
+    ; A late write-head change blocks this read, but the wanted bank may
+    ; still be complete. Recompute its distance before abandoning it.
+    dec recover_retries
+    bne recover_viewport_next
+    bra invalidate_capture_position
+recover_row_copied:
     lda capture_complete
     beq recover_viewport_next
     rts
