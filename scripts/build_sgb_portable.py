@@ -134,7 +134,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
     return checksums(rom)
 
 
-def build(tools):
+def build(tools, *, firmware_only=False):
     files = {}
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
@@ -169,6 +169,8 @@ def build(tools):
         ipl = directory / 'spc700.rom'
         run(sys.executable, ROOT / 'scripts/build_spc700_ipl.py', '--check', '--output', ipl)
         files[ipl.name] = ipl.read_bytes()
+        if firmware_only:
+            return files
         files['viewport.gb'] = build_fixture(directory, tools)
         files['video-rate.gb'] = build_fixture(directory, tools, witness='video-rate')
         files['video-rate-all-rows.gb'] = build_fixture(directory, tools, witness='video-rate-all-rows')
@@ -262,14 +264,17 @@ def main():
     parser.add_argument('output', type=Path, help='new output directory')
     parser.add_argument('--region', choices=tuple(REGION_CODES), default='ntsc',
                         help='target video timing declared to the SNES emulator')
+    parser.add_argument('--firmware-only', action='store_true',
+                        help='export both program and bootstrap images and the open IPL without test cartridges')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
     if args.output.exists():
         parser.error('output directory already exists')
-    files = build(args)
+    files = build(args, firmware_only=args.firmware_only)
     manifest = {
-        'scope': 'portable SGB1 and SGB2 firmware with independent test cartridges',
+        'scope': ('portable SGB1 and SGB2 firmware' if args.firmware_only
+                  else 'portable SGB1 and SGB2 firmware with independent test cartridges'),
         'region': args.region,
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},

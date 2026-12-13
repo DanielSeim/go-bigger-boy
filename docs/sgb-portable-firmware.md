@@ -50,6 +50,16 @@ The builder creates a fresh directory with these files.
 | `header-*.gb` | Valid monochrome and damaged variants of the display command fixture |
 | `manifest.json`, `SHA256SUMS` | File sizes and SHA-256 checksums |
 
+Use `--firmware-only` for the seven emulator images plus their manifest
+and checksums. The program, boot and IPL bytes match a full suite built
+with the same options. Build the full suite to run the supplied cartridge
+qualification.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/firmware-ntsc --firmware-only
+(cd build-sgb-portable/firmware-ntsc && sha256sum -c SHA256SUMS)
+```
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
