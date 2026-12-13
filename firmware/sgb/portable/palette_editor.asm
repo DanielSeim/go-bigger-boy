@@ -55,8 +55,13 @@ palette_editor_controls:
     bmi close_palette_editor    ; B returns to settings.
     lda menu_pad_edges
     and #$20                    ; L+R still closes the entire settings panel.
-    beq check_editor_still
+    beq check_editor_clear
     jmp open_palette_code
+check_editor_clear:
+    lda menu_pad_edges+1
+    bit #$40
+    beq check_editor_still
+    jmp clear_palette_edit
 check_editor_still:
     lda menu_pad_edges+1
     bit #$10
@@ -171,6 +176,8 @@ toggle_editor_still:
 
 undo_palette_edit:
     lda editor_undo_index
+    cmp #$FE
+    beq restore_editor_palette
     bmi editor_input_done
     rep #$20
 .a16
@@ -180,9 +187,32 @@ undo_palette_edit:
     sta CUSTOM_PALETTE,x
     sep #$20
 .a8
+undo_editor_complete:
     lda #$FF
     sta editor_undo_index
     jmp mark_palette_dirty
+
+clear_palette_edit:
+    ldx #7
+copy_game_to_custom:
+    lda CUSTOM_PALETTE,x
+    sta editor_undo_palette,x
+    lda palettes,x              ; The game's current palette zero.
+    sta CUSTOM_PALETTE,x
+    dex
+    bpl copy_game_to_custom
+    lda #$FE
+    sta editor_undo_index
+    jmp mark_palette_dirty
+
+restore_editor_palette:
+    ldx #7
+copy_editor_undo:
+    lda editor_undo_palette,x
+    sta CUSTOM_PALETTE,x
+    dex
+    bpl copy_editor_undo
+    bra undo_editor_complete
 
 draw_palette_editor:
     stz editor_dirty
@@ -299,6 +329,6 @@ editor_tilemap:
     menu_label_row "GREEN"
     menu_label_row "BLUE"
     menu_label_row ""
-    menu_label_row "B TO RETURN"
+    menu_label_row "Y CLEAR B EXIT"
     .res 14 * 32 * 2, 0
 .assert * - editor_tilemap = MAP_SIZE, error, "editor tilemap has an invalid size"

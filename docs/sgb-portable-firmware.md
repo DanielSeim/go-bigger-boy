@@ -2194,6 +2194,14 @@ component and X decreases it, within the RGB555 range. Swatches and the
 viewport preview the edits. B returns to settings. Outside the menu, X
 toggles the last chosen user palette. Hard reset restores the default colors.
 
+Press Y in the editor to clear all four custom colors to the current
+game palette. Select recovers the complete previous custom palette
+once, including several shades changed through the code panel. This
+implements the manual's Clear and Recover actions in the replacement
+layout. When a game uses multiple SGB palettes, Clear copies palette
+zero into the four custom swatches.
+[Super Game Boy user guide, pages 10–11](https://www.world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
+
 The bsnes `--palette-editor` witness checks captured pixels on both SGB
 models while editing, restoring the game palette, restoring the edited
 palette and resetting. The prior menu and RAM command witnesses still pass.
@@ -2212,6 +2220,11 @@ The checker verifies every code glyph and cursor cell, wraps the high
 digit, cancels an edit, applies changes to the first and fourth colors,
 and reads the new code back from the panel. It resets the firmware and
 verifies the default code again. It runs on both boards in bsnes.
+The `palette-clear-v1` build passes the editor, code and still-preview
+witnesses on both boards. The previous firmware fails at the first
+Clear press. The code check also clears and recovers two changed shades
+in a single action. The all-row viewport checks retain 132 and 133
+complete display updates per 179 intervals.
 
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \

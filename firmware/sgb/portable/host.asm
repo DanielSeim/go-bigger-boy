@@ -131,6 +131,7 @@ commander_boot_pad = $03F9
 commander_fast_allowed = $03FA
 commander_mute = $0412         ; Amplifier bit, separate from the catalog.
 commander_mute_sequence = $0413
+editor_undo_palette = $0414    ; Eight bytes for a single clear/undo action.
 capture_stage = $03FB          ; Stage being filled by the ICD receiver.
 capture_complete = $03FC       ; Both stages have a complete image.
 viewport_dma_mask = $03FD      ; Local to a single VBlank.
