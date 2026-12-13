@@ -80,6 +80,25 @@ IF DEF(GBB_VIDEO_RATE_WITNESS)
     ld a, [frame_counter]
     inc a
     ld [frame_counter], a
+IF DEF(GBB_VIDEO_RATE_ALL_ROWS)
+    ld hl, $9808
+    ld c, 18
+.counter_row:
+    ld a, [frame_counter]
+    ld d, a
+    ; Four base-4 digits keep the complete update within GB VBlank.
+    REPT 4
+        ld a, d
+        and 3
+        ld [hli], a
+        srl d
+        srl d
+    ENDR
+    ld de, 28
+    add hl, de
+    dec c
+    jr nz, .counter_row
+ELSE
     ld d, a
     ld hl, $9820
     ld b, 8
@@ -89,6 +108,7 @@ IF DEF(GBB_VIDEO_RATE_WITNESS)
     ld hl, $9A00
     ld b, 8
     call write_counter
+ENDC
 ELSE
     ld a, $20
     ldh [$FF00], a

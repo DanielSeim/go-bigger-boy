@@ -11,7 +11,7 @@ from pathlib import Path
 from check_sgb_portable_libretro import Harness, WIDTH
 
 
-def decode_frame(screen, *, model):
+def decode_frame(screen, *, model, all_rows=False):
     def level(x, y):
         index = ((40 + y) * WIDTH + 48 + x) * 3
         return tuple(screen[index:index + 3])
@@ -19,17 +19,22 @@ def decode_frame(screen, *, model):
     levels = (level(36, 4), level(28, 4), level(20, 4), level(12, 4))
     if len(set(levels)) != 4 or level(4, 4) != levels[model]:
         raise ValueError(f'wrong board marker or palette reference: {levels}')
+    rows = range(18) if all_rows else (1, 16)
+    start = 8 if all_rows else 0
+    digits = 4 if all_rows else 8
+    palette = levels if all_rows else (levels[0], levels[3])
     counts = []
-    for row in (1, 16):
-        shades = [level(8 * bit + 4, 8 * row + 4) for bit in range(8)]
-        if any(channel not in (levels[0], levels[3]) for channel in shades):
+    for row in rows:
+        shades = [level(8 * column + 4, 8 * row + 4) for column in range(start, start + digits)]
+        if any(channel not in palette for channel in shades):
             raise ValueError(f'not a complete counter row: {shades}')
-        counts.append(sum((channel == levels[3]) << bit for bit, channel in enumerate(shades)))
-    if counts[0] != counts[1]:
-        raise ValueError(f'two rows came from different guest frames: {counts}')
+        counts.append(sum(palette.index(channel) * len(palette) ** digit
+                          for digit, channel in enumerate(shades)))
+    if len(set(counts)) != 1:
+        raise ValueError(f'rows came from different guest frames: {counts}')
     for row in range(18):
         for column in range(20):
-            if (row in (1, 16) and column < 8) or (row == column == 0):
+            if (row in rows and start <= column < start + digits) or (row == column == 0):
                 continue
             if level(8 * column + 4, 8 * row + 4) != levels[(row + column * 3) & 3]:
                 raise ValueError(f'wrong viewport shade at tile ({column}, {row})')
@@ -45,11 +50,12 @@ def main():
     parser.add_argument('--firmware', type=Path)
     parser.add_argument('--settle-frames', type=int, default=150)
     parser.add_argument('--min-updates', type=int, default=0)
+    parser.add_argument('--all-rows', action='store_true', help='check a counter in every tile row')
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     model = int(args.model[-1])
-    rom = args.suite.resolve() / 'video-rate.gb'
+    rom = args.suite.resolve() / ('video-rate-all-rows.gb' if args.all_rows else 'video-rate.gb')
     program = (args.firmware or args.suite).resolve() / f'{args.model}.sfc'
     harness = Harness(args.core.resolve(), output)
     frames = []
@@ -60,13 +66,14 @@ def main():
             harness.exercise(output, model, 'cold', args.settle_frames, verifier=lambda _: None)
             for index in range(180):
                 harness.exercise(output, model, f'frame-{index:03d}', 1, verifier=lambda rgb:
-                                 frames.append(decode_frame(rgb, model=model)))
+                                 frames.append(decode_frame(rgb, model=model, all_rows=args.all_rows)))
         finally:
             harness.core.retro_unload_game()
     finally:
         harness.core.retro_deinit()
     advances = Counter((after - before) % 256 for before, after in zip(frames, frames[1:]))
     report = {'model': args.model, 'new_frames': sum(count for delta, count in advances.items() if delta),
+              'counter_rows': 18 if args.all_rows else 2,
               'frame_advances': dict(advances), 'counters': frames,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in (args.core, rom, program)}}

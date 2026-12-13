@@ -174,6 +174,16 @@ tile rows during Game Boy VBlank. The bsnes runner samples 180 consecutive
 SNES frames after startup, checks that the two counters agree, and verifies
 the static pattern in every other tile. Repeated counters denote a held image.
 
+The separate `video-rate-all-rows.gb` witness puts the counter in all 18
+tile rows. Four base-4 digits per row keep the cartridge's writes inside
+its own VBlank. The checker verifies the counter and reference tiles in
+every row. This catches a stale middle row even when the two original
+markers agree. In bsnes v115 the two portable images each show 66
+complete updates in 179 intervals. The privately supplied retail images
+show 179 and 178 after 650 settling frames. All four runs keep the 18
+counter rows internally consistent. The older two-row witness and its
+unchanged ROM bytes remain available for historical runs.
+
 | Firmware | SGB1 updates / 179 intervals | SGB2 updates / 179 intervals |
 | --- | ---: | ---: |
 | Original, private black-box reference after 650 settling frames | 179 | 178 |
@@ -213,6 +223,9 @@ same 64-update floor still passes, at 66 and 67 updates for SGB1 and SGB2.
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
   --min-updates 64
+python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/all-rows-witness-v2 sgb2 build-sgb-portable/rate-all-rows-sgb2 \
+  --all-rows --min-updates 64
 ```
 
 ## Direct palette and mask commands
