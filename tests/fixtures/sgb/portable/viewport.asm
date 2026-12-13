@@ -154,6 +154,9 @@ ENDC
 IF DEF(GBB_ATTRACTION_WITNESS)
     INCLUDE "attraction_commands.asm"
 ENDC
+IF DEF(GBB_RETAIL_COMMAND_WITNESS)
+    INCLUDE "retail_commands.asm"
+ENDC
 IF DEF(GBB_LCD_WITNESS)
     INCLUDE "lcd_lifecycle.asm"
 ENDC

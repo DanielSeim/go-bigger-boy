@@ -27,13 +27,15 @@ BORDER_STEPS = ('low-tiles', 'first-map', 'high-tiles', 'freeze', 'black', 'back
 WRAM_STEPS = ('send-near-code', 'jump-near', 'palette-after-return', 'transfer-far-code',
               'reject-wrapping-write', 'jump-far', 'transfer-mirror-code', 'jump-mirror')
 LCD_STEPS = (('right', 'lcd-off'), ('left', 'lcd-on'))
+RETAIL_COMMAND_STEPS = tuple(zip(tuple(BUTTONS)[:6], (
+    'control-yellow', 'test-enable', 'obj-enable', 'test-disable', 'obj-disable', 'control-cyan')))
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
                 'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb',
-                'lcd': 'lcd-lifecycle.gb'}
+                'lcd': 'lcd-lifecycle.gb', 'retail-commands': 'retail-commands.gb'}
 RGB = {
     'w': bytes((255, 255, 255)), 'r': bytes((255, 0, 0)), 'g': bytes((0, 255, 0)),
     'b': bytes((0, 0, 255)), 'y': bytes((255, 255, 0)), 'c': bytes((0, 255, 255)),
@@ -333,6 +335,11 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if witness == 'commands' and step:
         verify_command_frame(rgb, boot_model, step)
         return
+    if witness == 'retail-commands' and step:
+        shades = (RGB['c' if step == 'control-cyan' else 'y'], RGB['r'], RGB['g'], RGB['b'])
+        indices = expected_frame(boot_model, command_fixture=True)
+        verify_rgb(rgb, b''.join(shades[index] for index in indices), step)
+        return
     if witness == 'lcd' and step == 'lcd-on':
         shades = (255, 173, 82, 16)
         expected = expected_frame(boot_model, command_fixture=True, changed=True)
@@ -365,6 +372,8 @@ def add_witness_options(parser, *, libretro=False):
     selection.add_argument('--lcd-lifecycle', action='store_const', const='lcd', dest='witness',
                            help='exercise a stopped and restarted Game Boy LCD')
     if libretro:
+        selection.add_argument('--retail-commands', action='store_const', const='retail-commands',
+                               dest='witness', help='check the two unused retail command slots')
         selection.add_argument('--multiplayer', action='store_const', const='multiplayer', dest='witness',
                                help='exercise controller routing with and without a port 2 multitap')
         selection.add_argument('--audio', action='store_const', const='audio', dest='witness',
@@ -428,6 +437,8 @@ def witness_steps(witness):
         return zip(BUTTONS, WRAM_STEPS)
     if witness == 'lcd':
         return LCD_STEPS
+    if witness == 'retail-commands':
+        return RETAIL_COMMAND_STEPS
     return ((button, button if witness == 'commands' else None) for button in BUTTONS)
 
 

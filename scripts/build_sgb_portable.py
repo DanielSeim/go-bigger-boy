@@ -90,6 +90,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_WRAM_WITNESS=1')
     if witness == 'attraction':
         defines.append('-DGBB_ATTRACTION_WITNESS=1')
+    if witness == 'retail-commands':
+        defines.append('-DGBB_RETAIL_COMMAND_WITNESS=1')
     if witness == 'lcd':
         defines.append('-DGBB_LCD_WITNESS=1')
     run(tools.rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines, '-o', obj, FIXTURE)
@@ -107,7 +109,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
                        'all-effects': b'GBB SGB FX  ',
                        'sound-transfers': b'GBB SGB SONG', 'wram': b'GBB SGB WRAM',
-                       'attraction': b'GBB SGB IDLE', 'lcd': b'GBB SGB LCD '}[witness]
+                       'attraction': b'GBB SGB IDLE', 'lcd': b'GBB SGB LCD ',
+                       'retail-commands': b'GBB SGB CTRL'}[witness]
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
@@ -146,6 +149,7 @@ def build(tools):
         files['sound-transfers.gb'] = build_fixture(directory, tools, witness='sound-transfers')
         files['wram-commands.gb'] = build_fixture(directory, tools, witness='wram')
         files['attraction.gb'] = build_fixture(directory, tools, witness='attraction')
+        files['retail-commands.gb'] = build_fixture(directory, tools, witness='retail-commands')
         files['lcd-lifecycle.gb'] = build_fixture(directory, tools, witness='lcd')
         files['uploaded-music.gb'] = build_vendor_fixture('split-assets')
         files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')

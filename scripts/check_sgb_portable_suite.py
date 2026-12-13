@@ -17,7 +17,8 @@ WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--attribute-files',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--menu-port2',), ('--palette-editor',), ('--palette-still',), ('--mouse',),
              ('--paint',), ('--paint-wram',), ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
-             ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',))
+             ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',),
+             ('--retail-commands',))
 HEADERS = ('dmg', 'old-license', 'invalid-logo', 'invalid-checksum')
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'calls', 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',

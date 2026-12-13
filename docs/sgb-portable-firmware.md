@@ -379,7 +379,7 @@ half is transparent. Map-only changes use a single VBlank, and a pending
 border update yields to an active screen capture. The viewport and border
 both align their first tile row with the top of the output. The original
 firmware's one-line border scroll and forced-blank timing remain outside
-this qualification. OBJ-layer transfers and `OBJ_TRN` remain open.
+this qualification.
 
 Add `--borders` to each emulator checker and use a new output directory.
 The fixture exercises both tile halves, tile indices 127, 128 and 255,
@@ -1343,13 +1343,35 @@ cartridge-uploaded program before and after the drawing clear. It fails on
 the previous layout and passes on both board profiles with private drawing
 storage.
 
+## Unused retail command slots
+
+The retail SGB1 and SGB2 programs leave the picture unchanged when the
+cartridge sends `TEST_EN` or `OBJ_TRN`. The prototype meanings of these
+slots are outside the retail replacement. The portable dispatcher already
+ignores these command IDs.
+
+The `retail-commands.gb` witness begins with a yellow `PAL01` control,
+sends enable and disable packets for both reserved slots, then sends a
+cyan `PAL01` to prove that subsequent commands still run. With bsnes v115,
+both original programs retained byte-identical complete pictures through
+the four reserved commands and changed the palette on the final control.
+Those comparisons allowed 650 host frames for the original startup
+animation. Both replacement images passed the checker at cold boot and
+reset, including all six button press and release pairs.
+[Prototype command history](https://eldred.fr/pandocs/SGB_Command_Prototype.html).
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/retail-qualified sgb2 build-sgb-portable/retail-sgb2 --retail-commands
+```
+
 ## Remaining work
 
 | Area | Remaining work |
 | --- | --- |
 | Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The known next-pattern delay is documented above. |
 | Menu | Interoperable custom-palette passwords, freehand drawing and brush sizes, and the original range of redraw and input behavior. |
-| Cartridge video | Frame throughput during viewport DMA, legacy object transfers by firmware revision, and broader cartridge takeover testing. Public sources describe differences between retail and prototype object commands. |
+| Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
 The viewport can omit Game Boy frames between presentation updates while it
