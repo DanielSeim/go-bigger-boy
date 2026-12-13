@@ -1093,10 +1093,21 @@ def exercise_mouse(harness, output, boot_model):
     observe('release-increase')
     observe('decrease-red', (0, 0, 0, 1))
     observe('release-decrease')
+    observe('open-chart-with-mouse', (0, -9, 0, 1), 1)
+    observe('mouse-chart')
+    observe('cancel-mouse-chart', (0, 0, 0, 1))
+    observe('release-chart-cancel')
+    observe('open-code-with-mouse', (0, 9, 0, 1), 1)
+    observe('mouse-code')
+    observe('cancel-mouse-code', (0, 0, 0, 1))
+    observe('release-code-cancel')
     observe('close-editor', (0, 0, 1, 1))
 
+    def captured(name):
+        return (output / f'{name}.ppm').read_bytes().split(b'\n', 3)[3]
+
     def swatches(name):
-        screen = (output / f'{name}.ppm').read_bytes().split(b'\n', 3)[3]
+        screen = captured(name)
         offsets = [(84 * WIDTH + 90 + 16 * index) * 3 for index in range(4)]
         return [tuple(screen[offset:offset + 3]) for offset in offsets]
 
@@ -1104,11 +1115,22 @@ def exercise_mouse(harness, output, boot_model):
     edited = original.copy()
     edited[1] = (181, 173, 173)
     for name, expected in (('open-rgb-editor', original), ('increase-red', edited),
-                           ('decrease-red', original)):
+                           ('decrease-red', original), ('cancel-mouse-chart', original),
+                           ('cancel-mouse-code', original)):
         if swatches(name) != expected:
             raise ValueError(f'{name}: incorrect RGB editor swatches {swatches(name)}')
+    chart = captured('mouse-chart')
+    chart_swatch = (84 * WIDTH + 76 + 8 * 5) * 3
+    if chart[chart_swatch:chart_swatch + 3] != RGB['r']:
+        raise ValueError('right-button upward motion did not open the color chart')
+    code = captured('mouse-code')
+    first_digit = tuple(sum(1 << (7 - x) for x in range(8)
+                            if code[(row * WIDTH + 56 + x) * 3: (row * WIDTH + 57 + x) * 3] == RGB['w'])
+                        for row in range(97, 104))
+    if first_digit != (124, 4, 8, 16, 32, 32, 32):
+        raise ValueError('right-button downward motion did not open the palette code')
     colors = tuple(bytes(color) for color in original)
-    closed = (output / 'close-editor.ppm').read_bytes().split(b'\n', 3)[3]
+    closed = captured('close-editor')
     verify_rgb(closed, b''.join(colors[index] for index in expected_frame(boot_model)),
                'mouse closed RGB editor')
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)

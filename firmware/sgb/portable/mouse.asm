@@ -226,7 +226,7 @@ merge_mouse_menu_input:
     lda paint_active
     bne mouse_menu_done        ; Right button erases at the drawing cursor.
     lda palette_editor
-    bne mouse_decrement_color
+    bne mouse_palette_tools
     lda menu_open
     cmp #MENU_MOUSE
     bne mouse_previous_setting
@@ -245,11 +245,40 @@ mouse_previous_setting:
     ora menu_pad_edges+1
     sta menu_pad_edges+1
     rts
+mouse_palette_tools:
+    lda palette_chart_open
+    ora palette_code_open
+    beq mouse_check_tool_motion
+    lda #$80                   ; Cancel a chart or code edit like B.
+    bra mouse_editor_high_edge
+mouse_check_tool_motion:
+    lda menu_open
+    cmp #MENU_MOUSE
+    bne mouse_decrement_color
+    lda mouse_motion
+    bit #$08
+    bne mouse_open_palette_chart
+    bit #$04
+    bne mouse_open_palette_code
 mouse_decrement_color:
     lda #$40                    ; Right click subtracts in the RGB editor.
     ora menu_pad_edges
     sta menu_pad_edges
 mouse_menu_done:
+    rts
+
+mouse_open_palette_chart:
+    lda #$10                   ; R opens the chart.
+    bra mouse_editor_low_edge
+mouse_open_palette_code:
+    lda #$20                   ; L opens the code panel.
+mouse_editor_low_edge:
+    ora menu_pad_edges
+    sta menu_pad_edges
+    rts
+mouse_editor_high_edge:
+    ora menu_pad_edges+1
+    sta menu_pad_edges+1
     rts
 
 mouse_positive_bits:
