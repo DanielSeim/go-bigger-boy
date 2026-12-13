@@ -365,6 +365,16 @@ viewport, LCD, mouse and WRAM checks, and GBB reports all five expected
 WRAM markers on both NTSC images.
 [ICD2 status and readout](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
 
+On the later `drawing-visibility-v1` build, the all-row witness gives
+132/179 and 133/179 complete updates. The matching GBB DMA trace shows
+viewport uploads interrupted by guest frame boundaries as well as by
+ordinary active rows. An experiment admitted a wrap from row 14 and
+checked the modulo-four bank progression against the new row. It
+retained visual coherence but lowered throughput to 131/179 and 132/179,
+with some captured guest counters advancing by three between updates.
+The portable source keeps the prior recovery policy. Exact phase,
+transfer scheduling and retail frame cadence remain open.
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
@@ -2259,11 +2269,11 @@ printing a guessed code. The resulting replacement image itself works
 with its independent palettes and requires no original firmware.
 Direct decimal entry in the portable menus is still open.
 Both original board programs convert `0500-5005-0050` to four
-`7FFF` words. The SGB1 probe also converts `2012-0120-1201`
+`7FFF` words. Both probes also convert `2012-0120-1201`
 to four `7C00` words and the default four-color password to the
 values above.
 An independent mixed-field input, `1234-5678-9012`, gives
-`67BF-7FE0-0255-777F` on SGB1.
+`67BF-7FE0-0255-777F` on both boards.
 [Published retail password format](https://gamefaqs.gamespot.com/snes/588731-super-game-boy/faqs/58647).
 
 The checker verifies every code glyph and cursor cell, wraps the high
@@ -2537,6 +2547,22 @@ finishes a complete transfer and reacquires row zero. The bounded GBB host can
 exercise CPU, audio, ICD and DMA behavior independently of external SNES cores.
 Its visual adapter uses the GBB scene and has no SNES video renderer.
 [Legacy command behavior](https://eldred.fr/pandocs/SGB_Command_Prototype.html).
+
+In the exact NTSC `drawing-visibility-v1` images, ares v147 passes
+cold boot, full viewport pixels and all eight button press/release
+checks on both boards. Libretro shard 2/32 passes 9 of 9 selected
+checks. The attempted unsharded run was interrupted before producing
+a complete result.
+
+Separate private SGB2 bsnes smoke tests reached the stage map in
+Kirby's Dream Land 2 and the opening story in Wario Land II, with the
+cartridge borders visible and audible PCM in each sampled interval.
+The controlled sequence settles for 850 frames, presses Start for
+four frames, releases for 80, presses A for four and advances 130.
+The original program and portable images reach those landmarks with
+different animation/color frames and different PCM peaks. These samples
+qualify progression through those checkpoints. Exact color, audio and
+frame timing need separate comparisons around matched game events.
 
 ### SGB2 link connector
 
