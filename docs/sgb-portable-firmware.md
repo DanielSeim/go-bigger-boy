@@ -296,6 +296,20 @@ For private comparisons supply the corresponding legally obtained program,
 IPL and Game Boy boot images, keep the same cartridge and use a 10,500,000
 instruction bound to allow the original startup sequence.
 
+GBB's `$2137` latch now accounts for the two six-clock dots on an
+ordinary NTSC scanline. At master clock 1296, `$213C` reports dot 323.
+At clock 1315, it reports dot 327. On the 1360-clock line 240 in the
+other field, the same clocks report dots 324 and 328 because all dots
+are four clocks. The CPU contract executes the latch and both counter
+reads for eight clock positions on each line shape. It caught the
+old uniform division before the correction. The change is confined
+to the reported H counter and leaves DMA and scanline clocks as they
+were. [SNES dot and scanline timing](https://snes.nesdev.org/wiki/Timing).
+
+```sh
+ctest --test-dir build --output-on-failure -R '^gameboy_snes_65c816_trace_contract$'
+```
+
 The replacement now collects the next image while a completed image
 waits to be published. One stage is contiguous at `$7E:2000`. The
 other holds nine rows at `$7E:A000` and nine at `$7E:F000`.

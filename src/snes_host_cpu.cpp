@@ -445,8 +445,14 @@ std::uint8_t SnesHostCpu::read8_raw(const std::uint8_t bank,
     }
     if (system_bank && address == 0x2137) {
         if (timing_.software_latch()) {
-            latched_h_ = static_cast<std::uint16_t>(
-                timing_.horizontal_clock() / 4U);
+            auto clock = timing_.horizontal_clock();
+            const bool short_scanline = timing_.field() && timing_.line() == 240;
+            if (!short_scanline) {
+                // NTSC dots 323 and 327 each occupy six master clocks.
+                if (clock >= 1296) clock -= 2;
+                if (clock >= 1312) clock -= 2;
+            }
+            latched_h_ = static_cast<std::uint16_t>(clock / 4U);
             latched_v_ = static_cast<std::uint16_t>(timing_.line());
         }
         return open_bus_; // SLHV is a latch strobe; the data bus is undriven.

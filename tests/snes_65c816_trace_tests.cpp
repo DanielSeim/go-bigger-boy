@@ -807,6 +807,43 @@ void test_ppu_counter_latch() {
               "latched H counter and status reads are supported");
 }
 
+void test_ppu_horizontal_long_dots() {
+    const auto rom = program({
+        0xAD, 0x37, 0x21, // Latch the PPU counters.
+        0xAD, 0x3C, 0x21, // Read the two halves of the latched H value.
+        0xAD, 0x3C, 0x21,
+    });
+    for (const bool short_line : {false, true}) {
+        struct Sample { unsigned clock; unsigned dot; };
+        const auto samples = std::array{
+            Sample{1291, 322}, Sample{1292, 323}, Sample{1296, short_line ? 324U : 323U},
+            Sample{1298, 324}, Sample{1310, 327},
+            Sample{1312, short_line ? 328U : 327U}, Sample{1315, short_line ? 328U : 327U},
+            Sample{1316, short_line ? 329U : 328U},
+        };
+        for (const auto [clock, dot] : samples) {
+            gameboy::SnesApuBus apu;
+            sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+            auto& timing = const_cast<gameboy::SnesHostTiming&>(cpu.timing());
+            const auto line_start = short_line ? (262ULL + 240) * 1364 : 0ULL;
+            // Three slow ROM reads and one I/O read precede the latch.
+            timing.advance(line_start + clock - 30);
+            bool valid = cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none;
+            valid &= cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none;
+            const auto low = cpu.registers().a & 0xFF;
+            valid &= cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none;
+            const auto high = cpu.registers().a & 1;
+            const auto actual = static_cast<unsigned>(low | high << 8);
+            if (!valid || actual != dot) {
+                std::cerr << "OPHCT on " << (short_line ? "short" : "normal")
+                          << " scanline at clock " << clock << " returned " << actual
+                          << ", expected " << dot << '\n';
+                ++failures;
+            }
+        }
+    }
+}
+
 void test_subtract_absolute() {
     const auto rom = program({
         0xA9, 0x01,       // LDA #1
@@ -1598,6 +1635,7 @@ int main(int argc, char** argv) {
     test_test_and_set_direct();
     test_indexed_indirect_jump();
     test_ppu_counter_latch();
+    test_ppu_horizontal_long_dots();
     test_subtract_absolute();
     test_indexed_indirect_subroutine();
     test_bit_immediate();
