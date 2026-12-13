@@ -21,7 +21,8 @@ boot_audio:
     stx vendor_bank_end
     stx vendor_sample_end
     stx vendor_sample_start
-    stx vendor_sample_bias
+    stx vendor_sample_regions
+    stx vendor_saved_bytes
     jsr wait_audio_ipl
     bcs boot_ipl_found
     rts

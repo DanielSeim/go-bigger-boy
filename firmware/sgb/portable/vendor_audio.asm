@@ -17,6 +17,8 @@ inspect_vendor_list:
     stx vendor_sample_cursor
     stx vendor_new_sample_start
     stx vendor_descriptor+20
+    stx vendor_region_bytes
+    stx vendor_new_regions
     stz vendor_score_changed
     stz vendor_score_changed+1
     lda vendor_deferred_install
@@ -103,6 +105,7 @@ check_extended_sample_start:
     bne start_extended_span
     lda vendor_sample_start
     sta vendor_new_sample_start
+    jsr restore_vendor_regions_wide
     tya
     bra vendor_sample
 start_extended_span:
@@ -113,6 +116,12 @@ begin_vendor_samples:
 continue_vendor_samples:
     cmp vendor_sample_cursor
     beq vendor_sample
+    cmp #VENDOR_SAMPLE_DOCUMENTED
+    bcc sample_metadata_block
+    ldy vendor_new_sample_start
+    cpy #VENDOR_SAMPLE_DOCUMENTED
+    bcs vendor_sample
+sample_metadata_block:
     jmp classify_vendor_metadata
 vendor_sample:
     clc
@@ -127,23 +136,79 @@ vendor_sample:
 extended_vendor_samples:
     cmp #VENDOR_SAMPLE_DOCUMENTED_END + 1
     bcs ordinary_vendor_block
-    ; Compact the contiguous caller span above our voice state. The
-    ; catalog remains at its documented addresses for restart validation.
-    sec
-    sbc vendor_new_sample_start
-    cmp #(VENDOR_SAMPLE_STORAGE_END - VENDOR_SAMPLE_STORAGE) + 1
-    bcs ordinary_vendor_block
-    lda #VENDOR_SAMPLE_STORAGE
-    sec
-    sbc vendor_new_sample_start
-    sta vendor_descriptor+20
-    lda sound_block_target
-    clc
-    adc sound_block_length
+    jsr extend_vendor_region
+    bcs save_vendor_sample_end
+    jmp invalid_vendor_region
 save_vendor_sample_end:
     sta vendor_sample_cursor
     lda #VENDOR_ASSET_SAMPLES
     jmp mark_vendor_asset
+
+; A sparse upload packs only supplied bytes. Store one mapping per
+; contiguous run and reject out-of-order or overlapping destinations.
+; A = exclusive original end, X = offset of the block's data.
+.a16
+extend_vendor_region:
+    sta vendor_block_end
+    phx
+    lda vendor_region_bytes
+    clc
+    adc sound_block_length
+    cmp #(VENDOR_SAMPLE_STORAGE_END - VENDOR_SAMPLE_STORAGE) + 1
+    bcs reject_vendor_region
+    pha
+    lda vendor_new_regions
+    beq append_vendor_region
+    dec a
+    jsr vendor_region_index
+    lda sound_block_target
+    cmp vendor_region_table+2,x
+    bcc reject_vendor_region_end
+    beq extend_last_region
+    lda vendor_new_regions
+append_vendor_region:
+    cmp #VENDOR_MAX_REGIONS
+    bcs reject_vendor_region_end
+    jsr vendor_region_index
+    lda sound_block_target
+    sta vendor_region_table,x
+    lda vendor_region_bytes
+    clc
+    adc #VENDOR_SAMPLE_STORAGE
+    sec
+    sbc sound_block_target
+    sta vendor_region_table+4,x
+    inc vendor_new_regions
+extend_last_region:
+    lda vendor_block_end
+    sta vendor_region_table+2,x
+    pla
+    sta vendor_region_bytes
+    plx
+    lda vendor_block_end
+    sec
+    rts
+reject_vendor_region_end:
+    pla
+reject_vendor_region:
+    plx
+    clc
+    rts
+
+vendor_region_index:
+    asl a
+    sta vendor_index_temp
+    asl a
+    clc
+    adc vendor_index_temp
+    tax
+    rts
+
+invalid_vendor_region:
+    sep #$20
+    .a8
+    jmp invalid_vendor_list
+.a16
 vendor_directory:
     lda sound_block_target
     bit #3                     ; Entry and length must be word-pair aligned.
@@ -288,7 +353,7 @@ qualify_vendor_extents:
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy #0
-    bra qualify_vendor_assets
+    jmp qualify_vendor_assets
 invalid_vendor_list:
     clc
     rts
@@ -321,9 +386,33 @@ bind_staged_catalog:
 restore_vendor_extent_metadata:
     ldx vendor_sample_start
     stx vendor_new_sample_start
-    ldx vendor_sample_bias
-    stx vendor_descriptor+20
+    rep #$20
+    .a16
+    jsr restore_vendor_regions_wide
+    sep #$20
+    .a8
     rts
+
+.a16
+restore_vendor_regions_wide:
+    phx
+    lda vendor_saved_bytes
+    sta vendor_region_bytes
+    lda vendor_sample_regions
+    sta vendor_new_regions
+    jsr vendor_region_index
+    bra restore_region_test
+restore_region_word:
+    dex
+    dex
+    lda vendor_saved_regions,x
+    sta vendor_region_table,x
+restore_region_test:
+    cpx #0
+    bne restore_region_word
+    plx
+    rts
+.a8
 restore_vendor_extent:
     jsr restore_vendor_extent_metadata
 merge_vendor_catalog:
@@ -505,6 +594,8 @@ descriptor_keep_gain:
     lda #$FF
 descriptor_set_gain:
     sta vendor_descriptor+5
+    lda vendor_new_regions
+    sta vendor_descriptor+20
     ldx #0
 upload_vendor_descriptor:
     lda vendor_descriptor,x
@@ -516,11 +607,43 @@ upload_vendor_descriptor:
     inx
     cpx #22
     bne upload_vendor_descriptor
+    lda #23
+    sta sound_upload_token
+    lda vendor_new_regions
+    beq launch_vendor_descriptor
+    rep #$20
+    .a16
+    lda vendor_new_regions
+    jsr vendor_region_index
+    stx vendor_upload_region
+    sep #$20
+    .a8
+    ldx #VENDOR_REGION_RAM
+    stx APU2
+    jsr start_vendor_block
+    bcc vendor_descriptor_done
+    ldx #0
+upload_vendor_regions:
+    lda vendor_region_table,x
+    sta APU1
+    txa
+    sta APU0
+    jsr wait_audio_echo
+    bcc vendor_descriptor_done
+    inx
+    cpx vendor_upload_region
+    bne upload_vendor_regions
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+launch_vendor_descriptor:
     stz APU1
     stz APU2
     lda #4
     sta APU3
-    lda #23
+    lda sound_upload_token
     sta APU0
     jsr wait_audio_echo
     bcs remember_vendor_extents
@@ -533,8 +656,25 @@ remember_vendor_extents:
     stx vendor_sample_end
     ldx vendor_new_sample_start
     stx vendor_sample_start
-    ldx vendor_descriptor+20
-    stx vendor_sample_bias
+    ldx vendor_region_bytes
+    stx vendor_saved_bytes
+    ldx vendor_new_regions
+    stx vendor_sample_regions
+    rep #$20
+    .a16
+    txa
+    jsr vendor_region_index
+    bra save_region_test
+save_region_word:
+    dex
+    dex
+    lda vendor_region_table,x
+    sta vendor_saved_regions,x
+save_region_test:
+    cpx #0
+    bne save_region_word
+    sep #$20
+    .a8
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES
     bne store_vendor_catalog_flags

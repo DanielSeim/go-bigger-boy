@@ -1243,6 +1243,52 @@ It first fails at `72b932b`, while the exact same cartridge passes with
 `b50a60f`. These results keep the narrower catalog fix qualified and the
 effect timing discrepancy open at that checkpoint.
 
+### Pack disjoint sample uploads
+
+The two original programs play an authored score with sample headers at
+`$4DB0/$4DD0` or `$4DB0/$EE00`. The two regions contain nine bytes
+each. The near and far versions both produce DSP pitches
+1602/1698/1800, with source 4 for the first note and source 5 for the
+last two. The prior replacement requires all uploaded bytes to lie in
+one contiguous range and produces no key-ons.
+
+The host now packs the supplied bytes in ascending address order,
+leaving gaps out of SPC RAM. It records each original extent and its
+translation. Adjacent blocks share one record, including the verified
+continuation across screen uploads. A descriptor extension carries
+the current records at `$5F90`. Before publishing a DSP directory
+entry, the SPC finds the run containing the original sample start,
+translates the address, and validates every nine-byte BRR block
+against that run's exclusive end. The missing-sample witness points
+at a gap. The overlap witness supplies the same byte twice. Both remain
+silent in the replacement.
+
+The storage budget remains `$2700` bytes and each transaction can track
+up to sixteen ascending spans. The host can append a continuation to a
+staged span when the next list begins at its exclusive end. Arbitrary
+out-of-order updates and the complete nominal sample capacity still
+need work.
+
+GBB passes all 26 streamed asset checks, including the eight new sparse
+cases, and all 16 older catalog and malformed cases. bsnes v115 passes
+all eight new PCM checks across both boards. Two independent builds
+produce the NTSC manifest SHA-256
+`715be6738d0937f56a5fd6d2928cf8daefae37b988d10275d631cd7c6e2d85cb`.
+
+```sh
+suite=build-sgb-portable/sparse-sample-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --asset-stream
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-bsnes" --uploaded-music asset-stream-sparse-wide
+```
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-asset-stream-sparse-close.gb` | `59e16e5e24e4fd2d1be6718edc12aa3585e755ea90ae9ce3f7c5460aa7336321` |
+| `uploaded-music-asset-stream-sparse-wide.gb` | `b8284c59162cba30eb9cbf11747446bdd5189c9e14b312181c3b5600f85db73b` |
+
 ### Prepare the uploaded-score player at boot
 
 The host now loads its own score player into unused SPC RAM at `$A000`

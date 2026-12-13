@@ -74,7 +74,9 @@ ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-rel
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
-                      'asset-stream-directory-only', 'asset-stream-instrument-only')
+                      'asset-stream-directory-only', 'asset-stream-instrument-only',
+                      'asset-stream-sparse-close', 'asset-stream-sparse-wide',
+                      'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
@@ -131,6 +133,21 @@ def build(case='complete', fault=None):
         sample = (bytes((0xA0,)) + b'\x11' * 8 +
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
+            if case.startswith('asset-stream-sparse-'):
+                start = 0x4DB0
+                second = 0x4DD0 if case.endswith('-close') else 0xEE00
+                if case.endswith('-overlap-invalid'):
+                    second = start + 8
+                events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                                0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
+                owned[0x60:0x90] = events.ljust(48, b'\0')
+                catalog = ((0x4B10, struct.pack('<4H', start, start, second, second)),
+                           (0x4C5A, patch + bytes((5, 0x8E, 0xAF, 0x60, 6, 0))))
+                parts = ((start, sample[9:]),)
+                if not case.endswith('-missing-invalid'):
+                    parts += ((second, bytes((0xA3,)) + bytes((0x55, 0xFF)) * 4),)
+                return build_cartridge((payload(((0x2B00, bytes(owned)),)), payload(catalog + parts)),
+                                       ((8, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
             start = 0x7200
             if case.endswith(('-first', '-only')):
                 catalog = ((0x4B10, struct.pack('<HH', start, start + 9)),

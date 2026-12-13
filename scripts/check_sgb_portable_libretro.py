@@ -1602,6 +1602,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
                    'asset-extended-invalid', 'asset-relocated-invalid', 'asset-streamed-invalid',
                    'asset-stream-gap-invalid', 'asset-stream-rapid-invalid',
+                   'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid',
                    'score-upper-bank-invalid',
                    'score-rapid-bank-invalid', 'score-six-frame-bank-invalid',
                    'percussion-invalid', 'pitch-slide-paired-invalid'):

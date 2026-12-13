@@ -161,8 +161,11 @@ def build_payload(*, selection_wait=False, portable=False):
         source = (source[:directory_start] + '    jmp vendor_copy_asset_directory\n'
                   'vendor_assets_done:\n    ret\n' + source[directory_end:])
         # Leave space for the restart-time catalog validation before the score pool.
+        asset_code = (effects / 'vendor_assets.asm').read_text()
+        asset_code, asset_lookup = asset_code.split('vendor_locate_sample:\n', 1)
+        asset_lookup, asset_tail = asset_lookup.split('vendor_is_uploaded_instrument:\n', 1)
         source = replace(source, '.org $1000\n', '.org $1000\n' +
-                         (effects / 'vendor_assets.asm').read_text() + '\n')
+                         asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
         source = replace(source, '.org $1200\n', '.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
@@ -459,7 +462,8 @@ local_pitch_slide_tick_done:
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
-                                          + (effects / 'vendor_amplifier.asm').read_text()), 'spc', 0x0200)
+                                          + (effects / 'vendor_amplifier.asm').read_text()
+                                          + '\nvendor_locate_sample:\n' + asset_lookup), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:

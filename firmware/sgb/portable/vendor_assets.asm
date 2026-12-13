@@ -17,30 +17,12 @@ vendor_validate_source:
     mov $62, a
     mov a, $4B03+x
     mov $63, a
-    ; A whole admitted span moves by one fixed offset. The destination
-    ; directory uses relocated addresses while the caller's table stays
-    ; intact for subsequent restarts.
-    mov a, $0524
-    mov $68, a
-    mov a, $0525
-    mov $69, a
-    ; Reject a catalog pointer before adding the bias. A malformed
-    ; address must not be able to wrap into the admitted sample span.
-    mov a, $0522
-    mov $6A, a
-    mov a, $0523
-    mov $6B, a
-    .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
-    bcc vendor_bad
-    mov a, $0513
-    mov $6A, a
-    mov a, $0514
-    mov $6B, a
-    .byte $ba,$60,$5a,$6a
-    bcs vendor_bad
-    .byte $7a,$68,$da,$60,$da,$6c ; Relocated start for the scan and DSP.
-    .byte $ba,$6a,$7a,$68,$da,$6a ; Relocated exclusive end.
-    .byte $ba,$62,$7a,$68,$da,$62 ; The existing BRR scan checks the loop.
+    call vendor_locate_sample
+    ; Reject an original address outside the supplied runs before adding
+    ; the per-run translation. Both BRR walk and looping stay in that run.
+    .byte $ba,$60,$7a,$68,$da,$60,$da,$6c
+    .byte $ba,$6a,$7a,$68,$da,$6a
+    .byte $ba,$62,$7a,$68,$da,$62
     mov $64, #$00
     call vendor_asset_header
 vendor_next_source:
@@ -96,6 +78,54 @@ vendor_compare_mask:
     and a, $53
     beq vendor_asset_unmatched
     .byte $80                ; SETC
+    ret
+
+vendor_locate_sample:
+    mov a, $0524
+    beq vendor_legacy_sample
+    mov $53, a
+    .byte $cd,$00            ; MOV X,#0
+vendor_find_sample_region:
+    mov a, $5F90+x
+    mov $6A, a
+    mov a, $5F91+x
+    mov $6B, a
+    .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
+    bcc vendor_bad
+    mov a, $5F92+x
+    mov $6A, a
+    mov a, $5F93+x
+    mov $6B, a
+    .byte $ba,$60,$5a,$6a
+    bcc vendor_found_sample_region
+    mov a, x
+    clrc
+    adc a, #$06
+    mov x, a
+    dec $53
+    bne vendor_find_sample_region
+    jmp vendor_bad
+vendor_found_sample_region:
+    mov a, $5F94+x
+    mov $68, a
+    mov a, $5F95+x
+    mov $69, a
+    ret
+vendor_legacy_sample:
+    mov $68, #$00
+    mov $69, #$00
+    mov a, $0522
+    mov $6A, a
+    mov a, $0523
+    mov $6B, a
+    .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
+    bcc vendor_bad
+    mov a, $0513
+    mov $6A, a
+    mov a, $0514
+    mov $6B, a
+    .byte $ba,$60,$5a,$6a
+    bcs vendor_bad
     ret
 
 vendor_is_uploaded_instrument:
