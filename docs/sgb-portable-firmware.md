@@ -505,8 +505,23 @@ The updated images match those voice allocations in GBB and produce
 audible music and effects followed by a silent stop interval in bsnes.
 The replacement uses authored waveforms and a combined group key-on.
 The originals can stagger the voices in a group and change their
-envelopes independently over time. Resident effect routing before the
-first native-format upload remains on the earlier driver.
+envelopes independently over time.
+
+The startup driver also uses the observed voice groups, so cartridges
+that only send `SOUND` get the same allocation. Both portable drivers
+share the DSP register writer and voice masks. Retriggering a group
+clears the key-off for its retained voices, while switching to a smaller
+group releases the dropped voices. The resident mute/unmute and score
+upload witnesses still use their original PCM assertions. The diagnostic
+prototype continues to reproduce its existing image byte for byte.
+GBB's key trace verifies all 146 effect/model combinations through the
+resident path. Both audio and score-upload PCM checks pass in bsnes.
+
+```sh
+python3 scripts/check_sgb_portable_effect_voices.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/resident-effects-voice-release \
+  build-sgb-portable/resident-effect-traces
+```
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \

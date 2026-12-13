@@ -86,6 +86,10 @@
     mov $16, #$60
     mov $17, #$60
     mov $18, #$00
+.if portable_effects
+    mov $85, #$00
+    mov $C8, #$00
+.endif
     mov $1a, #$40
 ; Timer 0: 128 SPC clocks prescale, target 128 -> 16 ms at 1.024 MHz.
     mov $fa, #$80
@@ -123,6 +127,12 @@ poll:
     beq token
     mov $19, a
 tick:
+.if portable_effects
+    call resident_effect_modulation
+    call resident_music_tick
+    call resident_effect_tick
+.endif
+.unless portable_effects
     call $0640
     call $0700
 ; Instrument A decays by four direct-gain units per physical timer tick.
@@ -133,6 +143,7 @@ tick:
     mov $14, a
     mov $f2, #$67
     mov $f3, a
+.endif
 fade:
     mov a, $16
     cmp a, $17
@@ -196,6 +207,10 @@ check_stage:
     mov $f2, #$37
     mov $f3, #$00
     mov $18, #$00
+.if portable_effects
+    mov $85, #$00
+    mov $C8, #$00
+.endif
     mov $14, #$00
     mov $f2, #$67
     mov $f3, #$00
@@ -216,6 +231,12 @@ stage_or_effects:
 return_upper:
     bra return_top
 effects:
+.if portable_effects
+    call resident_effects
+    call resident_music_tick
+    jmp poll
+.endif
+.unless portable_effects
     mov $11, #$00
     mov $12, #$00
 ; Independent pitches: 0800, 0C00, 1000, 1800; low bytes remain zero.
@@ -278,13 +299,6 @@ retrigger_a:
     mov a, $15
     beq effect_b
 start_a:
-.if portable_effects
-    cmp a, #$06
-    bcc basic_effect_a
-    call $0800
-    bra keyon_a
-basic_effect_a:
-.endif
     mov x, a
     mov a, $d7+x
     mov $f2, #$64
@@ -294,9 +308,6 @@ basic_effect_a:
     mov $14, #$60
     mov $f2, #$67
     mov $f3, #$60
-.if portable_effects
-keyon_a:
-.endif
     mov $11, #$40
     bra effect_b
 stop_a:
@@ -316,13 +327,6 @@ retrigger_b:
     mov a, $18
     beq apply
 start_b:
-.if portable_effects
-    cmp a, #$06
-    bcc basic_effect_b
-    call $0880
-    bra keyon_b
-basic_effect_b:
-.endif
     mov x, a
     mov a, $e0+x
     mov $f2, #$54
@@ -330,9 +334,6 @@ basic_effect_b:
     mov $27, #$00
     mov $f2, #$57
     mov $f3, #$60
-.if portable_effects
-keyon_b:
-.endif
     mov a, $11
     or a, #$20
     mov $11, a
@@ -360,3 +361,4 @@ effect_echo:
     mov a, $10
     mov $f4, a
     bra return_lower
+.endif

@@ -35,8 +35,9 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
         line = raw.split(';', 1)[0].strip().lower()
         if not line:
             continue
-        if line.startswith('.if '):
-            active.append(active[-1] and line[4:] in features)
+        if line.startswith(('.if ', '.unless ')):
+            directive, feature = line.split(maxsplit=1)
+            active.append(active[-1] and ((feature in features) == (directive == '.if')))
             continue
         if line == '.endif':
             if len(active) == 1:
@@ -184,8 +185,19 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
 def build_spc_payload(*, portable_effects=False):
     entries = assemble((FIRMWARE / 'entries.asm').read_text(), 'spc', PAYLOAD_ADDRESS)
     features = ('portable_effects',) if portable_effects else ()
-    driver = assemble((FIRMWARE / 'driver.asm').read_text(), 'spc', DRIVER_ADDRESS,
-                      features=features)
+    driver_source = (FIRMWARE / 'driver.asm').read_text()
+    # Assemble the jump targets and the fixed resident entry as one image.
+    if portable_effects:
+        portable = FIRMWARE / 'portable'
+        tables = (portable / 'effect_presets.asm').read_text()
+        extension = ((portable / 'resident_effects.asm').read_text() + '\n' +
+                     (portable / 'vendor_effect_voices.asm').read_text() + '\n' + tables)
+        driver_bank = assemble(extension + '\n.org $1000\n' + driver_source,
+                               'spc', 0x800, features=features)
+        effects_extension = driver_bank[:0x800]
+        driver = driver_bank[0x800:]
+    else:
+        driver = assemble(driver_source, 'spc', DRIVER_ADDRESS, features=features)
     samples = assemble((FIRMWARE / 'samples.asm').read_text(), 'spc', 0x500)
     if len(entries) > 0x300 or len(driver) > 0x1b00:
         raise ValueError('resident entries or driver overlap reserved sections')
@@ -197,7 +209,6 @@ def build_spc_payload(*, portable_effects=False):
     payload += bytes(0x440-len(payload)) + effects
     payload += bytes(0x500-len(payload)) + music
     if portable_effects:
-        effects_extension = assemble((FIRMWARE / 'portable/effect_presets.asm').read_text(), 'spc', 0x800)
         if 0x800 + len(effects_extension) > DRIVER_ADDRESS:
             raise ValueError('portable effect presets overlap the resident driver')
         payload += bytes(0x600-len(payload)) + effects_extension

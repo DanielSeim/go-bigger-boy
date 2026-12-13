@@ -1,7 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; DSP routing measured through retail SOUND packets. The sounds programmed
 ; on these voices use the replacement's existing independently authored BRR.
-.org $2140
 vendor_replace_a:
     .byte $2d                ; PUSH A
     mov a, $85
@@ -18,6 +17,11 @@ vendor_replace_b:
     .byte $ae
     mov $C8, a
 vendor_add_effect_mask:
+    mov $CB, a
+    .byte $48,$FF             ; Release old voices which the new effect drops.
+    and a, $88
+    mov $88, a
+    mov a, $CB
     or a, $87
     mov $87, a
     ret

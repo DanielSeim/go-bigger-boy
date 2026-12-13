@@ -2,7 +2,7 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The two-track renderer has separate cursors and does not use this table.
-.org $2220
+.org $2230
 vendor_single_event:
     mov x, $AE
     inc $AE

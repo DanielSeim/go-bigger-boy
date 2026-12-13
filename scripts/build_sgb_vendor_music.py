@@ -112,7 +112,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          (effects / 'vendor_assets.asm').read_text() + '\n')
         source = replace(source, '.org $1200\n', '.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
-        presets = (effects / 'effect_presets.asm').read_text().split('.org $0900\n', 1)[1]
+        presets = (effects / 'effect_presets.asm').read_text()
         for channel in ('a', 'b'):
             for suffix, name in (('samples', 'samples'), ('pitches', 'pitch'), ('gains', 'gain')):
                 table = re.search(rf'^{channel}_{suffix}:\n((?:    \.byte [^\n]+\n)+)', presets, re.M)[1]
@@ -272,7 +272,7 @@ def build_payload(*, selection_wait=False, portable=False):
                                 '\n'.join((phrase_repeat, pan_phase, inheritance, '.org $1700\n')))
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
-        source += '\n' + (effects / 'vendor_effect_voices.asm').read_text()
+        source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
         source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
