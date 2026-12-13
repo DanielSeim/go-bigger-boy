@@ -3460,7 +3460,8 @@ payload sum, all 48 cartridge logo bytes, and the cartridge header checksum.
 An ordinary monochrome game can boot and receive controls. SGB commands are
 enabled when both the SGB flag is `$03` and the old licensee field is `$33`.
 A malformed header holds the Game Boy in reset and displays a red screen.
-This replacement's error presentation is an original design. The logo bytes
+The replacement displays **CARTRIDGE ERROR** and **RELOAD GAME** using
+its own font. The logo bytes
 come from the builder's existing cartridge-header utility.
 [Power-up checks](https://eldred.fr/pandocs/Power_Up_Sequence.html)
 [SGB capability flags](https://eldred.fr/pandocs/SGB_Unlocking.html).
@@ -3468,7 +3469,7 @@ come from the builder's existing cartridge-header utility.
 Use the `header-check` suite and the checker option `--header` with
 `dmg`, `old-license`, `invalid-logo` or `invalid-checksum`. The two valid
 controls must show the game viewport and ignore a call to change its colors.
-The two corrupt controls must hold the red screen. All four variants share
+The two corrupt controls must hold the error message. All four variants share
 the same cartridge program. The checks are independent of the global ROM
 checksum.
 
@@ -3478,6 +3479,15 @@ display-command witness. GBB exposed a missing `ADC abs,Y` in its
 bounded 65C816 host, which now has a native instruction test. With that
 instruction present, its enhanced boot and PCM witness passed on both
 models with the open IPL.
+
+The `cartridge-error-screen-v1` witness checks every glyph against the
+expected text on the red screen. The previous firmware draws just the
+backdrop. Both new images pass the two rejected and two valid header
+checks in bsnes v115, including reset. The manifest SHA-256 is
+`32d62a9b66fcc91d0e95770738f9cf889ea6c1c842615da631a32075d86bbdaa`.
+With the included bootstrap, ares v147 verifies the checksum-error
+image on both boards, including after a controller press and release.
+The Xvfb harness needed forced termination after both checks.
 
 ## Custom palette editing
 

@@ -320,7 +320,7 @@ def verify_rgb(rgb, expected, step):
 
 def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=None, players=None):
     if witness.startswith('header-invalid'):
-        verify_rgb(rgb, RGB['r'] * (WIDTH * HEIGHT), witness)
+        verify_cartridge_error(rgb, witness)
         return
     if witness == 'wram' and step:
         backdrop = {
@@ -362,6 +362,31 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
         raise ValueError('framebuffer was not grayscale')
     verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport', players=players)
+
+
+def verify_cartridge_error(rgb, witness):
+    row_bytes = WIDTH * 3
+    verify_rgb(rgb[:96 * row_bytes], RGB['r'] * (WIDTH * 96), witness)
+    verify_rgb(rgb[112 * row_bytes:], RGB['r'] * (WIDTH * (HEIGHT - 112)), witness)
+    # Read the authored glyph strokes independently of the tilemap layout.
+    letters = {
+        'A': (56, 68, 68, 124, 68, 68, 68), 'C': (56, 68, 64, 64, 64, 68, 56),
+        'D': (120, 68, 68, 68, 68, 68, 120), 'E': (124, 64, 64, 120, 64, 64, 124),
+        'G': (60, 64, 64, 76, 68, 68, 56), 'I': (16, 16, 16, 16, 16, 16, 16),
+        'L': (64, 64, 64, 64, 64, 64, 124), 'M': (68, 108, 84, 84, 68, 68, 68),
+        'O': (56, 68, 68, 68, 68, 68, 56), 'R': (120, 68, 68, 120, 80, 72, 68),
+        'T': (124, 16, 16, 16, 16, 16, 16), ' ': (0,) * 7,
+    }
+    for row, message in ((96, 'CARTRIDGE ERROR'), (104, 'RELOAD GAME')):
+        for column, letter in enumerate(message):
+            x = 80 + column * 8
+            strokes = []
+            for y in range(row + 1, row + 8):
+                start = y * row_bytes + x * 3
+                strokes.append(sum(1 << (7 - pixel) for pixel in range(8)
+                                   if min(rgb[start + pixel * 3:start + (pixel + 1) * 3]) >= 225))
+            if tuple(strokes) != letters[letter]:
+                raise ValueError(f'{witness}: missing error message {message!r} in column {column}')
 
 
 def add_witness_options(parser, *, libretro=False):

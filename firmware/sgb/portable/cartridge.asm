@@ -79,11 +79,25 @@ show_cartridge_error:
     stz ICD_RUN                 ; Stop the Game Boy while still in its bootstrap.
     lda #$80
     sta INIDISP
-    stz TM
+    ; Retain the red backdrop and draw the error using the settings font.
     stz CGADD
     lda #$1F
     sta CGDATA
     stz CGDATA
+    jsr restore_menu_colors
+    ldx #MENU_MAP
+    stx VMADD
+    ldx #cartridge_error_message
+    stx A1T
+    lda #2
+    sta A1B
+    ldx #cartridge_error_message_end - cartridge_error_message
+    stx DAS
+    jsr copy_vram
+    lda #>MENU_MAP
+    sta BG2SC
+    lda #2
+    sta TM
     lda #$0F
     sta INIDISP
 cartridge_error_idle:
@@ -94,3 +108,11 @@ header_offsets:
     .byte 0,14,28,42,56,70
 cartridge_logo:
     .incbin "cartridge-logo.bin"
+.segment "CHART_DATA"
+cartridge_error_message:
+    .res 12 * 32 * 2, 0
+    menu_label_row "CARTRIDGE ERROR"
+    menu_label_row "RELOAD GAME"
+    .res 18 * 32 * 2, 0
+.assert * - cartridge_error_message = MAP_SIZE, error, "cartridge error map has an invalid size"
+cartridge_error_message_end:
