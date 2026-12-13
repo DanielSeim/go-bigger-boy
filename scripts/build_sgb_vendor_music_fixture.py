@@ -107,6 +107,8 @@ PATTERN_HANDOFF_CASES = {
     **{case: (build_final_pattern, case) for case in PATTERN_FINAL_CASES},
 }
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
+LATE_VOICE_OPCODES = {'control': (), 'fb': (0xFB, 0, 0xFF), 'fc': (0xFC,),
+                      'fd-fe': (0xFD, 0x9C, 0xFE)}
 
 
 def voice_opcode_probe(case):
@@ -125,6 +127,30 @@ def voice_opcode_probe(case):
         owned[start:start + 48] = events.ljust(48, b'\0')
     return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                            ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+
+
+def late_voice_opcode_probe(case):
+    """Keep a peer track, another pattern and an independent score request."""
+    data = bytearray(256)
+    struct.pack_into('<2H', data, 0, 0x2B10, 0x2B18)
+    struct.pack_into('<3H', data, 0x10, 0x2B20, 0x2B30, 0)
+    struct.pack_into('<2H', data, 0x18, 0x2B40, 0)
+    struct.pack_into('<8H', data, 0x20, 0, 0, 0x2B50, 0x2B70, 0, 0, 0, 0)
+    struct.pack_into('<8H', data, 0x30, 0, 0, 0x2B90, 0, 0, 0, 0, 0)
+    struct.pack_into('<8H', data, 0x40, 0, 0, 0, 0x2BB0, 0, 0, 0, 0)
+    setup = (0xE0, 2, 0xE1, 10, 0xED, 127, 0xE7, 96, 16, 127)
+    tracks = {
+        0x50: (0x98, *LATE_VOICE_OPCODES[case], 0x99, 0x9A, 0x9B, 0),
+        0x70: (0xA4, 0xA5, 0xA6, 0xA7, 0),
+        0x90: (0xB0, 0xB1, 0),
+        0xB0: (0xA8, 0xA9, 0),
+    }
+    for offset, notes in tracks.items():
+        events = bytes((*setup, *notes))
+        data[offset:offset+len(events)] = events
+    requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),
+                (105, bytes((0x41, 0, 0, 0, 2)), None))
+    return build_cartridge((payload(((0x2B00, data),)),), requests)
 
 
 def build(case='complete', fault=None):

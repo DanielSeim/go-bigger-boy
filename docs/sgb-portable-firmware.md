@@ -4766,10 +4766,15 @@ bound and reports the initial paired key-on only, agreeing with Mesen.
 Mesen 2.1.1 runs the same four cartridges through field 840 with both
 privately supplied original programs. After their startup notes, both
 controls produce eight key-ons including the second requested score.
-Each of the six modified runs produces only the initial paired key-on.
-This also rules out a mute confined to the modified voice while the other
-voice continues playing the control's notes. The experiment leaves
-undefined late commands outside the portable score parser.
+Each of the six modified runs in the first sample produces only the initial
+paired key-on. A later cold launch of the SGB1 `FC` fixture under Mesen's
+default random power-on RAM produced six key-ons, including two notes
+from the later score request. The late-command outcome therefore varies
+across cold launches in that configuration. With the SNES and Game Boy
+power-on RAM set to all zeroes, both controls play eight key-ons and
+all six modified cases again play the initial pair only. These probes
+leave undefined late commands outside the portable score parser.
+[Mesen 2.1.1 RAM initialization setting](https://github.com/SourMesen/Mesen2/blob/2.1.1/UI/Config/SnesConfig.cs).
 
 | Owned test cartridge | SHA-256 |
 | --- | --- |
@@ -4777,6 +4782,15 @@ undefined late commands outside the portable score parser.
 | `FB 00 FF` | `880fb7bb1bf4fd985fd542512cb9f27e45a905e26ca4f6f83546b49ee1486343` |
 | `FC` | `cbbd46ddd367f88c152a2ce4a16ef0cee53f24b01f8ad7ea9d9ad253b44d7a50` |
 | `FD 9C FE` | `d5694ba4469330f6c3edf05f03af7bf772b86a6f4105595fcd0a197dbcd1308b` |
+
+The checker builds these cartridges, runs both board profiles with
+caller-supplied program and boot images, and removes its isolated emulator
+directory afterward. The output report retains the sound observations.
+
+```sh
+python3 scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  build-sgb-portable/late-voice-mesen-reproduction
+```
 
 Four native contracts pass for the SGB host, SPC700, APU scheduler and
 replacement IPL. The SPC700 and APU scheduler contracts also pass in
