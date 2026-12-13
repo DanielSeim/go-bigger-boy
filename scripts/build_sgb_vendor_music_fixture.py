@@ -59,6 +59,13 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case == 'tremolo':
+        owned = bytearray(bank(echo=False))
+        events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                        0xEB, 4, 0x30, 0xB0, 56, 127, 0x98, 0x98, 0xEC, 16, 127, 0x99, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('vibrato-fade', 'vibrato-fade-zero'):
         owned = bytearray(bank(echo=False))
         settings = (0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96)

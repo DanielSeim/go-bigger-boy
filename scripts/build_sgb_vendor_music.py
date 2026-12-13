@@ -151,7 +151,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
                          '    call vendor_reset_pitch_envelopes\n'
-                         '    call vendor_reset_vibrato\n    call vendor_reset_mix_slides\n')
+                         '    call vendor_reset_vibrato\n    call vendor_reset_tremolo\n'
+                         '    call vendor_reset_mix_slides\n')
         # Permit longer finite lists, with the original read and event
         # budgets still bounding both validation and live parsing.
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
@@ -181,15 +182,18 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    beq vendor_tempo\n    cmp a, #$ed\n',
                          '    beq vendor_tempo\n    cmp a, #$E8\n    beq vendor_tempo_fade\n    cmp a, #$ed\n')
         source = replace(source, 'vendor_control:\n    cmp a, #$f6\n',
-                         'vendor_control:\n    cmp a, #$E4\n    beq vendor_vibrato_off\n'
-                         '    cmp a, #$F3\n    beq vendor_pitch_envelope_off\n    cmp a, #$f6\n')
+                         'vendor_control:\n    cmp a, #$E4\n    bcc local_control_operand\n'
+                         '    beq vendor_vibrato_off\n'
+                         '    cmp a, #$F3\n    beq vendor_pitch_envelope_off\n'
+                         '    cmp a, #$EC\n    beq vendor_tremolo_off\n    cmp a, #$f6\n')
         source = replace(source, '    beq vendor_echo_setup\n    jmp vendor_bad\n',
                          '    beq vendor_echo_setup\n    cmp a, #$F8\n'
                          '    beq vendor_echo_slide\n    cmp a, #$FA\n'
                          '    beq vendor_percussion_base\n    cmp a, #$F1\n'
                          '    beq vendor_pitch_envelope\n    cmp a, #$F2\n'
                          '    beq vendor_pitch_envelope\n    cmp a, #$F0\n'
-                         '    beq vendor_vibrato_fade\n    jmp vendor_bad\n')
+                         '    beq vendor_vibrato_fade\n    cmp a, #$EB\n'
+                         '    beq vendor_tremolo_on\n    jmp vendor_bad\n')
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
@@ -219,6 +223,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n'
                          '    call vendor_echo_apply\n    jmp vendor_track\n',
                          '    beq vendor_echo_off\n')
+        # Try the common operand-taking commands before empty-opcode
+        # controls. The latter are checked without consuming an operand.
+        source = replace(source, 'vendor_control_operand:\n', 'local_control_operand:\n')
         source = replace(source, 'vendor_echo_send:\n    call vendor_duet_shared_control\n',
                          'vendor_echo_send:\n    call vendor_duet_shared_control\n'
                          '    mov a, $3d\n    beq local_echo_enable_ready\n'
@@ -294,12 +301,11 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    bcc vendor_profile_boundary\n    call vendor_tempo_fade_tick\n'
                        '    mov a, $10\n    beq local_echo_slide_tick_done\n'
                        '    call vendor_echo_slide_tick\nlocal_echo_slide_tick_done:\n'
-                       '    call vendor_vibrato_score_tick\n'
+                       '    call vendor_solo_modulation_tick\n'
                        '    mov a, $AD\n    bne vendor_duration_tick\n'
                        '    mov a, $74\n')
         body = replace(body, '    call vendor_gate_pulse\n    mov a, $41\n',
-                       '    call vendor_gate_pulse\n    call vendor_vibrato_pulse\n'
-                       '    call vendor_mix_slide_pulse\n    mov a, $41\n')
+                       '    call vendor_gate_pulse\n    call vendor_solo_modulation\n    mov a, $41\n')
         # These targets remain within a short branch of their only caller.
         # Avoid a synthetic inverse branch plus jump in DSP voice setup.
         for label in ('vendor_timer_started', 'vendor_duet_setup_note', 'vendor_voice_volume'):
@@ -318,11 +324,6 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    beq local_pitch_slide_ready\n'
                        '    call vendor_prepare_pitch_slide\n'
                        'local_pitch_slide_ready:\n    jmp vendor_duet_keyon\n')
-        body = replace(body, '    call vendor_vibrato_pulse\n    call vendor_mix_slide_pulse\n',
-                       '    mov a, $15\n'
-                       '    beq local_pitch_slide_tick_done\n    call vendor_pitch_slide_pulse\n'
-                       'local_pitch_slide_tick_done:\n    call vendor_vibrato_pulse\n'
-                       '    call vendor_mix_slide_pulse\n')
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
                        'vendor_rest:\n    mov $15, #$00\n    mov $40, #$00\n')
         body = replace(body, '    call vendor_gate_lookup\n',
@@ -337,18 +338,37 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
                          '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
+        tremolo = (effects / 'vendor_tremolo.asm').read_text()
+        tremolo_control, tremolo_live = tremolo.split('.org $1A90\n', 1)
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         source = source.replace('.org $1700\n',
-                                '\n'.join((phrase_repeat, '.org $1600\n' + envelope_offset,
+                                '\n'.join((phrase_repeat, tremolo_control, '.org $1600\n' + envelope_offset,
                                            pan_phase, inheritance, '.org $1700\n')))
+        source += '\n.org $1A90\n' + tremolo_live
+        source += '''
+vendor_solo_modulation_tick:
+    call vendor_vibrato_score_tick
+    jmp vendor_tremolo_score_tick
+vendor_solo_modulation:
+    mov a, $15
+    beq local_pitch_slide_tick_done
+    call vendor_pitch_slide_pulse
+local_pitch_slide_tick_done:
+    call vendor_vibrato_pulse
+    call vendor_mix_slide_pulse
+    jmp vendor_tremolo_pulse
+'''
         source += '\n.org $1b00\n' + (effects / 'vendor_duet.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
         source += '\n.org $208F\n' + envelope_runtime
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
-        source += '\n' + (effects / 'vendor_tie.asm').read_text() + gate_length
+        tie = (effects / 'vendor_tie.asm').read_text()
+        tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
+                      '    mov $AD, a\n    call vendor_begin_tremolo_note\n    call vendor_play\n')
+        source += '\n' + tie + gate_length
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
         source += '\n.org $2380\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()

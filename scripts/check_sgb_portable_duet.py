@@ -555,6 +555,45 @@ def verify_vibrato_fade(events, trace, *, zero):
     return {'absolute_pitch_excursions': depths}
 
 
+def verify_tremolo(events, trace):
+    expected = [(4, {2: pitch}) for pitch in (1068, 1068, 1132)]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong tremolo key-ons or probe pitches: {events}')
+    onsets = [time for time, _, _ in events]
+    if not all(300000 <= b - a <= 313000 for a, b in zip(onsets, onsets[1:])):
+        raise ValueError(f'tremolo changed note spacing: {onsets}')
+    channels = [[], []]
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            if address in (0x20, 0x21):
+                channels[address - 0x20].append((time, value))
+            if address in (0x22, 0x23) and any(start + 3000 < time < end - 5000
+                                              for start, end in zip(onsets, onsets[1:])):
+                raise ValueError('volume modulation also changed the pitch')
+    measurements = []
+    for onset, next_onset in zip(onsets, onsets[1:]):
+        windows = [[(time - onset, level) for time, level in channel if onset < time < next_onset - 5000]
+                   for channel in channels]
+        left, right = ([level for _, level in window] for window in windows)
+        if left != right or len(left) < 120 or not 13000 <= windows[0][0][0] <= 26000:
+            raise ValueError('tremolo did not modulate both centered channels after the delay')
+        low, high = min(left), max(left)
+        if high < 6 or low * 4 > high or high > 127:
+            raise ValueError(f'inadequate volume modulation: {low}..{high}')
+        peaks = [time for (time, level), next_level in zip(windows[0], left[1:])
+                 if 4 * level >= 3 * high > 4 * next_level]
+        if len(peaks) < 7 or not 26000 <= (peaks[-1] - peaks[0]) / (len(peaks) - 1) <= 32000:
+            raise ValueError(f'unexpected modulation period: {peaks}')
+        measurements.append({'first_update': windows[0][0][0], 'level_range': [low, high],
+                             'gain_writes': len(left), 'period': (peaks[-1] - peaks[0]) // (len(peaks) - 1)})
+    if any(time > onsets[-1] for channel in channels for time, _ in channel):
+        raise ValueError('volume modulation continued after EC')
+    return {'tremolo': measurements}
+
+
 def verify_poly_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: 1068, 3: 1132}), (12, {2: 1199, 3: 1270})]:
@@ -675,6 +714,7 @@ def main():
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
+    selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
     selection.add_argument('--long-form', action='store_true', help='check finite scores past eight patterns')
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
@@ -730,6 +770,8 @@ def main():
     elif args.long_form:
         witnesses = [('uploaded-music-long-form.gb', verify_long_form),
                      ('uploaded-music-long-form-invalid.gb', verify_invalid)]
+    elif args.tremolo:
+        witnesses = [('uploaded-music-tremolo.gb', verify_invalid)]
     elif args.vibrato_fade:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('vibrato-fade', 'vibrato-fade-zero')]
@@ -800,6 +842,8 @@ def main():
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
+                elif args.tremolo:
+                    report[name].update(verify_tremolo(events, output))
                 elif args.vibrato_fade:
                     report[name].update(verify_vibrato_fade(events, output, zero=cartridge.endswith('-zero.gb')))
                 elif args.vibrato:

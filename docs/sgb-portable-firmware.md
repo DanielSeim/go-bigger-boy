@@ -1072,6 +1072,30 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/vibrato-fade-observations --vibrato-fade
 ```
 
+Single-track `EB` and `EC` turn tremolo on and off. The effect changes both
+channel levels while a note sounds. A per-note delay is counted on the
+score clock. Timer pulses then advance a triangle, whose depth attenuates
+the existing channel gain and retains pan and polarity. A new pitched note
+restarts the delay. Ties keep the current phase.
+
+Both private original programs attenuate each centered side from 7 to 0,
+with a period near 29,000 SPC clocks. Their first updates occur at
+14,448–17,008 clocks relative to the two key-ons. The portable builds vary
+from 19 to 1 with a 29,123–29,124-clock period and first updates at
+21,220–24,244. The gain magnitude and start timing therefore remain
+approximate. The measured note pitches and key count agree. `EC` leaves the
+third note steady. The preceding images reject both test cases, and bsnes
+plays both through to completion on the current firmware. The eight-voice
+onset bounds were retained after moving the common `E0`–`E3` parser branch
+ahead of the added `EC` check. Concurrent tremolo remains outside the
+currently qualified subset. [N-SPC voice commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/tremolo-v5 \
+  build-sgb-portable/tremolo-observations --tremolo
+```
+
 An `F9` directly after a single-track pitched note starts a slide after its
 specified delay. The two counts use the score clock. The voice keeps playing
 while each tick moves its pitch toward the destination, which uses the same

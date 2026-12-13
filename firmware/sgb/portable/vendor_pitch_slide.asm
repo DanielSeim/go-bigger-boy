@@ -2,7 +2,7 @@
 ; F9 immediately following a solo note schedules an in-note pitch slide.
 ; The base pitch follows the selected instrument and tuning. The score
 ; clock accumulator is independent of the integer pitch step.
-.org $0E60
+.org $0E64
 vendor_prepare_pitch_slide:
     mov $15, #$00
     mov a, $21

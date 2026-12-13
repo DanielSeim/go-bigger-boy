@@ -398,7 +398,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'vibrato', 'vibrato-steady',
                                                           'vibrato-paired', 'vibrato-paired-steady',
-                                                          'vibrato-fade', 'vibrato-fade-zero',
+                                                          'vibrato-fade', 'vibrato-fade-zero', 'tremolo',
                                                           'long-form', 'long-form-invalid',
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
                                                           'repeat-two', 'repeat-loop', 'repeat-invalid',
