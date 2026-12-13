@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import sys
 import wave
-from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES
+from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -419,7 +419,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'asset-packed', 'asset-packed-invalid',
                                                           'asset-extended', 'asset-extended-invalid',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
-                               + LIVE_TEMPO_CASES + PAIRED_ENVELOPE_CASES
+                               + LIVE_TEMPO_CASES + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',
@@ -1517,7 +1517,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
-                   'asset-extended-invalid', 'percussion-invalid'):
+                   'asset-extended-invalid', 'percussion-invalid', 'pitch-slide-paired-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:

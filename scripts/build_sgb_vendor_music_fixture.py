@@ -64,9 +64,29 @@ LIVE_TEMPO_CASES = tuple(
     for action in ('none', 'zero', 'set')
 )
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
+PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
+                      'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
 
 
 def build(case='complete', fault=None):
+    if case in PAIRED_SLIDE_CASES:
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        slides = ((0xF9, 4, 12, 0xA4), (0xF9, 8, 12, 0x98))
+        for voice, pitch in enumerate((0x98, 0xA4)):
+            settings = (0xE0, 2, 0xE1, 20 * voice, 0xED, 127)
+            if not voice:
+                settings += (0xE5, 160, 0xE7, 96)
+            slide = slides[voice]
+            if case.endswith('-steady') or (case.endswith('-one') and voice):
+                slide = ()
+            later = (0xF9, 4, 12, 0xC8) if case.endswith('-invalid') and voice else ()
+            events = bytes((*settings, 32, 127, pitch, *slide,
+                            16, 127, pitch + 1, *later, 16, 127, pitch + 2, 0))
+            start = 0x60 + 48 * voice
+            owned[start:start + 48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in PAIRED_ENVELOPE_CASES:
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)

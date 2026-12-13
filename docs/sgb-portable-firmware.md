@@ -1450,6 +1450,30 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/paired-envelope-observations --pitch-envelope
 ```
 
+The same polyphonic pitch scheduler handles `F9` next to a pitched event.
+The parser consumes and validates the slide operands with that event.
+Each sounding voice keeps its own position, countdown and endpoint even
+if another voice continues without a slide. A later note starts from
+its own pitch. Malformed destinations in a later track fail silent
+validation before the first key-on.
+
+The owned two-slide cartridge starts from roughly 1,068 and 2,140 DSP
+pitch units and moves each voice toward the other's pitch. On the
+originals the first updates are around 24,700 and 45,900 SPC clocks.
+The replacement begins near 28,600 and 49,500 and reaches within four
+pitch units of both observed targets. The one-slide and steady controls
+retain the untouched voices' original pitch. The step resolution and
+exact timing still differ from the originals.
+GBB's pitch-slide suite passes 16/16, up from 12/16. The envelope
+selection remains 8/8. All eight new playback and rejection cases pass
+in bsnes, and the first two standalone qualification shards pass 36/36.
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/paired-pitch-slide-v2 \
+  build-sgb-portable/paired-slide-observations --pitch-slide
+```
+
 Uploaded scores accept the stereo echo-return fade `F8`. A duration of zero
 leaves the return levels alone. The driver advances both return bytes with
 independent fixed-point steps on the score clock and uses the existing

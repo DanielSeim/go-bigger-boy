@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
-from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES
+from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -648,6 +648,44 @@ def verify_paired_envelope(events, trace, *, active):
     return {'envelopes': ramps}
 
 
+def verify_paired_slide(events, trace, case):
+    if case.endswith('-invalid'):
+        return verify_invalid(events)
+    pairs = ((1068, 2138), (1132, 2265), (1200, 2401))
+    if len(events) != 3 or any(
+            mask != 12 or pitches.keys() != {2, 3} or
+            any(abs(pitches[voice] - pitch) > 5 for voice, pitch in zip((2, 3), expected))
+            for (_, mask, pitches), expected in zip(events, pairs)):
+        raise ValueError(f'wrong paired slide key-ons: {events}')
+    onsets = [time for time, _, _ in events]
+    low, ramps = {}, {2: [], 3: []}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            voice, register = divmod(address, 16)
+            if voice not in ramps:
+                continue
+            if register == 2:
+                low[voice] = value
+            if register == 3 and onsets[0] < time < onsets[1] - 5000:
+                ramps[voice].append((time - onsets[0], low[voice] | value << 8))
+            if register == 3 and (onsets[1] < time < onsets[2] - 5000 or onsets[2] < time):
+                raise ValueError(f'voice {voice} retained a previous note slide after retrigger')
+    expected_voices = {2, 3} if case == PAIRED_SLIDE_CASES[0] else {2} if case.endswith('-one') else set()
+    if {voice for voice, ramp in ramps.items() if ramp} != expected_voices:
+        raise ValueError(f'wrong slide voice selection: {ramps}')
+    for voice in expected_voices:
+        ramp = ramps[voice]
+        start, end, pitch = (19000, 33000, 2140) if voice == 2 else (41000, 53000, 1068)
+        values = [value for _, value in ramp]
+        if (len(ramp) < 10 or values != sorted(set(values), reverse=voice == 3) or
+                not start <= ramp[0][0] <= end or abs(ramp[-1][1] - pitch) > 5):
+            raise ValueError(f'wrong paired slide direction or target: {ramps}')
+    return {'slides': ramps}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -985,6 +1023,7 @@ def main():
     elif args.pitch_slide:
         witnesses = [(f'uploaded-music-pitch-slide-{case}.gb', verify_invalid)
                      for case in ('up', 'down', 'asset', 'invalid')]
+        witnesses.extend((f'uploaded-music-{case}.gb', verify_invalid) for case in PAIRED_SLIDE_CASES)
     elif args.echo_slide:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
@@ -1115,8 +1154,11 @@ def main():
                     report[name].update(verify_mix_slide(
                         events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
                 elif args.pitch_slide:
-                    result = verify_pitch_slide(
-                        events, output, case=rom.stem.removeprefix('uploaded-music-pitch-slide-'))
+                    case = rom.stem.removeprefix('uploaded-music-')
+                    if case in PAIRED_SLIDE_CASES:
+                        result = verify_paired_slide(events, output, case)
+                    else:
+                        result = verify_pitch_slide(events, output, case=case.removeprefix('pitch-slide-'))
                     if result:
                         report[name].update(result)
                 elif args.echo_slide or args.poly_echo:

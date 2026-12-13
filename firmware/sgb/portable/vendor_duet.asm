@@ -148,7 +148,7 @@ poly_note_non_tie:
     mov a, $9E
     or a, $AB
     mov $AB, a
-    ret
+    jmp vendor_prefetch_poly_slide
 poly_forget_note:
     mov a, $9E
     .byte $48,$FF             ; EOR A,#$FF

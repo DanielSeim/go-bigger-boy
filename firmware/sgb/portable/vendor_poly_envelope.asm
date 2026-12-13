@@ -3,6 +3,8 @@
 ; can prefetch F1/F2/F3 without changing that trajectory.
 ; $5E00 holds the active mask. Sixteen-byte slots beginning at $5E10
 ; hold the fields from $13 through $1D used by the solo interpolator.
+; Offsets 11–13 hold a prefetched F9 delay, duration and destination.
+; Offset 14 distinguishes a zero-duration F9 from an absent event.
 vendor_prepare_poly_envelope:
     mov a, $5E
     beq vendor_poly_envelope_idle
@@ -11,7 +13,20 @@ vendor_prepare_poly_envelope:
     .byte $25,$00,$5e         ; AND A,!$5E00
     .byte $c5,$00,$5e
     mov $15, #$00
+    mov x, $9A
+    mov a, $5E1E+x
+    beq local_poly_use_envelope
+    mov a, $5E1B+x
+    mov $14, a
+    mov a, $5E1C+x
+    mov $15, a
+    mov a, $5E1D+x
+    mov $16, a
+    call vendor_play_pitch_slide
+    bra local_poly_envelope_prepared
+local_poly_use_envelope:
     call vendor_prepare_pitch_envelope
+local_poly_envelope_prepared:
     mov a, $15
     beq vendor_poly_envelope_idle
     mov a, $5E00
@@ -75,3 +90,37 @@ vendor_publish_poly_envelope:
     beq vendor_poly_envelope_idle
 local_poly_envelope_publish:
     jmp vendor_write_slide_pitch
+
+vendor_prefetch_poly_slide:
+    mov x, $9A
+    mov a, #$00
+    .byte $d5,$1e,$5e
+    mov a, $21
+    cmp a, $27
+    bcc local_poly_slide_peek
+    bne vendor_poly_envelope_idle
+    mov a, $20
+    cmp a, $26
+    bcs vendor_poly_envelope_idle
+local_poly_slide_peek:
+    .byte $8d,$00,$f7,$20      ; MOV Y,#0 / MOV A,[$20]+Y
+    cmp a, #$F9
+    bne vendor_poly_envelope_idle
+    call vendor_read
+    call vendor_read
+    mov x, $9A
+    .byte $d5,$1b,$5e
+    call vendor_read
+    mov x, $9A
+    .byte $d5,$1c,$5e
+    call vendor_read
+    cmp a, #$80
+    bcc vendor_bad
+    cmp a, #$C8
+    bcs vendor_bad
+    mov x, $9A
+    .byte $d5,$1d,$5e
+    mov a, #$01
+    .byte $d5,$1e,$5e
+    mov $5E, #$01
+    ret
