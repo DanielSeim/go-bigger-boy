@@ -40,6 +40,7 @@ open_paint:
 
 close_paint:
     jsr cancel_paint_erase
+    stz paint_undo_stroke
     stz paint_active
     stz menu_open
     rts
@@ -49,9 +50,12 @@ read_paint:
     bpl paint_stay_open
     jmp close_paint
 paint_stay_open:
+    lda paint_undo_pending
+    bne paint_edit_busy
     lda paint_erase_mode
     cmp #2
     bcc paint_erase_action
+paint_edit_busy:
     rts                        ; Finish the bounded map update before editing again.
 paint_erase_action:
     lda menu_pad_edges
@@ -88,7 +92,11 @@ paint_check_undo:
     beq paint_undo_draw
     jmp cancel_paint_erase
 paint_undo_draw:
-    jmp undo_paint_cell
+    ldx paint_undo_first
+    bmi paint_edit_busy
+    inc paint_undo_pending
+    stz paint_undo_stroke
+    rts
 paint_check_color:
     lda menu_pad_edges
     bit #$10
@@ -120,8 +128,17 @@ paint_secondary_pad:
     ldx menu_last_secondary
 paint_pad_ready:
     stx paint_pad_buttons
+    lda mouse_buttons
+    and #$C0
+    bne paint_check_pad_held
     lda paint_pad_buttons
     bmi paint_held_direction
+    stz paint_undo_stroke
+    bra paint_single_direction
+paint_check_pad_held:
+    lda paint_pad_buttons
+    bmi paint_held_direction
+paint_single_direction:
     stz paint_direction
     stz paint_repeat
     lda menu_pad_edges+1
@@ -278,24 +295,65 @@ paint_full_cell:
 record_paint_change:
     cmp paint_previous_cell
     beq paint_change_done
-    tay
-    lda paint_previous_cell
-    sta paint_undo_value
-    stx paint_undo_cell
-    tya
+    jsr remember_paint_cell
     sta f:PAINT_CELLS,x
     jmp mark_dirty_paint_tile
 paint_change_done:
     rts
 
-undo_paint_cell:
-    ldx paint_undo_cell
+clear_paint_undo:
+    ldx paint_undo_first
     bmi paint_change_done
-    lda paint_undo_value
-    sta f:PAINT_CELLS,x
-    jsr mark_dirty_paint_tile
+    lda #0
+clear_paint_undo_byte:
+    sta f:PAINT_UNDO_BITS,x
+    inx
+    cpx paint_undo_last
+    bcc clear_paint_undo_byte
+    beq clear_paint_undo_byte
     ldx #$FFFF
-    stx paint_undo_cell
+    stx paint_undo_first
+    rts
+
+remember_paint_cell:
+    pha
+    phx
+    lda paint_undo_stroke
+    bne find_paint_undo_bit
+    jsr clear_paint_undo
+    inc paint_undo_stroke
+find_paint_undo_bit:
+    plx
+    phx
+    jsr paint_bitmap_position
+    lda f:PAINT_UNDO_BITS,x
+    and paint_dirty_masks,y
+    bne paint_cell_remembered
+    lda f:PAINT_UNDO_BITS,x
+    ora paint_dirty_masks,y
+    sta f:PAINT_UNDO_BITS,x
+    ldy paint_undo_first
+    bmi first_paint_undo_bit
+    cpx paint_undo_first
+    bcs check_paint_undo_end
+    stx paint_undo_first
+check_paint_undo_end:
+    cpx paint_undo_last
+    bcc save_paint_undo_value
+    bra set_paint_undo_last
+first_paint_undo_bit:
+    stx paint_undo_first
+set_paint_undo_last:
+    stx paint_undo_last
+save_paint_undo_value:
+    plx
+    lda paint_previous_cell
+    sta f:PAINT_UNDO,x
+    pla
+    rts
+paint_cell_remembered:
+    plx
+    pla
     rts
 
 paint_mouse_stroke:
@@ -379,8 +437,10 @@ queue_clear_paint:
     stx paint_erase_last
     lda #1
     sta paint_clear_pending
+    stz paint_undo_pending
+    stz paint_undo_stroke
     ldx #$FFFF
-    stx paint_undo_cell
+    stx paint_undo_first
     stx paint_dirty_cell
     stx paint_erase_first
     ldx #MAP_SIZE / 16 - 1
@@ -399,6 +459,11 @@ clear_paint_cell:
     sta f:PAINT_ERASE,x
     dex
     bpl clear_paint_cell
+    ldx #MAP_SIZE / 16 - 1
+clear_paint_journal:
+    sta f:PAINT_UNDO_BITS,x
+    dex
+    bpl clear_paint_journal
     rts
 
 calculate_paint_position:
@@ -481,6 +546,11 @@ update_paint_tiles:
     ldx #$FFFF
     stx paint_cursor_cell
 publish_dirty_paint_tile:
+    lda paint_undo_pending
+    beq publish_dirty_paint_layer
+    jsr publish_paint_undo
+    bra draw_paint_cursor
+publish_dirty_paint_layer:
     jsr publish_dirty_paint
 draw_paint_cursor:
     jsr publish_paint_erase
@@ -528,18 +598,7 @@ show_standard_menu_map:
 
 mark_dirty_paint_tile:
     ; Mark a tile once even when several stroke points share its quadrants.
-    rep #$20
-    .a16
-    txa
-    and #7
-    tay
-    txa
-    lsr a
-    lsr a
-    lsr a
-    tax
-    sep #$20
-    .a8
+    jsr paint_bitmap_position
     lda paint_dirty_masks,y
     ora paint_dirty_bits,x
     sta paint_dirty_bits,x
@@ -554,6 +613,61 @@ mark_dirty_end:
 mark_dirty_last:
     stx paint_dirty_last
 paint_dirty_done:
+    rts
+
+paint_bitmap_position:
+    rep #$20
+    .a16
+    txa
+    and #7
+    tay
+    txa
+    lsr a
+    lsr a
+    lsr a
+    tax
+    sep #$20
+    .a8
+    rts
+
+publish_paint_undo:
+    ldx paint_undo_first
+    lda #8
+    sta paint_undo_budget
+    lda #1
+    sta paint_full_upload
+publish_undo_byte:
+    lda f:PAINT_UNDO_BITS,x
+    beq publish_undo_advance
+    stx paint_undo_first
+    ldy #0
+publish_undo_find_bit:
+    lsr a
+    bcs publish_undo_found
+    iny
+    bra publish_undo_find_bit
+publish_undo_found:
+    lda paint_dirty_masks,y
+    eor #$FF
+    and f:PAINT_UNDO_BITS,x
+    sta f:PAINT_UNDO_BITS,x
+    jsr paint_bitmap_tile
+    lda f:PAINT_UNDO,x
+    sta f:PAINT_CELLS,x
+    jsr publish_paint_tile
+    ldx paint_undo_first
+    dec paint_undo_budget
+    bne publish_undo_byte
+    rts
+publish_undo_advance:
+    cpx paint_undo_last
+    bcs publish_undo_finished
+    inx
+    bra publish_undo_byte
+publish_undo_finished:
+    stz paint_undo_pending
+    ldx #$FFFF
+    stx paint_undo_first
     rts
 
 publish_dirty_paint:
@@ -576,17 +690,7 @@ publish_dirty_found:
     eor #$FF
     and paint_dirty_bits,x
     sta paint_dirty_bits,x
-    rep #$20
-    .a16
-    txa
-    asl a
-    asl a
-    asl a
-    sty paint_position
-    ora paint_position
-    tax
-    sep #$20
-    .a8
+    jsr paint_bitmap_tile
     jsr publish_paint_tile
     ldx paint_dirty_cell
     dec paint_dirty_budget
@@ -603,6 +707,20 @@ publish_dirty_finished:
     ldx #$FFFF
     stx paint_dirty_cell
     stx paint_dirty_last
+    rts
+
+paint_bitmap_tile:
+    rep #$20
+    .a16
+    txa
+    asl a
+    asl a
+    asl a
+    sty paint_position
+    ora paint_position
+    tax
+    sep #$20
+    .a8
     rts
 
 publish_paint_tile:

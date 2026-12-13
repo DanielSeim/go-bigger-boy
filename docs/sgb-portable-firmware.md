@@ -3506,7 +3506,7 @@ an original 32×28 tile drawing surface. D-pad or mouse motion moves the cursor.
 A or left click paints. Hold A while moving with the D-pad or hold the
 left mouse button while moving to draw through successive cells. Y cycles
 through twelve colors, X undoes the last
-edited cell, Select clears the drawing, and Start permits drawing over the
+draw or erase stroke, Select clears the drawing, and Start permits drawing over the
 game viewport. The right mouse button erases as it moves. B or the settings
 chord returns to gameplay with the drawing visible. Selecting a game or system
 border hides the drawing. Press X on the Border row to hide or restore
@@ -3522,7 +3522,29 @@ and retains the fraction below one brush step. With a button held, the brush
 draws or erases each intervening cell along the same path in either direction.
 A WRAM bitmap tracks changed tiles, including multiple quadrants in one
 tile, and the renderer publishes at most eight marked tiles each VBlank.
-The underlying canvas continues to retain the last edited tile for Undo.
+Undo saves each tile's original value on its first edit during a press.
+One X press restores the whole stroke, even after closing and reopening
+the canvas. Repeated visits to a tile retain its value from before the
+stroke. Restoration publishes at most eight tiles per VBlank and needs
+no reserved cartridge work RAM. The journal lives in the gap between
+the alternate viewport stage and the cartridge range at `$7E:B000`.
+
+The extended `--paint` witness checks that Undo removes all four tiles
+of a controller stroke, then that it restores an earlier green tile
+after a mouse stroke crosses and revisits it. The prior build erases
+only the final controller tile. The new witness passes on both NTSC
+boards in bsnes v115. Two builds of `paint-undo-v2` reproduce the
+manifest SHA-256
+`1729cc244289e1e63a4549c74d3fb05f3d82ff22c1e699a5b027408b0de9f468`.
+
+```sh
+suite=build-sgb-portable/paint-undo-v2
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-paint" --paint
+done
+```
 
 On both NTSC boards in bsnes v115, `--mouse-stroke` draws a five-cell
 diagonal from a single 16-by-8 pixel report, retraces it with the eraser,

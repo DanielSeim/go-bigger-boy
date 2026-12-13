@@ -1143,6 +1143,10 @@ def exercise_paint(harness, output, boot_model):
     observe('hold-draw-and-move', ('a', 'right'), frames=12)
     observe('release-stroke', frames=8)
     key('close-stroke', 'b', frames=8)
+    key('pad-undo-menu', 'l', 'r', frames=8)
+    key('pad-undo-paint', 'y', frames=8)
+    key('pad-undo', 'x', frames=8)
+    key('close-pad-undo', 'b', frames=8)
     key('mouse-stroke-menu', 'l', 'r', frames=8)
     key('mouse-stroke-open', 'y', frames=8)
     key('clear-stroke', 'select', frames=8)
@@ -1155,6 +1159,17 @@ def exercise_paint(harness, output, boot_model):
         observe(f'mouse-stroke-step-{step}', frames=1, mouse=(9, 0, 1, 0))
     observe('release-mouse-stroke', frames=8)
     key('close-mouse-stroke', 'b', frames=8)
+    key('mouse-undo-menu', 'l', 'r', frames=8)
+    key('mouse-undo-paint', 'y', frames=8)
+    key('previous-stroke-color', 'y', frames=8)
+    key('separate-stroke', 'a', frames=8)
+    key('crossing-stroke-color', 'y', frames=8)
+    observe('crossing-start', mouse=(0, 0, 1, 0), frames=2)
+    observe('crossing-left', mouse=(-24, 0, 1, 0), frames=1)
+    observe('crossing-right', mouse=(24, 0, 1, 0), frames=1)
+    observe('release-crossing', frames=8)
+    key('crossing-undo', 'x', frames=8)
+    key('close-crossing-undo', 'b', frames=8)
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     white, initial = observed['cold'][:2]
     red = (255, 0, 0)
@@ -1170,6 +1185,10 @@ def exercise_paint(harness, output, boot_model):
     for name in ('close-stroke', 'close-mouse-stroke'):
         if observed[name] != [red, initial, red, red, red]:
             raise ValueError(f'{name}: drawing stroke did not preserve all four cells: {observed[name]}')
+    if observed['close-pad-undo'] != [white, initial, white, white, white]:
+        raise ValueError(f'Undo did not remove the whole pad stroke: {observed["close-pad-undo"]}')
+    if observed['close-crossing-undo'] != [red, initial, red, red, (0, 255, 0)]:
+        raise ValueError(f'Undo did not preserve the earlier paint: {observed["close-crossing-undo"]}')
     return observed
 
 
