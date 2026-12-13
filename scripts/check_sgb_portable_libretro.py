@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import sys
 import wave
+from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -418,6 +419,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'asset-packed', 'asset-packed-invalid',
                                                           'asset-extended', 'asset-extended-invalid',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
+                               + LIVE_TEMPO_CASES
                                + tuple(f'voice-{voice}' for voice in range(8)),
                                help='exercise native-format score data and independently authored samples')
         selection.add_argument('--menu', action='store_const', const='menu',

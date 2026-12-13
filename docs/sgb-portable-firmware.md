@@ -1197,6 +1197,31 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/poly-tempo-observations --poly-tempo
 ```
 
+The live-fade witness establishes an additional behavior for zero-duration
+`E8`. Both original programs stop the countdown and preserve the tempo
+reached when the command takes effect. In eight-note solo and paired
+sequences the cancellation settles around 69,600 SPC clocks per note.
+Without that command, intervals continue to shrink toward 43,000 clocks.
+An explicit `E7` provides a separate control. Its interaction with a live
+fade on the original differs from the portable implementation and still
+needs qualification. The new `E8` behavior runs on the due event in paired
+scores, so parsing ahead does not cancel the sounding segment's fade.
+
+The six authored cartridges have identical bytes in the original and
+replacement comparisons. The preceding build fails the four cancellation
+scenarios and passes the eight controls. The corrected build passes all
+twelve GBB DSP timing cases plus the original six solo and six paired tempo
+checks. All twelve new PCM cases also play and complete in bsnes v115.
+Both NTSC artifacts rebuild byte-for-byte, and both cold-boot and pass the
+eight-button viewport witness in ares v147 with the open boot trailer.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/zero-live-tempo-v2
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/zero-live-tempo-v2 \
+  build-sgb-portable/live-tempo-observations --live-tempo
+```
+
 An `E5` in a concurrent score publishes the shared gain before the due
 notes are sent to the DSP. Queued settings from a future event leave the
 currently sounding note alone. The fixture lowers song volume from 160 to

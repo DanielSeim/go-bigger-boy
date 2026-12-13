@@ -1,23 +1,25 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Stored with the pending pattern event. $0588 and $0589 are the target
-; and duration. A zero target means that the pending event has no update.
+; and duration. Zero duration with zero target cancels a fade in place.
 .org $1494
 vendor_tempo_fade_dispatch:
     mov $4A, a
-    mov a, $49
-    beq local_tempo_ignored
     mov a, $96
     bne local_queue_tempo_fade
     mov a, $49
     mov $6D, a
+    beq local_tempo_done
     mov a, $4A
     mov $6E, a
     call vendor_start_tempo_fade
-local_tempo_ignored:
+local_tempo_done:
     jmp vendor_track
 local_queue_tempo_fade:
     mov x, $9A
+    mov a, $49
+    beq local_store_tempo_target
     mov a, $4A
+local_store_tempo_target:
     .byte $d5,$88,$05
     mov a, $49
     .byte $d5,$89,$05
@@ -43,12 +45,12 @@ local_tempo_queued:
     jmp vendor_track
 vendor_apply_pending_tempo:
     mov a, $0588+x
-    beq local_tempo_ready
     mov $6E, a
     mov a, $0589+x
     mov $6D, a
     bne local_start_fade
     mov a, $6E
+    beq local_tempo_ready
     mov $32, a
 local_tempo_ready:
     ret

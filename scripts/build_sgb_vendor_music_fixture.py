@@ -58,7 +58,29 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
     return ((0x4B08, struct.pack('<HH',start,loop)), (0x4C3C,bytes(descriptor)), (0x3B00,sample))
 
 
+LIVE_TEMPO_CASES = tuple(
+    f'tempo-live-{voices}-{action}'
+    for voices in ('solo', 'paired')
+    for action in ('none', 'zero', 'set')
+)
+
+
 def build(case='complete', fault=None):
+    if case in LIVE_TEMPO_CASES:
+        owned = bytearray(bank(echo=False))
+        paired = '-paired-' in case
+        change = {'none': (), 'zero': (0xE8, 0, 144), 'set': (0xE7, 128)}
+        first = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                       16, 127, 0x98, 0xE8, 64, 192, 0x99, *change[case.rsplit('-', 1)[1]],
+                       0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F, 0))
+        owned[0x60:0x90] = first.ljust(48, b'\0')
+        if paired:
+            struct.pack_into('<H', owned, 0x26, 0x2B90)
+            second = bytes((0xE0, 2, 0xE1, 20, 0xED, 127,
+                            16, 127, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0))
+            owned[0x90:0xC0] = second.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ('volume-paired', 'volume-paired-fade', 'volume-paired-steady'):
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
+from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -147,6 +148,24 @@ def verify_tempo_fade(events, case):
         bounds[2:] = [(67500, 74000), (47700, 53500), (41400, 46300), (41400, 46700)]
     if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
         raise ValueError(f'wrong tempo progression in {case}: {intervals}')
+
+
+def verify_live_tempo(events, case):
+    left = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600)
+    right = (1695, 1796, 1903, 2016, 2136, 2263, 2398, 2540)
+    paired = '-paired-' in case
+    expected = [(12, {2: a, 3: b}) if paired else (4, {2: a}) for a, b in zip(left, right)]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong note sequence in {case}: {events}')
+    intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
+    tail = {
+        'none': ((59000, 66500), (51000, 57000), (43500, 49000), (41000, 46500), (41000, 46500)),
+        'zero': ((67500, 72500),) * 5,
+        'set': ((63000, 67500),) * 5,
+    }
+    bounds = ((83000, 94000), (75500, 81500)) + tail[case.rsplit('-', 1)[1]]
+    if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
+        raise ValueError(f'wrong live tempo in {case}: {intervals}')
 
 
 def verify_poly_tempo(events, case):
@@ -881,6 +900,7 @@ def main():
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
+    selection.add_argument('--live-tempo', action='store_true', help='cancel a running tempo fade')
     selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
     selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
@@ -959,6 +979,9 @@ def main():
     elif args.tempo_fade:
         witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_tempo_fade(events, case))
                      for case in ('tempo-fade', 'tempo-zero', 'tempo-steady')]
+    elif args.live_tempo:
+        witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_live_tempo(events, case))
+                     for case in LIVE_TEMPO_CASES]
     elif args.poly_tempo:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady')]
