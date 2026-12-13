@@ -587,13 +587,79 @@ void combined_chunks_and_reset() {
         if(n%73==0) check(h.load_state(h.save_state()),"warm reset presentation state restores");
     }
     check(h.icd().control_writes()>5 && h.gb_samples_captured()>0,"warm resets exercised with GB audio");
-    auto changing=config(); changing.combined_audio=true;
-    const std::uint8_t divider[]{0x78,0xa9,0x81,0x8d,3,0x60,0xa9,0x80,0x8d,3,0x60};
-    std::copy(std::begin(divider),std::end(divider),changing.program_rom.begin()+0x104);
-    Host unsupported(changing);
-    for(unsigned n=0;n<10 && unsupported.step();++n) {}
-    check(unsupported.status()==Host::Status::icd_fault && unsupported.icd().missing_address()==0x6003,
-          "live divider change stops instead of silently corrupting the audio timeline");
+}
+
+void live_divider() {
+    constexpr std::uint64_t master_hz = 21'477'273;
+    constexpr std::uint64_t units = 1260;
+    constexpr std::uint64_t period = master_hz * units;
+    constexpr unsigned dividers[]{4,5,7,9};
+    constexpr std::uint64_t switches[]{2171,4728,6089,10004,13984,17931,42069,63017};
+    for (auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
+        auto cfg = config(model);
+        const auto oscillator = model == gameboy::HardwareModel::sgb2 ? 20'971'520ULL : master_hz;
+        gameboy::SgbIcdGbSource source(cfg.game_rom, cfg.gb_boot_rom, model);
+        std::vector<std::uint64_t> actual, expected;
+        actual.reserve(512);
+        source.set_audio_sink([](void* context, std::uint64_t clock,
+                                 std::int16_t, std::int16_t) noexcept {
+            static_cast<std::vector<std::uint64_t>*>(context)->push_back(clock);
+        }, nullptr, &actual);
+        check(source.write(0x6003, 0, 0x81), "clock fixture releases with the normal divider");
+        std::uint64_t position = 0, samples = 1;
+        auto select = 1U;
+        auto next_switch = 0U;
+        for (std::uint64_t master = 1; master <= 80000; ++master) {
+            // Independent, one-master-clock integration across every change.
+            position += oscillator * units / dividers[select];
+            const auto next_sample = (samples * gameboy::hardware_clock_rate_hz(model) + 47999) / 48000;
+            if (position / period >= next_sample) {
+                expected.push_back(master);
+                ++samples;
+            }
+            if (next_switch < std::size(switches) && master == switches[next_switch]) {
+                select = (select + 1) & 3U;
+                check(source.write(0x6003, master, static_cast<std::uint8_t>(0x80 | select)),
+                      "live divider write succeeds with audio installed");
+                ++next_switch;
+            } else {
+                source.advance_to(master);
+            }
+            check(source.gb_cycles() >= position / period &&
+                      source.gb_cycles() <= position / period + 23,
+                  "CPU reaches the accumulated clock within one instruction");
+        }
+        check(actual == expected && !actual.empty(),
+              "Game Boy PCM timestamps preserve exact oscillator phase across live divider changes");
+
+        cfg.combined_audio = true;
+        const std::uint8_t program[]{0x78,0xa9,0x81,0x8d,3,0x60,
+            0xa2,0,0xca,0xd0,0xfd,0xa9,0x83,0x8d,3,0x60,
+            0xa2,0,0xca,0xd0,0xfd,0xa9,0x80,0x8d,3,0x60,0x80,0xea};
+        std::copy(std::begin(program),std::end(program),cfg.program_rom.begin()+0x104);
+        Host uninterrupted(cfg), restored(cfg);
+        for (unsigned step = 0; step < 4000; ++step) {
+            if (!uninterrupted.step()) {
+                check(false, "combined host executes the scripted switch sequence");
+                break;
+            }
+            (void)drain(uninterrupted);
+            if (step % 71) continue;
+            check(restored.load_state(uninterrupted.save_state()), "live clock state loads on a fresh host");
+            for (unsigned n = 0; n < 37; ++n) {
+                if (!uninterrupted.step() || !restored.step()) {
+                    check(false, "both hosts continue through divider changes");
+                    break;
+                }
+            }
+            check(equal(drain(uninterrupted), drain(restored)) &&
+                      uninterrupted.save_state() == restored.save_state(),
+                  "live divider and pending sample restore with exact PCM and peripherals");
+        }
+        check(uninterrupted.icd().control_writes() >= 5 &&
+                  uninterrupted.icd().audio_samples_captured() > 0,
+              "snapshot witness reached repeated live changes with audio");
+    }
 }
 void stop_timeline() {
     for(auto model:{gameboy::HardwareModel::sgb,gameboy::HardwareModel::sgb2}) {
@@ -727,5 +793,5 @@ int main() {
     batch_fault_phase_oracle();
     mixer(); raw_apu_sink(); snapshots(); backpressure(); maximum_dma(); faults();
     snapshots(true); snapshots(true,44100); backpressure(true); maximum_dma(true); maximum_dma(true,true);
-    combined_chunks_and_reset(); stop_timeline(); return failures?1:0;
+    combined_chunks_and_reset(); live_divider(); stop_timeline(); return failures?1:0;
 }

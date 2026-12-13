@@ -20,9 +20,9 @@ The implementation uses complete `cold-sgb-v1` reset and a `clocked-pixel-v1`
 LCD bridge. Current exact WAV/state pins are shared by the local title tests
 and serial benchmark; see
 [test pins and provenance](sgb-boot-validation.md#current-test-pins-and-provenance-audited-2026-10-05).
-`GBBSHOST` version 3 is the current host snapshot; the desktop wrapper is
-`GBBFW001`, and the nested ordinary GB state is version 42. Older host
-versions 1/2 cannot restore pending LCD events and are rejected.
+`GBBSHOST` version 5 is the current host snapshot. The desktop wrapper is
+`GBBFW001`. Host versions 3 and 4 remain loadable. Versions 1 and 2
+cannot restore pending LCD events and are rejected.
 
 The initial recorded clocked-bridge Release/IPO Linux host-only measurement
 preserves all four prior production PCM prefixes with appended endpoints and
@@ -348,11 +348,24 @@ closed rather than silently dropping samples. `SgbAudioMixer::advance_to()`
 preflights output capacity and can be retried unchanged after draining.
 Draining different consumer chunk sizes cannot advance an emulated processor.
 
-An ICD reset inserts silence at its bus timestamp and removes speculative GB
-samples at/after that point. Release starts a fresh GB sample epoch. A divider
-change while the GB is already running fails explicitly in combined mode;
-the bounded ICD does not yet model that oscillator's piecewise phase. Reset
-then select a new divider instead. The legacy native path is unchanged.
+An ICD reset inserts silence at its bus timestamp and clears the pending GB
+sample. Release starts a fresh GB sample epoch. A live divider write keeps the
+completed GB cycles and fractional phase at its bus timestamp. New host clocks
+then accumulate against the selected divider. SGB1 uses the host oscillator.
+SGB2 uses its separate 20,971,520 Hz oscillator. The chronological model
+preserves sub-cycle phase across repeated changes. The electrical behavior
+of a physical divider change has yet to be measured.
+[ICD2 clock divider](https://gbdev.gg8.se/wiki/articles/ICD2#%246003_write:_Reset.2FMultiplayer.2FSpeed_Control).
+
+The GB can execute a whole instruction past a host rendezvous. When that
+instruction produces an audio sample whose GB clock has not arrived, the
+source keeps the sample in GB clock units until the correct host boundary.
+This keeps a divider change from assigning the sample a stale timestamp.
+The host contract compares sample timestamps against a one-master-clock
+integrator across eight live changes on both models. It also compares
+uninterrupted execution with a restore into a separate combined-audio host.
+Two genuine version 4 snapshots generated from `37c8fce` replay with
+identical master clocks, GB clocks and PCM when loaded by version 5.
 
 `sample_rate()`, `snes_samples_produced()`, `gb_samples_captured()` and
 `clipped_samples()` expose rate/component/clipping diagnostics. At the default
@@ -361,7 +374,7 @@ allow saturation and report clipped stereo frames.
 
 ## Whole-host snapshots
 
-`save_state()` and `load_state()` use `GBBSHOST`, version 3, with explicit
+`save_state()` and `load_state()` use `GBBSHOST`, version 5, with explicit
 little-endian scalar fields and a 16 MiB maximum. No object padding, callbacks,
 addresses or filesystem paths are serialized. A configuration fingerprint
 binds the images, model, clock profile, initial save, input script, audio mode,
@@ -374,7 +387,11 @@ latched packets, indexed LCD/row buffers, initialized/completed bank flags,
 pending clocked LCD events, release clock and input cursor; and
 unread host PCM. Combined snapshots additionally retain both timestamped source
 queues, held DAC values, partial output-interval areas, rational time, clipping
-and output counters, and GB sample/reset epochs. Derived fast-path caches and
+and output counters, and GB sample/reset epochs. Version 5 stores the current
+divider epoch, its fractional phase and the pending unclocked GB sample.
+Versions 3 and 4 are restored with phase zero at reset release. Those formats
+cannot reconstruct previous live-divider history. Any already timestamped
+sample in their mixer queue remains valid. Derived fast-path caches and
 sample callbacks are rebuilt on the new owner, not serialized. The retained
 indexed LCD image is included separately because
 the existing application GB snapshot does not serialize that ICD source image.

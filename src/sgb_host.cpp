@@ -396,6 +396,14 @@ class SgbHostStateCodec {
           s.row_stream_offset_,s.rows_,s.row_valid_,s.row_complete_,s.building_,s.latched_,s.queued_,
           s.audio_samples_,s.audio_captured_,s.audio_gap_cycles_,
           s.pending_lcd_,s.pending_lcd_head_,s.pending_lcd_count_);
+        if constexpr (std::is_same_v<C,Reader>) {
+            if (c.version < 5) {
+                s.divider_epoch_clock_ = s.release_clock_;
+                return;
+            }
+        }
+        c(s.divider_epoch_clock_,s.divider_epoch_cycle_,s.divider_phase_,
+          s.pending_audio_.cycle,s.pending_audio_.left,s.pending_audio_.right);
     }
     static std::uint64_t hash(const std::uint8_t* data, std::size_t n) {
         std::uint64_t h=14695981039346656037ULL;
@@ -438,6 +446,7 @@ class SgbHostStateCodec {
            !i.native_gb_input_ || i.audible_sound_substitution_ || i.model_!=cfg.model || i.boot_image_!=cfg.gb_boot_rom ||
            (i.divider_!=4 && i.divider_!=5 && i.divider_!=7 && i.divider_!=9) ||
            i.release_clock_>t.clocks_ || i.master_snapshot_>t.clocks_ || i.bit_count_>128 ||
+           !i.valid_clock_epoch() ||
            i.continuation_packets_>6 || i.last_ly_>153 || i.selected_row_>3 || i.row_stream_offset_>511 ||
            i.pending_lcd_head_>=i.pending_lcd_.size() || i.pending_lcd_count_>i.pending_lcd_.size() ||
            i.next_input_event_>i.input_events_.size() || i.input_events_.size()>1024 ||
@@ -447,8 +456,7 @@ class SgbHostStateCodec {
            i.packets_delivered_>i.packets_completed_ || i.sound_packets_delivered_>i.packets_delivered_ ||
            i.audible_sound_packets_delivered_>i.sound_packets_delivered_)
             throw SaveStateError("invalid SGB host state");
-        const auto lcd_target = i.master_snapshot_ < i.release_clock_ ? 0 :
-            sgb_icd_target_gb_cycles(i.master_snapshot_ - i.release_clock_, i.divider_, i.model_);
+        const auto lcd_target = i.clock_position(i.master_snapshot_).cycle;
         std::uint64_t previous_clock = lcd_target;
         for (unsigned bank = 0; bank < 4; ++bank)
             if (i.row_complete_[bank] && !i.row_valid_[bank])
@@ -492,7 +500,7 @@ class SgbHostStateCodec {
 public:
     static std::vector<std::uint8_t> save(const SgbHost& host) {
         Writer w; const std::array<std::uint8_t,8> signature{'G','B','B','S','H','O','S','T'};
-        w.out.bytes(signature.data(),signature.size()); w.out.u8(4);
+        w.out.bytes(signature.data(),signature.size()); w.out.u8(5);
         auto id=identity(host.config_); w(id);
         auto& s=*host.impl_; components(w,s);
         auto apu=s.apu.save_state(), gb=s.icd.gb_->save_state(); w(apu,gb);
@@ -504,7 +512,7 @@ public:
         try {
             if(state.size()<25 || state.size()>limit ||
                std::memcmp(state.data(),"GBBSHOST",8)!=0 ||
-               (state[8]!=3 && state[8]!=4)) return false;
+               (state[8]!=3 && state[8]!=4 && state[8]!=5)) return false;
             save_state_format::Reader tail(state,state.size()-8,8);
             if(tail.u64()!=hash(state.data(),state.size()-8)) return false;
             Reader r(state); std::uint64_t id{}; r(id);

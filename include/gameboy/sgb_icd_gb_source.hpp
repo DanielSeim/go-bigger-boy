@@ -46,8 +46,8 @@ constexpr std::uint64_t sgb_icd_target_gb_cycles(
     }
 }
 
-// Live GB input for the bounded firmware host. The GB clock is anchored
-// to ICD reset release. LCD events are clocked at physical pixel/line edges;
+// Live GB input for the bounded firmware host. The GB clock follows the
+// selected ICD divider. LCD events are clocked at physical pixel/line edges;
 // uninitialized ring-buffer reads deliberately fail closed. Read/write collision
 // behavior on an initialized bank is a deterministic model, not hardware proof.
 class SgbIcdGbSource : public SnesIcdSource {
@@ -175,6 +175,15 @@ private:
     AudioResetSink audio_reset_sink_{};
     void* audio_context_{};
     std::uint64_t audio_samples_{}, audio_captured_{}, audio_gap_cycles_{};
+    struct PendingAudio {
+        std::uint64_t cycle{}; // Zero when neither sample nor timestamp is pending.
+        std::int16_t left{}, right{};
+    } pending_audio_;
+    void drain_audio(std::uint64_t target) noexcept;
+    struct ClockPosition { std::uint64_t cycle, phase; };
+    [[nodiscard]] ClockPosition clock_position(std::uint64_t master_clocks) const noexcept;
+    [[nodiscard]] std::uint64_t master_at_cycle(std::uint64_t gb_cycle) const noexcept;
+    [[nodiscard]] bool valid_clock_epoch() const noexcept;
     void synchronize(std::uint64_t master_clocks) noexcept;
     void joyp_write(std::uint8_t value) noexcept;
     void complete_packet() noexcept;
@@ -198,6 +207,8 @@ private:
     std::unique_ptr<gameboy::Emulator> gb_;
     gameboy::DiagnosticBootRom boot_image_{};
     std::uint64_t release_clock_{};
+    // At releases this is cycle/phase zero. Live changes reanchor here.
+    std::uint64_t divider_epoch_clock_{}, divider_epoch_cycle_{}, divider_phase_{};
     std::uint64_t master_snapshot_{};
     std::uint64_t gb_cycles_{};
     std::uint64_t packets_completed_{};

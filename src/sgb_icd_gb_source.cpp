@@ -9,6 +9,61 @@
 #include <limits>
 
 namespace gameboy {
+namespace {
+constexpr std::uint64_t snes_clock_hz = 21'477'273;
+constexpr std::uint64_t sgb2_oscillator_hz = 20'971'520;
+// LCM of 4, 5, 7 and 9 gives all supported rates the same phase units.
+constexpr std::uint64_t phase_scale = 1260;
+constexpr std::uint64_t phase_period = snes_clock_hz * phase_scale;
+}
+
+SgbIcdGbSource::ClockPosition SgbIcdGbSource::clock_position(
+    const std::uint64_t master_clocks) const noexcept {
+    if (master_clocks < divider_epoch_clock_) return {0, 0};
+    const auto elapsed = master_clocks - divider_epoch_clock_;
+    const auto oscillator = model_ == HardwareModel::sgb2 ? sgb2_oscillator_hz : snes_clock_hz;
+    const auto denominator = snes_clock_hz * divider_;
+    const auto remainder = elapsed % denominator * oscillator * (phase_scale / divider_)
+        + divider_phase_;
+    return {divider_epoch_cycle_ + elapsed / denominator * oscillator + remainder / phase_period,
+            remainder % phase_period};
+}
+
+std::uint64_t SgbIcdGbSource::master_at_cycle(const std::uint64_t cycle) const noexcept {
+    if (cycle <= divider_epoch_cycle_) return divider_epoch_clock_;
+    const auto limit = std::numeric_limits<std::uint64_t>::max() - divider_epoch_clock_;
+    if (model_ != HardwareModel::sgb2 && !divider_phase_) {
+        const auto distance = cycle - divider_epoch_cycle_;
+        return distance <= limit / divider_
+            ? divider_epoch_clock_ + distance * divider_
+            : std::numeric_limits<std::uint64_t>::max();
+    }
+    const auto oscillator = model_ == HardwareModel::sgb2 ? sgb2_oscillator_hz : snes_clock_hz;
+    // Compute ceil((cycle distance * phase_period - old phase) / rate)
+    // with quotient/remainder splitting to avoid a wide intermediate.
+    const auto distance = cycle - divider_epoch_cycle_ - 1;
+    const auto rate = oscillator * (phase_scale / divider_);
+    const auto extra_phase = (distance % oscillator + 1) * phase_period - divider_phase_;
+    const auto tail = (extra_phase + rate - 1) / rate;
+    const auto quotient = distance / oscillator;
+    const auto denominator = snes_clock_hz * divider_;
+    if (tail > limit || quotient > (limit - tail) / denominator)
+        return std::numeric_limits<std::uint64_t>::max();
+    return divider_epoch_clock_ + quotient * denominator + tail;
+}
+
+bool SgbIcdGbSource::valid_clock_epoch() const noexcept {
+    if (divider_epoch_clock_ < release_clock_ || divider_epoch_clock_ > master_snapshot_ ||
+        divider_epoch_cycle_ > (divider_epoch_clock_ - release_clock_) / 4 ||
+        divider_epoch_cycle_ > gb_cycles_ || divider_phase_ >= phase_period ||
+        (divider_epoch_clock_ == release_clock_ && divider_phase_ != 0))
+        return false;
+    if (pending_audio_.cycle == 0)
+        return pending_audio_.left == 0 && pending_audio_.right == 0;
+    return audio_sink_ && released_ &&
+        pending_audio_.cycle > clock_position(master_snapshot_).cycle &&
+        pending_audio_.cycle <= gb_cycles_;
+}
 
 SgbIcdGbSource::SgbIcdGbSource(std::vector<std::uint8_t> rom,
                                  const gameboy::DiagnosticBootRom& boot_rom,
@@ -92,13 +147,21 @@ void SgbIcdGbSource::set_audio_sink(AudioSink sink, AudioResetSink reset, void* 
         const auto hz = hardware_clock_rate_hz(self.model_);
         const auto cycles = self.audio_gap_cycles_ + self.audio_samples_/48000*hz +
             (self.audio_samples_%48000*hz+47999)/48000;
-        const auto oscillator = self.model_ == HardwareModel::sgb2 ? 20971520ULL : 21477273ULL;
-        const auto scale = 21477273ULL*self.divider_;
-        const auto clock = self.release_clock_ + (self.model_ != HardwareModel::sgb2
-            ? cycles*self.divider_
-            : cycles/oscillator*scale + (cycles%oscillator*scale+oscillator-1)/oscillator);
-        self.audio_sink_(self.audio_context_, clock, left, right);
+        if (cycles <= self.lcd_target_) {
+            self.audio_sink_(self.audio_context_, self.master_at_cycle(cycles), left, right);
+        } else {
+            // Only one sample can lie in the tail of a GB instruction.
+            self.pending_audio_ = {cycles, left, right};
+        }
     } : static_cast<Apu::SampleSink>(nullptr), this);
+}
+
+void SgbIcdGbSource::drain_audio(const std::uint64_t target) noexcept {
+    if (!pending_audio_.cycle || pending_audio_.cycle > target) return;
+    if (audio_sink_)
+        audio_sink_(audio_context_, master_at_cycle(pending_audio_.cycle),
+                    pending_audio_.left, pending_audio_.right);
+    pending_audio_ = {};
 }
 
 void SgbIcdGbSource::set_input_events(const std::vector<InputEvent>& events) {
@@ -233,10 +296,12 @@ void SgbIcdGbSource::synchronize(const std::uint64_t master_clocks) noexcept {
     // 20,971,520 Hz oscillator; at the normal /5 setting this yields the
     // GB's 4,194,304 Hz. Use a rational conversion to avoid accumulated
     // per-step rounding drift relative to the SNES master clock.
-    const auto target = sgb_icd_target_gb_cycles(
-        master_clocks - release_clock_, divider_, model_);
+    const auto target = !divider_epoch_cycle_ && !divider_phase_
+        ? sgb_icd_target_gb_cycles(master_clocks - divider_epoch_clock_, divider_, model_)
+        : clock_position(master_clocks).cycle;
     lcd_target_ = target;
     drain_lcd_events(target);
+    drain_audio(target);
     while (gb_cycles_ < target && missing_address_ == 0) {
         const bool stopped = audio_sink_ && gb_->cpu().stopped() &&
             (gb_->bus().read8(0xff0f) & gb_->bus().read8(0xffff) & 0x1f) == 0;
@@ -266,19 +331,10 @@ void SgbIcdGbSource::synchronize(const std::uint64_t master_clocks) noexcept {
     auto next = gb_cycles_ + 1;
     if (pending_lcd_count_)
         next = std::min(next, pending_lcd_[pending_lcd_head_].clock);
-    if (model_ != HardwareModel::sgb2) {
-        next_sync_clock_known_ = next && next <=
-            (std::numeric_limits<std::uint64_t>::max() - release_clock_) / divider_;
-        if (next_sync_clock_known_) next_sync_clock_ = release_clock_ + next * divider_;
-        return;
-    }
-    constexpr auto oscillator = 20971520ULL;
-    const auto scale = 21477273ULL * divider_;
-    const auto tail = (next % oscillator * scale + oscillator - 1) / oscillator;
-    const auto quotient = next / oscillator;
-    next_sync_clock_known_ = next && tail <= std::numeric_limits<std::uint64_t>::max() - release_clock_ && quotient <=
-        (std::numeric_limits<std::uint64_t>::max() - release_clock_ - tail) / scale;
-    if (next_sync_clock_known_) next_sync_clock_ = release_clock_ + quotient * scale + tail;
+    if (pending_audio_.cycle)
+        next = std::min(next, pending_audio_.cycle);
+    next_sync_clock_known_ = next != 0;
+    next_sync_clock_ = master_at_cycle(next);
 }
 
 bool SgbIcdGbSource::read(const std::uint16_t address,
@@ -345,10 +401,13 @@ bool SgbIcdGbSource::write(const std::uint16_t address,
         constexpr unsigned dividers[] = {4, 5, 7, 9};
         const auto next_divider = dividers[value & 3U];
         const bool run = (value & 0x80U) != 0;
-        // The bounded ICD has no piecewise oscillator phase model. Do not
-        // silently retime captured audio on a live divider change.
-        if (audio_sink_ && released_ && run && divider_ != next_divider) {
-            missing_address_ = address; return false;
+        if (released_ && run && divider_ != next_divider) {
+            synchronize(master_clocks);
+            if (missing_address_) return false;
+            const auto position = clock_position(master_clocks);
+            divider_epoch_clock_ = master_clocks;
+            divider_epoch_cycle_ = position.cycle;
+            divider_phase_ = position.phase;
         }
         if (boot_observer_) boot_observer_(boot_observer_context_, 'C', master_clocks, value, gb_cycles_);
         ++control_writes_;
@@ -365,6 +424,9 @@ bool SgbIcdGbSource::write(const std::uint16_t address,
             lcd_target_ = lcd_clock_bias_ = 0;
             audio_samples_ = 0;
             audio_gap_cycles_ = 0;
+            pending_audio_ = {};
+            master_snapshot_ = divider_epoch_clock_ = master_clocks;
+            divider_epoch_cycle_ = divider_phase_ = 0;
             if (audio_sink_) {
                 if (audio_reset_sink_) audio_reset_sink_(audio_context_, master_clocks);
             }
@@ -396,7 +458,8 @@ bool SgbIcdGbSource::write(const std::uint16_t address,
             pulse_armed_ = true;
         } else if (!released_) {
             released_ = true;
-            release_clock_ = master_clocks;
+            release_clock_ = divider_epoch_clock_ = master_clocks;
+            divider_epoch_cycle_ = divider_phase_ = 0;
         }
         divider_ = next_divider;
         next_sync_clock_known_ = false;
