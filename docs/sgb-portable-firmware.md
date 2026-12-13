@@ -3212,10 +3212,9 @@ The NTSC `mouse-menu-ownership-v1` manifest SHA-256 is
 `741166b697c37f816e4768a0b79c598ab6f9ee65bb98e18cfab09150dc2ef459`.
 
 The settings cursor retains signed motion left over after consuming an
-eight-pixel step. The four-pixel drawing brush uses the same accumulator
-with its own step size. Each report moves at most one step per axis, and
-the retained remainder is below one step. A quiet report therefore never
-continues a large move on its own. In the bsnes witness, movements of
+eight-pixel step. In settings, one report moves at most one step per axis,
+and the retained remainder is below one step. A quiet report therefore
+leaves the cursor where it was. In the bsnes settings witness, movements of
 11 then 5 pixels move down two rows, and −11 then −5 return to the start.
 The previous build stopped after the first row in the positive direction.
 The new motion checks pass in NTSC on both boards and PAL on SGB2. The
@@ -3244,6 +3243,32 @@ follow the current brush size. The smaller brush can add or erase individual
 quadrants of a tile. Its quadrants share a color, so painting with a new color
 also recolors the other occupied quadrants of that tile. Per-pixel freehand
 movement remains open.
+
+In the drawing panel, each mouse report consumes its full signed movement
+and retains the fraction below one brush step. With a button held, the brush
+draws or erases each intervening cell along the same path in either direction.
+A WRAM bitmap tracks changed tiles, including multiple quadrants in one
+tile, and the renderer publishes at most eight marked tiles each VBlank.
+The underlying canvas continues to retain the last edited tile for Undo.
+
+On both NTSC boards in bsnes v115, `--mouse-stroke` draws a five-cell
+diagonal from a single 16-by-8 pixel report, retraces it with the eraser,
+and leaves zero painted cells. The previous firmware paints only the
+origin and its first neighbor. The test also draws all 33 cells after
+a 127-pixel report followed by a one-pixel report, checks the blank
+canvas and guest image after reset, and compares the entire cold viewport.
+The existing settings mouse, drawing, both brush sizes, eraser preview and
+cartridge WRAM checks also pass on both boards. Two builds have the same
+complete checksum inventory.
+The NTSC `mouse-stroke-v5` manifest SHA-256 is
+`ca54490d7c0fb4b20005a52a10b7d82168b19055b025c2c1eab6362e6569a6f1`.
+
+```sh
+suite=build-sgb-portable/mouse-stroke-v5
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-stroke" --mouse-stroke
+```
 
 Press L in the drawing panel for the eraser preview. A or a held left mouse
 button marks painted areas under the current brush. Marked areas cycle

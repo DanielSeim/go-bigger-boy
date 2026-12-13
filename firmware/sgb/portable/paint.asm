@@ -134,7 +134,7 @@ paint_held_direction:
     cmp paint_direction
     bne paint_new_direction
     dec paint_repeat
-    bne paint_mouse_direction
+    bne paint_repeat_wait
 paint_new_direction:
     sta paint_direction
     pha
@@ -142,11 +142,19 @@ paint_new_direction:
     sta paint_repeat
     pla
     bra paint_merge_directions
-paint_mouse_direction:
+paint_repeat_wait:
     lda #0
 paint_merge_directions:
-    ora mouse_motion
     sta paint_motion
+    lda paint_mouse_steps
+    ora paint_mouse_steps+1
+    beq paint_pad_step
+    jmp paint_mouse_stroke
+paint_pad_step:
+    jsr paint_move_cursor
+    jmp paint_apply_input
+
+paint_move_cursor:
     ldx #1
     lda paint_fine
     bne paint_step_ready
@@ -198,6 +206,9 @@ paint_bottom_row:
     ora #54
 paint_store_row:
     sta paint_y
+    rts
+
+paint_apply_input:
     lda mouse_edges
     bmi erase_paint_cell
     lda menu_pad_edges
@@ -212,6 +223,7 @@ paint_store_row:
     bmi paint_with_color
 paint_input_done:
     rts
+
 erase_paint_cell:
     lda #0
     bra store_paint_color
@@ -270,9 +282,9 @@ record_paint_change:
     lda paint_previous_cell
     sta paint_undo_value
     stx paint_undo_cell
-    stx paint_dirty_cell
     tya
     sta f:PAINT_CELLS,x
+    jmp mark_dirty_paint_tile
 paint_change_done:
     rts
 
@@ -281,9 +293,84 @@ undo_paint_cell:
     bmi paint_change_done
     lda paint_undo_value
     sta f:PAINT_CELLS,x
-    stx paint_dirty_cell
+    jsr mark_dirty_paint_tile
     ldx #$FFFF
     stx paint_undo_cell
+    rts
+
+paint_mouse_stroke:
+    ; Use the existing button-edge action at the origin and use held
+    ; buttons on each traversed cell. Controller edges still act once.
+    jsr paint_move_cursor
+    jsr paint_apply_input
+    ldx #1
+paint_stroke_axis:
+    lda paint_mouse_steps,x
+    bpl paint_stroke_positive
+    eor #$FF
+    inc a
+    sta paint_mouse_magnitude,x
+    lda mouse_negative_bits,x
+    bra paint_stroke_axis_ready
+paint_stroke_positive:
+    sta paint_mouse_magnitude,x
+    lda mouse_positive_bits,x
+paint_stroke_axis_ready:
+    sta paint_mouse_direction,x
+    dex
+    bpl paint_stroke_axis
+    ldx #0
+    ldy #1
+    lda paint_mouse_magnitude
+    cmp paint_mouse_magnitude+1
+    bcs paint_stroke_y_major
+    inx
+    dey
+paint_stroke_y_major:
+    lda paint_mouse_magnitude,y
+    sta paint_stroke_minor
+    lda paint_mouse_direction,y
+    sta paint_stroke_secondary
+    lda paint_mouse_magnitude,x
+    sta paint_stroke_major
+    sta paint_stroke_steps
+    stz paint_stroke_error
+    lda paint_mouse_direction,x
+    sta paint_stroke_primary
+    and #$0A
+    beq paint_stroke_next
+    lda paint_stroke_major
+    dec a
+    sta paint_stroke_error
+paint_stroke_next:
+    lda paint_stroke_primary
+    sta paint_motion
+    lda paint_stroke_error
+    clc
+    adc paint_stroke_minor
+    cmp paint_stroke_major
+    bcc paint_stroke_save_error
+    sbc paint_stroke_major
+    pha
+    lda paint_motion
+    ora paint_stroke_secondary
+    sta paint_motion
+    pla
+paint_stroke_save_error:
+    sta paint_stroke_error
+    jsr paint_move_cursor
+    lda mouse_buttons
+    bmi paint_stroke_erase
+    asl a
+    ora paint_pad_buttons
+    bpl paint_stroke_continue
+    jsr paint_with_color
+    bra paint_stroke_continue
+paint_stroke_erase:
+    jsr erase_paint_cell
+paint_stroke_continue:
+    dec paint_stroke_steps
+    bne paint_stroke_next
     rts
 
 queue_clear_paint:
@@ -296,6 +383,12 @@ queue_clear_paint:
     stx paint_undo_cell
     stx paint_dirty_cell
     stx paint_erase_first
+    ldx #MAP_SIZE / 16 - 1
+clear_paint_dirty_bits:
+    stz paint_dirty_bits,x
+    dex
+    bpl clear_paint_dirty_bits
+    stx paint_dirty_last
     jmp clear_paint_cells
 
 clear_paint_cells:
@@ -388,11 +481,7 @@ update_paint_tiles:
     ldx #$FFFF
     stx paint_cursor_cell
 publish_dirty_paint_tile:
-    ldx paint_dirty_cell
-    bmi draw_paint_cursor
-    jsr publish_paint_tile
-    ldx #$FFFF
-    stx paint_dirty_cell
+    jsr publish_dirty_paint
 draw_paint_cursor:
     jsr publish_paint_erase
     lda paint_active
@@ -436,6 +525,85 @@ show_standard_menu_map:
     bne paint_published
     jsr mark_palette_dirty
     bra paint_published
+
+mark_dirty_paint_tile:
+    ; Mark a tile once even when several stroke points share its quadrants.
+    rep #$20
+    .a16
+    txa
+    and #7
+    tay
+    txa
+    lsr a
+    lsr a
+    lsr a
+    tax
+    sep #$20
+    .a8
+    lda paint_dirty_masks,y
+    ora paint_dirty_bits,x
+    sta paint_dirty_bits,x
+    cpx paint_dirty_cell
+    bcs mark_dirty_end
+    stx paint_dirty_cell
+mark_dirty_end:
+    ldy paint_dirty_last
+    bmi mark_dirty_last
+    cpx paint_dirty_last
+    bcc paint_dirty_done
+mark_dirty_last:
+    stx paint_dirty_last
+paint_dirty_done:
+    rts
+
+publish_dirty_paint:
+    ldx paint_dirty_cell
+    bmi paint_dirty_done
+    lda #8
+    sta paint_dirty_budget
+publish_dirty_next_byte:
+    lda paint_dirty_bits,x
+    beq publish_dirty_advance
+    stx paint_dirty_cell
+    ldy #0
+publish_dirty_find_bit:
+    lsr a
+    bcs publish_dirty_found
+    iny
+    bra publish_dirty_find_bit
+publish_dirty_found:
+    lda paint_dirty_masks,y
+    eor #$FF
+    and paint_dirty_bits,x
+    sta paint_dirty_bits,x
+    rep #$20
+    .a16
+    txa
+    asl a
+    asl a
+    asl a
+    sty paint_position
+    ora paint_position
+    tax
+    sep #$20
+    .a8
+    jsr publish_paint_tile
+    ldx paint_dirty_cell
+    dec paint_dirty_budget
+    bne publish_dirty_next_byte
+    lda #1
+    sta paint_full_upload
+    rts
+publish_dirty_advance:
+    cpx paint_dirty_last
+    bcs publish_dirty_finished
+    inx
+    bra publish_dirty_next_byte
+publish_dirty_finished:
+    ldx #$FFFF
+    stx paint_dirty_cell
+    stx paint_dirty_last
+    rts
 
 publish_paint_tile:
     lda f:PAINT_ERASE,x
@@ -499,6 +667,8 @@ paint_palette:
     .word $0000,$021F,$401F,$03F0,$7E10,$03FF,$0000,$7FFF
 paint_quadrant_mask:
     .byte $10,$20,$40,$80
+paint_dirty_masks:
+    .byte $01,$02,$04,$08,$10,$20,$40,$80
 
 .include "paint_erase.asm"
 

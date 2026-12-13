@@ -458,6 +458,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise drawing, restriction, undo and clear')
         selection.add_argument('--paint-brush', action='store_const', const='paint-brush',
                                dest='witness', help='measure both paint brush sizes pixel by pixel')
+        selection.add_argument('--mouse-stroke', action='store_const', const='mouse-stroke',
+                               dest='witness', help='check a full mouse diagonal and reverse erase')
         selection.add_argument('--paint-eraser', action='store_const', const='paint-eraser',
                                dest='witness', help='verify preview, cancellation and selective erase')
         selection.add_argument('--paint-wram', action='store_const', const='paint-wram',
@@ -1155,6 +1157,64 @@ def exercise_paint_brush(harness, output, boot_model):
     return {name: len(observed[name]) for name in expected}
 
 
+def exercise_mouse_stroke(harness, output, boot_model):
+    observed = {}
+    cells = tuple((x, y) for y in (16, 24, 28, 32) for x in range(0, WIDTH, 4))
+
+    def observe(name, keys=(), frames=8, mouse=(0, 0, 0, 0)):
+        def verify(rgb):
+            observed[name] = {(x, y) for x, y in cells
+                              if rgb[((y + 2) * WIDTH + x + 2) * 3:
+                                     ((y + 2) * WIDTH + x + 2) * 3 + 3] == RGB['r']}
+        harness.mouse = mouse
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+        harness.mouse = (0, 0, 0, 0)
+
+    def key(name, *keys):
+        observe(f'{name}-pressed', keys)
+        observe(name)
+
+    harness.exercise(output, boot_model, 'cold', 150)
+    key('menu', 'l', 'r')
+    key('border', 'down')
+    key('paint', 'y')
+    key('fine', 'r')
+    key('overlay', 'start')
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    observe('start-stroke', mouse=(0, 0, 1, 0))
+    observe('fast-diagonal', frames=1, mouse=(16, 8, 1, 0))
+    observe('quiet-report', mouse=(0, 0, 1, 0))
+    key('leave-drawing', 'b')
+    diagonal = {(32, 24), (36, 24), (40, 28), (44, 28), (48, 32)}
+    if observed['leave-drawing'] != diagonal:
+        raise ValueError(f'one motion report did not draw the full diagonal: {observed["leave-drawing"]}')
+    # The hidden cursor cannot leave phantom paint when it is restored.
+    key('reopen-menu', 'l', 'r')
+    key('reopen-paint', 'y')
+    observe('reverse-erase', frames=1, mouse=(-16, -8, 0, 1))
+    observe('quiet-erase', mouse=(0, 0, 0, 1))
+    key('leave-after-erase', 'b')
+    # The reverse traversal must visit the same intermediate coordinates.
+    if observed['leave-after-erase']:
+        raise ValueError(f'reverse stroke left painted cells: {observed["leave-after-erase"]}')
+    key('open-long-stroke-menu', 'l', 'r')
+    key('open-long-stroke-paint', 'y')
+    observe('reposition', frames=1, mouse=(-32, -8, 0, 0))
+    observe('reposition-settle')
+    observe('hold-draw', mouse=(0, 0, 1, 0))
+    observe('large-motion', frames=1, mouse=(127, 0, 1, 0))
+    observe('fractional-carry', frames=1, mouse=(1, 0, 1, 0))
+    observe('publish-long-stroke', mouse=(0, 0, 1, 0))
+    key('leave-long-stroke', 'b')
+    expected = {(x, 16) for x in range(0, 132, 4)}
+    if observed['leave-long-stroke'] != expected:
+        raise ValueError(f'long stroke lost or repeated cells: {observed["leave-long-stroke"] ^ expected}')
+    harness.core.retro_reset()
+    harness.exercise(output, boot_model, 'reset', 150)
+    return {'diagonal_cells': sorted(diagonal), 'remaining_after_erase': 0,
+            'long_stroke_cells': len(expected)}
+
+
 def exercise_paint_eraser(harness, output, boot_model):
     observed = {}
     left = tuple((x, y) for y in range(24, 28) for x in range(32, 36))
@@ -1665,7 +1725,8 @@ def main():
                    'credits': 'viewport', 'border-banks': 'viewport',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'paint-eraser': 'viewport', 'paint-wram': 'wram',
+                   'paint-brush': 'viewport', 'mouse-stroke': 'viewport',
+                   'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     if args.uploaded_music:
@@ -1750,6 +1811,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_brush(harness, output, boot_model)
+            elif args.witness == 'mouse-stroke':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_mouse_stroke(harness, output, boot_model)
             elif args.witness == 'paint-eraser':
                 multiplayer_steps = []
                 audio_results = {}

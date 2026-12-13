@@ -10,6 +10,8 @@ reset_mouse:
     stz mouse_remainder+1
     stz mouse_edges
     stz mouse_motion
+    stz paint_mouse_steps
+    stz paint_mouse_steps+1
     rts
 
 sample_menu_mouse:
@@ -31,6 +33,8 @@ sample_menu_mouse:
     tya
     sta mouse_buttons
     stz mouse_motion
+    stz paint_mouse_steps
+    stz paint_mouse_steps+1
     lda paint_active
     and paint_fine
     beq mouse_full_cell
@@ -56,6 +60,8 @@ mouse_read_axis:
     rol mouse_serial
     dey
     bne mouse_read_axis
+    lda paint_active
+    bne mouse_capture_stroke_axis
     lda mouse_serial
     and #$7F
     cmp #16
@@ -118,6 +124,93 @@ mouse_save_remainder:
     inx
     cpx #2
     bne mouse_axis
+    rts
+
+mouse_capture_stroke_axis:
+    ; Decode sign and magnitude in a word so 127 pixels plus the
+    ; fractional carry fit in either direction.
+    rep #$20
+    .a16
+    lda mouse_serial
+    and #$007F
+    tay
+    sep #$20
+    .a8
+    lda mouse_serial
+    bpl mouse_stroke_positive
+    rep #$20
+    .a16
+    tya
+    eor #$FFFF
+    inc a
+    bra mouse_stroke_delta
+    .a8
+mouse_stroke_positive:
+    rep #$20
+    .a16
+    tya
+mouse_stroke_delta:
+    sta paint_mouse_delta
+    lda mouse_remainder,x
+    and #$00FF
+    bit #$0080
+    beq mouse_stroke_add
+    ora #$FF00
+mouse_stroke_add:
+    clc
+    adc paint_mouse_delta
+    bmi mouse_stroke_negative
+    jsr mouse_split_cells
+    .a8
+    lda paint_mouse_delta
+    sta mouse_remainder,x
+    tya
+    bra mouse_stroke_store
+    .a16
+mouse_stroke_negative:
+    eor #$FFFF
+    inc a
+    jsr mouse_split_cells
+    .a8
+    lda paint_mouse_delta
+    eor #$FF
+    inc a
+    sta mouse_remainder,x
+    tya
+    eor #$FF
+    inc a
+mouse_stroke_store:
+    sta paint_mouse_steps,x
+    inx
+    cpx #2
+    beq mouse_stroke_axes_done
+    jmp mouse_axis
+mouse_stroke_axes_done:
+    rts
+
+; A = absolute pixels, Y returns complete cells, scratch word the remainder.
+mouse_split_cells:
+    tay
+    sep #$20
+    .a8
+    lda mouse_step_size
+    dec a
+    sta paint_mouse_delta
+    tya
+    and paint_mouse_delta
+    sta paint_mouse_delta
+    lda mouse_step_size
+    cmp #4
+    beq mouse_split_fine
+    tya
+    lsr a
+    bra mouse_split_shift
+mouse_split_fine:
+    tya
+mouse_split_shift:
+    lsr a
+    lsr a
+    tay
     rts
 
 merge_mouse_menu_input:

@@ -21,14 +21,15 @@ paint_mark_ready:
     beq paint_mark_done
     ora f:PAINT_ERASE,x
     sta f:PAINT_ERASE,x
-    stx paint_dirty_cell
     cpx paint_erase_first
     bcs paint_mark_last
     stx paint_erase_first
 paint_mark_last:
     cpx paint_erase_last
-    bcc paint_mark_done
+    bcc paint_mark_dirty
     stx paint_erase_last
+paint_mark_dirty:
+    jmp mark_dirty_paint_tile
 paint_mark_done:
     rts
 
