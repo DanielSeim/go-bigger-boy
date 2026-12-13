@@ -1,4 +1,17 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
+resident_amplifier_mute:
+    mov $f2, #$6C
+    mov a, $f3
+    and a, #$BF
+    mov $87, a
+    mov a, $f5
+    and a, #$40
+    or a, $87
+    mov $f3, a
+    mov a, $10
+    mov $f4, a
+    jmp poll
+
 ; The resident command decoder shares the portable effect voice allocator.
 ; $13 holds SOUND attributes. $15/$18 hold the most recent A/B requests.
 resident_effects:

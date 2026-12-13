@@ -80,6 +80,10 @@ audio_armed:
     stz vendor_ready_budget
     lda #1
     sta audio_state
+    lda commander_mute
+    beq dispatch_queued_sound
+    jsr send_commander_mute
+dispatch_queued_sound:
     lda pending_sound
     beq sound_done
     stz pending_sound
@@ -110,7 +114,9 @@ check_effect_b:
 check_sound_attributes:
     lda packet+3
     cmp #$C0
-    bcs sound_done
+    bcc sound_attributes_valid
+    rts
+sound_attributes_valid:
     lda audio_version
     cmp #$DB
     bne resident_sound_request
@@ -163,6 +169,19 @@ audio_offline:
     stz audio_state
     stz pending_sound
     stz vendor_ready_budget
+    rts
+
+send_commander_mute:
+    lda audio_state
+    cmp #1
+    bne commander_mute_done
+    lda commander_mute
+    sta APU1
+    lda #4
+    sta APU3
+    jsr send_audio_command
+    bcc audio_offline
+commander_mute_done:
     rts
 
 wait_audio_ipl:

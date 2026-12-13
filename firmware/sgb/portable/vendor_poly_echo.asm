@@ -79,8 +79,6 @@ vendor_apply_echo_off:
     beq local_echo_off_done
     mov a, #$00
     .byte $c5,$82,$4f
-    mov $f2, #$6C
-    mov $f3, #$20
-    jmp vendor_echo_volume
+    jmp vendor_finish_echo_off
 local_echo_off_done:
     ret

@@ -55,7 +55,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_service:\n    mov a, $f4\n',
             'vendor_service:\n    call vendor_effect_clock\n    mov a, $f4\n')
         source = replace(source, '    mov $d0, a\n    mov a, $f7\n',
-            '    mov $d0, a\n    cmp a, #$fe\n    beq vendor_loader\n    mov a, $f7\n')
+            '    mov $d0, a\n    cmp a, #$fe\n    beq vendor_loader\n    mov a, $f7\n'
+            '    cmp a, #$04\n    bne local_vendor_command\n    jmp vendor_amplifier_mute\n'
+            'local_vendor_command:\n')
         source = replace(source, '    mov a, $f5\n    or a, $f6\n    bne vendor_bad\n',
             '    call vendor_effects\n')
         source = replace(source, 'vendor_stage:\n', 'vendor_stage:\n    mov a, $f5\n    mov $86, a\n')
@@ -83,7 +85,11 @@ def build_payload(*, selection_wait=False, portable=False):
                   + source[echo_filter:])
         source = replace(source, 'vendor_setup:\n',
                          'vendor_setup:\n    call vendor_reset_echo_runtime\n'
-                         '    mov $f2, #$6C\n    mov $f3, #$20\n')
+                         '    mov $f2, #$6C\n    mov a, #$20\n    call vendor_write_flg\n')
+        source = replace(source, 'vendor_cold:\n    mov $d2, #$00\n',
+                         'vendor_cold:\n    call vendor_reset_amplifier\n')
+        source = replace(source, '    mov $f2, #$6c\n    mov $f3, #$e0\n',
+                         '    mov $f2, #$6c\n    call vendor_reset_dsp\n')
         source = replace(source, '    mov $f2, #$6c\n    mov $f3, #$00\n    mov $fa, #$10\n',
                          '    mov $fa, #$10\n')
         source = replace(source, 'vendor_release:\n    mov $f1, #$80\n    mov $f2, #$4c\n'
@@ -428,7 +434,8 @@ local_pitch_slide_tick_done:
         extension_end = 0x5E00  # First byte of live polyphonic pitch state.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
-                                          + (effects / 'vendor_poly_tremolo.asm').read_text()), 'spc', 0x0200)
+                                          + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
+                                          + (effects / 'vendor_amplifier.asm').read_text()), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:

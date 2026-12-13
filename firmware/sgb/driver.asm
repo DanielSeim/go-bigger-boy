@@ -180,6 +180,12 @@ mailbox_command:
 .endif
     mov $10, a
     mov a, $f7
+.if portable_effects
+    cmp a, #$04
+    bne resident_not_mute
+    jmp resident_amplifier_mute
+resident_not_mute:
+.endif
     cmp a, #$01
     bne check_stage
 return_to_ipl:

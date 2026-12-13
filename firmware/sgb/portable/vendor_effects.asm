@@ -269,7 +269,8 @@ vendor_fade_initial_target:
     mov $f2, #$5d
     mov $f3, #$06
     mov $f2, #$6c
-    mov $f3, #$00
+    mov a, #$00
+    call vendor_write_flg
     mov $f2, #$55
     mov $f3, #$00
     mov $f2, #$65

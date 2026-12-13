@@ -2005,6 +2005,50 @@ GBB SNES timed pad v1
 202003072 0000
 ```
 
+### Commander audio mute
+
+Press R, L, L, R, R, L during play to toggle the shared audio amplifier.
+Both portable board programs recognize the shortcut through ordinary SNES
+pad edges using the same deadline as the speed sequence. The SNES program
+sends the state to the active portable SPC driver. Resident effects and
+uploaded scores preserve the other S-DSP FLG bits and allow new SOUND
+requests while the amplifier is muted. The active score keeps running.
+Physical Commander pulse timing and the original firmware's score
+continuation after unmute still need independent confirmation.
+[Hori Commander button sequence](https://dforce3000.de/pub/d4s_super_gameboy_notes.pdf#page=5)
+[SNES APU and cartridge audio circuit](https://snes.nesdev.org/wiki/S-SMP).
+
+```sh
+python3 scripts/check_sgb_portable_mute.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/commander-amp-v3 \
+  build-sgb-portable/commander-amp-observations
+```
+
+The four board/driver runs observe the mute and unmute edges, preserve
+the ICD divider writes, and confirm a DSP key-on from a second SOUND
+packet between the edges. The timed-out shoulder prefix makes no
+amplifier transition. In the uploaded-score runs, DSP reinitialization
+for that second packet retains the mute bit.
+
+The checker also generates `amplifier.gb`. Its independent SPC upload
+alternates FLG between `$20` and `$60` while the GB generates a steady
+pulse. bsnes v115 still emitted the pulse while its SPC program was
+holding `$60` on both profiles. With
+[`--combined --console-amplifier-mute`](sgb-host.md#experimental-combined-audio),
+GBB produced seven consecutive silent 125 ms windows in each of two
+mute intervals per profile, followed by audible PCM. The same run in
+GBB's digital mix retained the pulse. This isolates the console audio
+path from Commander input and firmware dispatch. The replacement needs
+a host that implements the shared amplifier for external GB audio to mute.
+
+The tested NTSC manifest is
+`a1b475ad813b0004e7949fdb15843f6d46d3ec333efe74793ff62a84957ea3de`.
+A second build reproduced the complete package byte for byte. ares v147
+booted both exact images from their embedded GB bootstrap and passed the
+pixel-exact viewport and eight button press/release checks.
+Six bsnes controls passed across both boards for split assets, echo
+disable on paired voices and SOUND issued during a transfer.
+
 ## RAM transfers and cartridge code
 
 `DATA_SND` writes 1–11 bytes to cartridge work RAM. `DATA_TRN` receives
@@ -2108,7 +2152,8 @@ advanced from a zero opcode at `$7F:2000` to executed code at
 The bounded GBB host can now deliver a VBlank NMI to cartridge code. The
 test checks the vector with IRQs masked and restores a pending interrupt
 into a separate host instance. The internal `GBBSHOST` snapshot format
-is version 5 and retains the live divider phase. Version 3 restores the
+is version 6 and retains the live divider phase and the optional console
+amplifier state. Version 3 restores the
 current NMI input level and clears the pending edge, which was absent
 from that format.
 [SNES NMITIMEN and RDNMI behavior](https://snes.nesdev.org/wiki/MMIO_registers#NMITIMEN).

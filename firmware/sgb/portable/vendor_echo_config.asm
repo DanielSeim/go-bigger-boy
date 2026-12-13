@@ -128,7 +128,8 @@ vendor_configure_echo_ring:
     mov $f2, #$3C
     mov $f3, #$00
     mov $f2, #$6C
-    mov $f3, #$20
+    mov a, #$20
+    call vendor_write_flg
     mov $f2, #$7D
     mov a, $f3
     and a, #$0F
@@ -161,7 +162,8 @@ vendor_request_echo_enable:
     mov a, $4F80
     bne local_echo_enable_done
     mov $f2, #$6C
-    mov $f3, #$00
+    mov a, #$00
+    call vendor_write_flg
 local_echo_enable_done:
     ret
 
@@ -173,7 +175,8 @@ vendor_tick_echo_ring:
     mov a, $4F82
     beq local_echo_return_levels
     mov $f2, #$6C
-    mov $f3, #$00
+    mov a, #$00
+    call vendor_write_flg
 local_echo_return_levels:
     mov $f2, #$0D
     mov a, $3B
