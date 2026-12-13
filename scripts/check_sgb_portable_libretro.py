@@ -1788,6 +1788,7 @@ def exercise_paint_wram(harness, output, boot_model):
 def exercise_attraction(harness, output, boot_model, idle_frames=None):
     results = {}
     marks = {}
+    audio_peaks = {}
 
     def observe(name, keys=(), frames=18):
         def verify(rgb):
@@ -1812,6 +1813,16 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
             harness.pressed.clear()
             for _ in range(3):
                 harness.core.retro_run()
+
+    def observe_trigger(name):
+        samples = array('h')
+        harness.samples = samples
+        try:
+            chord()
+            observe(name, frames=45)
+        finally:
+            harness.samples = None
+        audio_peaks[name] = max(map(abs, samples))
 
     observe('cold', frames=150)
     observe('open-menu', ('l', 'r'))
@@ -1851,16 +1862,13 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
         if results['before-idle-trigger'] != base or results[checkpoint] == base:
             raise ValueError(f'wrong idle trigger boundary for {idle_frames} frames')
         return list(results)
-    chord()
-    observe('animated', frames=45)
+    observe_trigger('animated')
     observe('moved', frames=8)
     observe('interrupted', ('a',))
     observe('disable', ('select',))
-    chord()
-    observe('remains-static', frames=45)
+    observe_trigger('remains-static')
     observe('enable', ('start',))
-    chord()
-    observe('animated-again', frames=45)
+    observe_trigger('animated-again')
     harness.core.retro_reset()
     observe('reset', frames=150)
     themes = {results[f'theme-{theme}'] for theme in range(1, 9)}
@@ -1880,11 +1888,14 @@ def exercise_attraction(harness, output, boot_model, idle_frames=None):
     for name in ('theme-one-idle', 'interrupted', 'remains-static', 'reset'):
         if any(marks[name]):
             raise ValueError(f'{name}: attraction marks should be hidden')
+    if (audio_peaks['remains-static'] >= 32
+            or min(audio_peaks[name] for name in ('animated', 'animated-again')) < 128):
+        raise ValueError(f'wrong attraction chime levels: {audio_peaks}')
     if results['cold'] != results['reset']:
         raise ValueError('reset did not restore game border selection')
     if results['plain-border'] != bytes(32 * 3) or results['game-border'] != results['cold']:
         raise ValueError('plain black border did not cycle back to the game border')
-    return list(results)
+    return {'checkpoints': list(results), 'chime_pcm_peaks': audio_peaks}
 
 
 def exercise_border_banks(harness, output, boot_model):

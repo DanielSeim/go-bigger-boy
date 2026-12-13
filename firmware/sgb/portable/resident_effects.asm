@@ -14,6 +14,35 @@ resident_amplifier_mute:
 
 ; The resident command decoder shares the portable effect voice allocator.
 ; $13 holds SOUND attributes. $15/$18 hold the most recent A/B requests.
+resident_border_chime:
+    mov a, $C8
+    and a, #$02
+    bne resident_chime_ack          ; Leave an active game effect on voice 1.
+    mov $F2, #$10
+    mov $F3, #$28
+    mov $F2, #$11
+    mov $F3, #$28
+    mov $F2, #$12
+    mov $F3, #$00
+    mov $F2, #$13
+    mov $F3, #$0C
+    mov $F2, #$14
+    mov $F3, #$01                   ; The resident's authored triangle wave.
+    mov $F2, #$15
+    mov $F3, #$FF                   ; Fast attack and decay to the lowest sustain.
+    mov $F2, #$16
+    mov $F3, #$1C                   ; The DSP envelope falls to silence itself.
+    mov $F2, #$5C
+    mov a, $F3
+    and a, #$FD
+    mov $F3, a
+    mov $F2, #$4C
+    mov $F3, #$02
+resident_chime_ack:
+    mov a, $10
+    mov $F4, a
+    jmp poll
+
 resident_effects:
     mov $87, #$00             ; KON mask
     mov $88, #$00             ; KOF mask

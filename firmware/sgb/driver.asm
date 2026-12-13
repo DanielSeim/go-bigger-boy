@@ -185,6 +185,10 @@ mailbox_command:
     bne resident_not_mute
     jmp resident_amplifier_mute
 resident_not_mute:
+    cmp a, #$05
+    bne resident_not_chime
+    jmp resident_border_chime
+resident_not_chime:
 .endif
     cmp a, #$01
     bne check_stage

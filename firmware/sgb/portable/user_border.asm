@@ -147,6 +147,7 @@ begin_attraction:
     lda classic_border_set
     eor #1
     sta classic_border_set
+    jmp play_attraction_chime
 .endif
     rts
 animate_user_border:
@@ -155,7 +156,21 @@ animate_user_border:
     lda #1
     sta attract_running
     sta user_border_dirty
+play_attraction_chime:
+    lda audio_state
+    cmp #1
+    bne attraction_chime_done
+    lda audio_version
+    cmp #$C4                   ; The resident driver can borrow one voice.
+    bne attraction_chime_done
+    lda #5
+    sta APU3
+    jsr send_audio_command
+    bcc attraction_chime_offline
+attraction_chime_done:
     rts
+attraction_chime_offline:
+    jmp audio_offline
 
 update_user_border:
     lda user_border

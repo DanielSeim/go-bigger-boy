@@ -3830,6 +3830,19 @@ distinct positions on consecutive captures and verifies that dismissal,
 The preceding firmware cycles the palette but produces neither diamond.
 The new manifest SHA-256 is
 `8ba4a11c5d561ffd84711672a499e9acedfdf19ddefb321fcf5c03c17886fe0b`.
+Its PAL counterpart also passes the motion and recovery witnesses on both
+boards. ares v147 passes cold boot and the eight input press/release checks
+on both NTSC images. The ares test runner had to terminate the GUI.
+
+The resident audio driver plays a short original chime when attraction
+starts or the SGB2 theme set changes. It leaves the cartridge's remembered
+effects and score settings alone. The driver skips the cue if an active game
+effect owns that voice or the cartridge has installed its own score player.
+The bsnes NTSC attraction check measures peak PCM 867 and 869 on the two
+triggers and 1 while `ATRC_EN` blocks the trigger, on both boards. The
+previous animated image stays at 1 on all three triggers. The
+`attraction-chime-v1` NTSC manifest SHA-256 is
+`b823ed1116d6490c6275b4ddd28fa15bc5b8bcd70d1613d49e309709d53896a2`.
 
 The idle threshold is 25,200 controller samples for NTSC and 21,000 for
 PAL. The controller poll reads all nine bits of the SNES vertical counter
