@@ -65,6 +65,7 @@ paint_erase_action:
     beq begin_paint_erase
     jmp cancel_paint_erase
 begin_paint_erase:
+    stz paint_undo_stroke
     inc paint_erase_mode
     rts
 paint_check_area:

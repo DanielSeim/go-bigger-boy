@@ -82,16 +82,21 @@ paint_erase_next:
     lda paint_erase_mode
     cmp #3
     bne paint_erase_show_canvas
+    lda f:PAINT_CELLS,x
+    sta paint_previous_cell
     lda paint_quadrant
     .repeat 4
         asl a
     .endrepeat
     eor #$FF
-    and f:PAINT_CELLS,x
+    and paint_previous_cell
     bit #$F0
     bne paint_erase_store
     lda #0
 paint_erase_store:
+    cmp paint_previous_cell
+    beq paint_erase_show_canvas
+    jsr remember_paint_cell
     sta f:PAINT_CELLS,x
 paint_erase_show_canvas:
     lda #0
@@ -109,6 +114,7 @@ paint_erase_advance:
     rts
 paint_erase_finished:
     stz paint_erase_mode
+    stz paint_undo_stroke
     ldx #$FFFF
     stx paint_erase_first
     ldx #0

@@ -3701,6 +3701,16 @@ a bsnes save state taken with marks pending, verifies the same confirmed
 result and checks that reset clears the drawing. The preceding image has
 no preview in the same fixture.
 
+Confirming the rainbow eraser now records one Undo action for the marked
+region. The same journal saves the original tile values as each marked
+tile is removed. In the extended `--paint-eraser` witness, Undo
+restores an erased red quadrant and leaves the independent green tile
+intact, including after replaying the eraser confirmation from a
+save state. The preceding image removes the green tile and leaves the
+red quadrant empty. The `eraser-recover-v1` builds pass on both NTSC
+boards in bsnes v115. The manifest SHA-256 is
+`d5067ac81757207daf3b114ad07eb3881c7bee2152bcfc572c476c41bd26f7a9`.
+
 ## Unused retail command slots
 
 The retail SGB1 and SGB2 programs leave the picture unchanged when the

@@ -1350,6 +1350,10 @@ def exercise_paint_eraser(harness, output, boot_model):
     harness.restore(snapshot)
     key('commit-replay', 'select')
     key('close-replay', 'b')
+    key('recover-menu', 'l', 'r')
+    key('recover-paint', 'y')
+    key('recover-erasure', 'x')
+    key('close-recovered', 'b')
     harness.core.retro_reset()
     observe('reset', frames=150)
 
@@ -1366,6 +1370,8 @@ def exercise_paint_eraser(harness, output, boot_model):
     for name in ('close', 'close-replay'):
         if observed[name] != [cold, red, green]:
             raise ValueError(f'{name}: wrong result after erasing: {observed[name]}')
+    if observed['close-recovered'] != [red, red, green]:
+        raise ValueError(f'Undo did not recover the erased quadrant: {observed["close-recovered"]}')
     if observed['reset'] != observed['cold']:
         raise ValueError('reset retained the eraser or drawing')
     return {name: [sorted(colors) for colors in samples] for name, samples in observed.items()}
