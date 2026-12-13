@@ -643,8 +643,7 @@ startup_display_ready:
     ora editor_still
     ora menu_hide_border
     bne update_display_layers
-    lda #4
-    ora border_active
+    lda #5
     sta TM
     lda #>MAP
     sta BG3SC

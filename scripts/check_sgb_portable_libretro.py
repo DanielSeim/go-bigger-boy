@@ -118,17 +118,43 @@ def expected_frame(boot_model, pressed=None, *, command_fixture=False, changed=F
     return expected
 
 
-def verify_frame(frame, boot_model, pressed=None, *, command_fixture=False, players=None):
-    """Check every pixel while allowing different cores' RGB color conversion."""
-    colors = sorted(set(frame), reverse=True)
-    if len(frame) != WIDTH * HEIGHT or len(colors) != 4:
-        raise ValueError(f'expected a 256x224 four-shade frame, got {len(frame)} pixels and {len(colors)} shades')
+def with_default_border(picture, model):
+    # Construct the replacement's geometric pattern and its solid bevel.
+    levels = (214, 173, 123) if model == 1 else (206, 148, 107)
+    frame = bytearray(picture)
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            if LEFT <= x < LEFT + 160 and TOP <= y < TOP + 144:
+                continue
+            if LEFT - 8 <= x < LEFT + 168 and TOP - 8 <= y < TOP + 152:
+                level = levels[2]
+            elif model == 1:
+                level = levels[(x + y) % 2]
+            else:
+                level = levels[((x + y - 2) % 4) == 0]
+            offset = (y * WIDTH + x) * 3
+            frame[offset:offset + 3] = bytes([level]) * 3
+    return frame
+
+
+def verify_viewport_shades(rgb, indices, label):
+    # Cores convert RGB555 differently. Match ordered shades in the viewport
+    # exactly, including each channel, and check the frame art separately.
+    def rows(pixels, channels):
+        for y in range(TOP, TOP + 144):
+            start = y * WIDTH + LEFT
+            yield pixels[start * channels:(start + 160) * channels]
+
+    viewport = b''.join(rows(rgb, 3))
+    colors = sorted(set(viewport[::3]), reverse=True)
+    if len(colors) != 4 or viewport[::3] != viewport[1::3] or viewport[::3] != viewport[2::3]:
+        raise ValueError(f'{label}: expected four grayscale viewport shades')
     shade = bytes.maketrans(bytes(colors), bytes(range(4)))
-    actual = frame.translate(shade)
-    expected = expected_frame(boot_model, pressed, command_fixture=command_fixture, players=players)
+    actual = viewport[::3].translate(shade)
+    expected = b''.join(rows(indices, 1))
     if actual != expected:
         first = next(i for i, pixel in enumerate(actual) if pixel != expected[i])
-        raise ValueError(f'{pressed or "idle"}: pixel ({first % WIDTH},{first // WIDTH}) '
+        raise ValueError(f'{label}: viewport pixel ({first % 160},{first // 160}) '
                          f'has shade {actual[first]}, expected {expected[first]}')
 
 
@@ -147,7 +173,7 @@ def verify_command_frame(rgb, boot_model, step):
         changed = step in ('a', 'b', 'select', 'start')
         indices = expected_frame(boot_model, command_fixture=True, changed=changed)
         expected = b''.join(bytes(shades[index]) for index in indices)
-    verify_rgb(rgb, expected, step)
+    verify_rgb(rgb, with_default_border(expected, boot_model), step)
 
 
 def attribute_map(step):
@@ -209,7 +235,7 @@ def verify_transfer_frame(rgb, boot_model, step):
         for row in range(TOP, TOP + 144):
             start = (row * WIDTH + LEFT) * 3
             expected[start:start + 160 * 3] = bytes(160 * 3)
-        verify_rgb(rgb, expected, step)
+        verify_rgb(rgb, with_default_border(expected, boot_model), step)
         return
     palettes = {
         'setup-freeze': ('wrgb', 'wgbr', 'wycm', 'wmyc'),
@@ -234,7 +260,7 @@ def verify_tile_palettes(rgb, boot_model, step, palettes, grid, *, changed=False
             for line in range(8):
                 start = ((y + line) * WIDTH + x) * 3
                 expected[start:start+24] = color * 8
-    verify_rgb(rgb, expected, step)
+    verify_rgb(rgb, with_default_border(expected, boot_model), step)
 
 
 def verify_attribute_file_frame(rgb, boot_model, step):
@@ -336,7 +362,7 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
         }.get(step, 'g')
         shades = (RGB[backdrop],) + tuple(bytes([level]) * 3 for level in (173, 82, 16))
         indices = expected_frame(boot_model, command_fixture=True)
-        verify_rgb(rgb, b''.join(shades[index] for index in indices), step)
+        verify_rgb(rgb, with_default_border(b''.join(shades[index] for index in indices), boot_model), step)
         return
     if witness == 'borders' and step:
         verify_border_frame(rgb, boot_model, step)
@@ -356,7 +382,7 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if witness == 'retail-commands' and step:
         shades = (RGB['c' if step == 'control-cyan' else 'y'], RGB['r'], RGB['g'], RGB['b'])
         indices = expected_frame(boot_model, command_fixture=True)
-        verify_rgb(rgb, b''.join(shades[index] for index in indices), step)
+        verify_rgb(rgb, with_default_border(b''.join(shades[index] for index in indices), boot_model), step)
         return
     if witness == 'lcd' and step == 'lcd-on':
         shades = (255, 173, 82, 16)
@@ -364,11 +390,14 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
         for line in range(8):
             start = (TOP + 17 * 8 + line) * WIDTH + LEFT + 8
             expected[start:start + 8] = bytes([3]) * 8
-        verify_rgb(rgb, b''.join(bytes([shades[index]]) * 3 for index in expected), step)
+        picture = b''.join(bytes([shades[index]]) * 3 for index in expected)
+        verify_rgb(rgb, with_default_border(picture, boot_model), step)
         return
-    if rgb[0::3] != rgb[1::3] or rgb[0::3] != rgb[2::3]:
-        raise ValueError('framebuffer was not grayscale')
-    verify_frame(rgb[0::3], boot_model, button, command_fixture=witness != 'viewport', players=players)
+    shades = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
+    indices = expected_frame(boot_model, button, command_fixture=witness != 'viewport', players=players)
+    label = step or button or 'idle'
+    verify_viewport_shades(rgb, indices, label)
+    verify_rgb(rgb, with_default_border(b''.join(shades[index] for index in indices), boot_model), label)
 
 
 def verify_monochrome_picture(rgb, boot_model, button, witness):
@@ -780,10 +809,12 @@ def exercise_menu(harness, output, boot_model):
     gray = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
     user = tuple(RGB[key] for key in 'wygr')
 
-    def capture(name, keys=(), *, row=None, palette=gray, game_button=None):
+    def capture(name, keys=(), *, row=None, palette=gray, game_button=None, border=True):
         def verify_menu(rgb):
             indices = expected_frame(boot_model, game_button)
             expected = b''.join(palette[index] for index in indices)
+            if border:
+                expected = with_default_border(expected, boot_model)
             if row is None:
                 verify_rgb(rgb, expected, name)
                 return
@@ -814,14 +845,14 @@ def exercise_menu(harness, output, boot_model):
     capture('open', ('l', 'r'), row=0)
     capture('palette', ('a',), row=0, palette=user)
     capture('border-item', ('down',), row=1, palette=user)
-    capture('border-toggle', ('a',), row=1, palette=user)
-    capture('mapping-item', ('down',), row=2, palette=user)
-    capture('mapping-toggle', ('a',), row=2, palette=user)
-    capture('close', ('l', 'r'), palette=user)
-    capture('alternate-buttons', ('b',), palette=user, game_button='a')
-    capture('game-color', ('x',))
-    capture('user-color', ())
-    capture('restore-user-color', ('x',), palette=user)
+    capture('border-toggle', ('a',), row=1, palette=user, border=False)
+    capture('mapping-item', ('down',), row=2, palette=user, border=False)
+    capture('mapping-toggle', ('a',), row=2, palette=user, border=False)
+    capture('close', ('l', 'r'), palette=user, border=False)
+    capture('alternate-buttons', ('b',), palette=user, game_button='a', border=False)
+    capture('game-color', ('x',), border=False)
+    capture('user-color', border=False)
+    capture('restore-user-color', ('x',), palette=user, border=False)
     harness.core.retro_reset()
     capture('reset')
     capture('standard-mapping', ('b',), game_button='b')
@@ -879,7 +910,8 @@ def exercise_menu_commands(harness, output, boot_model):
             if palette is None:
                 return
             indices = expected_frame(boot_model, command_fixture=True)
-            verify_rgb(screen, b''.join(palette[index] for index in indices), name)
+            picture = with_default_border(b''.join(palette[index] for index in indices), boot_model)
+            verify_rgb(screen, picture, name)
 
         harness.exercise(output, boot_model, f'{name}-pressed', 32, pads=(buttons,),
                          verifier=lambda _: None)
@@ -933,7 +965,7 @@ def exercise_menu_port2(harness, output, boot_model):
                 palette=gray, frames=30):
         def verify(rgb):
             indices = expected_frame(boot_model, players=players)
-            expected = b''.join(palette[index] for index in indices)
+            expected = with_default_border(b''.join(palette[index] for index in indices), boot_model)
             if row is None:
                 verify_rgb(rgb, expected, name)
                 return
@@ -976,7 +1008,7 @@ def exercise_palette_editor(harness, output, boot_model):
         def verify_editor(rgb):
             indices = expected_frame(boot_model)
             # Default palettes begin as the same four colors for each model.
-            expected = b''.join(palette[index] for index in indices)
+            expected = with_default_border(b''.join(palette[index] for index in indices), boot_model)
             if settings:
                 verify_rgb(rgb[:64 * WIDTH * 3], expected[:64 * WIDTH * 3], name)
                 verify_rgb(rgb[144 * WIDTH * 3:], expected[144 * WIDTH * 3:], name)
@@ -1220,8 +1252,9 @@ def exercise_mouse(harness, output, boot_model):
                 # The guest draws its input marker in the viewport above the panel.
                 colors = tuple(bytes([level]) * 3 for level in (255, 173, 82, 16))
                 stop = 64 * WIDTH * 3
-                indices = expected_frame(boot_model, primary[0])[:stop // 3]
-                verify_rgb(rgb[:stop], b''.join(colors[index] for index in indices), name)
+                indices = expected_frame(boot_model, primary[0])
+                expected = with_default_border(b''.join(colors[index] for index in indices), boot_model)
+                verify_rgb(rgb[:stop], expected[:stop], name)
         harness.mouse = mouse
         harness.exercise(output, boot_model, name, frames, pads=(primary,), verifier=verify)
         harness.mouse = (0, 0, 0, 0)
@@ -1256,7 +1289,7 @@ def exercise_mouse(harness, output, boot_model):
             raise ValueError(f'{name}: mouse selected rows {observed[name]}, expected {expected}')
     closed = (output / 'close.ppm').read_bytes().split(b'\n', 3)[3]
     colors = tuple(RGB[key] for key in ('w', 'y', 'g', 'r'))
-    expected = b''.join(colors[index] for index in expected_frame(boot_model))
+    expected = with_default_border(b''.join(colors[index] for index in expected_frame(boot_model)), boot_model)
     verify_rgb(closed, expected, 'mouse selected palette after closing')
     # A mouse-only path can open the drawing surface from the Border row,
     # leave a mark and return to gameplay without borrowing port 1.
@@ -1324,8 +1357,8 @@ def exercise_mouse(harness, output, boot_model):
         raise ValueError('right-button downward motion did not open the palette code')
     colors = tuple(bytes(color) for color in original)
     closed = captured('close-editor')
-    verify_rgb(closed, b''.join(colors[index] for index in expected_frame(boot_model)),
-               'mouse closed RGB editor')
+    expected = with_default_border(b''.join(colors[index] for index in expected_frame(boot_model)), boot_model)
+    verify_rgb(closed, expected, 'mouse closed RGB editor')
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     return observed
 
@@ -1812,10 +1845,11 @@ def exercise_paint_eraser(harness, output, boot_model):
 
 def exercise_paint_wram(harness, output, boot_model):
     observed = {}
+    offset = (TOP * WIDTH + LEFT + 32) * 3
 
     def observe(name, keys=(), frames=32):
         harness.exercise(output, boot_model, name, frames, pads=(keys,),
-                         verifier=lambda rgb: observed.update({name: rgb[:3]}))
+                         verifier=lambda rgb: observed.update({name: rgb[offset:offset + 3]}))
 
     observe('cold', frames=150)
     observe('upload', ('right',), 60)

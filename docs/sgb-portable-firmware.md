@@ -232,12 +232,11 @@ The firmware switches the visible tile base after the last DMA. It maps the SNES
 joypad bits into the ICD's active-low controller register. The eight-button
 probe uses actual SNES input, GB JOYP reads, and tile updates through the PPU.
 
-The test oracles derive the full 256×224 shade-index picture from the authored
-fixture. They check every pixel, including the model marker, all eight pressed
-and released input states, the viewport placement, and the empty surrounding
-area. RGB differences due to emulator color conversion are handled by mapping
-the four grayscale levels to shade indices. bsnes also resets the subsystem
-and compares the complete cold picture again.
+The test oracles check every pixel in the 256×224 picture, including the
+model marker, all eight pressed and released input states, the viewport
+placement and the surrounding frame. They map the four grayscale viewport
+levels to shade indices to account for different emulator color conversion.
+bsnes also resets the subsystem and compares the complete cold picture again.
 
 ```sh
 suite=build-sgb-portable/game-border-final
@@ -3832,6 +3831,55 @@ pass the monochrome viewport and press/release checks through their open
 boot trailers in ares v147. The bsnes runs verify cold and reset for SGB1's
 plain header and SGB2's old-license header. The NTSC manifest SHA-256 is
 `3c8187611602a11c5112a53fd1dfc55957917ae866996d6e7b47f9e1d13e2d2b`.
+
+Enhanced cartridges also start with a built-in frame. In bsnes v115, both
+privately supplied original programs keep the same framing around the owned
+`viewport.gb`, `display-commands.gb` and `border-commands.gb` at fields
+200, 400 and 650. `PAL01` changes the viewport colors and keeps the frame.
+`CHR_TRN` alone keeps the frame too. The first `PCT_TRN` switches to the
+cartridge's border. The same cartridge binaries in the preceding portable
+build show a flat backdrop until the first map transfer.
+
+The portable program uses its own neutral geometric frame before the
+first cartridge border arrives. The game-border choice returns to the
+built-in frame when there is no cartridge map. Publishing a complete map
+changes the PPU tile base and map together. User frames, the plain border
+and the hide control remain selectable. The built-in frame uses separate
+colors from the viewport, so a palette command changes the game image and
+leaves the frame in place.
+
+Both older images fail the updated viewport check on the first frame pixel.
+Both new images pass bsnes cold boot, all eight press/release pairs and
+reset in NTSC and PAL. ares v147 completes the same cold and input
+measurements on both boards, with forced termination at teardown. All 18
+viewport rows agree in every frame of the cadence witness.
+
+| Emulator | Previous SGB1 / SGB2 | Updated SGB1 / SGB2 |
+| --- | ---: | ---: |
+| bsnes v115 | 143 / 151 | 139 / 154 |
+| Mesen 2.1.1 | 101 / 103 | 99 / 105 |
+
+Counts are complete updates in 179 intervals at the 250-field settle point.
+These differences include the changed phase of startup and do not establish
+a cadence improvement. Manifest SHA-256 values are
+`28d5a383c27a8548032c0ddd3e42867f411156ded1c19227a0f6b258df389880` (NTSC)
+and `d2f4b4088ab0cf89e3cd23454839e06db64f55bdefad89ff6390d5b788307040` (PAL).
+The firmware-only archives reproduce the programs, bootstraps and IPL
+from these suites. The NTSC archive SHA-256 is
+`92aea0a7f55c02856de259c55f505b9f84bbb55c05911cc1e2d2066b9e969372`.
+The PAL archive SHA-256 is
+`598872dfb81fd68e87c435a6f3798b574827b1ad79e212135ba9371bd30c4f8a`.
+
+```sh
+suite=build-sgb-portable/enhanced-default-border-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-commands" --commands
+  python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-borders" --borders
+done
+```
 
 For Super Mario Land and Super Mario Land 2, the host selects authored
 presets from the corresponding palette slots `1F` and `3D`. The matcher

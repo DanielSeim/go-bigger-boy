@@ -14,7 +14,7 @@ import time
 from PIL import Image, ImageGrab
 
 from check_sgb_portable_libretro import (
-    BUTTONS, HEIGHT, WIDTH, MONOCHROME_WITNESSES, WITNESS_ROMS,
+    BUTTONS, HEIGHT, WIDTH, WITNESS_ROMS,
     add_witness_options, verify_picture, witness_steps,
 )
 
@@ -65,10 +65,10 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
             edge = (255, 0, 0) if witness.startswith('header-invalid') else (255, 255, 255)
             if origin is not None:
                 x, y = origin
-            elif witness in MONOCHROME_WITNESSES:
-                x, y = monochrome_origin(screen)
-            else:
+            elif witness.startswith('header-invalid'):
                 x, y = viewport_origin(screen, edge)
+            else:
+                x, y = monochrome_origin(screen)
             frame = screen.crop((x, y, x + 2 * WIDTH, y + 2 * HEIGHT))
             frame = frame.resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
             verify_picture(frame.tobytes(), boot_model, button, witness=witness, step=step)

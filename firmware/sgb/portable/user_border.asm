@@ -28,7 +28,8 @@ reset_user_border:
     stx border_idle
     stx border_phase_clock
     stz user_border
-    stz user_border_dirty
+    lda #1
+    sta user_border_dirty
     stz classic_border_set
     stz game_border_base
     ldx #USER_BORDER_TILES
@@ -189,9 +190,14 @@ firmware_cue_skipped:
 
 update_user_border:
     lda user_border
-    beq show_game_border_map
+    bne update_selected_border
+    lda border_active
+    bne show_game_border_map
+    bra show_builtin_border
+update_selected_border:
     cmp #PLAIN_BORDER
     beq show_plain_border
+show_builtin_border:
     lda #>USER_BORDER_MAP
     sta BG1SC
     jsr align_user_border
@@ -221,6 +227,10 @@ select_color_theme:
     lda user_border_dirty
     beq border_theme_unchanged
     jsr publish_border_pattern
+    lda user_border
+    bne publish_user_theme
+    jmp publish_default_border_colors
+publish_user_theme:
     jmp publish_user_border_colors
 border_theme_unchanged:
     rts
@@ -243,6 +253,7 @@ show_plain_border:
 plain_border_done:
     rts
 show_game_border_map:
+    stz user_border_dirty
     lda #>BORDER_MAP
     sta BG1SC
     stz BG1VOFS
@@ -293,7 +304,9 @@ border_marks_done:
 ; only replace their own map entries. Selection changes upload one tile.
 publish_border_pattern:
     lda user_border
+    beq border_pattern_index
     dec a
+border_pattern_index:
     .repeat 4
         asl a
     .endrepeat
@@ -326,6 +339,19 @@ border_pattern_selected:
     stx DAS
     stz A1B
     jmp copy_vram
+
+publish_default_border_colors:
+    stz user_border_dirty
+    lda #49                    ; Opaque colors independent of the game palettes.
+    sta CGADD
+    ldx #0
+default_border_color_byte:
+    lda default_border_colors,x
+    sta CGDATA
+    inx
+    cpx #6
+    bne default_border_color_byte
+    rts
 
 publish_user_border_colors:
     stz user_border_dirty
@@ -381,6 +407,12 @@ user_border_palette_ready:
 .segment "RODATA"
 attraction_chord:
     .byte $20,$20,$20,$20,$10 ; L four times, R.
+default_border_colors:
+.if SGB2
+    .word $6739,$4A52,$35AD
+.else
+    .word $6B5A,$56B5,$3DEF
+.endif
 user_border_colors:
     .word 0,$52EA,$3585,$2142
     .word 0,$47BE,$2677,$1D08

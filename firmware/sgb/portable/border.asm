@@ -173,6 +173,10 @@ border_map_ready:
     lda #1
     sta border_active
     stz border_phase
+    lda user_border
+    bne border_map_visible
+    jsr show_game_border_map
+border_map_visible:
     jmp set_mask_display
 
 .segment "RODATA"
