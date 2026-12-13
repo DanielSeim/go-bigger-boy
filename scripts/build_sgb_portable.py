@@ -19,7 +19,7 @@ from build_sgb_vendor_music_fixture import (
     SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES,
     build as build_vendor_fixture)
-from build_sgb_subroutine_fixture import build as build_subroutine_fixture
+from build_sgb_subroutine_fixture import build as build_subroutine_fixture, build_nested
 from build_sgb_phrase_fixture import build as build_phrase_fixture
 from build_sgb_multi_fixture import build as build_multi_fixture
 from build_sgb_polyphonic_fixture import build as build_polyphonic_fixture
@@ -231,6 +231,8 @@ def build(tools, *, firmware_only=False):
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         files['uploaded-music-calls.gb'] = build_subroutine_fixture('thrice')
+        files['uploaded-music-call-replaces-return.gb'] = build_nested()
+        files['uploaded-music-call-recursive-invalid.gb'] = build_nested(recursive=True)
         files['uploaded-music-duet.gb'] = build_phrase_fixture('short-first')
         for mask in (0, 4, 8):
             files[f'uploaded-music-duet-rest-{mask}.gb'] = build_phrase_fixture(first_note_mask=mask)

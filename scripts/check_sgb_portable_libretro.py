@@ -484,7 +484,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise SOU_TRN uploads and score playback')
         selection.add_argument('--uploaded-music', choices=('split-assets', 'stop', 'invalid', 'effects',
                                                           'effects-allocation',
-                                                          'calls', 'duet', 'duet-rest-0',
+                                                          'calls', 'call-replaces-return', 'call-recursive-invalid',
+                                                          'duet', 'duet-rest-0',
                                                           'duet-rest-4', 'duet-rest-8',
                                                           'solo-2', 'solo-3', 'multi',
                                                           'multi-async', 'multi-invalid', 'fade',
@@ -2408,7 +2409,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     active = [index for index, peak in intervals if peak >= 32]
     with (output / 'uploaded-music.pcm').open('wb') as stream:
         samples.tofile(stream)
-    if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
+    if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'call-recursive-invalid',
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'loop-offset-empty-invalid',

@@ -30,6 +30,19 @@ def build(case='once'):
     return build_cartridge(score_payload(case),(1,))
 
 
+def build_nested(*, recursive=False):
+    payload = score_payload('twice')
+    size, address = struct.unpack_from('<HH', payload)
+    bank = bytearray(payload[4:4 + size])
+    bank.extend(bytes(0x58 - len(bank)))
+    # The outer call plays one note before calling the two-note phrase.
+    # Its original repeat count and return address are still distinguishable.
+    bank[0x40:0x48] = bytes((16, 0x7F, 0x98, 0xEF, 0x40 if recursive else 0x50, 0x2B, 2, 0))
+    bank[0x50:0x53] = bytes((0x99, 0x9A, 0))
+    transfer = struct.pack('<HH', len(bank), address) + bank + struct.pack('<HH', 0, 0x0400)
+    return build_cartridge(transfer.ljust(4096, b'\0'), (1,))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--case',choices=tuple(CASES),default='once')

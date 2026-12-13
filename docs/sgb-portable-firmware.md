@@ -2013,10 +2013,10 @@ the trace executable with `--sync-gb-sgb1` or `--sync-gb-sgb2`, plus
 The master volume addresses are `0C` and `1C`. Bound each ramp between
 successive SOUND packet timestamps from the same run.
 
-The portable SPC parser now follows finite `EF` calls and returns to the
-caller after the requested number of executions. Duration and articulation
-stay live across repeats and return. The parser rejects nested calls and
-zero counts, and uses the same bounded reads in validation and playback.
+The portable SPC parser follows finite `EF` calls and returns to the
+stored continuation after the requested number of executions. Duration
+and articulation stay live across repeats and return. The parser rejects
+zero counts and uses the same bounded reads in validation and playback.
 The three established one/two/three-repeat fixtures produced 4/6/8 key-ons
 respectively on both GBB profiles, with the expected repeated notes and
 distinct continuation. Intervals were 85,513–88,564 SPC cycles, inside
@@ -2025,6 +2025,32 @@ produced pitch 2136 for the continuation where the original instrument
 produced 2140. The repeated notes used pitch 1068 and 1132 on both.
 Both bsnes profiles also passed the full three-repeat PCM check using
 `--uploaded-music calls`. [Original reference evidence](sgb-subroutine-fixtures.md).
+
+A call made inside another call replaces the active return address and
+repeat count for that voice. Both privately supplied originals play pitches
+1068, 1132, 1200, 1132 and 1200 on the owned `call-replaces-return` fixture.
+They play the opening note of the outer phrase once, repeat the inner phrase
+twice, and finish without playing the outer caller's continuation. Their
+inter-onset intervals are 86,089–88,446 SPC cycles. The fixture's SHA-256 is
+`94dfa08bd3afc71e524b4ef7ff60ae1b7d1f4d7ca50afb91bfe6d6f1b3792c46`.
+
+The previous portable images reject the fixture before key-on. The new
+images produce the five observed pitches within one DSP pitch unit on
+both profiles. The separate self-call has no finite return. The validation
+budget rejects it before playing its first note. This case tests a safety
+bound in the replacement and has no physical reference claim. Both profiles
+pass the existing solo controls in GBB and the normal, replaced and
+recursive call checks in all-open bsnes v115. The NTSC manifest SHA-256 is
+`5eb8d685636e81421e1b8c49ae1cc6bf1fd0c342a6c211a632edd3f4eab68a81`.
+
+```sh
+suite=build-sgb-portable/call-replaces-return-v1
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-dsp" --call-replacement
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-nested" --uploaded-music call-replaces-return
+```
 
 The bounded two-track path handles the original one-note-per-track,
 first-ending-track witnesses on channels 2 and 3. It validates both

@@ -32,7 +32,8 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--transfe
              ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--resident-music',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))
-MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'calls', 'duet',
+MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'calls',
+         'call-replaces-return', 'call-recursive-invalid', 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',
          'multi', 'multi-async', 'multi-invalid', 'fade', 'tie', 'tie-rest', 'tie-invalid',
          'directory', 'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid',

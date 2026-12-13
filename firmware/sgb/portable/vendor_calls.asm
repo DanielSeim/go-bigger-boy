@@ -1,11 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; A finished subroutine retains duration/articulation for its caller. The
-; bounded interpreter supports one call level. All reads and repetitions use
-; the existing traversal budgets, including the validation pass.
+; Calls retain duration/articulation and replace the voice's stored return
+; record. The existing read and event budgets also bound recursive scores.
 .org $1a40
 vendor_call_enter:
-    mov a, $90
-    bne vendor_bad
     mov a, $49
     mov $91, a
     call vendor_read

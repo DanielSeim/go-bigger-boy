@@ -59,6 +59,16 @@ def verify_solo(events, voice):
         raise ValueError(f'wrong elapsed time between solo notes: {events}')
 
 
+def verify_call_replacement(events):
+    expected = (1068, 1132, 1200, 1132, 1200)
+    if len(events) != len(expected) or any(
+            mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
+            for (_, mask, voices), pitch in zip(events, expected)):
+        raise ValueError(f'wrong single-record subroutine sequence: {events}')
+    if any(not 84000 <= after[0] - before[0] <= 94000 for before, after in zip(events, events[1:])):
+        raise ValueError(f'wrong elapsed time between repeated subroutine notes: {events}')
+
+
 def verify_multi(events, asynchronous=False):
     expected = [(12, {2: 1068, 3: 1132})]
     if asynchronous:
@@ -1329,6 +1339,8 @@ def main():
     parser.add_argument('--firmware', type=Path, help='compare with other portable binaries')
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
+    selection.add_argument('--call-replacement', action='store_true',
+                           help='check a call that replaces the current return record')
     selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
     selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
     selection.add_argument('--poly-tie', action='store_true', help='check independent paired note ties')
@@ -1486,6 +1498,9 @@ def main():
             ('uploaded-music-multi-async.gb', lambda events: verify_multi(events, asynchronous=True)),
             ('uploaded-music-multi-invalid.gb', verify_invalid),
         ]
+    elif args.call_replacement:
+        witnesses = [('uploaded-music-call-replaces-return.gb', verify_call_replacement),
+                     ('uploaded-music-call-recursive-invalid.gb', verify_invalid)]
     elif args.solo:
         witnesses = [(f'uploaded-music-solo-{voice}.gb',
                       lambda events, voice=voice: verify_solo(events, voice)) for voice in (2, 3)]
