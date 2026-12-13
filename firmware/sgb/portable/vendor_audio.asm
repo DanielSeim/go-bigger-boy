@@ -17,6 +17,9 @@ inspect_vendor_list:
     stx vendor_sample_cursor
     stz vendor_asset_flags
     ldx #0
+    stx vendor_descriptor+6
+    stx vendor_descriptor+8
+    stx vendor_descriptor+10
 vendor_inspect_block:
     jsr read_sound_header
     ldy sound_block_length
@@ -51,9 +54,13 @@ advance_vendor_score:
     cmp #$3B01
     bcs ordinary_vendor_block
     sta vendor_score_cursor
-    bra advance_vendor_block
+    jmp advance_vendor_block
 ordinary_vendor_block:
-    jmp ordinary_sound_list
+    sep #$20
+    .a8
+    sec
+    rts
+    .a16
 classify_vendor_asset:
     cmp vendor_sample_cursor
     beq vendor_sample
@@ -62,34 +69,31 @@ vendor_sample:
     clc
     adc sound_block_length
     cmp #$4B01
-    bcs ordinary_sound_list
+    bcs ordinary_vendor_block
     sta vendor_sample_cursor
     lda #1
     bra mark_vendor_asset
 vendor_directory:
     cpy #4
     bne ordinary_sound_list
-    lda vendor_asset_flags
-    bit #2
-    bne ordinary_sound_list
     lda sound_block_target
-    and #$003F
-    bit #3                     ; Low two bits must be zero.
+    bit #3                    ; Low two bits must be zero.
     bne ordinary_sound_list
+    and #$003F
     lsr a
     lsr a
-    sep #$20
-    .a8
-    sta vendor_asset_source
-    rep #$20
-    .a16
+    phy                       ; Keep the block length.
+    tay
+    jsr vendor_index_bit
+    ply
+    bit vendor_descriptor+6
+    bne ordinary_sound_list
+    ora vendor_descriptor+6
+    sta vendor_descriptor+6
     lda #2
     bra mark_vendor_asset
 vendor_instrument:
     cpy #6
-    bne ordinary_sound_list
-    lda vendor_asset_flags
-    bit #4
     bne ordinary_sound_list
     ldy #0
     lda sound_block_target
@@ -103,12 +107,21 @@ vendor_descriptor_index:
     cmp #0
     bra vendor_descriptor_index
 vendor_descriptor_aligned:
-    tya
-    sep #$20
-    .a8
-    sta vendor_asset_instrument
-    rep #$20
-    .a16
+    cpy #16
+    bcc vendor_instrument_low
+    jsr vendor_index_bit
+    bit vendor_descriptor+10
+    bne ordinary_sound_list
+    ora vendor_descriptor+10
+    sta vendor_descriptor+10
+    bra vendor_instrument_marked
+vendor_instrument_low:
+    jsr vendor_index_bit
+    bit vendor_descriptor+8
+    bne ordinary_sound_list
+    ora vendor_descriptor+8
+    sta vendor_descriptor+8
+vendor_instrument_marked:
     lda #4
 mark_vendor_asset:
     sep #$20
@@ -145,6 +158,17 @@ classify_vendor_metadata:
     jmp vendor_instrument
 vendor_directory_allowed:
     jmp vendor_directory
+
+vendor_index_bit:
+    tya
+    and #15
+    asl a
+    tay
+    lda vendor_index_bits,y
+    rts
+vendor_index_bits:
+    .word $0001,$0002,$0004,$0008,$0010,$0020,$0040,$0080
+    .word $0100,$0200,$0400,$0800,$1000,$2000,$4000,$8000
 .a8
 
 qualify_vendor_extents:
@@ -155,7 +179,6 @@ qualify_vendor_extents:
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy #0
-    ldx #0
     bra qualify_vendor_assets
 require_prior_vendor_bank:
     lda audio_version
@@ -166,16 +189,21 @@ require_prior_vendor_bank:
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy vendor_sample_end
-    ldx vendor_asset_mapping
+    lda vendor_asset_flags
+    bne qualify_vendor_assets
+    ldx vendor_source_mask
+    stx vendor_descriptor+6
+    ldx vendor_instrument_mask
+    stx vendor_descriptor+8
+    ldx vendor_instrument_mask+2
+    stx vendor_descriptor+10
 qualify_vendor_assets:
     lda vendor_asset_flags
     beq vendor_extents_ready
     cmp #7
     bne invalid_vendor_list
     ldy vendor_sample_cursor
-    ldx vendor_asset_source
 vendor_extents_ready:
-    stx vendor_descriptor+6
     ldx vendor_new_end
     stx vendor_descriptor
     sty vendor_descriptor+3
@@ -211,7 +239,9 @@ upload_vendor_program:
     txa
     sta APU0
     jsr wait_audio_echo
-    bcc vendor_transfer_failed
+    bcs vendor_program_byte_sent
+    rts
+vendor_program_byte_sent:
     inx
     cpx #vendor_spc_end - vendor_spc
     bne upload_vendor_program
@@ -247,13 +277,13 @@ upload_vendor_descriptor:
     jsr wait_audio_echo
     bcc vendor_transfer_failed
     inx
-    cpx #8
+    cpx #12
     bne upload_vendor_descriptor
     stz APU1
     stz APU2
     lda #4
     sta APU3
-    lda #9
+    lda #13
     sta APU0
     jsr wait_audio_echo
     bcc vendor_transfer_failed
@@ -262,7 +292,11 @@ upload_vendor_descriptor:
     ldx vendor_descriptor+3
     stx vendor_sample_end
     ldx vendor_descriptor+6
-    stx vendor_asset_mapping
+    stx vendor_source_mask
+    ldx vendor_descriptor+8
+    stx vendor_instrument_mask
+    ldx vendor_descriptor+10
+    stx vendor_instrument_mask+2
     sec
     rts
 start_vendor_block:

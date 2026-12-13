@@ -95,9 +95,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         effects = ROOT / 'firmware/sgb/portable'
         source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
-                         'vendor_instrument:\n    mov a, $54\n    beq vendor_builtin_instrument\n'
-                         '    mov a, $0517\n    cmp a, $49\n    beq vendor_use_uploaded\n'
-                         'vendor_builtin_instrument:\n    mov a, $49\n')
+                         'vendor_instrument:\n    mov a, $49\n'
+                         '    call vendor_instrument_available\n    bcs vendor_use_uploaded\n'
+                         '    mov a, $49\n')
         source = replace(source, 'vendor_instrument_ok:\n', 'vendor_use_uploaded:\n'
                          '    mov a, $49\nvendor_instrument_ok:\n')
         assets_start = source.index('    mov a, $4c3c\n')
@@ -106,8 +106,11 @@ def build_payload(*, selection_wait=False, portable=False):
         directory_start = source.index('    .byte $cd, $00\nvendor_asset_directory:\n')
         directory_end = source.index('; Authored pitch curve', directory_start)
         source = (source[:directory_start] + '    jmp vendor_copy_asset_directory\n'
-                  'vendor_assets_done:\n    ret\n' + (effects / 'vendor_assets.asm').read_text() + '\n'
-                  + source[directory_end:])
+                  'vendor_assets_done:\n    ret\n' + source[directory_end:])
+        # Leave space for the restart-time catalog validation before the score pool.
+        source = replace(source, '.org $1000\n', '.org $1000\n' +
+                         (effects / 'vendor_assets.asm').read_text() + '\n')
+        source = replace(source, '.org $1200\n', '.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text().split('.org $0900\n', 1)[1]
         for channel in ('a', 'b'):

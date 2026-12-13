@@ -545,12 +545,13 @@ instruction bound. The two positive song requests arrived at GB frames
 
 The portable loader also accepts a cartridge-defined instrument at
 `$4C30 + 6 × instrument` (0–31) bound to a separate directory slot at
-`$4B00 + 4 × source` (2–15). Each asset update admits one complete
-descriptor and one matching directory entry with contiguous BRR data
-starting at `$3B00`. The two indices remain distinct through IPL and
-restart. The SPC checks tuning, validates the referenced BRR blocks
-against the uploaded extent and writes the directory outside the
-resident source slots. An unmatched source ID rejects before key-on.
+`$4B00 + 4 × source` (2–15). An asset update supplies complete, distinct
+descriptors and directory entries with contiguous BRR data starting at
+`$3B00`. The SNES host sends the directory and instrument coverage masks
+through IPL. The SPC validates every uploaded BRR chain and checks each
+descriptor's tuning and directory reference before publishing readiness.
+An unmatched source ID or looping pointer between BRR headers rejects
+before key-on.
 
 An authored score uses instrument 7 with sample source 4, envelope
 `8F 6F 40`, and tuning `0600`. Both original programs produce pitches
@@ -558,13 +559,20 @@ An authored score uses instrument 7 with sample source 4, envelope
 pitches and the exact source/envelope registers in GBB. The previous
 portable firmware played neither valid case. Both malformed controls
 remain silent, including after the startup chime in bsnes v115.
-Uploading and playing multiple sample bindings from one score is a
-separate capability.
+A two-voice witness also binds instrument 29 to source 14 with envelope
+`8E AF 60` and tuning `0200`. It swaps the two instruments between the
+voices after the first event. Both originals and both portable profiles
+produce the same paired pitches, 1602/534, 566/1698 and 600/1800, with
+the corresponding SRCN and envelope values. The previous single-binding
+firmware stays quiet. GBB needed absolute `BIT` to validate the host's
+catalog masks. Its instruction contract checks both accumulator widths,
+all affected flags and the 32/40 master clocks spent on slow-ROM and WRAM
+accesses. [W65C816 data sheet](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/programming/65816_gs/WDC%20W65C816S%20-%20July%202007.pdf#page=33).
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/asset-redirect-qualified \
-  build-sgb-portable/asset-redirect-dsp --asset-redirect
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/asset-pair-dev \
+  build-sgb-portable/asset-pair-dsp --asset-redirect
 ```
 
 The portable loader accepts uploaded song IDs 1–15. The SPC reads the

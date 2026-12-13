@@ -86,12 +86,15 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
-def verify_asset_redirect(events, trace):
-    observed = [voices.get(2, 0) for _, mask, voices in events if mask == 4]
-    reference = (1602, 1698, 1800)
-    if len(events) != len(reference) or len(observed) != len(reference) or any(
-            abs(actual - target) > 2 for actual, target in zip(observed, reference)):
-        raise ValueError(f'wrong pitches for redirected sample: {events}')
+def verify_asset_redirect(events, trace, *, paired=False):
+    reference = [{2: pitch} for pitch in (1602, 1698, 1800)]
+    source_4, source_14 = [4, 0x8F, 0x6F, 0x40], [14, 0x8E, 0xAF, 0x60]
+    expected_setups = [[source_4]] * len(reference)
+    if paired:
+        reference = [{2: 1602, 3: 534}, {2: 566, 3: 1698}, {2: 600, 3: 1800}]
+        expected_setups = [[source_4, source_14], [source_14, source_4], [source_14, source_4]]
+    if [voices for _, _, voices in events] != reference:
+        raise ValueError(f'wrong pitches for uploaded samples: {events}')
     registers, setups = {}, []
     with trace.open() as stream:
         for row in csv.DictReader(stream):
@@ -100,9 +103,10 @@ def verify_asset_redirect(events, trace):
             address, value = int(row['address']), int(row['value'])
             registers[address] = value
             if address == 0x4C and value & 4:
-                setups.append([registers.get(register) for register in range(0x24, 0x28)])
-    if setups != [[4, 0x8F, 0x6F, 0x40]] * len(reference):
-        raise ValueError(f'wrong SRCN or envelope for redirected sample: {setups}')
+                setups.append([[registers.get(base + field) for field in range(4)]
+                               for base in ((0x24, 0x34) if paired else (0x24,))])
+    if setups != expected_setups:
+        raise ValueError(f'wrong SRCN or envelope for uploaded samples: {setups}')
     return {'voice_setups': setups}
 
 
@@ -392,7 +396,8 @@ def main():
     firmware = args.firmware or args.suite
     if args.asset_redirect:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('asset-redirect', 'asset-redirect-invalid')]
+                     for case in ('asset-redirect', 'asset-redirect-invalid', 'asset-pair',
+                                  'asset-pair-invalid')]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]
@@ -487,8 +492,9 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
-                elif args.asset_redirect and cartridge == 'uploaded-music-asset-redirect.gb':
-                    report[name].update(verify_asset_redirect(events, output))
+                elif args.asset_redirect and not cartridge.endswith('-invalid.gb'):
+                    report[name].update(verify_asset_redirect(
+                        events, output, paired=cartridge.endswith('-pair.gb')))
                 else:
                     verify(events)
             except ValueError as error:
