@@ -15,7 +15,8 @@ from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--attribute-files',), ('--borders',), ('--multiplayer',),
-             ('--menu',), ('--menu-port2',), ('--palette-editor',), ('--palette-still',), ('--mouse',),
+             ('--menu',), ('--menu-port2',), ('--palette-editor',), ('--palette-code',),
+             ('--palette-still',), ('--mouse',),
              ('--paint',), ('--paint-wram',), ('--lcd-lifecycle',), ('--attraction',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))

@@ -3,6 +3,8 @@
 .segment "CODE"
 
 reset_palette_editor:
+    stz palette_code_open
+    stz palette_code_dirty
     stz palette_editor
     stz editor_dirty
     stz editor_cursor_dirty
@@ -35,6 +37,8 @@ palette_editor_enabled:
 
 close_palette_editor:
     stz palette_editor
+    stz palette_code_open
+    stz palette_code_dirty
     stz editor_cursor_dirty
     stz editor_still
     lda #1
@@ -43,8 +47,18 @@ close_palette_editor:
     rts
 
 read_palette_editor:
+    lda palette_code_open
+    beq palette_editor_controls
+    jmp read_palette_code
+palette_editor_controls:
     lda menu_pad_edges+1
     bmi close_palette_editor    ; B returns to settings.
+    lda menu_pad_edges
+    and #$20                    ; L+R still closes the entire settings panel.
+    beq check_editor_still
+    jmp open_palette_code
+check_editor_still:
+    lda menu_pad_edges+1
     bit #$10
     beq check_editor_undo
     jmp toggle_editor_still     ; Start previews a still picture.
@@ -176,13 +190,22 @@ draw_palette_editor:
     bne show_editor_map
     jmp publish_menu_map
 show_editor_map:
+    lda palette_code_open
+    beq show_rgb_editor_map
+    ldx #palette_code_tilemap
+    jmp publish_panel_map
+show_rgb_editor_map:
     inc editor_cursor_dirty
     ldx #editor_tilemap
     jmp publish_panel_map
 
 draw_editor_selection:
+    lda palette_code_open
+    bne editor_selection_done
     lda editor_cursor_dirty
     bne draw_editor_cursors
+    rts
+editor_selection_done:
     rts
 draw_editor_cursors:
     stz editor_cursor_dirty
@@ -270,7 +293,7 @@ editor_tilemap:
     .word $3C17,$3C01,$3C18,$3C01,$3C19,$3C01,$3C1A
     .res 7 * 2, $00
     .res 7 * 2, 0
-    menu_label_row ""
+    menu_label_row "L PALETTE CODE"
     menu_label_row "SELECT UNDO"
     menu_label_row "RED A+ X-"
     menu_label_row "GREEN"

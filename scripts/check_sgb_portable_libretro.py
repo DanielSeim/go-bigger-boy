@@ -412,6 +412,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='let player two use settings during play')
         selection.add_argument('--palette-editor', action='store_const', const='palette-editor',
                                dest='witness', help='exercise custom RGB555 editing')
+        selection.add_argument('--palette-code', action='store_const', const='palette-code',
+                               dest='witness', help='export, cancel and apply a custom palette code')
         selection.add_argument('--attraction', action='store_const', const='attraction',
                                dest='witness', help='exercise built-in borders and ATRC_EN')
         selection.add_argument('--attraction-idle', action='store_const', const='attraction-idle',
@@ -790,6 +792,71 @@ def exercise_palette_editor(harness, output, boot_model):
     action('restore-edited-colors', 'x')
     harness.core.retro_reset()
     capture('reset', effective=gray)
+    return results
+
+
+def exercise_palette_code(harness, output, boot_model):
+    results = []
+    glyphs = {
+        '0': (56, 68, 76, 84, 100, 68, 56), '1': (16, 48, 16, 16, 16, 16, 56),
+        '2': (56, 68, 4, 8, 16, 32, 124), '3': (120, 4, 4, 56, 4, 4, 120),
+        '4': (8, 24, 40, 72, 124, 8, 8), '5': (124, 64, 64, 120, 4, 4, 120),
+        '6': (56, 64, 64, 120, 68, 68, 56), '7': (124, 4, 8, 16, 32, 32, 32),
+        '8': (56, 68, 68, 56, 68, 68, 56), '9': (56, 68, 68, 60, 4, 4, 56),
+        'A': (56, 68, 68, 124, 68, 68, 68), 'B': (120, 68, 68, 120, 68, 68, 120),
+        'C': (56, 68, 64, 64, 64, 68, 56), 'D': (120, 68, 68, 68, 68, 68, 120),
+        'E': (124, 64, 64, 120, 64, 64, 124), 'F': (124, 64, 64, 120, 64, 64, 64),
+        '-': (0, 0, 0, 124, 0, 0, 0),
+    }
+
+    def capture(name, keys=(), *, code=None, cursor=0, colors=None, frames=12):
+        def verify(rgb):
+            def at(x, y):
+                offset = (y * WIDTH + x) * 3
+                return rgb[offset:offset+3]
+            if code is not None:
+                for column, digit in enumerate(code):
+                    rows = tuple(sum(1 << (7 - x) for x in range(8)
+                                     if at(56 + 8 * column + x, y) == RGB['w'])
+                                 for y in range(97, 104))
+                    if rows != glyphs[digit]:
+                        raise ValueError(f'{name}: wrong glyph at column {column}: {rows}')
+                for digit in range(16):
+                    x = 56 + 8 * (digit + digit // 4)
+                    if (at(x + 2, 108) == RGB['w']) != (digit == cursor):
+                        raise ValueError(f'{name}: wrong code cursor at digit {digit}')
+            if colors is not None:
+                observed = [at(90 + 16 * index, 84) for index in range(4)]
+                if observed != colors:
+                    raise ValueError(f'{name}: wrong preview swatches: {observed}')
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+        results.append(name)
+
+    original = '7FFF-56B5-294A-0842'
+    swatches = [bytes([v]) * 3 for v in (255, 173, 66, 5)]
+    changed = [bytes((255, 255, 222)), *swatches[1:-1], bytes((10, 5, 5))]
+
+    def action(name, *keys, **expected):
+        capture(name, keys, **expected)
+        capture(f'{name}-released', **expected)
+
+    capture('cold', frames=150)
+    action('settings', 'l', 'r')
+    action('editor', 'y', colors=swatches)
+    action('export', 'l', code=original)
+    action('wrap-first-digit', 'up', code='0FFF-56B5-294A-0842')
+    action('cancel', 'b', colors=swatches)
+    action('reopen', 'l', code=original)
+    action('edit-first-digit', 'down', code='6FFF-56B5-294A-0842')
+    action('select-last-digit', 'left', code='6FFF-56B5-294A-0842', cursor=15)
+    action('edit-last-digit', 'up', code='6FFF-56B5-294A-0843', cursor=15)
+    action('apply', 'a', colors=changed)
+    action('export-accepted', 'l', code='6FFF-56B5-294A-0843')
+    harness.core.retro_reset()
+    capture('reset', frames=150)
+    action('reset-settings', 'l', 'r')
+    action('reset-editor', 'y', colors=swatches)
+    action('reset-code', 'l', code=original)
     return results
 
 
@@ -1269,7 +1336,7 @@ def main():
     firmware = suite / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'menu': 'viewport', 'menu-port2': 'multiplayer',
-                   'palette-editor': 'viewport', 'replay': 'audio',
+                   'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-wram': 'wram', 'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
@@ -1325,6 +1392,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_editor(harness, output, boot_model)
+            elif args.witness == 'palette-code':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_palette_code(harness, output, boot_model)
             elif args.witness == 'palette-still':
                 multiplayer_steps = []
                 audio_results = {}

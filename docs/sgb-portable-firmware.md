@@ -1308,6 +1308,26 @@ models while editing, restoring the game palette, restoring the edited
 palette and resetting. The prior menu and RAM command witnesses still pass.
 Use `editor-first` as the build directory for this milestone.
 
+Press L from the RGB editor to record or enter a portable palette code.
+The panel displays four RGB555 words in shade order, for example
+`7FFF-56B5-294A-0842`. Left and Right select one of sixteen digits.
+Up and Down change its value. A applies all four colors and returns
+to the editor. B discards pending edits. The first digit of each word
+ranges from 0 to 7, so the complete 15-bit color range round-trips.
+The format is specific to this replacement. Importing the original
+firmware's twelve-digit decimal passwords remains open.
+
+The checker verifies every code glyph and cursor cell, wraps the high
+digit, cancels an edit, applies changes to the first and fourth colors,
+and reads the new code back from the panel. It resets the firmware and
+verifies the default code again. It runs on both boards in bsnes.
+
+```sh
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/palette-code-qualified sgb2 build-sgb-portable/palette-code-test \
+  --palette-code
+```
+
 ## User borders and attraction mode
 
 The Border settings row keeps A as the visible/hidden toggle. Right and

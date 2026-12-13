@@ -88,6 +88,15 @@ legacy_capture_active = $037E
 editor_undo_index = $037F
 editor_undo_color = $0380       ; Word
 editor_still = $0382
+palette_code_open = $03CF       ; Temporary import panel state
+palette_code_digit = $03D0
+palette_code_words = $03D1      ; Four little-endian RGB555 words
+palette_code_dirty = $03D9
+palette_code_render = $03DA
+palette_code_cursor_byte = $03DB ; Word
+palette_code_mask = $03DD
+palette_code_shift = $03DE
+palette_code_value = $03DF
 mouse_buttons = $0383
 mouse_edges = $0384
 mouse_motion = $0385           ; Menu direction bits, in JOY1 high-byte order
@@ -437,6 +446,7 @@ palette_ready:
     jsr draw_palette_editor
     bra controller
 editor_ready:
+    jsr draw_palette_code
     jsr draw_editor_selection
     lda menu_dirty
     beq menu_ready
@@ -665,6 +675,7 @@ interrupt:
 .include "audio.asm"
 .include "menu.asm"
 .include "palette_editor.asm"
+.include "palette_code.asm"
 .include "paint.asm"
 .include "user_border.asm"
 .include "wram_commands.asm"
