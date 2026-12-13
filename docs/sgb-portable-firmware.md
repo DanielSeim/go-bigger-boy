@@ -3905,6 +3905,47 @@ reports are `toshinden-first-control-divergence.csv`,
 The protocol observations do not require preserving executable ROM or
 WRAM contents from the original.
 
+A control run of the authored `viewport.gb` with the original SGB2
+program reaches those same three addresses from field 385 and makes the
+same `$7E:C001` writes starting at field 419. The viewport fixture has
+no RAM upload commands. The calls are part of the original program's
+ordinary display service. Their appearance in the first title trace
+cannot identify a Toshinden-specific dependency. The control recorded
+read and execution metadata in `low-wram-caller-observations.csv`.
+
+The previous post-Start sample also depended on when the input reached
+the Game Boy. In Mesen 2.1.1, both programs share the same open SGB2
+bootstrap, start with zero-filled RAM and deliver Start and A through
+the Game Boy's JOYP register. The original holds the Game Boy in
+bootstrap code past field 320. The replacement reaches the cartridge's
+initialization at field 120 and produces fourteen new
+audio-register writes before field 420. The original produces those
+fourteen writes during fields 681–716. Later Start and A edges reach the
+replacement and it issues hundreds of new audio writes at fields
+1001–1200. The sample log is `toshinden-guest-io-observation.csv`.
+
+An input comparison anchored to the guest's first LCDC write of `93`
+reaches that event at fields 869 and 800 on the original boards and at
+479 and 489 on the replacement boards, respectively. All four runs
+observe between 48 and 54 JOYP reads with Start pressed after the
+scripted eight-field press. Each returns to the same repeated guest
+polling range, with no new audio-register writes in the anchored input
+window. The trace is `toshinden-guest-phase-observation.csv`. The chosen
+LCDC event is a reproducible alignment point for this cartridge.
+
+In stock bsnes v115, the same cartridge and portable SGB2 image also
+produce changing viewport pixels and nonzero PCM at additional input
+offsets. An initial 320-field settle gives a subsequent peak of 4,251.
+A 620-field settle gives a later peak of 6,973. With a 420-field settle
+and sixteen repetitions of Start, release, A, release, each lasting
+fourteen fields, the replacement shows nineteen distinct viewport
+hashes and reaches a peak of 8,120 after the initial settle. The
+original also changes the viewport and emits nonzero PCM in the pulse
+sequence. These tests establish that the earlier held-image interval
+does not persist across inputs. They leave the title's visual, gameplay
+and waveform agreement unquantified. Only viewport hashes, color counts
+and PCM peaks are retained in `toshinden-viewport-input-offsets.json`.
+
 The North American Space Invaders cartridge with SHA-256
 `1d272eb5ea816c24a6dc8a6c09e3068f1948a636bd9a7e4b7f9cb23aab609d79`
 exercised the extra entry points. The previous firmware reached an absent
