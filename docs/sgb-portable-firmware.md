@@ -1061,8 +1061,7 @@ between slices. A second screen can fill the capture buffer during the
 install. Its transfer waits for the driver handshake. A `SOUND` request
 can also wait for that handshake. The ordinary executable path still
 uses the original synchronous IPL transport. The host still has one
-completed screen buffer and has yet to be qualified at the documented
-six-frame transfer boundary. [SOU_TRN timing](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
+completed screen buffer. [SOU_TRN timing](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
 
 `score-rapid-bank` sends the same three blocks as `score-upper-bank`,
 12 guest frames apart. The older upper-score programs stay silent in GBB
@@ -1087,6 +1086,24 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 The NTSC manifest SHA-256 is
 `f384cb78b6d884deeb352262612116b72654d4a667ac26ff4f296103695e5791`.
+
+`score-six-frame-bank` brings the gaps down to six completed guest frame
+waits. The Game Boy restarts its LCD between transfer screens. On this
+exact cartridge, traces of both original programs show voice 2 pitches
+1068, 1132 and 1200. GBB's replacement trace shows 1068, 1132 and 1199 on
+both models, the same curve as the slower witness. Both bsnes models also
+play the six-frame cartridge and stay silent for its truncated control.
+GBB passes 12/12 score-range assertions after adding the two fixtures.
+This exercises the original first-install
+case with one following list queued for upload. It leaves sustained
+six-frame transfers of large sample banks and exact command-to-audio
+latency open.
+
+| File in `cooperative-spc-six-frame-v1` | SHA-256 |
+| --- | --- |
+| `manifest.json` | `ae2cdcbac49598e63857f7880e3131e32949e12bdb1d547fc8b17c99273ebb47` |
+| `uploaded-music-score-six-frame-bank.gb` | `c7ebffed37da7d6373d06c830912aa8cc796946f5a490c5621c4c25a602cc319` |
+| `uploaded-music-score-six-frame-bank-invalid.gb` | `e4ba3a9f280b1222ab3e03e065c0ad87e7cbbc8effe8191d81b5a11a37dfa79f` |
 
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths

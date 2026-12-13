@@ -72,7 +72,8 @@ ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
-                     'score-rapid-bank', 'score-rapid-bank-invalid')
+                     'score-rapid-bank', 'score-rapid-bank-invalid',
+                     'score-six-frame-bank', 'score-six-frame-bank-invalid')
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -109,7 +110,7 @@ def build(case='complete', fault=None):
             score = score[:-1]  # The final terminator is outside the supplied extent.
         chunks = tuple(payload(((0x2B00 + offset, bytes(score[offset:offset + 0xFF8])),))
                        for offset in range(0, len(score), 0xFF8))
-        gap = 12 if case.startswith('score-rapid-bank') else 30
+        gap = {'upper': 30, 'rapid': 12, 'six': 6}[case.split('-')[1]]
         uploads = tuple((gap, bytes((0x49,)), index) for index in range(1, len(chunks)))
         return build_cartridge(chunks, uploads + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ASSET_RELOCATION_CASES:
