@@ -8,6 +8,8 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "firmware/spc700/ipl.asm"
 HEADER = ROOT / "firmware/spc700/ipl_image.hpp"
+IPL_ENTRY = 0xffc0
+RESET_VECTOR_OFFSET = 62
 
 
 def assemble(source):
@@ -62,9 +64,10 @@ def assemble(source):
         if not -128 <= distance <= 127:
             raise ValueError(f"branch out of range: {target}")
         code[offset] = distance & 255
-    if len(code) > 64:
-        raise ValueError(f"IPL exceeds 64 bytes: {len(code)}")
-    code.extend(bytes(64 - len(code))) # Unreachable NOP padding.
+    if len(code) > RESET_VECTOR_OFFSET:
+        raise ValueError(f"IPL code overlaps the reset vector: {len(code)} bytes")
+    code.extend(bytes(RESET_VECTOR_OFFSET - len(code)))  # Unreachable NOP padding.
+    code.extend(IPL_ENTRY.to_bytes(2, "little"))
     return bytes(code)
 
 

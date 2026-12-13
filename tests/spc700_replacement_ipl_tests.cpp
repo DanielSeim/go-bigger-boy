@@ -120,6 +120,7 @@ std::vector<std::uint64_t> exercise(const gameboy::SnesApuBus::IplRom& image, bo
 int main(int argc,char** argv) {
     try {
         const auto image=gameboy::firmware::spc700_ipl_image;
+        require(image[62]==0xc0 && image[63]==0xff,"IPL reset vector points to the loader");
         const auto expected=exercise(image,false);
         require(exercise(image,true)==expected,"restoration preserves entire upload timeline");
         if(argc==2) {

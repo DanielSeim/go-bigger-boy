@@ -48,10 +48,10 @@ ares, bsnes and Mesen setups, compatibility boundaries and test evidence.
 
 `spc700/ipl.asm` implements the original GBB 64-byte port-protocol loader.
 `spc700/ipl_image.hpp` is bundled by the SGB firmware host. Desktop firmware
-playback no longer requires `spc700.rom`; an existing file remains an explicit,
-validated 64-byte override. The selected SGB1/SGB2 SNES program ROM remains
-required. The source and generated image contain no reference dump or SGB
-audio driver. Normal builds need no assembler or Python.
+playback uses the bundled IPL by default and accepts a validated 64-byte
+`spc700.rom` override. Select a raw SGB1 or SGB2 SNES program ROM from the
+portable export above or supply your own. The IPL source and generated image
+contain only the loader. Normal builds need no assembler or Python.
 
 ```sh
 python3 scripts/build_spc700_ipl.py --check
@@ -85,8 +85,8 @@ same bootstrap: SGB's original introduction is SNES-side, not a DMG animation.
 Instant startup remains the default. Experimental desktop firmware playback
 uses the bundled image when no GB-side override is present; supplying
 `sgb.boot.rom` / `sgb2.boot.rom` still explicitly overrides it. Invalid overrides
-are rejected. Private SNES program ROMs are still required; the SPC700 IPL
-is bundled with an optional external override.
+are rejected. Supply the portable SNES program or your own program image.
+The SPC700 IPL is bundled and accepts an optional external override.
 
 ```sh
 python3 scripts/build_dmg_boot_rom.py --model sgb --check

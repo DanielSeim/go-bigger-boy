@@ -84,8 +84,9 @@ Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
 `.sfc` and `viewport.gb`. bsnes selects SGB1 or SGB2 using the program metadata
 and uses its embedded model-specific GB boot routine. Cores that accept
 separate inputs can use the raw program and boot images. IPL selection depends
-on the emulator. This milestone exercises the GB and SNES program startup
-paths and exports the already validated IPL for a later audio milestone.
+on the emulator. A [source build of bsnes with the open boot images](#bsnes-with-all-three-replacement-images)
+can exercise the entire start-up path without relying on the core's embedded
+GB bootstrap or IPL.
 
 In **Mesen 2.1.1**, select Super Game Boy as the Game Boy model and choose
 the desired board. Place the program in its `Firmware` directory as
@@ -94,6 +95,13 @@ Place the corresponding `.boot.rom` beside it as `sgb_boot.bin` or
 `sgb2_boot.bin`. Load the Game Boy cartridge. The
 [Mesen checker](#mesen-211-viewport-and-input) runs this setup with isolated
 settings and verifies both firmware inputs.
+
+For **GBB desktop**, pass the firmware export directory with `--sgb-firmware`
+and select `--sgb-model sgb` or `--sgb-model sgb2`. GBB will load the raw
+program and the exported `spc700.rom`. Its bundled GB bootstrap is identical
+to the export. An explicit SGB1 GB bootstrap override uses the filename
+`sgb.boot.rom`. GBB's desktop view uses its Game Boy renderer, while ares,
+bsnes and Mesen show the firmware's SNES graphics and settings menus.
 
 The default image declares NTSC. Build with `--region pal` to produce the
 same board programs with PAL metadata and checksums for an emulator that
@@ -145,6 +153,52 @@ the same as in the failing run.
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/pal-row-resample sgb2 build-sgb-portable/pal-wram --wram
 ```
+
+## bsnes with all three replacement images
+
+Upstream bsnes reads the initial SPC700 PC from bytes 62–63 of its IPL image.
+GBB's bounded APU starts at `$FFC0` directly. Earlier portable exports
+contained zero padding in the two vector bytes. In upstream bsnes the old
+image played effects from cold boot but lost audio after `retro_reset()` on
+both boards. Keeping the same program and cartridge inputs, pointing the
+vector to `$FFC0` restored audio. The loader's instructions and GBB port
+timings match the previous build. [bsnes SPC startup](https://github.com/bsnes-emu/bsnes/blob/11fa5e7608b6cc887d900541feef38a5947a8c6f/bsnes/sfc/smp/smp.cpp).
+
+This procedure builds a disposable upstream Libretro core. The preparation
+script verifies the firmware manifest and substitutes the independently
+authored GB bootstrap arrays and IPL array. The checker supplies the open
+SNES program as cartridge content. No original program, guest boot image or
+IPL is needed as an input to the resulting core.
+
+```sh
+suite="$PWD/build-sgb-portable/independent-boot"
+python3 scripts/build_sgb_portable.py "$suite"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+revision=11fa5e7608b6cc887d900541feef38a5947a8c6f
+curl -fsSL "https://codeload.github.com/bsnes-emu/bsnes/tar.gz/$revision" \
+  | tar -xz -C "$scratch" --strip-components=1
+python3 scripts/prepare_sgb_portable_bsnes.py "$scratch" "$suite"
+make -C "$scratch/bsnes" -j3 target=libretro binary=library
+core="$scratch/bsnes/out/bsnes_libretro.so"
+for model in sgb1 sgb2; do
+  python3 scripts/check_sgb_portable_libretro.py \
+    "$core" "$suite" "$model" "$scratch/$model-viewport"
+  for case in audio sound-transfers; do
+    python3 scripts/check_sgb_portable_libretro.py \
+      "$core" "$suite" "$model" "$scratch/$model-$case" "--$case"
+  done
+done
+```
+
+Using GNU C++ 15.2, both boards passed the full cold viewport, all eight
+press/release pairs, reset, resident effects and score, and the two
+successive guest sound uploads with an invalid upload between them. The
+post-reset PCM peaks were 1,048 for the resident effect and 659 for the
+resident score on both boards. The previous all-open build measured a
+peak of 1 after reset in both checks. A stock build of the same upstream
+revision passed the SGB1 effect check. The three open boot image hashes
+come from the builder and are recorded alongside the core's reports.
 
 ## Implementation and external validation
 

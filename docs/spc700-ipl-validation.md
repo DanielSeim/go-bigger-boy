@@ -12,7 +12,8 @@ Game Boy bootstrap overrides remain optional as well.
 `ipl_image.hpp` use the repository's GPL-3.0-or-later license. The small strict
 assembler in `scripts/build_spc700_ipl.py` encodes the source's SPC700 instruction
 subset and resolves relative branches. It reads no reference image, needs only
-Python, rejects oversized images and pads unused bytes with NOPs. Normal C++
+Python, rejects code that would overlap the reset vector and pads unused code
+space with NOPs. The final two bytes store the little-endian entry `$FFC0`. Normal C++
 builds consume the checked-in header without Python or an external assembler.
 The header records normalized source and image SHA-256 hashes.
 
@@ -29,7 +30,7 @@ observations of the private original for port timing and behavior. No private
 image is decoded or read by the assembler, and no reference image, uploaded
 SGB driver, audio capture or game data is distributed.
 
-The supported entry contract is GBB's SPC reset at PC=FFC0 with PSW.P=0.
+The entry contract is SPC reset at PC=`$FFC0` with PSW.P=0.
 The loader clears RAM 01..EF, establishes SP=EF, leaves I/O untouched until
 the ready writes, and uses 00/01 as the transfer pointer. Entry into the uploaded
 program has A=X=Y=0 and SP=EF. It does not disable the IPL overlay; uploaded
@@ -98,7 +99,11 @@ Whole-host reset retains the configured image. Existing host/APU save formats
 are unchanged; snapshots retain actual IPL bytes and the host identity includes
 the configured image. States made with a different external IPL require that
 same override to load; changing to the bundle does not bypass image identity.
+This also applies to snapshots made with the earlier bundled IPL. They use the
+zero-vector image as their identity. A matching older `spc700.rom` override
+preserves the original snapshot identity in GBB.
 
-SGB1/SGB2 SNES program ROM replacements remain unimplemented. The default HLE
-backend and ordinary GB startup selection remain separate from experimental
-desktop firmware playback. Android/web do not gain a firmware playback backend.
+The standalone [SGB1 and SGB2 program images](sgb-portable-firmware.md) can be
+used alongside this IPL. The default HLE backend and ordinary GB startup
+selection remain separate from experimental desktop firmware playback.
+Android and web still use the frontend's existing SGB support.

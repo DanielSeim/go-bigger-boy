@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Original GBB port-protocol loader. Entry is $FFC0; 64-byte overlay.
 ; No reference image is used to assemble this source.
+; The assembler places the reset vector at the end of the image.
 ; Clear $EF..$01, leaving $00 and I/O untouched. Stack is $01EF.
 ; GBB resets PSW.P to zero before entering the image.
     mov a, #$00
