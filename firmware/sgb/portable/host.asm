@@ -147,6 +147,7 @@ credits_active = $03E5
 credits_ticks = $03E6        ; Word. VBlanks since opening the credits.
 credits_map_pending = $03E8
 classic_border_set = $03E9
+viewport_recover = $03EA       ; Try to recover early rows after publishing a frame.
 USER_BORDER_THEMES = 8
 PLAIN_BORDER = USER_BORDER_THEMES + 1
 menu_secondary_edges = $03AE  ; Word. Newly pressed SNES port-2 buttons.
@@ -199,7 +200,7 @@ old_status   = $00
 new_status   = $01
 next_row     = $02
 pending_packets = $03
-frame_ready  = $04
+frame_ready  = $04             ; 0 collecting, 1 complete, 2 first half published
 in_vblank    = $05
 pad          = $06
 tile_base    = $07             ; BG12NBA value of the next tile set
@@ -312,6 +313,7 @@ reset:
     stz nmi_target+2
     jsr reset_controllers
     stz frame_ready
+    stz viewport_recover
     stz in_vblank
     stz mask_mode
     stz pending_packets
@@ -553,8 +555,9 @@ viewport_commit:
     eor #SECOND_BASE
     sta tile_base
     stz frame_ready
-    ; VRAM DMA can span several Game Boy rows. Reacquire row zero.
+    ; Reacquire row zero or recover it from the ring after controller I/O.
     jsr restart_capture
+    inc viewport_recover
 controller:
     jsr wait_pad_read
     bcc continue_poll
@@ -576,6 +579,16 @@ check_attribute_pending:
     stz attribute_pending
     jsr receive_attributes      ; Run long map updates after this frame's pad read.
 continue_poll:
+    lda viewport_recover
+    beq viewport_poll_done
+    stz viewport_recover
+    ldx transfer_dest
+    bne viewport_poll_done
+    lda mask_mode
+    ora editor_still
+    bne viewport_poll_done
+    jsr recover_viewport_rows
+viewport_poll_done:
     jmp poll
 
 ; Watch the ICD write buffer. A change to the following row releases the
@@ -687,6 +700,37 @@ row_advance:
     stz next_row
 row_return:
     rts
+
+; A VRAM upload can end before the ring has overwritten this frame's
+; first row. Recover at most three consecutive rows from that same frame.
+; A fourth row would already be writing over the first unread bank.
+recover_viewport_rows:
+    stz next_row
+recover_viewport_next:
+    lda LCD_ROW
+    and #$FB
+    sta new_status
+    lsr a
+    lsr a
+    lsr a
+    sec
+    sbc next_row
+    beq row_advance
+    cmp #4
+    bcs restart_capture
+    sta old_status
+    lda new_status
+    sec
+    sbc old_status
+    and #3
+    sta old_status
+    lda next_row
+    pha
+    jsr row_capture
+    pla
+    cmp next_row
+    bne recover_viewport_next
+    jmp restart_capture
 
 restart_capture:
     stz frame_ready

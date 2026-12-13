@@ -219,6 +219,21 @@ use the shorter transfer and reserve time for its serial read. The fixture
 passes on both profiles in NTSC and PAL. With ordinary gamepad input the
 same 64-update floor still passes, at 66 and 67 updates for SGB1 and SGB2.
 
+After publishing a frame and servicing the controller, the firmware can
+recover early rows from the four-bank ICD ring. It derives the bank for
+each missing row from the current write row and bank. It can recover at
+most three completed rows before the write head catches up to the oldest
+one, and abandons the attempt if the status changes during DMA setup.
+Screen transfers still require a fresh capture. The all-row witness
+increases from 66 to 70 complete updates on both boards in NTSC bsnes.
+The retail rate remains 179 and 178. The firmware uses the existing
+staging area and keeps the cartridge's entire work RAM allocation.
+The same build passes 14 NTSC bsnes checks covering viewport, LCD lifecycle,
+WRAM, borders, sound upload, mouse and drawing on both boards. The PAL
+build passes 8 checks for viewport, LCD lifecycle, WRAM and mouse. All five
+cartridge WRAM markers agree in the GBB diagnostic host on both profiles.
+[ICD2 row ring](https://gbdev.gg8.se/wiki/articles/ICD2).
+
 ```sh
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/video-rate-guarded-v3 sgb2 build-sgb-portable/rate-sgb2 \
@@ -226,6 +241,9 @@ python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
 python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
   build-sgb-portable/all-rows-witness-v2 sgb2 build-sgb-portable/rate-all-rows-sgb2 \
   --all-rows --min-updates 64
+python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/viewport-ring-recovery-v1 sgb2 build-sgb-portable/rate-recovered-sgb2 \
+  --all-rows --min-updates 70
 ```
 
 ## Direct palette and mask commands
