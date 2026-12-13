@@ -1141,6 +1141,32 @@ void test_increment_word_direct() {
           "INCW dp propagates carry to high byte and sets 16-bit N/Z");
 }
 
+void test_decrement_word_direct() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{0x40, 0x80, 0x1A, 0xFF, 0x1A, 0x30};
+    bus.install_ipl(ipl); // SETP; SETC; DECW $ff; DECW $30.
+    bus.spc_write(0x100, 0x80);
+    bus.spc_write(0x130, 1);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported, "initialize DECW direct-page fixture");
+    const auto flags = cpu.registers().psw;
+    for (unsigned clock = 1; clock <= 6; ++clock) {
+        const auto result = cpu.clock();
+        check(result.instruction.supported && result.completed == (clock == 6),
+              "DECW is resumable for all six clocks");
+        check(bus.spc_read(0x1FF) == (clock >= 4 ? 0xFF : 0) &&
+                  bus.spc_read(0x100) == (clock == 6 ? 0x7F : 0x80),
+              "DECW writes low and high on cycles four and six with direct-page wrap");
+    }
+    check(cpu.registers().psw == (flags & ~0x82U),
+          "DECW propagates borrow and sets flags using the full word");
+    const auto zero = cpu.step();
+    check(zero.supported && zero.cycles == 6 && bus.spc_read(0x130) == 0 &&
+              (cpu.registers().psw & 0x83U) == 3,
+          "DECW sets zero while retaining carry");
+}
+
 void test_push_a() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2195,6 +2221,7 @@ int main() {
     test_shift_direct_right();
     test_load_a_indirect_direct_y();
     test_increment_word_direct();
+    test_decrement_word_direct();
     test_push_a();
     test_pop_a();
     test_compare_a_absolute_indexed_x();

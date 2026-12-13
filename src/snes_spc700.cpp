@@ -29,7 +29,7 @@ unsigned SnesSpc700::write_cycle_offset() const noexcept {
     case 0xC7: case 0xD7: return 7;
     case 0x2D: case 0x4D: case 0x6D: return 3;
     case 0xDA: return write_index_ == 0 ? 4 : write_index_ == 1 ? 5 : 0;
-    case 0x3A: return write_index_ == 0 ? 4 : write_index_ == 1 ? 6 : 0;
+    case 0x1A: case 0x3A: return write_index_ == 0 ? 4 : write_index_ == 1 ? 6 : 0;
     case 0x3F: return write_index_ == 0 ? 5 : write_index_ == 1 ? 6 : 0;
     default:
         if ((opcode_ & 0x0FU) == 1) return 4 + write_index_; // TCALL
@@ -1182,13 +1182,14 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         cycles = 5;
         break;
     }
-    case 0x3A: { // INCW dp
+    case 0x1A: case 0x3A: { // DECW / INCW dp
         const auto offset = fetch();
+        const int adjustment = opcode_ == 0x1A ? -1 : 1;
         const auto low = read_direct(offset);
-        if (cycle_bus_) write_direct(offset, static_cast<std::uint8_t>(low + 1U));
+        if (cycle_bus_) write_direct(offset, static_cast<std::uint8_t>(low + adjustment));
         const auto high = read_direct(static_cast<std::uint8_t>(offset + 1));
         const auto value = static_cast<std::uint16_t>(
-            (low | (static_cast<unsigned>(high) << 8)) + 1U);
+            (low | (static_cast<int>(high) << 8)) + adjustment);
         if (!cycle_bus_) write_direct(offset, static_cast<std::uint8_t>(value));
         write_direct(static_cast<std::uint8_t>(offset + 1),
                      static_cast<std::uint8_t>(value >> 8));
