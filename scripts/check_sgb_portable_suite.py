@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 from build_sgb_vendor_music_fixture import (
@@ -104,15 +105,24 @@ def parse_shard(value):
     return index, count
 
 
-def run_case(core, suite, output, model, options):
-    case = output / case_name(model, options)
-    process = subprocess.run([sys.executable, str(CHECKER), str(core), str(suite),
-                              model, str(case), *options], capture_output=True, timeout=600)
-    if process.returncode:
-        (output / f'{case.name}.log').write_bytes(process.stdout + process.stderr)
-        return case.name, False
-    result = json.loads((case / 'report.json').read_text())
-    return case.name, result['cold_boot'] == 'pass'
+def run_case(core, suite, output, model, options, keep_captures):
+    name = case_name(model, options)
+
+    def run(case):
+        process = subprocess.run([sys.executable, str(CHECKER), str(core), str(suite),
+                                  model, str(case), *options], capture_output=True, timeout=600)
+        if process.returncode:
+            (output / f'{name}.log').write_bytes(process.stdout + process.stderr)
+            return name, False
+        report = (case / 'report.json').read_text()
+        if not keep_captures:
+            (output / f'{name}.json').write_text(report)
+        return name, json.loads(report)['cold_boot'] == 'pass'
+
+    if keep_captures:
+        return run(output / name)
+    with TemporaryDirectory(prefix='gbb-sgb-suite-', dir=output) as scratch:
+        return run(Path(scratch) / name)
 
 
 def main():
@@ -121,6 +131,8 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--keep-captures', action='store_true',
+                        help='retain the per-case screen and PCM captures alongside the reports')
     parser.add_argument('--shard', type=parse_shard, default=(1, 1),
                         help='run one numbered share of the inventory, such as 1/8')
     args = parser.parse_args()
@@ -139,7 +151,8 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     results = {}
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
-        jobs = {executor.submit(run_case, core, suite, output, model, case): (model, case)
+        jobs = {executor.submit(run_case, core, suite, output, model, case,
+                                args.keep_captures): (model, case)
                 for model, case in cases}
         for job in as_completed(jobs):
             try:

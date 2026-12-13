@@ -187,6 +187,8 @@ and returns a failure for the teardown timeout.
 The single-command Libretro qualification checks the manifest, raw LoROMs,
 boot trailers and SHA-256 inventory before running the owned witnesses per
 board. Each witness gets a separate report or a failure log.
+The batch runner removes temporary captures after verifying each case.
+Use `--keep-captures` to retain screen and PCM captures for investigation.
 
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
