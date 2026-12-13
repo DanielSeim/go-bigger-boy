@@ -1592,6 +1592,35 @@ void test_sbc_a_direct() {
           "SPC SBC dp reads the selected page and updates borrow, overflow and NZ in three cycles");
 }
 
+void test_sbc_a_direct_indexed_x() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0x40,             // SETP
+        0xCD, 0x04,       // MOV X,#4
+        0xE8, 0x80,       // MOV A,#$80
+        0x60,             // CLRC
+        0xB4, 0xFE,       // SBC A,$fe+X, wrapping to offset 02 on page one
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0002, 0x20);
+    bus.spc_write(0x0102, 0);
+    bus.spc_write(0x0202, 0x40);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned instruction = 0; instruction < 4; ++instruction)
+        check(cpu.step().supported, "initialize indexed SPC subtraction");
+    const auto pc = cpu.registers().pc;
+    for (unsigned clock = 0; clock < 3; ++clock) {
+        const auto cycle = cpu.clock();
+        check(cycle.instruction.supported && !cycle.completed && cpu.registers().pc == pc,
+              "SPC SBC dp+X remains pending through its indexing clock");
+    }
+    const auto cycle = cpu.clock();
+    check(cycle.completed && cycle.instruction.supported && cycle.instruction.cycles == 4 &&
+              cpu.registers().a == 0x7F && (cpu.registers().psw & 0xEBU) == 0x61U,
+          "SPC SBC dp+X wraps within page one and sets subtraction flags after four clocks");
+}
+
 void test_ror_a() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1945,6 +1974,7 @@ int main() {
     test_or_a_absolute();
     test_sbc_a_immediate();
     test_sbc_a_direct();
+    test_sbc_a_direct_indexed_x();
     test_or_a_direct();
     test_and_direct_immediate();
     test_branch_if_negative();

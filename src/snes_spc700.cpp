@@ -116,7 +116,7 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
         // internal clocks between their operand accesses, not at the tail.
         if (instruction_cycle_ == 2) {
             switch (opcode_) {
-            case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x94:
+            case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x94: case 0xB4:
             case 0x9B: case 0xBB: case 0xD4: case 0xDE: idle_cycle(); break;
             default: break;
             }
@@ -576,6 +576,12 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     case 0xA8: subtract_with_carry(fetch()); cycles = 2; break; // SBC A,#imm
     case 0xA4: subtract_with_carry(read_direct(fetch()));
                cycles = 3; break; // SBC A,dp
+    case 0xB4: { // SBC A,dp+X
+        const auto offset = static_cast<std::uint8_t>(fetch() + registers_.x);
+        subtract_with_carry(read_direct(offset));
+        cycles = 4;
+        break;
+    }
     case 0xB5: { // SBC A,!abs+X
         const auto low = fetch();
         const auto high = fetch();
