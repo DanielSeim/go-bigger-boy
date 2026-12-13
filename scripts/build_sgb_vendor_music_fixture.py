@@ -59,6 +59,26 @@ def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x
 
 
 def build(case='complete', fault=None):
+    if case in ('percussion', 'percussion-paired', 'percussion-invalid'):
+        owned = bytearray(bank(echo=False))
+        shared = (0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96)
+        first = (0xFA, 7, 16, 127, 0xCA, 0xCB, 0x98, 0xFA, 6, 0xCB, 0x99, 0)
+        if case == 'percussion-invalid':
+            first = (*first[:-2], 0xCD, 0)
+        if case == 'percussion-paired':
+            struct.pack_into('<H', owned, 0x20 + 6, 0x2B90)
+            shared = (0xFA, 7, *shared)
+            first = (16, 127, 0xCA, 0xCB, 0x98, 0)
+            second = bytes((0xE0, 8, 0xE1, 10, 0xED, 127, 16, 127, 0xCB, 0xCA, 0x99, 0))
+            owned[0x90:0xC0] = second.ljust(48, b'\0')
+        owned[0x60:0x90] = bytes((*shared, *first)).ljust(48, b'\0')
+        directory = struct.pack('<4H', 0x3B00, 0x3B00, 0x3B09, 0x3B09)
+        patch = bytes((4, 0x8F, 0x6F, 0x40, 4, 0, 5, 0x8E, 0xAF, 0x60, 6, 0))
+        sample = bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD,
+                        0xA3, 0x55, 0xFF, 0x55, 0xFF, 0x55, 0xFF, 0x55, 0xFF))
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),
+                                payload(((0x4B10, directory), (0x4C5A, patch), (0x3B00, sample)))),
+                               ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off'):
         owned = bytearray(bank(echo=False))
         fade = (0xF8, 0 if case.endswith('-zero') else 24, 0xE0, 0x30)

@@ -382,6 +382,39 @@ def verify_echo_slide(events, trace, *, case):
     return {'echo_returns': returns, 'echo_write_disabled': echo_write_disabled}
 
 
+def verify_percussion(events, trace, *, case):
+    if case == 'percussion-invalid':
+        return verify_invalid(events)
+    if case == 'percussion-paired':
+        pitches = [(2140, 3210), (3210, 2140), (1602, 1132)]
+        sources = [(4, 5), (5, 4), (5, 4)]
+    else:
+        pitches = [(2140,), (3210,), (1602,), (2140,), (1132,)]
+        sources = [(4,), (5,), (5,), (4,), (4,)]
+    voices = (2, 3) if case.endswith('-paired') else (2,)
+    mask = sum(1 << voice for voice in voices)
+    if len(events) != len(pitches) or any(
+            actual_mask != mask or actual.keys() != set(voices)
+            or any(abs(actual[voice] - pitch) > 5 for voice, pitch in zip(voices, expected))
+            for (_, actual_mask, actual), expected in zip(events, pitches)):
+        raise ValueError(f'wrong percussion or following pitched notes: {events}')
+    registers = {}
+    instruments = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            registers[address] = value
+            if address == 0x4C and value:
+                instruments.append(tuple(tuple(registers[voice * 16 + field] for field in range(4, 8))
+                                         for voice in voices))
+    patches = {4: (4, 0x8F, 0x6F, 0x40), 5: (5, 0x8E, 0xAF, 0x60)}
+    if instruments != [tuple(patches[source] for source in notes) for notes in sources]:
+        raise ValueError(f'wrong percussion samples or envelopes: {instruments}')
+    return {'instruments': instruments}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -571,6 +604,7 @@ def main():
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
+    selection.add_argument('--percussion', action='store_true', help='check timed percussion patch selection')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--effect-allocation', action='store_true',
@@ -600,6 +634,9 @@ def main():
     elif args.echo_slide:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
+    elif args.percussion:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in ('percussion', 'percussion-paired', 'percussion-invalid')]
     elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]
@@ -697,6 +734,11 @@ def main():
                 elif args.echo_slide:
                     report[name].update(verify_echo_slide(
                         events, output, case=rom.stem.removeprefix('uploaded-music-echo-slide-')))
+                elif args.percussion:
+                    result = verify_percussion(
+                        events, output, case=rom.stem.removeprefix('uploaded-music-'))
+                    if result:
+                        report[name].update(result)
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))

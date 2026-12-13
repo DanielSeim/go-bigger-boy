@@ -1072,6 +1072,36 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   --uploaded-music echo-slide-off
 ```
 
+Percussion events `CA–DF` select the catalog entry at the song's percussion
+base plus the event's offset from `CA`. `FA` changes the base. Both original
+programs play the selected instrument at note `A4`, and the instrument
+remains selected for later pitched notes on that track. The portable
+driver validates the selected entry during the silent pass, then uses
+the regular voice setup and gate scheduler. It accepts a base change
+within a solo track and during concurrent track setup.
+[N-SPC percussion format](https://sneslab.net/wiki/N-SPC_Engine#Percussion_(VCMD_$CA-$DF)).
+
+In the solo witness, both original programs and the replacement play
+DSP pitches 2140, 3210, 1602, 2140 and 1132 with sample sources
+`4,5,5,4,4`. The two-voice witness switches the two sources independently
+and keeps them on the following pitched notes. Both models reproduce all
+authored envelope bytes. The paired replacement reaches its second
+key-on after about 94,000 SPC clocks. The original programs take about
+91,000. The malformed late percussion event rejects the entire score.
+GBB improves from 2/6 to 6/6 trace cases. Both bsnes profiles pass the
+six PCM checks. The eight-voice and voice-inheritance selections remain
+8/8 and 4/4 respectively.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/native-percussion-v1
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/native-percussion-v1 \
+  build-sgb-portable/percussion-v1-percussion --percussion
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/native-percussion-v1 sgb2 build-sgb-portable/percussion-bsnes \
+  --uploaded-music percussion-paired
+```
+
 Finite uploaded scores may now list up to 64 patterns within the unchanged
 2,048-byte-read and 128-event traversal budgets. The previous eight-pattern
 limit rejected complete longer scores before their first note. Both original

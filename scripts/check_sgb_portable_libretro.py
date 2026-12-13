@@ -393,6 +393,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'pitch-slide-up', 'pitch-slide-down',
                                                           'pitch-slide-asset', 'pitch-slide-invalid',
                                                           'echo-slide', 'echo-slide-zero', 'echo-slide-off',
+                                                          'percussion', 'percussion-paired', 'percussion-invalid',
                                                           'tempo-fade', 'tempo-zero', 'tempo-steady',
                                                           'vibrato', 'vibrato-steady',
                                                           'vibrato-paired', 'vibrato-paired-steady',
@@ -1506,7 +1507,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant):
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid',
                    'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
-                   'asset-extended-invalid'):
+                   'asset-extended-invalid', 'percussion-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:

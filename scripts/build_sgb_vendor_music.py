@@ -94,6 +94,8 @@ def build_payload(*, selection_wait=False, portable=False):
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         effects = ROOT / 'firmware/sgb/portable'
+        source = replace(source, '.org $0600\n',
+                         (effects / 'vendor_percussion.asm').read_text() + '\n.org $0600\n')
         source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
                          'vendor_instrument:\n    mov a, $49\n'
                          '    call vendor_instrument_available\n    bcs vendor_use_uploaded\n'
@@ -141,7 +143,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
                          '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
-                         '    mov $6D, #$00\n    mov $10, #$00\n'
+                         '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
                          '    call vendor_reset_vibrato\n    call vendor_reset_mix_slides\n')
         # Permit longer finite lists, with the original read and event
         # budgets still bounding both validation and live parsing.
@@ -175,7 +177,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_control:\n    cmp a, #$E4\n    beq vendor_vibrato_off\n    cmp a, #$f6\n')
         source = replace(source, '    beq vendor_echo_setup\n    jmp vendor_bad\n',
                          '    beq vendor_echo_setup\n    cmp a, #$F8\n'
-                         '    beq vendor_echo_slide\n    jmp vendor_bad\n')
+                         '    beq vendor_echo_slide\n    cmp a, #$FA\n'
+                         '    beq vendor_percussion_base\n    jmp vendor_bad\n')
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
@@ -212,6 +215,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
                          '    jmp vendor_duet_note\n')
         source = replace(source, '    cmp a, #$c8\n    beq vendor_bad\n', '')
+        source = replace(source, '    cmp a, #$ca\n    bcs vendor_bad\n    mov a, $30\n',
+                         '    cmp a, #$CA\n    bcc local_pitched_event\n    jmp vendor_percussion_note\n'
+                         'local_pitched_event:\nvendor_count_event:\n    mov a, $30\n')
         score_body_start = source.index('vendor_play:\n')
         score_body_end = source.index('vendor_fir_addresses:\n')
         body = source[score_body_start:score_body_end]
