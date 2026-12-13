@@ -104,6 +104,7 @@ vendor_driver_starting:
     sta vendor_ready_budget
     bra complete_sound_upload
 finish_ordinary_upload:
+    stz vendor_sample_staged   ; An external program may replace the staged sample bytes.
     stz APU1
     lda sound_upload_token
     sta APU0

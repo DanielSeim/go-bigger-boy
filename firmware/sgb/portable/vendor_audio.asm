@@ -89,6 +89,25 @@ classify_vendor_asset:
 check_extended_sample_start:
     cmp #VENDOR_SAMPLE_DOCUMENTED_END
     bcs ordinary_vendor_block
+    cmp vendor_sample_end
+    bne begin_vendor_samples
+    ; Only a sample-only upload can be extended in a later transaction.
+    tay
+    lda vendor_sample_staged
+    and #$00FF
+    beq start_extended_span
+    lda audio_version
+    and #$00FF
+    cmp #$DB
+    bne start_extended_span
+    lda vendor_score_changed
+    bne start_extended_span
+    lda vendor_sample_start
+    sta vendor_new_sample_start
+    tya
+    bra vendor_sample
+start_extended_span:
+    tya
 begin_vendor_samples:
     sta vendor_new_sample_start
     bra vendor_sample
@@ -124,19 +143,21 @@ extended_vendor_samples:
     adc sound_block_length
 save_vendor_sample_end:
     sta vendor_sample_cursor
-    lda #1
+    lda #VENDOR_ASSET_SAMPLES
     jmp mark_vendor_asset
 vendor_directory:
     lda sound_block_target
     bit #3                     ; Entry and length must be word-pair aligned.
-    bne ordinary_vendor_block
+    beq vendor_directory_aligned
+    jmp ordinary_sound_list
+vendor_directory_aligned:
     and #$007F
     lsr a
     lsr a
     tay                       ; First entry
     lda sound_block_length
     bit #3
-    bne ordinary_vendor_block
+    bne ordinary_sound_list
     lsr a
     lsr a
     sty vendor_metadata_end
@@ -156,7 +177,7 @@ vendor_directory_entries:
     iny
     cpy vendor_metadata_end
     bcc vendor_directory_entries
-    lda #2
+    lda #VENDOR_ASSET_DIRECTORY
     bra mark_vendor_asset
 vendor_instrument:
     lda sound_block_target
@@ -185,7 +206,7 @@ vendor_instrument_entries:
     iny
     cpy vendor_metadata_end
     bcc vendor_instrument_entries
-    lda #4
+    lda #VENDOR_ASSET_INSTRUMENTS
 mark_vendor_asset:
     sep #$20
     .a8
@@ -265,11 +286,11 @@ qualify_vendor_extents:
     beq require_prior_vendor_bank
     ldx vendor_score_cursor
     cpx #VENDOR_SCORE_BASE + 6
-    bcc reject_vendor_score
+    bcc invalid_vendor_list
     stx vendor_new_end
     ldy #0
     bra qualify_vendor_assets
-reject_vendor_score:
+invalid_vendor_list:
     clc
     rts
 require_prior_vendor_bank:
@@ -282,11 +303,21 @@ require_prior_vendor_bank:
     stx vendor_new_end
     ldy vendor_sample_end
     lda vendor_asset_flags
+    beq restore_vendor_extent
+    cmp #VENDOR_ASSET_CATALOG
     bne qualify_vendor_assets
+    lda vendor_sample_staged
+    beq invalid_vendor_list
+    jsr restore_vendor_extent_metadata
+    bra vendor_extents_ready
+restore_vendor_extent_metadata:
     ldx vendor_sample_start
     stx vendor_new_sample_start
     ldx vendor_sample_bias
     stx vendor_descriptor+20
+    rts
+restore_vendor_extent:
+    jsr restore_vendor_extent_metadata
     ldx #2
     rep #$20
     .a16
@@ -308,8 +339,14 @@ restore_vendor_instruments:
 qualify_vendor_assets:
     lda vendor_asset_flags
     beq vendor_extents_ready
-    cmp #7
+    cmp #VENDOR_ASSET_SAMPLES | VENDOR_ASSET_CATALOG
+    beq select_new_sample_end
+    cmp #VENDOR_ASSET_SAMPLES
     bne invalid_vendor_list
+    ldx vendor_new_sample_start
+    cpx #VENDOR_SAMPLE_DOCUMENTED
+    bcc invalid_vendor_list
+select_new_sample_end:
     ldy vendor_sample_cursor
 vendor_extents_ready:
     ldx vendor_new_end
@@ -321,7 +358,8 @@ vendor_extents_ready:
     bcs store_vendor_extents
     cpx vendor_new_sample_start
     bcc store_vendor_extents
-    bne invalid_vendor_list
+    beq store_vendor_extents
+    jmp invalid_vendor_list
 store_vendor_extents:
     stx vendor_descriptor
     sty vendor_descriptor+3
@@ -330,17 +368,18 @@ store_vendor_extents:
     lda #0
     cpy #0
     beq store_vendor_descriptor
-    inc a
+    lda vendor_descriptor+6
+    ora vendor_descriptor+7
+    ora vendor_descriptor+8
+    ora vendor_descriptor+9
+    beq store_vendor_descriptor
+    lda #1
 store_vendor_descriptor:
     sta vendor_descriptor+2
     lda #1
     sta vendor_loading
     sec
     rts
-invalid_vendor_list:
-    clc
-    rts
-
 finish_vendor_transfer:
     lda audio_version
     cmp #$DB
@@ -469,6 +508,14 @@ upload_vendor_descriptor:
     stx vendor_sample_start
     ldx vendor_descriptor+20
     stx vendor_sample_bias
+    stz vendor_sample_staged
+    ldx vendor_new_sample_start
+    cpx #VENDOR_SAMPLE_DOCUMENTED
+    bcc save_vendor_catalog
+    lda vendor_descriptor+2
+    bne save_vendor_catalog
+    inc vendor_sample_staged
+save_vendor_catalog:
     ldx #2
     rep #$20
     .a16

@@ -71,6 +71,7 @@ SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
+ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid')
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid')
@@ -113,7 +114,7 @@ def build(case='complete', fault=None):
         gap = {'upper': 30, 'rapid': 12, 'six': 6}[case.split('-')[1]]
         uploads = tuple((gap, bytes((0x49,)), index) for index in range(1, len(chunks)))
         return build_cartridge(chunks, uploads + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
-    if case in ASSET_RELOCATION_CASES:
+    if case in ASSET_RELOCATION_CASES + ASSET_STREAM_CASES:
         owned = bytearray(bank(echo=False))
         events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
                         0xE7, 96, 16, 127, 0x98, 0x99, 0x9A, 0))
@@ -125,6 +126,19 @@ def build(case='complete', fault=None):
         patch = bytes((4, 0x8F, 0x6F, 0x40, 6, 0))
         sample = (bytes((0xA0,)) + b'\x11' * 8 +
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
+        if case in ASSET_STREAM_CASES:
+            start = 0x7200
+            sample_address = start + 0xFF4
+            loop = sample_address + (10 if case == 'asset-streamed-invalid' else 9)
+            gap = int(case == 'asset-stream-gap-invalid')
+            stream = bytes(sample_address - start) + sample
+            catalog = ((0x4B10, struct.pack('<HH', sample_address, loop)), (0x4C5A, patch))
+            payloads = (payload(((0x2B00, bytes(owned)),)),
+                        payload(((start, stream[:0xFF8]),)),
+                        payload(((start + 0xFF8 + gap, stream[0xFF8:]),)),
+                        payload(catalog))
+            commands = tuple((30, bytes((0x49,)), index) for index in range(1, len(payloads)))
+            return build_cartridge(payloads, commands + ((35, bytes((0x41, 0, 0, 0, 1)), None),))
         asset_chunks = ((0x4B10, struct.pack('<HH', start, loop)),
                         (0x4C5A, patch), (start, sample[:7]), (start + 7, sample[7:]))
         return build_cartridge((payload(((0x2B00, bytes(owned)),)), payload(asset_chunks)),

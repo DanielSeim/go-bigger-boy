@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
-    ASSET_RELOCATION_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, SCORE_RANGE_CASES,
+    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, SCORE_RANGE_CASES,
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
 
 
@@ -1062,6 +1062,7 @@ def main():
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--asset-tuning', action='store_true', help='check fractional and saturated tuning')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
+    selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
     selection.add_argument('--score-range', action='store_true', help='check the upper score bank and bounds')
     selection.add_argument('--effect-allocation', action='store_true',
                            help='check effects sharing the DSP with an uploaded score')
@@ -1082,6 +1083,8 @@ def main():
         witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
     elif args.asset_relocation:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
+    elif args.asset_stream:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_STREAM_CASES]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
                       verify_invalid if case.endswith('-invalid') else verify_upper_score)
@@ -1264,7 +1267,7 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
-                elif (args.asset_redirect or args.asset_relocation) and not cartridge.endswith('-invalid.gb'):
+                elif (args.asset_redirect or args.asset_relocation or args.asset_stream) and not cartridge.endswith('-invalid.gb'):
                     second_source = {'uploaded-music-asset-pair.gb': 14,
                                      'uploaded-music-asset-packed.gb': 5}.get(cartridge)
                     report[name].update(verify_asset_redirect(

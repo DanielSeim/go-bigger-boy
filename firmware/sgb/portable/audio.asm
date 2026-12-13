@@ -11,6 +11,7 @@ boot_audio:
     stz pending_sound
     stz vendor_ready_budget
     stz vendor_install_phase
+    stz vendor_sample_staged
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
@@ -178,6 +179,7 @@ audio_offline:
     stz pending_sound
     stz vendor_ready_budget
     stz vendor_install_phase
+    stz vendor_sample_staged
     rts
 
 send_commander_mute:

@@ -1105,6 +1105,46 @@ latency open.
 | `uploaded-music-score-six-frame-bank.gb` | `c7ebffed37da7d6373d06c830912aa8cc796946f5a490c5621c4c25a602cc319` |
 | `uploaded-music-score-six-frame-bank-invalid.gb` | `e4ba3a9f280b1222ab3e03e065c0ad87e7cbbc8effe8191d81b5a11a37dfa79f` |
 
+#### Splitting sample bytes and catalog across screens
+
+The portable loader can stage a contiguous documented sample span across
+multiple `SOU_TRN` lists. An upload with just sample bytes supplies no
+playable catalog. A following sample-only list starting at the exact
+exclusive end extends that span at the same relocated address. A later
+directory/instrument list binds the staged bytes after the normal SPC BRR
+validation. A new score, a non-adjacent sample upload or an external
+driver leaves the old span unavailable for continuation. The staging limit
+remains `$2700` bytes. A separate list containing only one of the catalog
+tables and non-contiguous banks still need work.
+
+`asset-streamed` sends two sample lists and then the catalog, after an
+initial score. The first BRR block straddles the two sample lists. The
+loop points to the second block. The test compares three voice-2 notes,
+SRCN 4 and envelope `8F/6F/40` against black-box observations from both
+original programs. A displaced second chunk and a loop address one byte
+past its header both reject before any key-on. At 6 or 12 frame waits in
+earlier trials, the next display image could arrive while the host was
+still sending a captured 4096-byte list to IPL. In GBB the final descriptor
+then ended at `$81F8`, and RAM lacked the 14 bytes of the second chunk.
+This separate throughput issue is reproducible with the authored six- and
+twelve-frame cartridges under `streamed-assets-before` and
+`streamed-assets-v2`. The committed fixture uses 30 frame waits to
+isolate catalog staging from that transport issue.
+
+The exact NTSC build advances GBB from 4/6 to 6/6 in the stream fixture.
+All six bsnes v115 PCM checks pass, and the 16 legacy and six relocated
+asset cases still pass in GBB. Its manifest SHA-256 is
+`237d7349a98aaedbd44f4e92bf932d6620548b9a4a4531e8c1e629ccb722c41a`.
+
+```sh
+suite=build-sgb-portable/streamed-assets-v4
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --asset-stream
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-bsnes-sgb2" --uploaded-music asset-streamed
+```
+
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
 and bus clocks with and without a page crossing. A first version left

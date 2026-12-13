@@ -15,7 +15,7 @@ from build_sgb_prototype import build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    ASSET_RELOCATION_CASES, ASSET_TUNING_CASE, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES,
+    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES,
     build as build_vendor_fixture)
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture
 from build_sgb_phrase_fixture import build as build_phrase_fixture
@@ -172,7 +172,8 @@ def build(tools):
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
         for variant in LIVE_TEMPO_CASES + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES:
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
-        for variant in SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + SCORE_RANGE_CASES + (ASSET_TUNING_CASE,):
+        for variant in (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
+                        + SCORE_RANGE_CASES + (ASSET_TUNING_CASE,)):
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         for variant in ('tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
                         'tempo-fade', 'tempo-zero', 'tempo-steady', 'vibrato', 'vibrato-steady',
