@@ -293,6 +293,14 @@ This covers all 444 cases for that manifest. The newer
 `boundary-echo-order-v2` and `mouse-palette-tools-v1` builds have separate
 focused reports below.
 
+The saved `startup-progress-final-ntsc` build passes all 480 cases in one
+run using the all-open bsnes core. Its manifest SHA-256 is
+`1b7a28c9074a8cb71594154cb97f31b1fee0e76ac6894a61747161489811d225`.
+That build precedes the final WRAM relocation of the progress byte and
+the later transpose, credits, border and drawing milestones. The result
+qualifies those exact saved binaries. Later milestones retain their own
+focused qualification results.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \

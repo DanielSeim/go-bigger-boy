@@ -703,7 +703,8 @@ class Harness:
             raise RuntimeError('Libretro core did not restore its state')
 
     def exercise(self, output, boot_model, name, frames, button=None, *,
-                 witness='viewport', step=None, pads=(), players=None, verifier=None):
+                 witness='viewport', step=None, pads=(), players=None, verifier=None,
+                 capture=True):
         self.pressed = {(player, SNES_BUTTONS[key]) for player, keys in enumerate(pads) for key in keys}
         if button:
             self.pressed.add((0, BUTTONS[button]))
@@ -719,7 +720,8 @@ class Harness:
             for offset in range(row * pitch, row * pitch + WIDTH * 4, 4):
                 pixel = int.from_bytes(data[offset:offset+4], sys.byteorder)
                 rgb.extend(((pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255))
-        (output / f'{name}.ppm').write_bytes(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode() + rgb)
+        if capture:
+            (output / f'{name}.ppm').write_bytes(f'P6\n{WIDTH} {HEIGHT}\n255\n'.encode() + rgb)
         if verifier is None:
             verify_picture(rgb, boot_model, button, witness=witness, step=step, players=players)
         else:

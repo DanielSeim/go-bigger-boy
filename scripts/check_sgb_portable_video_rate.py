@@ -7,7 +7,6 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from check_sgb_portable_libretro import Harness, WIDTH
 
@@ -50,11 +49,14 @@ def sample_frames(args, program, rom, directory):
     try:
         harness.load(program, rom)
         try:
-            harness.exercise(directory, model, 'cold', args.settle_frames, verifier=lambda _: None)
+            harness.exercise(directory, model, 'cold', args.settle_frames,
+                             verifier=lambda _: None, capture=args.keep_captures)
             for index in range(180):
                 try:
-                    harness.exercise(directory, model, f'frame-{index:03d}', 1, verifier=lambda rgb:
-                                     frames.append(decode_frame(rgb, model=model, all_rows=args.all_rows)))
+                    harness.exercise(directory, model, f'frame-{index:03d}', 1,
+                                     verifier=lambda rgb: frames.append(decode_frame(
+                                         rgb, model=model, all_rows=args.all_rows)),
+                                     capture=args.keep_captures)
                 except ValueError as error:
                     raise ValueError(f'frame {index}: {error}') from error
         finally:
@@ -80,11 +82,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     rom = args.suite.resolve() / ('video-rate-all-rows.gb' if args.all_rows else 'video-rate.gb')
     program = (args.firmware or args.suite).resolve() / f'{args.model}.sfc'
-    if args.keep_captures:
-        frames = sample_frames(args, program, rom, output)
-    else:
-        with TemporaryDirectory(prefix='gbb-sgb-rate-', dir=output) as scratch:
-            frames = sample_frames(args, program, rom, Path(scratch))
+    frames = sample_frames(args, program, rom, output)
     advances = Counter((after - before) % 256 for before, after in zip(frames, frames[1:]))
     report = {'model': args.model, 'new_frames': sum(count for delta, count in advances.items() if delta),
               'counter_rows': 18 if args.all_rows else 2,
