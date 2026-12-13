@@ -2263,6 +2263,59 @@ void test_ror_direct() {
           "ROR dp rotates through carry and updates N/Z/C");
 }
 
+void test_ror_direct_indexed_x() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{
+        0x40,             // SETP
+        0xCD, 0x30,       // MOV X,#$30
+        0x80,             // SETC
+        0x7B, 0xF0,       // ROR $F0+X, wrapping to $0120
+        0x60,             // CLRC
+        0x7B, 0xF1,       // ROR $F1+X, wrapping to $0121
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x20, 0x55);
+    bus.spc_write(0x120, 1);
+    bus.spc_write(0x121, 1);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported && cpu.step().supported,
+          "indexed ROR setup executes");
+
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::array<Access, 5> observed{};
+    std::pair trace{&observed, std::size_t{0}};
+    cpu.set_half_cycle_observer([](void* context, std::uint64_t clock, char kind,
+                                  std::uint16_t address, std::uint8_t value) noexcept {
+        auto& [accesses, count] = *static_cast<decltype(trace)*>(context);
+        if (kind == 'T') return;
+        if (count < accesses->size()) (*accesses)[count] = {clock, kind, address, value};
+        ++count;
+    }, &trace);
+    const auto start = cpu.half_cycles();
+    for (unsigned half = 1; half <= 10; ++half) {
+        const auto result = cpu.clock_half();
+        check(result.instruction.supported && result.completed == (half == 10),
+              "ROR dp+X commits on the fifth clock");
+    }
+    const std::array<Access, 5> expected{{
+        {start + 2, 'R', 0xFFC4, 0x7B}, {start + 4, 'R', 0xFFC5, 0xF0},
+        {start + 6, 'I', 0, 0}, {start + 8, 'R', 0x0120, 0x01},
+        {start + 10, 'W', 0x0120, 0x80},
+    }};
+    check(trace.second == expected.size() && observed == expected,
+          "ROR dp+X idles before reading and writes on the following cycle");
+    check(bus.spc_read(0x120) == 0x80 && bus.spc_read(0x20) == 0x55 &&
+              cpu.registers().psw == 0xA1 && cpu.registers().x == 0x30,
+          "indexed ROR wraps within the selected page and updates N/Z/C");
+
+    cpu.set_half_cycle_observer(nullptr);
+    cpu.set_cycle_bus_enabled(false);
+    check(cpu.step().supported && cpu.step().cycles == 5 &&
+              bus.spc_read(0x121) == 0 && cpu.registers().psw == 0x23,
+          "whole-instruction indexed ROR clears N and sets Z and C");
+}
+
 void test_load_y_absolute() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2404,6 +2457,7 @@ int main() {
     test_eor_a_direct();
     test_lsr_a();
     test_ror_direct();
+    test_ror_direct_indexed_x();
     test_load_y_absolute();
     test_push_y();
     return failures == 0 ? 0 : 1;
