@@ -294,7 +294,10 @@ def verify_border_frame(rgb, boot_model, step):
                         color = 2 if bool(x >= 4) != bool(flip_x) else 1
                     else:
                         color = {127: 3, 128: 12, 255: 15}[tile]
-                    offset = ((row * 8 + y) * WIDTH + col * 8 + x) * 3
+                    output_y = row * 8 + y - 1
+                    if output_y < 0:
+                        continue
+                    offset = (output_y * WIDTH + col * 8 + x) * 3
                     expected[offset:offset+3] = RGB[palettes[palette][color]]
     verify_rgb(rgb, expected, step)
 

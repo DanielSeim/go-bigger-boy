@@ -373,9 +373,7 @@ reset:
     stz BG3HOFS
     stz BG3HOFS
     lda #$FF
-    sta BG1VOFS               ; Rendering starts at scroll + 1
-    sta BG1VOFS
-    sta BG3VOFS
+    sta BG3VOFS               ; Keep the viewport aligned to its tilemap.
     sta BG3VOFS
     lda #4
     sta TM

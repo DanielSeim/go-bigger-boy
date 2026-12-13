@@ -159,6 +159,7 @@ update_user_border:
     beq show_plain_border
     lda #>USER_BORDER_MAP
     sta BG1SC
+    jsr align_user_border
     lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
     sta BG12NBA
     lda attract_running
@@ -177,6 +178,7 @@ select_color_theme:
 show_plain_border:
     lda #>USER_BORDER_MAP
     sta BG1SC
+    jsr align_user_border
     lda #(MENU_TILES / $1000) << 4 | (USER_BORDER_TILES / $1000)
     sta BG12NBA
     lda user_border_dirty
@@ -192,9 +194,16 @@ plain_border_done:
 show_game_border_map:
     lda #>BORDER_MAP
     sta BG1SC
+    stz BG1VOFS
+    stz BG1VOFS
     lda game_border_base
     ora #(MENU_TILES / $1000) << 4
     sta BG12NBA
+    rts
+align_user_border:
+    lda #$FF                  ; The owned borders align with the viewport.
+    sta BG1VOFS
+    sta BG1VOFS
     rts
 publish_user_border_colors:
     stz user_border_dirty

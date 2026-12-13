@@ -602,10 +602,28 @@ The host retains the last complete transfer for each tile half and the map.
 It uploads changed tiles into an inactive VRAM tile set over four VBlanks,
 then publishes the map, palettes and tile base together. An uninitialized
 half is transparent. Map-only changes use a single VBlank, and a pending
-border update yields to an active screen capture. The viewport and border
-both align their first tile row with the top of the output. The original
-firmware's one-line border scroll and forced-blank timing remain outside
-this qualification.
+border update yields to an active screen capture. Cartridge BG1 starts
+one scanline above the viewport. The system border and drawing layers keep
+their screen alignment when switching back from the cartridge border.
+Forced-blank timing remains outside this qualification.
+
+The NTSC `game-border-alignment-v1` build matches all 18,288 sampled
+border pixels in each of two private SGB2 comparisons after Start and
+again after advancing into gameplay. The samples span x=1–254 and
+y=2–36 or y=185–221. The preceding build differed in 2,141 of those
+pixels in Kirby's Dream Land 2 and 10,203 in Wario Land II. A one-line
+shift made the earlier crops agree, isolating the vertical offset from
+the cartridge's tile, map and palette data. The viewport is outside these
+comparisons.
+
+The unchanged `border-commands.gb` with the corrected scanline expectation
+fails at the first published map on the preceding build. The new build
+passes the full raster check on NTSC bsnes (both boards), PAL bsnes
+(SGB2), and NTSC ares v147 (SGB2, including use of the boot trailer).
+NTSC attraction and settings checks also pass on both boards. The NTSC
+all-row witness gives 135/179 and 134/179 complete updates with no mixed
+rows. The NTSC manifest SHA-256 is
+`80295f3595f571a036f7e64abbe26247d7812b0de5edbbe9ed5e67b87c8bd88e`.
 
 Add `--borders` to each emulator checker and use a new output directory.
 The fixture exercises both tile halves, tile indices 127, 128 and 255,

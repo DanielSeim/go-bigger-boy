@@ -15,6 +15,8 @@ reset_border:
     sta border_tile_base
     lda #>BORDER_MAP
     sta BG1SC
+    stz BG1VOFS               ; Cartridge borders begin one PPU line above the viewport.
+    stz BG1VOFS
     rts
 
 receive_border_chr:
