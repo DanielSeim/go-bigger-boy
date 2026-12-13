@@ -76,10 +76,10 @@ vendor_echo_slide_tick:
     mov a, $39
     call vendor_echo_slide_add
     mov $39, a
-    jmp vendor_echo_volume
+    jmp vendor_echo_volume_if_ready
 local_echo_slide_end:
     .byte $fa,$08,$38,$fa,$0C,$39
-    jmp vendor_echo_volume
+    jmp vendor_echo_volume_if_ready
 
 vendor_echo_slide_add:
     .byte $fd                 ; MOV Y,A

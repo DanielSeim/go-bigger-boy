@@ -65,7 +65,7 @@ local_key_without_echo:
 vendor_clear_echo_queue:
     mov $AC, #$00             ; Voices with a pending echo change.
     mov $B1, #$00             ; Voices with a pending echo send.
-    ret
+    jmp vendor_reset_echo_queue
 
 vendor_echo_off:
     mov a, $96
@@ -77,6 +77,8 @@ vendor_apply_echo_off:
     mov $39, #$00
     mov a, $3d
     beq local_echo_off_done
+    mov a, #$00
+    .byte $c5,$82,$4f
     mov $f2, #$6C
     mov $f3, #$20
     jmp vendor_echo_volume

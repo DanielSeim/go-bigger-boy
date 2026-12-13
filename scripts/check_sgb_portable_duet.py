@@ -454,14 +454,18 @@ def verify_echo_slide(events, trace, *, case, paired=False):
     return {'echo_returns': returns, 'echo_write_disabled': echo_write_disabled}
 
 
-def verify_echo_send(events, trace):
+def verify_echo_chords(events):
     pitches = ((1068, 1700), (1132, 1800), (1200, 1908))
     if len(events) != 3 or any(
             mask != 12 or voices.keys() != {2, 3}
             or any(abs(voices[voice] - pitch) > 5 for voice, pitch in zip((2, 3), expected))
             for (_, mask, voices), expected in zip(events, pitches)):
-        raise ValueError(f'wrong notes while changing echo send: {events}')
-    first, second, third = (event[0] for event in events)
+        raise ValueError(f'wrong notes during the echo command: {events}')
+    return tuple(event[0] for event in events)
+
+
+def verify_echo_send(events, trace):
+    first, second, third = verify_echo_chords(events)
     controls = {0x4D: (0x0C, 0x08), 0x2C: (0x10, 0x18), 0x3C: (0x18, 0xE0)}
     with trace.open() as stream:
         rows = [tuple(int(row[key]) for key in ('spc_cycle', 'address', 'value'))
@@ -477,6 +481,34 @@ def verify_echo_send(events, trace):
             raise ValueError(f'echo register {register:02X} changed before or after its due event: {relevant}')
         writes[f'{register:02X}'] = target_times[0] - second
     return {'echo_send_after_second_keyon': writes}
+
+
+def verify_echo_setup(events, trace):
+    first, second, third = verify_echo_chords(events)
+    echo_registers = {0x4D, 0x2C, 0x3C, 0x0D, 0x6C, 0x7D, 0x6D}
+    with trace.open() as stream:
+        rows = [tuple(int(row[key]) for key in ('spc_cycle', 'address', 'value'))
+                for row in csv.DictReader(stream) if row['kind'] == 'D']
+    writes = [(time, address, value) for time, address, value in rows
+              if address in echo_registers and first < time < third]
+    inhibit = next((time for time, address, value in writes
+                    if address == 0x6C and value & 0x20), 0)
+    if not second - 5000 <= inhibit < second:
+        raise ValueError(f'echo writes were not inhibited at the due note: {writes}')
+    restored = next((time for time, address, value in writes
+                     if time > second and address == 0x6C and not value & 0x20), 0)
+    if not 16384 <= restored - inhibit <= 30000:
+        raise ValueError(f'echo writes resumed outside the old-ring interval: {writes}')
+    before = {(address, value) for time, address, value in writes
+              if inhibit <= time < second}
+    after = {(address, value) for time, address, value in writes if time >= restored}
+    if not {(0x7D, 2), (0x6D, 0xEF)} <= before or not {
+            (0x4D, 0x0C), (0x2C, 0x10), (0x3C, 0x18), (0x0D, 0x40)} <= after:
+        raise ValueError(f'wrong echo ring parameters or restored registers: {writes}')
+    muted = {address: value for time, address, value in writes if time < inhibit}
+    if any(muted.get(address) != 0 for address in (0x4D, 0x2C, 0x3C, 0x0D)):
+        raise ValueError(f'echo routes, returns or feedback remained live at the ring change: {writes}')
+    return {'echo_buffer_change': {'write_inhibit': inhibit - second, 'write_enable': restored - second}}
 
 
 def verify_percussion(events, trace, *, case):
@@ -889,7 +921,8 @@ def main():
                      for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
     elif args.poly_echo:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off', 'echo-paired-send')]
+                     for case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off',
+                                  'echo-paired-send', 'echo-paired-setup')]
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('percussion', 'percussion-paired', 'percussion-invalid')]
@@ -1016,6 +1049,8 @@ def main():
                     case = rom.stem.rsplit('-', 1)[-1]
                     if case == 'send':
                         report[name].update(verify_echo_send(events, output))
+                    elif case == 'setup':
+                        report[name].update(verify_echo_setup(events, output))
                     else:
                         report[name].update(verify_echo_slide(
                             events, output, case=case, paired=args.poly_echo))

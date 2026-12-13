@@ -174,7 +174,7 @@ vendor_fade_apply:
     mov $f3, a
     mov $f2, #$1c
     mov $f3, a
-    call vendor_echo_volume
+    call vendor_echo_volume_if_ready
 vendor_fade_done:
     ret
 
@@ -227,7 +227,7 @@ vendor_effect_clock:
     beq vendor_effect_clock_done
     mov $84, a
 vendor_effect_clock_tick:
-    call vendor_effect_tick
+    call vendor_echo_clock
     dec $84
     bne vendor_effect_clock_tick
 vendor_effect_clock_done:

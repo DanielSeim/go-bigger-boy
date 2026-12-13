@@ -1358,9 +1358,9 @@ endpoint around 219,000 clocks. In the echo-off case the portable
 profiles clear both returns immediately, while the first observed
 retail update after disabling writes is already one step into the
 continued fade. The earlier portable build rejects all six concurrent
-cases. Both GBB and bsnes v115 pass all six updated cases. Late `F5`
-and `F7`, several commands before one event, and exact DSP tick timing
-remain open.
+cases. Both GBB and bsnes v115 pass all six updated cases. The later
+paired routing and buffer-change witnesses cover `F5` and `F7`.
+Several commands before one event and exact DSP tick timing remain open.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
@@ -1467,9 +1467,9 @@ program/boot/IPL inputs and timed options as the fade comparison.
 `4c002c5f05009f937e8e42a589bb089287b2e14fdd4646bfbc8a8ccd3984c1dd`.
 
 The paired renderer accepts tempo and song volume changes when their events
-come due. Echo off, echo fades and changes to echo routing and return
-levels also support due events. Echo buffer configuration and percussion
-base controls are restricted to initial track setup.
+come due. Echo routing, return levels, fades, write inhibition and
+buffer changes also support due events. Percussion base remains restricted
+to initial track setup.
 Clipped-peer envelope lifecycle and ordering against a
 same-tick pattern end remain open in the
 [native scheduler research](sgb-native-score-order.md).
@@ -1493,18 +1493,34 @@ The first fixture used only resident instruments, so it could not catch
 an overlap with uploaded directory entries. The extended, packed and
 split-asset uploads also pass in bsnes on both boards after relocation.
 
-On a separate `F7` buffer-change prototype, both originals cleared the
+On the paired `F7` buffer-change witness, both originals cleared the
 send and return registers and set the DSP write-inhibit bit before changing
 the delay from 1 to 2. They set the echo base page to `EF`. The inhibit
 write preceded the second key-on by 3,353 SPC cycles. The originals
 released it 21,455 cycles after that key-on and restored the send and
-returns later, now with feedback `40`. This remains a separate scheduling
-problem from the `F5` change. [N-SPC echo commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+returns later, now with feedback `40`. The replacement changes the
+buffer before the second key-on and keeps the writes inhibited for
+at least the old ring's duration. In GBB it sets write inhibit 713 SPC
+cycles before that key-on and restores writes 17,752 and 18,264 cycles
+after it. The difference from the original release times remains
+observable. Timer 2 bounds the old length in 2,048-clock ticks. The
+count includes the phase of a partially elapsed tick, a count the
+service loop already read, and a DSP sample before the new base
+becomes live. The DSP can retain its previous length until the write
+offset wraps. [S-DSP echo registers](https://snes.nesdev.org/wiki/S-DSP_registers).
+
+Both original and replacement traces pass the owned witness. A first
+replacement trial produced three audible chords but released write
+inhibit in under 2,200 SPC cycles. The register check rejects that
+trial. The witness SHA-256 is
+`1c2bafc8f0d87f3fcc98061680b9af2feb544ca3c436e9d7972c199c5dc1caa0`.
+The original filter bank, precise mute and return timing, and combinations
+of multiple pending buffer commands remain open.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
-  build/gameboy_snes_65c816_apu_trace build-sgb-portable/echo-send-v5 \
-  build-sgb-portable/echo-send-dsp --poly-echo
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/echo-ring-v4 \
+  build-sgb-portable/echo-ring-dsp --poly-echo
 ```
 
 Concurrent tracks use their existing one-event lookahead to keep a tied

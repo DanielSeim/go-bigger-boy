@@ -77,9 +77,15 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_prepare:\n    call vendor_release\n    mov $5E, #$00\n    mov $15, #$00\n')
         source = replace(source, '    mov a, $0508\n    mov $df, a\n',
                          '    call vendor_restore_gain\n')
-        echo_volume = source.index('    mov $f2, #$2c\n', source.index('vendor_echo_apply:\n'))
-        echo_parameters = source.index('    mov $f2, #$7d\n', echo_volume)
-        source = source[:echo_volume] + '    call vendor_echo_volume\n' + source[echo_parameters:]
+        echo_start = source.index('vendor_echo_apply:\n')
+        echo_filter = source.index('    mov a, $3c\n', echo_start)
+        source = (source[:echo_start] + 'vendor_echo_write_filter:\n'
+                  + source[echo_filter:])
+        source = replace(source, 'vendor_setup:\n',
+                         'vendor_setup:\n    call vendor_reset_echo_runtime\n'
+                         '    mov $f2, #$6C\n    mov $f3, #$20\n')
+        source = replace(source, '    mov $f2, #$6c\n    mov $f3, #$00\n    mov $fa, #$10\n',
+                         '    mov $fa, #$10\n')
         source = replace(source, 'vendor_release:\n    mov $f1, #$80\n    mov $f2, #$4c\n'
                          '    mov $f3, #$00\n    mov $f2, #$5c\n    mov $f3, #$ff\n',
                          'vendor_release:\n    mov $f1, #$84\n    mov $f2, #$5c\n'
@@ -232,7 +238,8 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
                          '    call vendor_echo_mask\n    mov $37, a\n')
         source = replace(source, 'vendor_echo_setup:\n',
-                         'vendor_echo_setup:\n    call vendor_duet_shared_control\n')
+                         'vendor_echo_setup:\n    jmp vendor_dispatch_echo_setup\n'
+                         'vendor_echo_setup_initial:\n')
         source = replace(source, '    bne vendor_control_operand\n    mov $37, #$00\n'
                          '    call vendor_echo_apply\n    jmp vendor_track\n',
                          '    beq vendor_echo_off\n')
@@ -242,6 +249,12 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_echo_send:\n',
                          'vendor_echo_send:\n    jmp vendor_dispatch_echo_send\n'
                          'vendor_echo_send_initial:\n')
+        source = replace(source, '    mov $39, a\n    call vendor_echo_apply\n',
+                         '    mov $39, a\n    mov a, $3d\n'
+                         '    beq vendor_track\n    call vendor_request_echo_enable\n'
+                         '    call vendor_publish_echo_send\n')
+        source = replace(source, '    mov $3c, a\n    call vendor_echo_apply\n',
+                         '    mov $3c, a\n    call vendor_configure_echo_ring\n')
         source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
                          '    jmp vendor_duet_note\n')
         source = replace(source, '    cmp a, #$c8\n    beq vendor_bad\n', '')

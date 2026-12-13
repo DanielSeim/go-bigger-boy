@@ -146,12 +146,13 @@ def build(case='complete', fault=None):
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),
                                 payload(((0x4B10, directory), (0x4C5A, patch), (0x3B00, sample)))),
                                ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
-    if case == 'echo-paired-send':
+    if case in ('echo-paired-send', 'echo-paired-setup'):
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)
+        change = (0xF5, 8, 24, 0xE0) if case.endswith('-send') else (0xF7, 2, 64, 0)
         first = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
                        0xF7, 1, 32, 0, 0xF5, 0x0C, 16, 24,
-                       16, 127, 0x98, 0xF5, 8, 24, 0xE0, 16, 127, 0x99, 0x9A, 0))
+                       16, 127, 0x98, *change, 16, 127, 0x99, 0x9A, 0))
         second = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, 16, 127, 0xA0, 0xA1, 0xA2, 0))
         owned[0x60:0x90] = first.ljust(48, b'\0')
         owned[0x90:0xC0] = second.ljust(48, b'\0')

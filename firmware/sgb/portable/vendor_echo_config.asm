@@ -22,11 +22,6 @@ vendor_dispatch_echo_send:
     mov $B1, a
     jmp vendor_track
 local_echo_send_initial:
-    mov a, $3d
-    beq local_echo_send_parsed
-    mov $f2, #$6C
-    mov $f3, #$00
-local_echo_send_parsed:
     jmp vendor_echo_send_initial
 
 vendor_key_with_echo_send:
@@ -50,11 +45,158 @@ local_echo_send_voice:
     mov a, $4E16+x
     mov $39, a
     mov $10, #$00             ; Replace any older echo-return interpolation.
-    mov $f2, #$4D
-    mov a, $37
-    mov $f3, a
-    call vendor_echo_volume
+    call vendor_request_echo_enable
+    call vendor_publish_echo_send
 local_echo_send_next:
     call vendor_next_pattern_voice
     bcs local_echo_send_voice
+    ret
+
+vendor_publish_echo_send:
+    mov a, $4F80
+    bne local_echo_send_held
+    mov $f2, #$4D
+    mov a, $37
+    mov $f3, a
+    jmp vendor_echo_volume
+local_echo_send_held:
+    ret
+
+; Live F7 is queued per voice. Before the due key-on, inhibit the old
+; ring and change both parameters. The old delay bounds the time before
+; the S-DSP can adopt the new ring length.
+vendor_dispatch_echo_setup:
+    mov a, $96
+    beq local_echo_setup_initial
+    mov a, $A5
+    and a, $9E
+    beq local_echo_setup_initial
+    mov a, $49
+    cmp a, #$10
+    bcs vendor_bad
+    mov x, $9A
+    .byte $d5,$17,$4e         ; Delay, feedback and filter ID.
+    call vendor_read
+    mov x, $9A
+    .byte $d5,$18,$4e
+    call vendor_read
+    cmp a, #$04
+    bcs vendor_bad
+    mov x, $9A
+    .byte $d5,$19,$4e
+    mov a, $4F81
+    or a, $9E
+    .byte $c5,$81,$4f         ; MOV !$4F81,A
+    jmp vendor_track
+local_echo_setup_initial:
+    jmp vendor_echo_setup_initial
+
+vendor_apply_due_echo_setup:
+    mov a, $4F81
+    and a, $A9
+    beq local_echo_setup_done
+    call vendor_rewind_voices
+local_echo_setup_voice:
+    mov a, $4F81
+    and a, $A9
+    and a, $9E
+    beq local_echo_setup_next
+    mov a, $4F81
+    .byte $44,$9E,$c5,$81,$4f
+    mov a, $4E17+x
+    mov $3A, a
+    mov a, $4E18+x
+    mov $3B, a
+    mov a, $4E19+x
+    mov $3C, a
+    call vendor_configure_echo_ring
+local_echo_setup_next:
+    call vendor_next_pattern_voice
+    bcs local_echo_setup_voice
+local_echo_setup_done:
+    ret
+
+vendor_configure_echo_ring:
+    mov a, $3d
+    beq local_echo_ring_done
+    mov $f2, #$4D
+    mov $f3, #$00
+    mov $f2, #$0D
+    mov $f3, #$00
+    mov $f2, #$2C
+    mov $f3, #$00
+    mov $f2, #$3C
+    mov $f3, #$00
+    mov $f2, #$6C
+    mov $f3, #$20
+    mov $f2, #$7D
+    mov a, $f3
+    and a, #$0F
+    ; Timer 2 counts $80 periods of 16 SPC clocks. Each old delay
+    ; unit is eight timer ticks. Reserve two ticks for the counter
+    ; phase, the count already read by the effect-clock loop, and the
+    ; next DSP sample, which can still use the old address.
+    .byte $1c,$1c,$1c
+    clrc
+    adc a, #$03
+    .byte $c5,$80,$4f
+    mov a, $3A
+    mov $f3, a
+    ; One guard page below the reserved IPL page after the ring.
+    .byte $1c,$1c,$1c         ; ASL A three times.
+    mov $4B, a
+    mov a, #$FF
+    .byte $80,$a4,$4b         ; SEC / SBC A,$4B
+    mov $f2, #$6D
+    mov $f3, a
+    call vendor_echo_write_filter
+local_echo_ring_done:
+    ret
+
+vendor_request_echo_enable:
+    mov a, $3d
+    beq local_echo_enable_done
+    mov a, #$01
+    .byte $c5,$82,$4f
+    mov a, $4F80
+    bne local_echo_enable_done
+    mov $f2, #$6C
+    mov $f3, #$00
+local_echo_enable_done:
+    ret
+
+vendor_tick_echo_ring:
+    mov a, $4F80
+    beq local_echo_enable_done
+    .byte $9c,$c5,$80,$4f     ; DEC A / MOV !$4F80,A
+    bne local_echo_enable_done
+    mov a, $4F82
+    beq local_echo_return_levels
+    mov $f2, #$6C
+    mov $f3, #$00
+local_echo_return_levels:
+    mov $f2, #$0D
+    mov a, $3B
+    mov $f3, a
+    jmp vendor_publish_echo_send
+
+vendor_reset_echo_runtime:
+    mov a, #$00
+    .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f
+    ret
+
+vendor_reset_echo_queue:
+    mov a, #$00
+    .byte $c5,$81,$4f
+    ret
+
+vendor_echo_clock:
+    call vendor_tick_echo_ring
+    jmp vendor_effect_tick
+
+vendor_echo_volume_if_ready:
+    mov a, $4F80
+    bne local_echo_volume_held
+    jmp vendor_echo_volume
+local_echo_volume_held:
     ret
