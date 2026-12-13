@@ -699,6 +699,19 @@ one scanline above the viewport. The system border and drawing layers keep
 their screen alignment when switching back from the cartridge border.
 Forced-blank timing remains outside this qualification.
 
+The two `PCT_TRN` staging banks reserve 2,144 bytes each for the
+published map and palettes. The row reader copies the final 224 useful
+bytes of row six and follows the rest of the 4 KiB screen transaction
+before publishing. Padding rows can advance the capture only through
+the normal row-successor checks. This keeps incomplete uploads isolated
+and leaves `$7E:D860–DFFF` and `$7E:E860–EFFF` available for firmware
+state. [PCT_TRN field offsets](https://eldred.fr/pandocs/SGB_Command_Border.html#sgb-command-14--pct_trn).
+
+The `border-map-storage-v2` build passes both boards' border replacement,
+drawing WRAM, sound transfer, rapid sample bank and six-frame score
+checks in bsnes v115. Its manifest SHA-256 is
+`341c705a2617daec927365f009fd08cbeada796ff32fd2e8b89a1ed117132288`.
+
 The NTSC `game-border-alignment-v1` build matches all 18,288 sampled
 border pixels in each of two private SGB2 comparisons after Start and
 again after advancing into gameplay. The samples span x=1–254 and

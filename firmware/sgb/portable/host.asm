@@ -251,6 +251,11 @@ BORDER_LOW_DATA = $6000        ; Paired 4 KiB banks for completed and incoming d
 BORDER_HIGH_DATA = $8000
 SOUND_DATA = $C000            ; Fully captured list of SPC700 upload blocks
 BORDER_PCT_DATA = $D000
+BORDER_PCT_SECOND = $E000      ; Alternate map staging bank.
+BORDER_PCT_MAP_BYTES = $0740
+BORDER_PCT_PALETTE_OFFSET = $0800
+BORDER_PCT_PALETTE_BYTES = 96
+BORDER_PCT_USED_BYTES = BORDER_PCT_PALETTE_OFFSET + BORDER_PCT_PALETTE_BYTES
 WRAM_TRANSFER = $F000          ; Staging bank for DATA_TRN
 ALTERNATE_FRAME = $A000        ; First half of the second viewport stage
 ALTERNATE_TAIL = WRAM_TRANSFER ; Second half, only while no screen transfer owns it
@@ -362,7 +367,8 @@ attribute_pending = $1F
 .assert SYSTEM_PALETTES + TRANSFER_SIZE <= ATTRIBUTE_FILES, error, "screen transfer banks overlap"
 .assert ATTRIBUTE_FILES + TRANSFER_SIZE <= BORDER_LOW_DATA, error, "screen transfer banks overlap"
 .assert SOUND_DATA + TRANSFER_SIZE <= BORDER_PCT_DATA, error, "screen transfer banks overlap"
-.assert BORDER_PCT_DATA + 2 * TRANSFER_SIZE <= WRAM_TRANSFER, error, "screen transfer banks overlap"
+.assert BORDER_PCT_DATA + BORDER_PCT_USED_BYTES <= BORDER_PCT_SECOND, error, "border map transfers overlap"
+.assert BORDER_PCT_SECOND + BORDER_PCT_USED_BYTES <= WRAM_TRANSFER, error, "screen transfer banks overlap"
 .assert WRAM_TRANSFER + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
@@ -954,10 +960,25 @@ row_address_ready:
     ldx #ROW_BYTES
     cpy #0
     beq row_size_ready
+    cpy #BORDER_PCT_DATA
+    beq row_border_size
+    cpy #BORDER_PCT_SECOND
+    beq row_border_size
     lda next_row
     cmp #TRANSFER_ROWS - 1
     bne row_size_ready
     ldx #(TRANSFER_SIZE - (TRANSFER_ROWS - 1) * ROW_BYTES)
+    bra row_size_ready
+row_border_size:
+    ; PCT_TRN still follows the complete transfer cadence. Retain the
+    ; map and CGRAM data, which end partway through its seventh row.
+    lda next_row
+    cmp #(BORDER_PCT_USED_BYTES / ROW_BYTES)
+    bcc row_size_ready
+    beq row_final_border_bytes
+    jmp row_copy_verified
+row_final_border_bytes:
+    ldx #(BORDER_PCT_USED_BYTES .mod ROW_BYTES)
 row_size_ready:
     stx DAS
     stz A1B
@@ -979,6 +1000,7 @@ row_size_ready:
     eor old_status
     and #3
     beq row_advance
+row_copy_verified:
     inc next_row
     cpy #0
     bne transfer_row_done

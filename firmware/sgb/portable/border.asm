@@ -38,7 +38,7 @@ receive_border_pct:
     ldx #BORDER_PCT_DATA
     cpx border_pct_data
     bne start_border_transfer
-    ldx #BORDER_PCT_DATA + TRANSFER_SIZE
+    ldx #BORDER_PCT_SECOND
 start_border_transfer:
     jmp start_screen_transfer
 
@@ -139,7 +139,7 @@ publish_border_map:
     stx VMADD
     ldx border_pct_data
     stx A1T
-    ldx #$0740
+    ldx #BORDER_PCT_MAP_BYTES
     stx DAS
     lda #$7E
     sta A1B
@@ -148,13 +148,13 @@ publish_border_map:
 .a16
     lda border_pct_data
     clc
-    adc #$0800
+    adc #BORDER_PCT_PALETTE_OFFSET
     sta A1T
     sep #$20
 .a8
     lda #64
     sta CGADD
-    ldx #96
+    ldx #BORDER_PCT_PALETTE_BYTES
     stx DAS
     lda #<CGDATA
     sta BBAD
