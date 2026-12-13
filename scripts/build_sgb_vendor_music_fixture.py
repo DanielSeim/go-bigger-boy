@@ -90,6 +90,7 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-capacity-full')
 TRANSPOSE_OWNER_CASES = tuple(f'transpose-owner-{voice}-{phase}'
                               for voice in (2, 3) for phase in ('initial', 'later'))
+TRANSPOSE_TAIL_CASES = tuple(f'transpose-tail-{case}' for case in ('control', 'clipped', 'end', 'first'))
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid',
@@ -145,6 +146,27 @@ def build(case='complete', fault=None):
             events.append(0)
             start = 0x60 + 48 * (voice - 2)
             score[start:start + len(events)] = events
+        return build_cartridge((payload(((0x2b00, score),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in TRANSPOSE_TAIL_CASES:
+        scenario = case.removeprefix('transpose-tail-')
+        score = bytearray(256)
+        struct.pack_into('<H', score, 0, 0x2b10)
+        struct.pack_into('<3H', score, 0x10, 0x2b20, 0x2b30, 0)
+        struct.pack_into('<8H', score, 0x20, 0, 0, 0x2b50, 0x2b70, 0, 0, 0, 0)
+        struct.pack_into('<8H', score, 0x30, 0, 0, 0x2b90, 0x2bb0, 0, 0, 0, 0)
+        for voice in (2, 3):
+            duration = 8 if scenario == 'clipped' and voice == 2 else 16
+            events = bytearray((0xe0, 2, 0xe1, 10, 0xed, 127, 0xe7, 96, duration, 127, 0x98))
+            if (scenario == 'first' and voice == 2) or (scenario in ('clipped', 'end') and voice == 3):
+                events.extend((0xe9, 5))
+            if scenario == 'end' and voice == 2:
+                events.append(0x99)
+            events.append(0)
+            start = 0x50 + 32 * (voice - 2)
+            score[start:start + len(events)] = events
+            start = 0x90 + 32 * (voice - 2)
+            score[start:start + 5] = bytes((16, 127, 0x98, 0x98, 0))
         return build_cartridge((payload(((0x2b00, score),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case.startswith('boundary-') and case[9:] in BOUNDARY_CONTROL_CASES:

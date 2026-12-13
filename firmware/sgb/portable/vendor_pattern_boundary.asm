@@ -105,6 +105,8 @@ local_boundary_tempo:
 
 .org $1AE8
 vendor_defer_boundary_echo:
+    ; Only the first due terminator's parsed controls survive the handoff.
+    call vendor_commit_global_transpose
     call vendor_apply_due_echo_setup
     jmp vendor_queue_boundary_echo
 

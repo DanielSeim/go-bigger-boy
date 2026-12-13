@@ -15,7 +15,7 @@ from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
-    SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES)
+    SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -461,6 +461,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'multi-async', 'multi-invalid', 'fade',
                                                           'tie', 'tie-rest', 'tie-invalid', 'directory',
                                                           'transpose', 'tune', *TRANSPOSE_OWNER_CASES,
+                                                          *TRANSPOSE_TAIL_CASES,
                                                           'pitch-slide-up', 'pitch-slide-down',
                                                           'pitch-slide-asset', 'pitch-slide-invalid',
                                                           'echo-slide', 'echo-slide-zero', 'echo-slide-off',

@@ -16,7 +16,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES)
+    PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -395,13 +395,22 @@ def verify_pitch_controls(events, case):
         'transpose-owner-2-later': ((1068, 1068), (1428, 1428), (1068, 1068), (1068, 1068)),
         'transpose-owner-3-initial': ((1068, 1428), (1428, 1428), (1428, 1068), (1068, 1068)),
         'transpose-owner-3-later': ((1068, 1068), (1068, 1428), (1428, 1068), (1068, 1068)),
+        'transpose-tail-control': ((1068, 1068),) * 3,
+        'transpose-tail-clipped': ((1068, 1068),) * 3,
+        'transpose-tail-end': ((1068, 1068), (1428, 1428), (1428, 1428)),
+        'transpose-tail-first': ((1068, 1068), (1428, 1428), (1428, 1428)),
     }[case]
     if len(events) != len(reference) or any(
             mask != 12 or set(voices) != {2, 3}
             or any(abs(voices[voice] - pitch) > 5 for voice, pitch in zip((2, 3), expected))
             for (_, mask, voices), expected in zip(events, reference)):
         raise ValueError(f'wrong per-channel pitches in {case}: {events}')
-    if any(not 83000 <= after[0] - before[0] <= 94000 for before, after in zip(events, events[1:])):
+    if case in TRANSPOSE_TAIL_CASES:
+        first, second = (after[0] - before[0] for before, after in zip(events, events[1:]))
+        initial = (35000, 64000) if case.endswith('-clipped') else (83000, 102000)
+        if not (initial[0] <= first <= initial[1] and 76000 <= second <= 95000):
+            raise ValueError(f'wrong pattern intervals in {case}: {events}')
+    elif any(not 83000 <= after[0] - before[0] <= 94000 for before, after in zip(events, events[1:])):
         raise ValueError(f'wrong intervals in {case}: {events}')
 
 
@@ -1455,7 +1464,7 @@ def main():
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
-                     for case in ('transpose', 'tune', *TRANSPOSE_OWNER_CASES)]
+                     for case in ('transpose', 'tune', *TRANSPOSE_OWNER_CASES, *TRANSPOSE_TAIL_CASES)]
     elif args.polyphony:
         witnesses = [(f'uploaded-music-poly-{case}.gb',
                       lambda events, case=case: verify_polyphony(events, case)) for case in VOICES]

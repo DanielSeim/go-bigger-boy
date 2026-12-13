@@ -2425,8 +2425,7 @@ last primed voice's transpose into the first chord. The renderer now
 restores the incoming global value after priming every voice. Each due
 voice publishes its pending change before its own note, leaving already
 prepared notes alone. The replacement's pitch table gives 1426 in the
-five-semitone cases. Trailing transpose commands at a pattern terminator
-need a separate reference witness.
+five-semitone cases.
 
 Using byte-identical cartridges, the preceding implementation passes 10/12
 pitch checks and both failures are the voice-3 startup case. The corrected
@@ -2440,6 +2439,18 @@ python3 scripts/build_sgb_portable.py "$suite"
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace "$suite" "$suite-pitch" --pitch-controls
 ```
+
+At a pattern boundary, both original programs carry a transpose command
+from the track that reaches the first terminator. A competing track with
+an earlier end can clip the command before it takes effect. Four owned
+cartridges check the plain handoff, the clipped command, and a committed
+command from either voice. All four start with key-on pitches `1068/1068`.
+The two committed cases use `1428/1428` on both following notes on both
+original boards. The control and clipped cases stay at `1068/1068`.
+The preceding firmware ignores the two admitted commands, while the
+updated player commits transpose only from the same terminating voice
+that publishes the other controls. It renders the transposed successor
+notes at `1426/1426` using its own pitch curve.
 
 An `E5` in a concurrent score publishes the shared gain before the due
 notes are sent to the DSP. Queued settings from a future event leave the
