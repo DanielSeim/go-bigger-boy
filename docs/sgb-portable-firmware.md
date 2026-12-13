@@ -1593,13 +1593,24 @@ it. R switches between 8×8- and 4×4-pixel brushes. D-pad and mouse motion
 follow the current brush size. The smaller brush can add or erase individual
 quadrants of a tile. Its quadrants share a color, so painting with a new color
 also recolors the other occupied quadrants of that tile. Per-pixel freehand
-movement and the retail eraser preview remain open.
+movement remains open.
+
+Press L in the drawing panel for the eraser preview. A or a held left mouse
+button marks painted areas under the current brush. Marked areas cycle
+through colors while the original art stays in the drawing buffer. Select
+erases the marks. L, X or closing the panel discards the preview. Outside
+preview mode, Select clears the canvas and the right mouse button erases as
+before. The preview and confirmation reproduce the documented drawing-tool
+behavior using the replacement panel's controls.
+[Super Game Boy user guide, pages 13–14](https://world-of-nintendo.com/manuals/super_nes/super_game_boy.shtml).
 
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paint-v1 sgb2 build-sgb-portable/paint-bsnes --paint
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/fine-brush-qualified sgb2 build-sgb-portable/brush-bsnes --paint-brush
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/rainbow-v4 sgb2 build-sgb-portable/eraser-bsnes --paint-eraser
 ```
 
 In bsnes both profiles passed two color choices, undo, border-only clipping,
@@ -1621,6 +1632,14 @@ retention after closing the panel, and reset. The partial erase is repeated
 with a four-pixel mouse movement to expose the completed tile. The new
 patterns load while the SNES screen is blank at startup. The drawing buffer
 stays one byte per tile, now holding a quadrant mask and color.
+
+The preview uses a separate mask at `$7E:3C00–3FFF`. Cancel and confirm
+process a bounded range of cells during VBlank. The eraser fixture marks
+one quadrant, samples two different preview colors, cancels and verifies
+the original paint, then confirms and checks the neighboring art. It restores
+a bsnes save state taken with marks pending, verifies the same confirmed
+result and checks that reset clears the drawing. The preceding image has
+no preview in the same fixture.
 
 ## Unused retail command slots
 

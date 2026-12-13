@@ -437,6 +437,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise drawing, restriction, undo and clear')
         selection.add_argument('--paint-brush', action='store_const', const='paint-brush',
                                dest='witness', help='measure both paint brush sizes pixel by pixel')
+        selection.add_argument('--paint-eraser', action='store_const', const='paint-eraser',
+                               dest='witness', help='verify preview, cancellation and selective erase')
         selection.add_argument('--paint-wram', action='store_const', const='paint-wram',
                                dest='witness', help='ensure drawing preserves uploaded cartridge code')
     parser.set_defaults(witness='viewport')
@@ -1096,6 +1098,74 @@ def exercise_paint_brush(harness, output, boot_model):
     return {name: len(observed[name]) for name in expected}
 
 
+def exercise_paint_eraser(harness, output, boot_model):
+    observed = {}
+    left = tuple((x, y) for y in range(24, 28) for x in range(32, 36))
+    right = tuple((x + 4, y) for x, y in left)
+    neighbor = tuple((x + 8, y) for x, y in left)
+
+    def observe(name, keys=(), frames=8):
+        def verify(rgb):
+            def sample(points):
+                return {tuple(rgb[(y * WIDTH + x) * 3:(y * WIDTH + x) * 3 + 3])
+                        for x, y in points}
+            observed[name] = [sample(points) for points in (left, right, neighbor)]
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+
+    def key(name, *keys):
+        observe(f'{name}-pressed', keys)
+        observe(name)
+
+    observe('cold', frames=150)
+    key('menu', 'l', 'r')
+    key('border', 'down')
+    key('paint', 'y')
+    key('red-left', 'a')
+    key('next-cell', 'right')
+    key('green', 'y')
+    key('green-right', 'a')
+    key('previous-cell', 'left')
+    key('fine', 'r')
+    key('eraser', 'l')
+    key('mark-left', 'a')
+    key('next-quadrant', 'right')
+    key('move-off-mark', 'right')
+    observe('animated', frames=16)
+    key('cancel', 'x')
+    observe('show-cancelled')
+    key('mark-again-enable', 'l')
+    key('back-to-left', 'left')
+    key('back-to-mark', 'left')
+    key('mark-again', 'a')
+    key('next-quadrant-again', 'right')
+    key('move-off-second-mark', 'right')
+    snapshot = harness.snapshot()
+    key('commit', 'select')
+    key('close', 'b')
+    harness.restore(snapshot)
+    key('commit-replay', 'select')
+    key('close-replay', 'b')
+    harness.core.retro_reset()
+    observe('reset', frames=150)
+
+    cold = observed['cold'][0]
+    red, green = {(255, 0, 0)}, {(0, 255, 0)}
+    for name in ('move-off-mark', 'animated', 'move-off-second-mark'):
+        mark = observed[name][0]
+        if len(mark) != 1 or mark in (cold, red, green):
+            raise ValueError(f'{name}: missing eraser preview: {observed[name]}')
+    if observed['move-off-mark'][0] == observed['animated'][0]:
+        raise ValueError('eraser preview did not change color')
+    if observed['show-cancelled'][:2] != [red, red]:
+        raise ValueError(f'cancel changed the painting: {observed["show-cancelled"]}')
+    for name in ('close', 'close-replay'):
+        if observed[name] != [cold, red, green]:
+            raise ValueError(f'{name}: wrong result after erasing: {observed[name]}')
+    if observed['reset'] != observed['cold']:
+        raise ValueError('reset retained the eraser or drawing')
+    return {name: [sorted(colors) for colors in samples] for name, samples in observed.items()}
+
+
 def exercise_paint_wram(harness, output, boot_model):
     observed = {}
 
@@ -1491,7 +1561,7 @@ def main():
                    'credits': 'viewport', 'border-banks': 'viewport',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'paint-wram': 'wram',
+                   'paint-brush': 'viewport', 'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
     cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
     if args.uploaded_music:
@@ -1570,6 +1640,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_brush(harness, output, boot_model)
+            elif args.witness == 'paint-eraser':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint_eraser(harness, output, boot_model)
             elif args.witness == 'paint-wram':
                 multiplayer_steps = []
                 audio_results = {}

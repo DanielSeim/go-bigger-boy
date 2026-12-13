@@ -17,7 +17,7 @@ WITNESSES = ((), ('--commands',), ('--attributes',), ('--transfers',),
              ('--attribute-files',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
              ('--palette-still',), ('--mouse',),
-             ('--paint',), ('--paint-brush',), ('--paint-wram',),
+             ('--paint',), ('--paint-brush',), ('--paint-eraser',), ('--paint-wram',),
              ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))

@@ -12,6 +12,7 @@ reset_paint:
     stz paint_fine
     stz paint_direction
     stz paint_repeat
+    stz paint_erase_phase
     lda #8
     sta paint_x
     lda #6
@@ -38,6 +39,7 @@ open_paint:
     rts
 
 close_paint:
+    jsr cancel_paint_erase
     stz paint_active
     stz menu_open
     rts
@@ -47,6 +49,22 @@ read_paint:
     bpl paint_stay_open
     jmp close_paint
 paint_stay_open:
+    lda paint_erase_mode
+    cmp #2
+    bcc paint_erase_action
+    rts                        ; Finish the bounded map update before editing again.
+paint_erase_action:
+    lda menu_pad_edges
+    and #$20
+    beq paint_check_area
+    lda paint_erase_mode
+    beq begin_paint_erase
+    jmp cancel_paint_erase
+begin_paint_erase:
+    inc paint_erase_mode
+    rts
+paint_check_area:
+    lda menu_pad_edges+1
     bit #$10
     beq paint_check_clear
     lda paint_whole_screen
@@ -56,11 +74,20 @@ paint_check_clear:
     lda menu_pad_edges+1
     and #$20
     beq paint_check_undo
+    lda paint_erase_mode
+    beq paint_clear_all
+    lda #3
+    jmp finish_paint_erase
+paint_clear_all:
     jmp queue_clear_paint
 paint_check_undo:
     lda menu_pad_edges
     and #$40
     beq paint_check_color
+    lda paint_erase_mode
+    beq paint_undo_draw
+    jmp cancel_paint_erase
+paint_undo_draw:
     jmp undo_paint_cell
 paint_check_color:
     lda menu_pad_edges
@@ -207,6 +234,10 @@ paint_target_ready:
     jsr calculate_paint_position
     lda f:PAINT_CELLS,x
     sta paint_previous_cell
+    lda paint_erase_mode
+    beq paint_apply_to_canvas
+    jmp mark_paint_erase
+paint_apply_to_canvas:
     lda paint_fine
     beq paint_full_cell
     jsr calculate_paint_quadrant
@@ -253,11 +284,15 @@ undo_paint_cell:
     rts
 
 queue_clear_paint:
+    stz paint_erase_mode
+    ldx #0
+    stx paint_erase_last
     lda #1
     sta paint_clear_pending
     ldx #$FFFF
     stx paint_undo_cell
     stx paint_dirty_cell
+    stx paint_erase_first
     jmp clear_paint_cells
 
 clear_paint_cells:
@@ -265,6 +300,7 @@ clear_paint_cells:
     lda #0
 clear_paint_cell:
     sta f:PAINT_CELLS,x
+    sta f:PAINT_ERASE,x
     dex
     bpl clear_paint_cell
     rts
@@ -355,6 +391,7 @@ publish_dirty_paint_tile:
     ldx #$FFFF
     stx paint_dirty_cell
 draw_paint_cursor:
+    jsr publish_paint_erase
     lda paint_active
     beq paint_published
     jsr calculate_paint_position
@@ -368,10 +405,17 @@ draw_paint_cursor:
     jsr write_fine_paint_tile
     bra paint_published
 draw_full_paint_cursor:
+    lda paint_erase_mode
+    cmp #1
+    beq draw_erase_paint_cursor
     lda #(paint_tiles - menu_tiles) / 32 + 12
     sta VMDATA
     lda #$3C
     sta VMDATA+1
+    bra paint_published
+draw_erase_paint_cursor:
+    lda #<((fine_paint_erase - fine_paint_tiles) / 32 + (FINE_PAINT_TILES - MENU_TILES) / 16 + 15)
+    jsr write_fine_paint_tile
 paint_published:
     lda paint_full_upload
     lsr a
@@ -391,6 +435,14 @@ show_standard_menu_map:
     bra paint_published
 
 publish_paint_tile:
+    lda f:PAINT_ERASE,x
+    beq publish_canvas_tile
+    jsr address_paint_cell
+    lda f:PAINT_ERASE,x
+    clc
+    adc #<((fine_paint_erase - fine_paint_tiles) / 32 + (FINE_PAINT_TILES - MENU_TILES) / 16)
+    jmp write_fine_paint_tile
+publish_canvas_tile:
     jsr address_paint_cell
     lda f:PAINT_CELLS,x
     beq write_paint_tile
@@ -441,9 +493,11 @@ transparent_paint_word:
     .byte 0
 paint_palette:
     .word 0,$001F,$03E0,$7C00,$03FF,$7FE0,$7C1F,$7FFF
-    .word $0000,$021F,$401F,$03F0,$7E10,0,$0000,$7FFF
+    .word $0000,$021F,$401F,$03F0,$7E10,$03FF,$0000,$7FFF
 paint_quadrant_mask:
     .byte $10,$20,$40,$80
+
+.include "paint_erase.asm"
 
 .segment "PAINT_DATA"
 .macro paint_plane_pair color, quadrants, plane
@@ -480,6 +534,11 @@ fine_paint_cursor:
                 .endif
             .endrepeat
         .endrepeat
+    .endrepeat
+fine_paint_erase:
+    .repeat 16, quadrants
+        paint_plane_pair 13, quadrants, 0
+        paint_plane_pair 13, quadrants, 2
     .endrepeat
 fine_paint_tiles_end:
 .assert USER_BORDER_TILES + (user_border_tiles_end - user_border_tiles) / 2 <= FINE_PAINT_TILES, error, "user border and drawing tiles overlap"
