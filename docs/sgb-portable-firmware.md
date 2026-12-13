@@ -973,6 +973,47 @@ offset, and the portable driver's own effects occupy separate DSP directory
 slots 32–35. A second witness points the final sample's loop one byte past
 its block header and checks that no part of the score plays.
 
+The original programs also recognize uploads in the documented
+sample-data area at `$4DB0–EEFF`. The preceding replacement recognized
+only the lower test region and produced no key-ons for the same score
+with sample data at `$4DB0` or `$EE00`. The portable loader now accepts a
+contiguous span of up to `$2700` bytes in the documented region. It
+relocates the span to `$6000–86FF`, above its live voice state and
+below its earliest possible echo buffer. It retains the original
+directory entries across restarts. The SPC checks each start address
+against the original span and publishes the translated start and loop
+only after validating every BRR block. The lower sample path still uses
+the addresses supplied by the cartridge.
+[SOU_TRN memory ranges](https://eldred.fr/pandocs/SGB_Command_Sound.html#sgb-command-09--sou_trn).
+
+The two address witnesses split a two-block sample across separate
+upload entries and loop on the second BRR header. Both original
+programs and both portable builds key on voice 2 with pitches
+1602/1698/1800 and SRCN 4 for each valid address. Moving the loop
+one byte into a block produces no key-on on the replacement. All six
+portable GBB checks and their six bsnes PCM checks pass. The previous
+portable build passes only the two malformed controls. Full 8 KiB
+scores, noncontiguous sample ranges and the documented 40.25 KiB total
+sample capacity remain beyond the portable driver's accepted layout.
+The sixteen older uploaded-instrument and malformed controls also pass
+in GBB with the new descriptor and BRR validation.
+
+```sh
+suite=build-sgb-portable/uploaded-sample-relocation-v2
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-sample-traces" --asset-relocation
+for model in sgb1 sgb2; do
+  for case in asset-relocated asset-relocated-upper asset-relocated-invalid; do
+    python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-$case" --uploaded-music "$case"
+  done
+done
+```
+
+The NTSC manifest SHA-256 is
+`57a15a3ecc2ebb16d190ca8471001783941217667af2bbb03853cf316fd9af7b`.
+
 GBB's bounded 65C816 now implements indexed absolute `BIT` and `ORA` to
 trace the host mask updates. The CPU test checks the two accumulator widths
 and bus clocks with and without a page crossing. A first version left

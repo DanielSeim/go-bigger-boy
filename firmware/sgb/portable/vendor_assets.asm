@@ -17,6 +17,30 @@ vendor_validate_source:
     mov $62, a
     mov a, $4B03+x
     mov $63, a
+    ; A whole admitted span moves by one fixed offset. The destination
+    ; directory uses relocated addresses while the caller's table stays
+    ; intact for subsequent restarts.
+    mov a, $0524
+    mov $68, a
+    mov a, $0525
+    mov $69, a
+    ; Reject a catalog pointer before adding the bias. A malformed
+    ; address must not be able to wrap into the admitted sample span.
+    mov a, $0522
+    mov $6A, a
+    mov a, $0523
+    mov $6B, a
+    .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
+    bcc vendor_bad
+    mov a, $0513
+    mov $6A, a
+    mov a, $0514
+    mov $6B, a
+    .byte $ba,$60,$5a,$6a
+    bcs vendor_bad
+    .byte $7a,$68,$da,$60,$da,$6c ; Relocated start for the scan and DSP.
+    .byte $ba,$6a,$7a,$68,$da,$6a ; Relocated exclusive end.
+    .byte $ba,$62,$7a,$68,$da,$62 ; The existing BRR scan checks the loop.
     mov $64, #$00
     call vendor_asset_header
 vendor_next_source:
@@ -48,11 +72,15 @@ vendor_next_instrument:
 
 vendor_copy_asset_directory:
     mov x, $58
-    .byte $8d,$04            ; MOV Y,#4
-vendor_copy_asset_word:
-    mov a, $4B00+x
-    .byte $d5,$00,$06,$3d,$dc ; MOV !$0600+X,A / INC X / DEC Y
-    bne vendor_copy_asset_word
+    ; $6C retains the relocated start while the header walk advances $60.
+    mov a, $6C
+    .byte $d5,$00,$06         ; MOV !$0600+X,A
+    mov a, $6D
+    .byte $d5,$01,$06
+    mov a, $62
+    .byte $d5,$02,$06
+    mov a, $63
+    .byte $d5,$03,$06
     ret
 
 vendor_source_available:

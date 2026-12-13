@@ -13,8 +13,10 @@ prepare_vendor_transfer:
 inspect_vendor_list:
     ldx #$2B00
     stx vendor_score_cursor
-    ldx #$3B00
+    ldx #0
     stx vendor_sample_cursor
+    stx vendor_new_sample_start
+    stx vendor_descriptor+20
     stz vendor_asset_flags
     ldx #11
 clear_vendor_catalog:
@@ -33,7 +35,7 @@ classify_vendor_block:
     lda sound_block_target
     cmp #$2B00
     bcc ordinary_vendor_block
-    cmp #$3B00
+    cmp #VENDOR_SAMPLE_LEGACY
     bcs classify_vendor_asset
     cmp vendor_score_cursor
     bne ordinary_vendor_block
@@ -64,14 +66,50 @@ ordinary_vendor_block:
     rts
     .a16
 classify_vendor_asset:
+    ldy vendor_sample_cursor
+    bne continue_vendor_samples
+    cmp #$4B00
+    bcc begin_vendor_samples
+    cmp #VENDOR_SAMPLE_DOCUMENTED
+    bcs check_extended_sample_start
+    jmp classify_vendor_metadata
+check_extended_sample_start:
+    cmp #VENDOR_SAMPLE_DOCUMENTED_END
+    bcs ordinary_vendor_block
+begin_vendor_samples:
+    sta vendor_new_sample_start
+    bra vendor_sample
+continue_vendor_samples:
     cmp vendor_sample_cursor
     beq vendor_sample
     jmp classify_vendor_metadata
 vendor_sample:
     clc
     adc sound_block_length
+    bcs ordinary_vendor_block
+    ldy vendor_new_sample_start
+    cpy #VENDOR_SAMPLE_DOCUMENTED
+    bcs extended_vendor_samples
     cmp #$4B01
     bcs ordinary_vendor_block
+    bra save_vendor_sample_end
+extended_vendor_samples:
+    cmp #VENDOR_SAMPLE_DOCUMENTED_END + 1
+    bcs ordinary_vendor_block
+    ; Compact the contiguous caller span above our voice state. The
+    ; catalog remains at its documented addresses for restart validation.
+    sec
+    sbc vendor_new_sample_start
+    cmp #(VENDOR_SAMPLE_STORAGE_END - VENDOR_SAMPLE_STORAGE) + 1
+    bcs ordinary_vendor_block
+    lda #VENDOR_SAMPLE_STORAGE
+    sec
+    sbc vendor_new_sample_start
+    sta vendor_descriptor+20
+    lda sound_block_target
+    clc
+    adc sound_block_length
+save_vendor_sample_end:
     sta vendor_sample_cursor
     lda #1
     jmp mark_vendor_asset
@@ -92,7 +130,7 @@ vendor_directory:
     clc
     adc vendor_metadata_end
     cmp #33
-    bcs ordinary_vendor_block
+    bcs ordinary_sound_list
     sta vendor_metadata_end
 vendor_directory_entries:
     phx
@@ -229,6 +267,10 @@ require_prior_vendor_bank:
     ldy vendor_sample_end
     lda vendor_asset_flags
     bne qualify_vendor_assets
+    ldx vendor_sample_start
+    stx vendor_new_sample_start
+    ldx vendor_sample_bias
+    stx vendor_descriptor+20
     ldx #2
     rep #$20
     .a16
@@ -257,6 +299,8 @@ vendor_extents_ready:
     ldx vendor_new_end
     stx vendor_descriptor
     sty vendor_descriptor+3
+    ldx vendor_new_sample_start
+    stx vendor_descriptor+18
     lda #0
     cpy #0
     beq store_vendor_descriptor
@@ -332,7 +376,7 @@ send_vendor_descriptor:
     lda #5
     sta APU3
     jsr start_vendor_block
-    bcc vendor_transfer_failed
+    bcc vendor_extension_failed
     ; A first install supplies default gain at descriptor byte 5. A
     ; replacement of our own resident driver preserves its current fade.
     lda audio_version
@@ -353,13 +397,13 @@ upload_vendor_descriptor:
     jsr wait_audio_echo
     bcc vendor_transfer_failed
     inx
-    cpx #18
+    cpx #22
     bne upload_vendor_descriptor
     stz APU1
     stz APU2
     lda #4
     sta APU3
-    lda #19
+    lda #23
     sta APU0
     jsr wait_audio_echo
     bcc vendor_transfer_failed
@@ -367,6 +411,10 @@ upload_vendor_descriptor:
     stx vendor_bank_end
     ldx vendor_descriptor+3
     stx vendor_sample_end
+    ldx vendor_new_sample_start
+    stx vendor_sample_start
+    ldx vendor_descriptor+20
+    stx vendor_sample_bias
     ldx #2
     rep #$20
     .a16

@@ -29,10 +29,10 @@ sound_list_valid:
 verify_external_ipl:
     lda APU0
     cmp #$AA
-    bne sound_transfer_done
+    bne reject_sound_upload
     lda APU1
     cmp #$BB
-    bne sound_transfer_done
+    bne reject_sound_upload
 sound_ipl_ready:
     stz audio_state
     lda #$CC
@@ -40,6 +40,22 @@ sound_ipl_ready:
     ldx #0
 sound_ipl_block:
     jsr read_sound_header
+    lda vendor_loading
+    beq sound_ipl_target
+    ldy sound_block_length
+    beq sound_ipl_target
+    rep #$20
+    .a16
+    lda sound_block_target
+    cmp #VENDOR_SAMPLE_DOCUMENTED
+    bcc sound_ipl_keep_target
+    clc
+    adc vendor_descriptor+20
+    sta sound_block_target
+sound_ipl_keep_target:
+    sep #$20
+    .a8
+sound_ipl_target:
     lda sound_block_target
     sta APU2
     lda sound_block_target+1

@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_vendor_music_fixture import (
-    ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
+    ASSET_RELOCATION_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES)
 
 
@@ -1056,6 +1056,7 @@ def main():
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--asset-tuning', action='store_true', help='check fractional and saturated tuning')
+    selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
     selection.add_argument('--effect-allocation', action='store_true',
                            help='check effects sharing the DSP with an uploaded score')
     args = parser.parse_args()
@@ -1073,6 +1074,8 @@ def main():
                                   'asset-extended', 'asset-extended-invalid')]
     elif args.asset_tuning:
         witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
+    elif args.asset_relocation:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
                      for case in ('solo', 'paired')]
@@ -1251,7 +1254,7 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
-                elif args.asset_redirect and not cartridge.endswith('-invalid.gb'):
+                elif (args.asset_redirect or args.asset_relocation) and not cartridge.endswith('-invalid.gb'):
                     second_source = {'uploaded-music-asset-pair.gb': 14,
                                      'uploaded-music-asset-packed.gb': 5}.get(cartridge)
                     report[name].update(verify_asset_redirect(

@@ -70,6 +70,7 @@ PAIRED_TREMOLO_CASES = ('tremolo-paired', 'tremolo-paired-steady')
 SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
+ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
 VOICE_OPCODE_PROBES = ('fb-solo', 'fb-paired', 'steady-solo', 'steady-paired')
 
 
@@ -92,6 +93,22 @@ def voice_opcode_probe(case):
 
 
 def build(case='complete', fault=None):
+    if case in ASSET_RELOCATION_CASES:
+        owned = bytearray(bank(echo=False))
+        events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                        0xE7, 96, 16, 127, 0x98, 0x99, 0x9A, 0))
+        owned[0x60:0x90] = events.ljust(48, b'\0')
+        # Two complete BRR blocks, with a loop beginning at the second.
+        # Split the upload inside the first block to exercise span assembly.
+        start = 0xEE00 if case.endswith('-upper') else 0x4DB0
+        loop = start + (10 if case.endswith('-invalid') else 9)
+        patch = bytes((4, 0x8F, 0x6F, 0x40, 6, 0))
+        sample = (bytes((0xA0,)) + b'\x11' * 8 +
+                  bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
+        asset_chunks = ((0x4B10, struct.pack('<HH', start, loop)),
+                        (0x4C5A, patch), (start, sample[:7]), (start + 7, sample[7:]))
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)), payload(asset_chunks)),
+                               ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case == ASSET_TUNING_CASE:
         owned = bytearray(bank(echo=False))
         events = bytes((0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 16, 127))

@@ -146,6 +146,16 @@ def build_payload(*, selection_wait=False, portable=False):
         assets_start = source.index('    mov a, $4c3c\n')
         assets_header = source.index('vendor_asset_header:\n', assets_start)
         source = source[:assets_start] + '    jmp vendor_load_asset\n' + source[assets_header:]
+        source = replace(source, '    mov a, $61\n    cmp a, #$3b\n    bcc vendor_bad\n'
+                         '    cmp a, #$4b\n    bcs vendor_bad\n',
+                         '')
+        source = replace(source, '    mov a, $0514\n    mov $67, a\n    mov a, $66\n'
+                         '    cmp a, $67\n    bcc vendor_asset_fits\n'
+                         '    bne vendor_bad\n    mov a, $0513\n    mov $67, a\n'
+                         '    mov a, $65\n    cmp a, $67\n    bcc vendor_asset_fits\n'
+                         '    beq vendor_asset_fits\n    jmp vendor_bad\n',
+                         '    .byte $ba,$65,$5a,$6a\n'
+                         '    bcc vendor_asset_fits\n    beq vendor_asset_fits\n    jmp vendor_bad\n')
         directory_start = source.index('    .byte $cd, $00\nvendor_asset_directory:\n')
         directory_end = source.index('; Authored pitch curve', directory_start)
         source = (source[:directory_start] + '    jmp vendor_copy_asset_directory\n'

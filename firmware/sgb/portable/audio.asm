@@ -13,6 +13,8 @@ boot_audio:
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
+    stx vendor_sample_start
+    stx vendor_sample_bias
     jsr wait_audio_ipl
     bcc sound_done
     stz APU2
