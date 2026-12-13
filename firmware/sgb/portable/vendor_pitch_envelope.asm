@@ -1,12 +1,9 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Per-voice envelope settings survive patterns and silent validation.
-; The current bounds support applying the envelope to a solo note.
 ; The envelope settings live in the first four bytes of each 16-byte
 ; record at $0580, outside parser and upload metadata.
 .org $0748
 vendor_pitch_envelope:
-    mov a, $96
-    bne vendor_bad
     mov x, $9A
     mov a, $48
     .byte $d5,$80,$05

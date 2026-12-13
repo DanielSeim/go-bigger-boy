@@ -344,10 +344,12 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    beq local_voice_volume\n    mov a, #$24\n    call vendor_select_voice\n')
         body = replace(body, '    call vendor_gate_length\n    jmp vendor_duet_keyon\n',
                        '    call vendor_gate_length\n    mov a, $96\n'
-                       '    bne local_pitch_slide_ready\n    mov a, $5E\n'
+                       '    bne local_poly_pitch_slide\n    mov a, $5E\n'
                        '    beq local_pitch_slide_ready\n'
                        '    call vendor_prepare_pitch_slide\n'
-                       'local_pitch_slide_ready:\n    jmp vendor_duet_keyon\n')
+                       'local_pitch_slide_ready:\n    jmp vendor_duet_keyon\n'
+                       'local_poly_pitch_slide:\n    call vendor_prepare_poly_envelope\n'
+                       '    jmp vendor_duet_keyon\n')
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
                        'vendor_rest:\n    mov $15, #$00\n    mov $40, #$00\n')
         body = replace(body, '    call vendor_gate_lookup\n',
@@ -415,10 +417,21 @@ local_pitch_slide_tick_done:
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.
         echo_address = 0x5000
+        poly_envelope = (effects / 'vendor_poly_envelope.asm').read_text()
+        envelope_fields = tuple(range(0x13, 0x1e))
+        store_envelope = ''.join(f'    mov a, ${dp:02x}\n    .byte $d5,${0x10 + index:02x},$5e\n'
+                                 for index, dp in enumerate(envelope_fields))
+        load_envelope = ''.join(f'    mov a, ${0x5E10 + index:04x}+x\n    mov ${dp:02x}, a\n'
+                                for index, dp in enumerate(envelope_fields))
+        poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
+        poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
+        extension_end = 0x5E00  # First byte of live polyphonic pitch state.
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
-                                          + percussion_live), 'spc', 0x0200)
+                                          + percussion_live + '\n' + poly_envelope), 'spc', 0x0200)
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
+        if len(combined) > extension_end - 0x0200:
+            raise ValueError('portable vendor extension overlaps live voice state')
         return combined[:0x2900], combined[echo_address - 0x0200:]
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > 0x1900:

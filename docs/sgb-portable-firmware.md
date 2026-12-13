@@ -1397,8 +1397,8 @@ The original traces show 32 distinct writes per envelope. Their first
 changes occur at 14,616–17,655 SPC clocks relative to each key-on, with
 final values at 78,519–80,632. The portable traces step 12 times,
 starting at 20,838–21,474 and ending at 80,191–80,814. Pitches agree
-within six DSP units. Concurrent envelopes and exact interpolation
-remain open. GBB improves from 0/4 to 4/4 trace cases, and bsnes
+within six DSP units. Exact interpolation remains open.
+GBB improves from 0/4 to 4/4 trace cases, and bsnes
 passes all four PCM checks. The eight-voice and in-note slide
 regressions both pass 8/8 on the same binaries.
 
@@ -1407,6 +1407,36 @@ python3 scripts/build_sgb_portable.py build-sgb-portable/native-pitch-envelope-v
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/native-pitch-envelope-v3 \
   build-sgb-portable/envelope-v3-pitch-envelope --pitch-envelope
+```
+
+The paired envelope witness puts a delayed upward `F1` on voice 2 and a
+later downward `F2` on voice 3. Both original programs reach pitches near
+2,140 on their first long note, then start a shorter note which clips the
+downward envelope. `F3` leaves the third note steady. The portable
+renderer retains a separate live trajectory for each voice and preserves
+parser settings for the next event. It applies the step on the shared
+score clock before vibrato publishes that voice's pitch. The SPC extension
+and live state occupy disjoint areas above the uploaded sample catalog.
+
+On the owned witness both original programs agree on the key-on pitches,
+directions and endpoint behavior. The portable first-note steps begin at
+about 28,600 and 49,500 SPC clocks, versus 24,500 and 45,700 in the
+originals. The portable pitch curve is coarser. The unchanged unmodulated
+control keeps both voices steady, and the previous replacement rejects
+the two valid modulated cases. The GBB host needed SPC700 `AND A,!abs`
+for the active envelope mask. Its independent CPU contract verifies
+16-bit addressing, four cycles and the affected flags.
+GBB passes all eight envelope cases, up from six. All 28 related DSP
+checks for pitch slides, vibrato, vibrato fades and paired tempo also
+pass. Both bsnes profiles play and complete all six selected envelope
+and vibrato fixtures. The SPC700 contract passes in the regular build
+and under ASan/UBSan with leak detection disabled.
+[SPC700 instruction reference](https://snes.nesdev.org/wiki/SPC-700_instruction_set).
+
+```sh
+python3 scripts/check_sgb_portable_duet.py \
+  build/gameboy_snes_65c816_apu_trace build-sgb-portable/paired-envelope-v3 \
+  build-sgb-portable/paired-envelope-observations --pitch-envelope
 ```
 
 Uploaded scores accept the stereo echo-return fade `F8`. A duration of zero

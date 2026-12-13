@@ -90,6 +90,7 @@ vendor_pitch_slide_pulse:
     adc a, $1E
     mov $1E, a
     bcc vendor_slide_done
+vendor_slide_score_tick:
     dec $15
     beq vendor_slide_final
     mov a, $1D
@@ -113,6 +114,8 @@ vendor_slide_high:
 vendor_slide_final:
     .byte $fa,$19,$17,$fa,$1A,$18
 vendor_slide_publish:
+    mov a, $96
+    bne vendor_publish_poly_envelope
     .byte $fa,$17,$62,$fa,$18,$63
     mov a, $9E
     and a, $9F

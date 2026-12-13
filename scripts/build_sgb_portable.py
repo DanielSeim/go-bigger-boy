@@ -13,7 +13,7 @@ import tempfile
 from gb_hardware_rom import LOGO, checksums
 from build_sgb_prototype import build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
-from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, build as build_vendor_fixture
+from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES, build as build_vendor_fixture
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture
 from build_sgb_phrase_fixture import build as build_phrase_fixture
 from build_sgb_multi_fixture import build as build_multi_fixture
@@ -167,7 +167,7 @@ def build(tools):
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
         files['uploaded-music-effects-allocation.gb'] = build_vendor_fixture('effects-allocation')
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
-        for variant in LIVE_TEMPO_CASES:
+        for variant in LIVE_TEMPO_CASES + PAIRED_ENVELOPE_CASES:
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         for variant in ('tie', 'tie-rest', 'tie-invalid', 'directory', 'transpose', 'tune',
                         'tempo-fade', 'tempo-zero', 'tempo-steady', 'vibrato', 'vibrato-steady',

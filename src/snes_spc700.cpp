@@ -528,6 +528,15 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
                cycles = 2; break; // AND A,#imm
     case 0x24: registers_.a &= read_direct(fetch()); set_nz8(registers_.a);
                cycles = 3; break; // AND A,dp
+    case 0x25: { // AND A,!abs
+        const auto low = fetch();
+        const auto high = fetch();
+        registers_.a &= read_memory(static_cast<std::uint16_t>(
+            low | (static_cast<unsigned>(high) << 8)));
+        set_nz8(registers_.a);
+        cycles = 4;
+        break;
+    }
     case 0x08: registers_.a |= fetch(); set_nz8(registers_.a);
                cycles = 2; break; // OR A,#imm
     case 0x04: registers_.a |= read_direct(fetch()); set_nz8(registers_.a);

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 from build_sgb_polyphonic_fixture import VOICES
-from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES
+from build_sgb_vendor_music_fixture import LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES
 
 
 NOTE_MASKS = (12, 4, 8, 0)
@@ -604,6 +604,50 @@ def verify_pitch_envelope(events, trace, *, downward):
     return {'envelopes': ramps}
 
 
+def verify_paired_envelope(events, trace, *, active):
+    pairs = ((1068, 4278 if active else 2138), (1132, 4533 if active else 2265), (1200, 2401))
+    if len(events) != 3 or any(
+            mask != 12 or pitches.keys() != {2, 3} or
+            any(abs(pitches[voice] - pitch) > 8 for voice, pitch in zip((2, 3), expected))
+            for (_, mask, pitches), expected in zip(events, pairs)):
+        raise ValueError(f'wrong paired envelope key-ons: {events}')
+    onsets = [time for time, _, _ in events]
+    ramps = [{2: [], 3: []} for _ in onsets]
+    low = {}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            voice, register = divmod(address, 16)
+            if voice not in (2, 3):
+                continue
+            if register == 2:
+                low[voice] = value
+            if register == 3:
+                for ramp, first, end in zip(ramps, onsets, onsets[1:] + [onsets[-1] + 90000]):
+                    if first < time < end - 5000:
+                        pitch = low[voice] | value << 8
+                        if not ramp[voice] or pitch != ramp[voice][-1][1]:
+                            ramp[voice].append((time - first, pitch))
+    if not active:
+        if any(points for ramp in ramps for points in ramp.values()):
+            raise ValueError(f'unmodulated pair changed pitch inside a note: {ramps}')
+        return {'envelopes': ramps}
+    for window in ramps[:2]:
+        for voice, points in window.items():
+            values = [pitch for _, pitch in points]
+            start_bounds = (19000, 33000) if voice == 2 else (41000, 53000)
+            if len(values) < 6 or values != sorted(values, reverse=voice == 3) or not (
+                    start_bounds[0] <= points[0][0] <= start_bounds[1]):
+                raise ValueError(f'wrong independent pitch trajectory: {ramps}')
+    if not (abs(ramps[0][2][-1][1] - 2140) <= 6 and
+            abs(ramps[0][3][-1][1] - 2140) <= 6 and
+            ramps[1][3][-1][1] > 2268 and not any(ramps[2].values())):
+        raise ValueError(f'wrong targets or clipped and disabled envelopes: {ramps}')
+    return {'envelopes': ramps}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -955,6 +999,7 @@ def main():
     elif args.pitch_envelope:
         witnesses = [(f'uploaded-music-pitch-envelope-{direction}.gb', verify_invalid)
                      for direction in ('to', 'from')]
+        witnesses.extend((f'uploaded-music-{case}.gb', verify_invalid) for case in PAIRED_ENVELOPE_CASES)
     elif args.pan_phase:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('pan-phase', 'pan-phase-paired')]
@@ -1089,8 +1134,13 @@ def main():
                     if result:
                         report[name].update(result)
                 elif args.pitch_envelope:
-                    report[name].update(verify_pitch_envelope(
-                        events, output, downward=cartridge.endswith('-from.gb')))
+                    case = rom.stem.removeprefix('uploaded-music-')
+                    if case in PAIRED_ENVELOPE_CASES:
+                        report[name].update(verify_paired_envelope(
+                            events, output, active=case == PAIRED_ENVELOPE_CASES[0]))
+                    else:
+                        report[name].update(verify_pitch_envelope(
+                            events, output, downward=cartridge.endswith('-from.gb')))
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))

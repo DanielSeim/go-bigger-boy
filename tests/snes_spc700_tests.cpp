@@ -1323,6 +1323,33 @@ void test_and_a_direct() {
           "AND A,dp reads direct page and updates N/Z");
 }
 
+void test_and_a_absolute() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0x40,             // SETP
+        0x80,             // SETC
+        0xE8, 0xF0,       // MOV A,#$f0
+        0x25, 0x34, 0x12, // AND A,!$1234
+        0x25, 0x35, 0x12, // AND A,!$1235
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0134, 0xF0);
+    bus.spc_write(0x1234, 0x83);
+    bus.spc_write(0x1235, 0x0F);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported && cpu.step().supported,
+          "initialize absolute SPC AND with the direct-page and carry flags set");
+    const auto first = cpu.step();
+    check(first.supported && first.cycles == 4 && cpu.registers().a == 0x80 &&
+              (cpu.registers().psw & 0xA3U) == 0xA1U,
+          "SPC AND absolute reads the full address, sets N and preserves page and carry");
+    const auto second = cpu.step();
+    check(second.supported && second.cycles == 4 && cpu.registers().a == 0 &&
+              (cpu.registers().psw & 0xA3U) == 0x23U,
+          "SPC AND absolute clears N and sets Z when the masked value is zero");
+}
+
 void test_push_x() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1987,6 +2014,7 @@ int main() {
     test_mov_a_x();
     test_push_x();
     test_and_a_direct();
+    test_and_a_absolute();
     test_adc_direct_immediate();
     test_decrement_y();
     test_store_a_absolute_indexed_y();

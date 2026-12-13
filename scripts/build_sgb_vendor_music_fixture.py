@@ -63,9 +63,25 @@ LIVE_TEMPO_CASES = tuple(
     for voices in ('solo', 'paired')
     for action in ('none', 'zero', 'set')
 )
+PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 
 
 def build(case='complete', fault=None):
+    if case in PAIRED_ENVELOPE_CASES:
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        envelopes = ((0xF1, 4, 12, 12), (0xF2, 8, 12, 0xF4))
+        for voice, pitch in enumerate((0x98, 0xA4)):
+            settings = (0xE0, 2, 0xE1, 20 * voice, 0xED, 127)
+            if not voice:
+                settings += (0xE5, 160, 0xE7, 96)
+            envelope = envelopes[voice] if case == 'pitch-envelope-paired' else ()
+            events = bytes((*settings, *envelope, 32, 127, pitch,
+                            16, 127, pitch + 1, 0xF3, 16, 127, pitch + 2, 0))
+            start = 0x60 + 48 * voice
+            owned[start:start + 48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in LIVE_TEMPO_CASES:
         owned = bytearray(bank(echo=False))
         paired = '-paired-' in case
