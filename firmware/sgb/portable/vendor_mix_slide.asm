@@ -35,8 +35,7 @@ vendor_mix_target_ready:
     .byte $d5,$25,$26
     mov a, $BD
     .byte $d5,$22,$26         ; MOV !$2622+X,A
-    mov a, vendor_mix_fields+x
-    .byte $5d,$f4,$00         ; MOV X,A / MOV A,$00+X
+    call vendor_mix_origin
     mov x, $BE
     cmp a, $BD
     beq local_mix_cancel
@@ -163,3 +162,13 @@ vendor_mix_fields:
 
 .org $2620                    ; First mutable mix record must stay clear of code.
 .byte $00
+.org $266A
+vendor_mix_origin:
+    mov a, vendor_mix_fields+x
+    .byte $5d,$f4,$00         ; MOV X,A / MOV A,$00+X
+    cmp x, #$33
+    bne local_mix_origin_ready
+    call vendor_bound_pan
+    mov $33, a
+local_mix_origin_ready:
+    ret

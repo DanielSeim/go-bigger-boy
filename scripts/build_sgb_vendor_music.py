@@ -368,6 +368,7 @@ def build_payload(*, selection_wait=False, portable=False):
                        'vendor_gate_off:\n    call vendor_score_gate_off\n')
         body = replace(body, '    call vendor_measured_volume\n',
                        '    call vendor_measured_volume\n    call vendor_pan_phase\n')
+        body = replace(body, '    mov x, $33\n', '    call vendor_render_pan_index\n')
         # Portable E1 follows the original left-to-right pan convention.
         # The older diagnostic path used the reverse index for both curves.
         body = replace(body, 'vendor_pan_left+x', 'vendor_pan_right+x')
@@ -435,6 +436,10 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
                          'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
                          '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')
+        # X remains the bounded pan-table index while publishing both gains.
+        start = source.index('vendor_measured_volume:\n')
+        end = source.index('vendor_measured_pitch:\n', start)
+        source = source[:start] + source[start:end].replace('    mov a, $33\n', '    .byte $7d\n') + source[end:]
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
@@ -447,8 +452,11 @@ def build_payload(*, selection_wait=False, portable=False):
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         pan_queue, pan_cancel = (effects / 'vendor_queue_pan.asm').read_text().split('\n.org $16EC', 1)
+        pan_origin, pan_render = (effects / 'vendor_render_pan.asm').read_text().split('\n.org $207D', 1)
+        pan_render, pan_bound = pan_render.split('\n.org $2132', 1)
         source = source.replace('.org $1700\n',
                                 '\n'.join((poly_tempo, phrase_repeat, '.org $1550\n' + handoff,
+                                           (effects / 'vendor_save_pan.asm').read_text(),
                                            tremolo_control, '.org $1600\n' + envelope_offset,
                                            pan_phase, inheritance, '.org $16EC' + pan_cancel, '.org $1700\n')))
         source += '\n.org $1A90\n' + tremolo_live
@@ -470,8 +478,10 @@ local_pitch_slide_tick_done:
         source += '\n.org $1AE8\n' + defer_echo + '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
+        source += '\n.org $207D' + pan_render
         source += '\n.org $208F\n' + envelope_runtime
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
+        source += '\n.org $2132' + pan_bound
         source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
@@ -492,14 +502,17 @@ local_pitch_slide_tick_done:
         source += '\n.org $23E4\n' + voice_settings
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $248D\n' + pending_controls
-        source += '\n' + (effects / 'vendor_mix_slide.asm').read_text()
+        mix_slide, mix_origin = (effects / 'vendor_mix_slide.asm').read_text().split('\n.org $266A', 1)
+        source += '\n' + mix_slide
         source += '\n.org $2632\n' + gain_fade
+        source += '\n.org $266A' + mix_origin
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n.org $28E8\n' + echo_action + '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n.org $2984\n' + fade_live
         source += '\n.org $2998\n' + count_note
+        source += '\n' + pan_origin
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
         echo_code, echo_boundary = (effects / 'vendor_echo_config.asm').read_text().split('\n.org $0450\n', 1)
         source = replace(source, '.org $0600\n', '.org $0450\n' + echo_boundary + '\n.org $0600\n')

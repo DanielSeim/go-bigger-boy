@@ -83,7 +83,8 @@ SOLO_GAIN_CASES = tuple(f'solo-{control}-{action}' for control in ('song', 'voic
 PAN_CANCEL_CASES = tuple(f'pan-cancel-{tracks}-{action}' for tracks in ('solo', 'paired')
                          for action in ('running', 'zero'))
 PAN_ASSIGN_CASES = tuple(f'pan-assign-{tracks}-{action}' for tracks in ('solo', 'paired')
-                         for action in ('set', 'set-fade', 'set-zero', 'zero-set'))
+                         for action in ('set', 'set-fade', 'fade-set', 'fade-same', 'reverse-edge',
+                                        'set-zero', 'zero-set'))
 PATTERN_LEADING_CASES = tuple(f'pattern-leading-{tracks}-{event}' for tracks in ('solo', 'paired')
                               for event in ('rest', 'tie', 'loop-rest', 'loop-tie'))
 PATTERN_CARRY_CASES = tuple(f'pattern-carry-{event}' for event in ('rest', 'tie', 'note', 'absent', 'closed'))
@@ -472,18 +473,22 @@ def build(case='complete', fault=None):
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),), requests)
     if case in PAN_CANCEL_CASES + PAN_ASSIGN_CASES:
         owned = bytearray(bank(echo=False))
+        control = case.split('-', 3)[-1]
+        third_length = 4 if control == 'reverse-edge' else 24
         if '-paired-' in case:
             struct.pack_into('<H', owned, 0x26, 0x2B90)
             peer = bytes((0xE0, 2, 0xE1, 10, 0xED, 127,
-                          16, 127, 0xA0, 8, 127, 0xA1, 24, 127, 0xA2, 16, 127, 0xA3, 0))
+                          16, 127, 0xA0, 8, 127, 0xA1, third_length, 127, 0xA2, 16, 127, 0xA3, 0))
             owned[0x90:0xC0] = peer.ljust(48, b'\0')
-        control = case.split('-', 3)[-1]
         controls = {'running': (), 'zero': (0xE2, 0, 0), 'set': (0xE1, 0),
-                    'set-fade': (0xE1, 4, 0xE2, 16, 20), 'set-zero': (0xE1, 4, 0xE2, 0, 0),
+                    'set-fade': (0xE1, 4, 0xE2, 16, 20), 'fade-set': (0xE2, 16, 20, 0xE1, 4),
+                    'fade-same': (0xE2, 16, 20, 0xE1, 20), 'reverse-edge': (0xE2, 16, 20, 0xE1, 20),
+                    'set-zero': (0xE1, 4, 0xE2, 0, 0),
                     'zero-set': (0xE2, 0, 0, 0xE1, 4)}[control]
+        after = (0xE2, 4, 0) if control == 'reverse-edge' else ()
         track = bytes((0xE0, 2, 0xE1, 0, 0xED, 127, 0xE5, 224, 0xE7, 96,
                        16, 127, 0x98, 0xE2, 24, 20, 8, 127, 0x99,
-                       *controls, 24, 127, 0x9A, 16, 127, 0x9B, 0))
+                       *controls, third_length, 127, 0x9A, *after, 16, 127, 0x9B, 0))
         owned[0x60:0x90] = track.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))

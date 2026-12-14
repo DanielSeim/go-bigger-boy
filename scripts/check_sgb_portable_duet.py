@@ -860,7 +860,7 @@ def verify_pan_changes(events, trace, case):
             (12, {2: left, 3: right}) if paired else (4, {2: left}) for left, right in expected]:
         raise ValueError(f'wrong notes while changing a pan fade: {events}')
     volumes = {}
-    onsets, changes = [], []
+    onsets, changes, after_assignment, reversing = [], [], [], []
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
@@ -870,6 +870,10 @@ def verify_pan_changes(events, trace, case):
                 volumes[address] = value
             if address == 0x21 and events[2][0] < time < events[3][0]:
                 changes.append((volumes[0x20], value))
+                if 40000 <= time - events[2][0] < 51000:
+                    after_assignment.append((volumes[0x20], value))
+            if address == 0x21 and events[3][0] < time < events[3][0] + 24000:
+                reversing.append((volumes[0x20], value))
             if address == 0x4C and value & 4:
                 onsets.append((volumes[0x20], volumes[0x21],
                                volumes.get(0x30, 0), volumes.get(0x31, 0)))
@@ -882,14 +886,35 @@ def verify_pan_changes(events, trace, case):
             raise ValueError(f'pan assignment changed the peer voice: {onsets}')
         if control == 'set' and third != first:
             raise ValueError(f'E1 did not assign the original position at the third note: {onsets}')
-        if control == 'set-fade' and not 0 < third[0] < third[1] < first[1]:
+        if control in ('set-fade', 'fade-set') and not 0 < third[0] < third[1] < first[1]:
             raise ValueError(f'the new fade did not start at the assigned position: {onsets}')
+        if control == 'fade-set':
+            # At the midpoint the fade uses the pre-E1 slope from the old
+            # in-flight pan, while the level starts at the E1 assignment.
+            if (fourth != first[::-1] or not after_assignment
+                    or not any(left > right and left <= first[1] * 4 // 5
+                               for left, right in after_assignment)):
+                raise ValueError(f'E1 after E2 lost the pre-assignment slope: {onsets}, {after_assignment}')
+            return {'volumes_at_keyon': onsets, 'mid_ramp_volumes': after_assignment}
+        if control == 'fade-same':
+            # The original keeps running past the stereo pan-table edge.
+            # The portable mixer retains the trajectory but saturates the
+            # audible level while outside its defined 0–20 index range.
+            if third != first[::-1] or fourth != third or any(level != third for level in changes):
+                raise ValueError(f'E1 at the target produced an out-of-range stereo level: {onsets}, {changes}')
+            return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes)}
+        if control == 'reverse-edge':
+            if (third != first[::-1] or fourth != third or not reversing
+                    or first not in reversing or any(sum(level) < first[1] - 1 for level in reversing)):
+                raise ValueError(f'fresh fade did not start at the audible edge: {onsets}, {reversing}')
+            return {'volumes_at_keyon': onsets, 'reversing': reversing}
         if control in ('set', 'set-fade'):
             if fourth != first[::-1] or not any(level != third for level in changes):
                 raise ValueError(f'pan assignment dropped the fade or its target: {onsets}')
         elif not 0 < third[0] < third[1] < first[1] or fourth != third or any(level != third for level in changes):
             raise ValueError(f'E1 with zero-length E2 did not hold the assigned position: {onsets}')
-        return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes)}
+        return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes),
+                'mid_ramp_volumes': after_assignment}
     if first[0] or first != second or not all(0 < level < first[1] for level in third):
         raise ValueError(f'pan fade never reached an intermediate balance: {onsets}')
     if paired and (not all(onsets[0][2:]) or any(entry[2:] != onsets[0][2:] for entry in onsets)):
@@ -1980,6 +2005,15 @@ def main():
             if not levels[0] > levels[1]:
                 failures.append(f'{model}-song-fade-set: wrong relative fade slopes: {levels}')
 
+    if args.pan_assign:
+        for model in ('sgb1', 'sgb2'):
+            for channels in ('solo', 'paired'):
+                start = f'{model}-pan-assign-{channels}-'
+                set_first = report.get(start + 'set-fade', {}).get('mid_ramp_volumes')
+                fade_first = report.get(start + 'fade-set', {}).get('mid_ramp_volumes')
+                if set_first and fade_first and min(left for left, _ in set_first) <= max(
+                        left for left, _ in fade_first):
+                    failures.append(f'{start}fade-set: mid-ramp levels overlap the faster E1-first fade')
     result = {'runs': report, 'failures': failures}
     if args.voice_fades:
         for model in ('sgb1', 'sgb2'):

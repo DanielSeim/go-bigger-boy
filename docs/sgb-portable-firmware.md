@@ -70,9 +70,9 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest locally qualified firmware-only bundles are in
-`build-sgb-portable/pan-assign-v2-archives/`. Each region archive contains
+`build-sgb-portable/pan-order-v2-archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. See
-[the image hashes and audio checks](#assign-pan-while-a-fade-is-running).
+[the image hashes and audio checks](#start-a-positive-fade-before-assigning-pan).
 Use the emulator-specific load instructions below.
 
 ```sh
@@ -3194,6 +3194,56 @@ values are `7c4b9192a73701f143605d18b24be9acd33f1724a974cd6a55bd5904216e225f`
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `10bd38512f2292f2ef7ab2944590c71d54024d1023b65e510bc424148f3caa2c` |
 | `sgb-firmware-pal.tar.gz` | `b1a5181921d40b38e0146fbeef1c750cbd7a0fb50e360afc854a4970f65895f0` |
+
+##### Start a positive fade before assigning pan
+
+The original SGB1 and SGB2 traces distinguish `E1 04; E2 10 14` from
+`E2 10 14; E1 04`. Both start the third note at 3/20 and end at 22/0,
+but the first sequence reaches the endpoint sooner. The second keeps
+the slope computed from the live pan before the assignment. The traces
+also show `E2 10 14; E1 14` temporarily driving gain outside the normal
+pan sweep before returning to the target. These are black-box DSP
+observations from the exact authored cartridge images, recorded in
+`build-sgb-portable/pan-order-baseline.json`.
+
+The paired parser now retains the origin of the final `E2` separately
+from the final position and applies the events when the note is due.
+Both mixers retain the running position but limit the audible index
+to the defined 0–20 range. A fresh fade when the previous pan is beyond
+that range starts at the audible edge. The earlier portable program
+indexed outside the table and emitted incorrect gains in all four
+endpoint-assignment controls. The replacement intentionally gives a
+bounded stereo result for that sequence. Exact gain and timer
+quantization still differ from the originals.
+
+The final GBB run passes all 28 ordered-pan checks across both boards.
+All-open bsnes passes 56 PCM checks across both boards and regions.
+Mesen with the open IPL reproduces all 15 timed DSP writes after
+restoring a live resident effect on each of the same four profiles.
+The numerical register, sound replay, and PCM verification reports are
+in `build-sgb-portable/pan-order-v2-*`.
+
+```sh
+suite=build-sgb-portable/pan-order-v2-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pan-assign
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-pan-edge" --uploaded-music pan-assign-paired-reverse-edge
+```
+
+The `pan-order-v2-archives/` exports match two independent builds per
+region. All seven emulator images match the full suites and the
+checksums also pass after extraction. Full-suite manifests hash to
+`27f9c24329ccc8afaadb52005fe0b2d6b3dbe25db964a5cd0bb6b11445f4f6b0`
+for NTSC and
+`44d6e215d4fdb174e2cdeda62bb1587dd7aa69bb5e105597f9d8c7c3ac1e065a`
+for PAL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `28785b9e45a0fd79a7a58697a0d2b1da1f814e14a42e29bf4efd548d61d42a17` |
+| `sgb-firmware-pal.tar.gz` | `1de1ffa347ef2020cf1701253e058b5e098417218c6d8990266d1bc09956ccf9` |
 
 #### Vibrato
 

@@ -1,7 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Each $0480+voice*16 record separates queued pan writes (kind, duration,
 ; target) from the sounding voice's slide (time, target, fractional position,
-; signed 8.8 step). Committed integer pan remains in the per-voice settings.
+; signed 8.8 step). Offset 8 retains the pre-fade assignment. Committed
+; integer pan remains in the per-voice settings.
 
 vendor_poly_pan_pulse:
     inc $BB
@@ -96,18 +97,16 @@ vendor_keep_live_pan:
 local_pan_done:
     ret
 vendor_start_poly_pan:
-    lsr a
-    bcs vendor_poly_pan_base  ; Kind 3: E1 preceded E2 at this event.
-    call vendor_keep_live_pan
-vendor_poly_pan_base:
+    call vendor_poly_pan_origin
+    mov $BD, a
     mov a, $0481+x
     .byte $d5,$83,$04
     mov a, $0482+x
     .byte $d5,$84,$04
-    cmp a, $33
+    cmp a, $BD
     beq vendor_poly_pan_applied
     mov $BF, #$00
-    .byte $80,$a4,$33         ; SETC / SBC A,$33
+    .byte $80,$a4,$BD         ; SETC / SBC A,$BD
     bcs vendor_poly_pan_distance
     inc $BF
     .byte $48,$FF,$bc        ; EOR A,#$FF / INC A
