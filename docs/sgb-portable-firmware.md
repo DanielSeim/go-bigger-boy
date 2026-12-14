@@ -826,6 +826,25 @@ reduces total delivery. The firmware retains the earlier schedule.
 The experimental patch, manifest and reports are in
 `build-sgb-portable/viewport-late-publish-v1/`.
 
+The separate `viewport-pal-window-v1` trial uses the live region bit
+in `STAT78` and allows a full transfer before line 277 in PAL. It
+retains at least 35 full blank lines and leaves the NTSC deadline at
+line 227. Both cores show coherent frames throughout the observation.
+The larger window helps all four bsnes samples, gives no gain on
+SGB1 in Mesen and reduces SGB2 updates there. The current firmware
+keeps its existing deadline. [SNES frame and DMA timing](https://snes.nesdev.org/wiki/Timing) ·
+[PPU region status bit](https://snes.nesdev.org/wiki/PPU_registers).
+
+| PAL checker | Settling fields | SGB1 control → trial | SGB2 control → trial |
+| --- | ---: | ---: | ---: |
+| All-open bsnes v115 | 250 | 157 → 162 | 162 → 165 |
+| All-open bsnes v115 | 650 | 161 → 163 | 158 → 164 |
+| Mesen 2.1.1 with the open IPL | 279 | 158 → 158 | 165 → 162 |
+
+The matched control uses `tempo-freeze-v2/pal`. The trial's
+`experiment.patch`, full-suite manifest and six pairs of reports
+remain in `build-sgb-portable/viewport-pal-window-v1/`.
+
 ```sh
 for region in ntsc pal; do
   for model in sgb1 sgb2; do
