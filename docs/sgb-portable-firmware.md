@@ -69,6 +69,12 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The latest locally qualified firmware-only bundles are in
+`build-sgb-portable/pan-assign-v2-archives/`. Each region archive contains
+both board programs, Game Boy bootstraps and the open SPC700 IPL. See
+[the image hashes and audio checks](#assign-pan-while-a-fade-is-running).
+Use the emulator-specific load instructions below.
+
 ```sh
 python3 scripts/build_sgb_portable.py build-sgb-portable/firmware-ntsc --firmware-only
 (cd build-sgb-portable/firmware-ntsc && sha256sum -c SHA256SUMS)
@@ -3118,7 +3124,9 @@ observations and cartridge hashes are recorded in
 GBB passes all 16 assignment cases, up from 12 on the previous images.
 It also passes the 30 existing pan cancellation, phase, mixer slide and
 polyphony checks. The final images preserve the 92,000-clock cap for
-the eight-voice transition.
+the eight-voice transition. The ten carried-note tests remain passing.
+All 32 all-open bsnes PCM runs pass the new cases across both models
+and regions.
 
 ```sh
 suite=build-sgb-portable/pan-assign-v2-ntsc
