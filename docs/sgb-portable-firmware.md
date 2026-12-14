@@ -26,7 +26,7 @@ behavior.
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and the capacity for dense one-pixel drawings remain open. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
-| Reset and save states | Verified in bsnes and Mesen | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). In the tested ares setup the restored picture is correct, but input to the Game Boy fails after load. |
+| Reset and save states | Verified in bsnes and Mesen. Viewport save and input replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
 
@@ -5764,23 +5764,28 @@ hash. The 1,150,000-instruction runs produced 48,517 stereo frames on SGB1 and
 runner exercises the real firmware and ICD transport. It has no SNES video
 renderer.
 
-The ares v147 `--replay` witness saves after verifying all eight buttons.
+The ares `--replay` witness saves after verifying all eight buttons.
 It switches to a distinctly colored user palette, loads the state, and
-checks the neutral picture and a fresh A press. Both boards in both
-region configurations recover the full neutral picture. All four fail
-the new A press, which should darken viewport pixel `(32,8)` and instead
-leaves it white. The result identifies a difference in the tested ares
-save/load path. Its cause is still open. These launches use the 256-byte
-boot trailer and the intended region preference. The reports in
-`build-sgb-portable/border-theme-word-v1/ares-replay-final-*/` record the
-exact binaries. All four exit normally with the mapped Quit hotkey.
+checks the neutral picture and a fresh A press and release. The earlier
+check pressed keyboard F, bound to Game Boy B in the test. It consequently
+missed the A marker at viewport pixel `(32,8)`. The checker now uses the
+same button-to-key mapping during normal input and replay.
+
+Both boards in both region configurations restore the complete neutral
+picture and reproduce the pre-save A and release pictures in ares v147
+and v148. These launches use the exact `border-theme-word-v1` images, their
+256-byte boot trailers and matching region preferences. A parallel v147
+PAL SGB1 process exited before cold boot. The isolated retry passes. All
+eight qualified runs exit through the mapped Quit hotkey. These results
+cover viewport and controller replay. Ares audio replay still needs
+qualification.
 [ares hotkey settings](https://raw.githubusercontent.com/ares-emulator/ares/v147/desktop-ui/settings/settings.cpp).
 
-The same input failure reproduces on ares v148. Use `--ares-version 148`
-for its window and integer scaling settings. The held palette
-toggle establishes the visible state change before loading even
-when the emulator runs below real time. The later results are in
-`build-sgb-portable/ares-v148-qualification/replay-held-*/`.
+Use `--ares-version 148` for its window and integer scaling settings.
+The held palette toggle establishes the visible state change before
+loading even when the emulator runs below real time. The reports are in
+`build-sgb-portable/ares-v147-replay-mapped-input/` and
+`build-sgb-portable/ares-v148-qualification/replay-mapped-*/`.
 [ares v148 desktop video settings](https://github.com/ares-emulator/ares/blob/v148/desktop-ui/settings/settings.cpp).
 
 ```sh

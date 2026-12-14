@@ -22,6 +22,7 @@ from check_sgb_portable_libretro import (
 # Bind each key to a separate position on the emulated SNES controller.
 ARES_BINDINGS = ('Pad.Right', 'Pad.Left', 'Pad.Up', 'Pad.Down',
                  'B..East', 'A..South', 'Select', 'Start', 'Y..North')
+INPUT_KEYS = dict(zip(BUTTONS, 'abcdefgh', strict=True))
 REGION_PREFERENCES = {'ntsc': 'NTSC-J, NTSC-U, NTSC, PAL', 'pal': 'PAL, NTSC-J, NTSC-U, NTSC'}
 HOTKEYS = {'SaveState': 5, 'LoadState': 8, 'QuitEmulator': 12}
 
@@ -120,11 +121,12 @@ def verify_replay(args, app, display, output, boot_model, origin):
             if restored.tobytes() != cold:
                 raise ValueError('restored cold SNES picture differs')
         results['replay-cold'] = 'pass'
-        subprocess.run(['xdotool', 'keydown', 'f'], check=True, timeout=5)
+        key = INPUT_KEYS['a']
+        subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
         try:
             check(app, display, output, boot_model, 'replay-a', 'a', origin=origin)
         finally:
-            subprocess.run(['xdotool', 'keyup', 'f'], check=True, timeout=5)
+            subprocess.run(['xdotool', 'keyup', key], check=True, timeout=5)
         results['replay-a'] = 'pass'
         check(app, display, output, boot_model, 'replay-released', origin=origin)
         results['replay-released'] = 'pass'
@@ -148,7 +150,8 @@ def battery_stage(app, display, output, boot_model, stage, timeout):
     if stage not in ('write', 'erase'):
         return
     saved = stage == 'write'
-    key, button = ('h', 'start') if saved else ('g', 'select')
+    button = 'start' if saved else 'select'
+    key = INPUT_KEYS[button]
     subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
     try:
         observe(f'{stage}-pressed', button, saved=saved, origin=origin)
@@ -271,7 +274,8 @@ def exercise_ares(args, output, workspace):
                            timeout=args.boot_timeout)
             focus(app)
             steps = (('right', None),) if args.header else witness_steps(witness)
-            for (button, step), key in zip(steps, 'abcdefgh'):
+            for button, step in steps:
+                key = INPUT_KEYS[button]
                 options = {'origin': origin, 'witness': witness, 'step': step}
                 subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
                 try:
