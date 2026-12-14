@@ -186,6 +186,9 @@ def build_payload(*, selection_wait=False, portable=False):
         handoff, completion = handoff.split('\n.org $0E4C\n', 1)
         completion, boundary_controls = completion.split('\n.org $1A28\n', 1)
         boundary_controls, defer_echo = boundary_controls.split('\n.org $1AE8\n', 1)
+        boundary_controls, boundary_pan = boundary_controls.split('\n.org $0788\n', 1)
+        boundary_pan, tail_pan = boundary_pan.split('\n.org $207D\n', 1)
+        source = replace(source, '.org $07A0\n', '.org $0788\n' + boundary_pan + '\n.org $07A0\n')
         defer_echo, echo_handoff = defer_echo.split('\n.org $0FE8\n', 1)
         echo_dispatch, echo_handoff = echo_handoff.split('\n.org $235C\n', 1)
         echo_handoff, echo_action = echo_handoff.split('\n.org $28E8\n', 1)
@@ -472,6 +475,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $1AE8\n' + defer_echo + '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
+        source += '\n.org $207D\n' + tail_pan
         source += '\n.org $208F\n' + envelope_runtime
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n.org $2132' + pan_bound

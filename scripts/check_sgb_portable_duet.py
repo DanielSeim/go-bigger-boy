@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
-    PATTERN_CARRY_CASES,
+    PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
@@ -927,6 +927,42 @@ def verify_pan_changes(events, trace, case):
     return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes)}
 
 
+def verify_pattern_tail_pan(events, trace, case):
+    pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136), (1796, 2263), (1903, 2398))
+    expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong notes across the pan boundary: {events}')
+    order, control = case.removeprefix('tail-pan-').rsplit('-', 1)
+    owner = 2 if order == 'ends-first' else 3
+    gains = {}
+    onsets = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = (int(row[key]) for key in ('address', 'value'))
+            if address in (0x20, 0x21, 0x30, 0x31):
+                gains[address] = value
+            if address == 0x4C and value & 12:
+                onsets.append({voice: (gains[16 * voice], gains[16 * voice + 1])
+                               for voice in (2, 3)})
+    first, second, *returned = [onset[owner] for onset in onsets]
+    if first[0] or first != second or not first[1]:
+        raise ValueError(f'the boundary pan changed a departing note: {onsets}')
+    peer = 5 - owner
+    if not all(onsets[0][peer]) or any(sample[peer] != onsets[0][peer] for sample in onsets):
+        raise ValueError(f'the boundary pan changed the other voice: {onsets}')
+    if control == 'cancel':
+        left, right = returned[0]
+        if not 0 < right < left < first[1] or any(sample != returned[0] for sample in returned):
+            raise ValueError(f'the live slide did not hold across the boundary: {onsets}')
+    else:
+        expected = first[::-1] if control == 'set' and owner == 2 else first
+        if any(sample != expected for sample in returned):
+            raise ValueError(f'a clipped pan command leaked into the next pattern: {onsets}')
+    return {'volumes_at_keyon': onsets}
+
+
 def verify_pitch_slide(events, trace, *, case):
     if case == 'invalid':
         return verify_invalid(events)
@@ -1638,6 +1674,8 @@ def main():
     selection.add_argument('--polyphony', action='store_true', help='verify voices playing together')
     selection.add_argument('--pattern-boundary', action='store_true', help='verify simultaneous note and track end ordering')
     selection.add_argument('--pattern-handoff', action='store_true', help='verify pending notes carried into later patterns')
+    selection.add_argument('--pattern-tail-pan', action='store_true',
+                           help='check pan assignments, fades and cancellations across a pattern end')
     selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
     selection.add_argument('--boundary-controls', action='store_true',
                            help='verify shared controls before and at the first track terminator')
@@ -1696,6 +1734,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_STREAM_CASES]
     elif args.pattern_boundary:
         witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
+    elif args.pattern_tail_pan:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_TAIL_PAN_CASES]
     elif args.pattern_handoff:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in PATTERN_HANDOFF_CASES if case not in PATTERN_FINAL_CASES]
@@ -1872,6 +1912,9 @@ def main():
                 if args.pattern_boundary:
                     case = rom.stem.removeprefix('uploaded-music-pattern-')
                     report[name].update(verify_pattern_boundary(events, output, case))
+                elif args.pattern_tail_pan:
+                    case = rom.stem.removeprefix('uploaded-music-')
+                    report[name].update(verify_pattern_tail_pan(events, output, case))
                 elif args.pattern_handoff:
                     case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_handoff(events, output, case))

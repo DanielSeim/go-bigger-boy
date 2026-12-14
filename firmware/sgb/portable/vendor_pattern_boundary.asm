@@ -90,7 +90,7 @@ local_score_complete:
 
 .org $1A28
 vendor_commit_boundary_tail:
-    call vendor_commit_boundary_voice_gain
+    call vendor_commit_boundary_mixer
     mov a, $9E
     or a, $A9
     mov $A9, a
@@ -101,6 +101,29 @@ vendor_commit_boundary_tail:
 local_boundary_tempo:
     call vendor_apply_due_tempos
     jmp vendor_defer_boundary_echo
+
+.org $0788
+vendor_commit_boundary_mixer:
+    mov a, $0480+x
+    bpl local_boundary_pan_ready
+    call vendor_apply_poly_pan
+local_boundary_pan_ready:
+    jmp vendor_commit_boundary_voice_gain
+
+.org $207D
+vendor_save_pending_pan:
+    mov a, $A0
+    and a, $9E
+    beq local_keep_pan
+    mov a, $5D
+    ; A positive E2 has no event to start it. E1 state, if present,
+    ; is already in the parser and the boundary owns its commit.
+    and a, #$80
+    bra local_store_pan
+local_keep_pan:
+    mov a, $5D
+local_store_pan:
+    jmp vendor_store_pending_pan
 
 .org $1AE8
 vendor_defer_boundary_echo:

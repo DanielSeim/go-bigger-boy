@@ -88,6 +88,9 @@ PAN_ASSIGN_CASES = tuple(f'pan-assign-{tracks}-{action}' for tracks in ('solo', 
 PATTERN_LEADING_CASES = tuple(f'pattern-leading-{tracks}-{event}' for tracks in ('solo', 'paired')
                               for event in ('rest', 'tie', 'loop-rest', 'loop-tie'))
 PATTERN_CARRY_CASES = tuple(f'pattern-carry-{event}' for event in ('rest', 'tie', 'note', 'absent', 'closed'))
+PATTERN_TAIL_PAN_CASES = tuple(f'tail-pan-{order}-{event}'
+                               for order in ('ends-first', 'peer-ends-first')
+                               for event in ('none', 'set', 'fade', 'cancel'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -471,6 +474,31 @@ def build(case='complete', fault=None):
         if loop:
             requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),), requests)
+    if case in PATTERN_TAIL_PAN_CASES:
+        order, control = case.removeprefix('tail-pan-').rsplit('-', 1)
+        owner = 2 if order == 'ends-first' else 3
+        tail = {'none': (), 'set': (0xE1, 20), 'fade': (0xE2, 12, 20),
+                'cancel': (0xE2, 0, 20)}[control]
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0x100] = bytes(0xA0)
+        struct.pack_into('<3H', owned, 0x10, 0x2B20, 0x2B30, 0)
+        for voice in (2, 3):
+            first = 0x60 + (voice - 2) * 48
+            second = 0xC0 + (voice - 2) * 32
+            struct.pack_into('<H', owned, 0x20 + 2 * voice, 0x2B00 + first)
+            struct.pack_into('<H', owned, 0x30 + 2 * voice, 0x2B00 + second)
+            settings = (0xE0, 2, 0xE1, 0 if voice == owner else 10, 0xED, 127)
+            if voice == 2:
+                settings += (0xE5, 224, 0xE7, 96)
+            pitch = 4 * (voice - 2)
+            live_fade = (0xE2, 24, 20) if voice == owner and control == 'cancel' else ()
+            track = bytes((*settings, 16, 0x7F, 0x98 + pitch, *live_fade,
+                           16, 0x7F, 0x99 + pitch, *(tail if voice == owner else ()), 0))
+            next_track = bytes((8, 0x7F, 0xA0 + pitch, 0xA1 + pitch, 16, 0x7F, 0xA2 + pitch, 0))
+            owned[first:first + len(track)] = track
+            owned[second:second + len(next_track)] = next_track
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in PAN_CANCEL_CASES + PAN_ASSIGN_CASES:
         owned = bytearray(bank(echo=False))
         control = case.split('-', 3)[-1]

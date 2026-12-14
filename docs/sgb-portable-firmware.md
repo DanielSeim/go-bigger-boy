@@ -70,15 +70,15 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/paint-pixel-v4-archives/`. Each region archive contains
+`build-sgb-portable/tail-pan-v9-archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `df71211103c499a9be52efb76e8fdaac5bdd5ad26b2352848b094bf33bc631e9` |
-| `sgb-firmware-pal.tar.gz` | `c15effb80006c3db0a067eb10d142a14d72b4ccbd648af96cdb902a1f6ca1815` |
+| `sgb-firmware-ntsc.tar.gz` | `b168aaec4a9c9b30746b5550a3a831391bc55a879687eee9607252c8c1a9eb05` |
+| `sgb-firmware-pal.tar.gz` | `5273e5fe47638f1b213003867cb2b58d587c694f990a9dfb3cf7b776df630853` |
 
 Use the emulator-specific load instructions below.
 
@@ -3310,6 +3310,61 @@ for PAL.
 | `sgb-firmware-ntsc.tar.gz` | `28785b9e45a0fd79a7a58697a0d2b1da1f814e14a42e29bf4efd548d61d42a17` |
 | `sgb-firmware-pal.tar.gz` | `1de1ffa347ef2020cf1701253e058b5e098417218c6d8990266d1bc09956ccf9` |
 
+##### Pan commands at the end of a pattern
+
+Eight authored two-track scores put an `E1` assignment, positive
+`E2`, zero-duration `E2` or no change before either the first
+terminator or a later peer's terminator. Both privately supplied
+original programs apply the first terminator's `E1` and discard the
+later `E1`. A positive `E2` at either terminator leaves the
+next three key-ons at their old stereo position. The zero-duration
+command holds a live fade at the same intermediate balance on all
+three returning notes, in both voice orders. The observations and
+eight cartridge hashes are in
+`build-sgb-portable/terminator-pan-baseline.json`.
+
+The previous replacement retains a positive `E2` in the pending
+voice record and can start it in the next pattern. It also loses a
+zero-duration cancellation on the voice that owns the first
+terminator. The correction discards new fades at a terminator,
+preserves the pending cancellation and commits the first voice's
+held balance. Live pan records and queued events have separate
+storage.
+
+The GBB register checks improve from 10/16 to 16/16 on identical
+cartridges. In the zero-duration witnesses the revised mixer holds
+`46/8` (left/right) on all three returning notes, while both original
+programs hold `19/6`. New positive fades at a terminator keep the
+returning notes at `0/54` in the replacement and `0/22` in the
+originals. The contracts verify ordering and stereo trajectories.
+Exact gain and clock quantization remain separate work.
+
+```sh
+suite=build-sgb-portable/tail-pan-v9-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pattern-tail-pan
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-audio" --uploaded-music tail-pan-ends-first-cancel
+```
+
+The eight-voice transition originally exceeded the existing 92,000-clock
+limit in the first implementations of this change. The final implementation
+retains the voice slot already selected by tremolo, reuses the register mask
+when keying voices and omits the departing parser reload. The phrase
+dispatcher loads its cursor from `$22:$23`. All eight polyphony
+contracts pass, with 91,924 clocks for the final full transition on both
+boards. The earlier implementation's 16 new pan checks passed while its
+polyphony checks failed. The evidence is kept separately from the verified
+firmware.
+
+Mesen 2.1.1 boots the exact `tail-pan-v9` images with the open IPL in
+both regions and models. All four replay the same 15 timed DSP writes
+for a live effect across save and restore. The full regional manifests
+hash to `65c428c3a6d3918f5b099540260ed971a6c93cc79e2e4423fc5372a6a427685b`
+and `cf6b1721810508265148b18ba2936bc93f3f58258423e95cc126354d3d7b9c1e`
+for NTSC and PAL respectively.
+
 #### Vibrato
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
@@ -5672,6 +5727,13 @@ profile those cover the pixel pen, detail pen, coarse and quadrant brushes,
 96 mixed drawing tiles, rainbow eraser, mouse input and strokes, cartridge
 WRAM, borders, a rapid uploaded score and framebuffer replay.
 The reports are in `build-sgb-portable/paint-pixel-v4-bsnes/`.
+The separate SGB1 NTSC recovery witness also passes on
+`pan-order-fast-v2` and `paint-pixel-v4` using the same core and
+cartridge. It fills 208 mixed-color slots with 224 distinct patterns,
+releases one slot and recovers the deferred tile at `(64,24)`. The
+batch run on the earlier image timed out at its 600-second case limit.
+The direct check completed with the same input binaries. The separate
+reports are `build-sgb-portable/*-ntsc-sgb1-paint-recovery.json`.
 
 The renderer shares static characters among single-color tiles and
 generates a 4bpp character for each mixed tile. The first implementation

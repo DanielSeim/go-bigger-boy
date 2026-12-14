@@ -124,8 +124,9 @@ poly_clock_end_pattern:
     call vendor_execute_boundary_prefix
     call vendor_finish_boundary
 vendor_finish_poly_pattern:
+    ; The phrase dispatcher loads its own cursor from $22:$23.
+    ; No departing voice parser state is needed after the boundary.
     call vendor_rewind_voices
-    call vendor_load_voice
     mov $96, #$00
     jmp vendor_pattern_done
 
@@ -262,7 +263,7 @@ vendor_duet_keyon:
     beq poly_single_keyon
     call vendor_latch_poly_tremolo
     mov a, $40
-    mov x, $9A
+    ; The latch selects $9A and returns with that same slot in X.
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
     mov a, $9E
     or a, $9B
@@ -293,13 +294,12 @@ vendor_duet_key_pending:
     or a, $8F
     mov $8F, a
     mov a, $9B
-    ; A retrigger replaces the carried gate. Clear all keyed voices at
-    ; once, after preparing every ordered event at this tick.
+    ; A retrigger replaces only the keyed voices' carried gates.
     .byte $48,$FF             ; EOR A,#$FF
-    .byte $2D                 ; PUSH A
+    .byte $fd                 ; MOV Y,A
     and a, $C0
     mov $C0, a
-    .byte $AE                 ; POP A
+    .byte $dd                 ; MOV A,Y
     and a, $A8
     mov $A8, a
     mov $f2, #$5c
@@ -307,11 +307,15 @@ vendor_duet_key_pending:
     mov $f2, #$4c
     mov a, $9B
     mov $f3, a
+    ; Inline count updates while Y holds the rest of the KON mask.
 poly_count_key:
     lsr a
     bcc poly_not_keyed
     .byte $fd                 ; MOV Y,A
-    call vendor_count_note
+    inc $d7
+    bne poly_counted_key
+    inc $d8
+poly_counted_key:
     .byte $dd                 ; MOV A,Y
 poly_not_keyed:
     bne poly_count_key
