@@ -155,8 +155,15 @@ fixtures compare all fourteen notes at tuning 688 with the original, and retain
 base/half tuning and envelope-only controls. These are DSP register contracts,
 not copied resident tables, samples, or an acoustic-frequency guarantee.
 
-Two explicit calibrated profiles supersede the provisional gate for matching
-notes. Unmatched tuples retain the earlier experimental fractional policy.
+The standalone firmware uses an articulation fraction on the shared score
+clock. It computes a gate in score ticks, keeps at least one tick for each
+note and reserves the final two ticks for release when the duration permits.
+Solo ties and paired voices use the same gate calculation. The score clock
+keeps its fractional carry when a gate closes. See the [portable articulation
+measurements](sgb-portable-firmware.md#uploaded-note-articulation).
+
+The separate diagnostic music image keeps its two explicit calibrated
+profiles. Unmatched tuples use its earlier experimental fractional policy.
 
 | Tempo | Articulation | Duration | Gate pulses | Event pulses |
 | --- | --- | --- | --- | --- |

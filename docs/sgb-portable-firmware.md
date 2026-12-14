@@ -71,11 +71,26 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The latest verified firmware-only bundles are in
-`build-sgb-portable/tempo-square-tremolo-v1/archives/`. Each region archive contains
-both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
-per region produce identical archives, and the extracted firmware matches
-the images in the regional test suites.
+The [uploaded-note articulation](#uploaded-note-articulation) bundles
+are in `build-sgb-portable/score-gate-v1/refitted/archives/`. Each contains
+both board programs, Game Boy bootstraps and the open SPC700 IPL. Two
+builds per region produce identical archives. The extracted images
+match the corresponding regional test suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `b0fd91616aa18ca51ba2a04a6d97f373464678c9854b4f7548c7c6c2116089ef` |
+| `sgb-firmware-pal.tar.gz` | `14f916d3150c87bdc0065449716b18537e9c8c0476ce98d7ee9f89c4476316d6` |
+
+Mesen 2.1.1 uses all-open startup on both boards in NTSC and PAL. Each
+profile passes the viewport and input checks and repeats all 15 timed
+DSP writes after restoring the live effect. The full-suite manifest
+hashes are `bfd19678cf36a1d917eba18225b95b39c0628d6caca833b8347adf5bfcb45896`
+for NTSC and `ba60ac43987d28393b427409ac47094d37b9d4741e645be2c0ab47969038d9d1`
+for PAL.
+
+The preceding firmware-only bundles are in
+`build-sgb-portable/tempo-square-tremolo-v1/archives/`.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -92,6 +107,16 @@ startup, input and live-effect save replay in Mesen 2.1.1. The focused
 GBB mixer checks cover ordered gain, solo and paired fades, pan
 assignments, tremolo, and eight-voice scheduling. The complete
 Libretro inventory remains separate from these targeted checks.
+
+The exact mixer binaries also pass all 24 commercial startup and input
+smoke runs. The four caller-owned cartridges run on both boards in
+all-open bsnes NTSC and PAL and in stock bsnes NTSC. Each shows viewport
+progression and audible final output with peak samples of 6,634–19,217.
+The eight steady score sweeps per board compare 114 note onsets with
+the caller-owned original programs. Both models have a total absolute
+stereo gain error of 105 DSP register units and a maximum individual
+error of four. Reports with firmware and cartridge hashes are in
+`commercial/` and `steady/` beside the builds.
 
 The preceding builds in `tempo-freeze-v2/archives/` first accept
 [zero-tempo scores](#tempo-zero-and-host-commands).
@@ -142,8 +167,9 @@ step. They pass cold boot, input and live-effect replay with the open
 IPL in Mesen on both models and regions, reproducing 15 timed DSP
 writes per profile. All eight targeted all-open bsnes runs pass across
 the same four profiles, covering solo and staggered mixer slides.
-Reports are in `build-sgb-portable/pan-score-clock-v2/`. The first two
-90-case NTSC qualification shards pass in full on those images.
+Reports are in `build-sgb-portable/pan-score-clock-v2/`. The eight NTSC
+qualification shards pass 717 of 718 cases. The SGB2 drawing recovery
+check reached the batch wall-clock limit.
 
 The preceding `pan-onset-first-step-v2` builds pass the four Mesen
 live-effect replays and eight all-open bsnes staggered fade and reverse
@@ -338,7 +364,8 @@ program and the exported `spc700.rom`. GBB also uses the exported GB
 bootstrap if present. For SGB1, an existing `sgb.boot.rom` override takes
 precedence over the export's `sgb1.boot.rom`. GBB's desktop view uses its
 Game Boy renderer. Ares, bsnes and Mesen show the firmware's SNES graphics
-and settings menus.
+and settings menus. GBB's bounded firmware host uses NTSC timing. Use the
+PAL build with an external SNES emulator configured for PAL.
 
 The default image declares NTSC. Build with `--region pal` to produce the
 same board programs with PAL metadata and checksums for an emulator that
@@ -6432,6 +6459,49 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
+### Uploaded-note articulation
+
+The eight articulation levels were measured by playing authored eight-note
+passages through both caller-owned original programs. Each note has a
+distinct pitch. The observer retains only its voice 2 DSP key-on and
+first key-off timestamps and the image hashes. A following rest separates
+the last release from score completion. The
+[public N-SPC format](https://sneslab.net/wiki/N-SPC#Note_Duration_(VCMD_$01-$7F))
+describes the gate selector and its fractional units.
+
+The portable gate uses the high byte of duration times an
+independently fitted articulation fraction. It clamps the result to at
+least one score tick and leaves two ticks for release for durations of
+three ticks or more. Both schedulers use the same calculation at note
+setup, and ties keep their existing continuation behavior. This removes
+the standalone player's two calibrated tempo, duration and articulation
+tuples. The diagnostic music image retains them for its older experiments.
+
+Both programs pass the eight solo sweeps at tempo 96 with 8-, 17- and
+64-tick durations and at tempo 45 with a 40-tick duration. The preceding
+programs fail all eight. Each sweep checks every note and the onset
+intervals with a two-pulse window. A pulse is 2,048 SPC clocks, and the
+key-off window includes one additional 32-clock DSP sample. The largest
+gate error across the eight sweeps falls from 37,354 to 4,106 SPC clocks.
+At duration 8 and the shortest articulation, the original boards release
+after about 1.33 pulses. The preceding firmware takes about 5.55 and the
+new firmware takes about 2.6.
+
+The paired eight-tick traces still show a first-to-second onset difference
+of about 5,440 SPC clocks. Later onset intervals in those passages fit the
+two-pulse window. An initial paired 64-tick run misses the release bound
+for one articulation by 115 SPC clocks. These traces leave fine-grained
+paired startup and gate scheduling open. They do not establish that tempo
+or the durations themselves should change. Baseline, trial and final
+reports are in `build-sgb-portable/score-gate-v1/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/score-gate-v1/refitted/ntsc
+python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
+  "$suite" gates-long.json --model sgb2 --case long --verify
+```
+
 ### Uploaded-score gain and pan
 
 Eight authored score sweeps run the same cartridges with both original
@@ -7244,10 +7314,15 @@ clock owner outside the guest states and granted the second request
 after a restore to a fresh pair. It now determines ownership from the
 peer's live serial registers. No save-state format change was needed.
 
-This replay requires a local cable already connected to both restored
-Game Boy guests and matching checkpoints from both sides. A full SNES
-host restore with a linked partner, link support in external cores and
-a physical SGB2 cable test are still unverified.
+The bounded `SgbHost` also accepts a local cable peer on SGB2. Whole-host
+restore moves the cable endpoint to the restored guest. A cold reset
+aborts a partial byte and keeps the cable attached. The test restores
+matching snapshots of the SNES host and its Game Boy peer mid-byte
+with each board supplying the clock in turn, then compares both final
+states including the guest interrupt results and unread SNES audio.
+These checks use the GBB core API. The desktop firmware adapter has
+no link controls. Link support in external cores and a physical SGB2
+cable test remain unverified.
 
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'

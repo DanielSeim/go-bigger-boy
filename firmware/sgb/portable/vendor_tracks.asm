@@ -51,10 +51,6 @@ local_table_done:
 vendor_voice_bits:
     .byte $01,$02,$04,$08,$10,$20,$40,$80
 
-vendor_score_key_off:
-    call vendor_score_gate_off
-    bcc vendor_score_gate_done
-    jmp vendor_gate_clear
 vendor_score_gate_off:
     mov a, $9E
     and a, $9F

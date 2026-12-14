@@ -74,6 +74,14 @@ def build_payload(*, selection_wait=False, portable=False):
         pitch_start = source.index('vendor_tuned_pitch:\n')
         pitch_end = source.index('; Calibrated owned-fixture profiles', pitch_start)
         source = source[:pitch_start] + (effects / 'vendor_tuned_pitch.asm').read_text() + '\n' + source[pitch_end:]
+        # Portable gates and event boundaries run exclusively on the score
+        # clock. Keep the fixture-calibrated player in the diagnostic build.
+        gate_profiles = source.index('vendor_gate_lookup:\n')
+        release = source.index('vendor_release:\n', gate_profiles)
+        source = source[:gate_profiles] + source[release:]
+        gate_profiles = source.index('vendor_gate_profiles:\n')
+        measured_volume = source.index('vendor_measured_volume:\n', gate_profiles)
+        source = source[:gate_profiles] + source[measured_volume:]
         # A word counter consumes one bounded score read per byte. YA and
         # the caller's X index can be used without saving any parser fields.
         source = replace(source, '    mov a, $28\n    or a, $29\n    beq vendor_bad\n'
@@ -316,8 +324,6 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_tempo:\n    mov a, $49\n    beq vendor_bad\n'
                          '    mov $32, a\n    jmp vendor_track\n',
                          'vendor_tempo:\n    jmp vendor_queue_tempo\n')
-        source = replace(source, '    mov $f3, #$04\n    call vendor_gate_clear\n',
-                         '    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n')
         source = replace(source, '    and a, #$04\n    mov $37, a\n',
                          '    call vendor_echo_mask\n    mov $37, a\n')
         source = replace(source, 'vendor_echo_setup:\n',
@@ -426,7 +432,6 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    jmp vendor_duet_keyon\n')
         gate_start = body.index('    mov a, $31\n    lsr a\n')
         gate_end = body.index('    jmp vendor_duet_keyon\n', gate_start)
-        gate_length = 'vendor_gate_length:\n' + body[gate_start:gate_end] + '    ret\n'
         body = body[:gate_start] + '    call vendor_gate_length\n' + body[gate_end:]
         volume_start = body.index('vendor_voice_volume:\n') + len('vendor_voice_volume:\n')
         volume_end = body.index('    call vendor_gate_length\n', volume_start)
@@ -434,15 +439,21 @@ def build_payload(*, selection_wait=False, portable=False):
         body = (body[:volume_start] + '    mov a, $C1\n    bne local_boundary_mix_preserved\n'
                 '    call vendor_publish_volume\nlocal_boundary_mix_preserved:\n'
                 + body[volume_end:] + volume)
-        body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n',
-                       '    bcc vendor_profile_boundary\n    call vendor_tempo_fade_tick\n'
+        body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n'
+                       '    bne vendor_duration_tick\n',
+                       '    bcc vendor_pulse\n    call vendor_tempo_fade_tick\n'
                        '    mov a, $10\n    beq local_echo_slide_tick_done\n'
                        '    call vendor_echo_slide_tick\nlocal_echo_slide_tick_done:\n'
                        '    call vendor_solo_modulation_tick\n'
-                       '    mov a, $AD\n    bne vendor_duration_tick\n'
-                       '    mov a, $74\n')
+                       '    mov a, $AD\n    bne vendor_duration_tick\n')
         body = replace(body, '    call vendor_gate_pulse\n    mov a, $41\n',
-                       '    call vendor_gate_pulse\n    call vendor_solo_modulation\n    mov a, $41\n')
+                       '    call vendor_solo_modulation\n    mov a, $41\n')
+        duration_tick = body.index('vendor_duration_tick:\n')
+        body = body[:duration_tick] + '''vendor_duration_tick:
+    dec $3f
+    bne vendor_pulse
+    ret
+''' + volume
         # These targets remain within a short branch of their only caller.
         # Avoid a synthetic inverse branch plus jump in DSP voice setup.
         for label in ('vendor_timer_started', 'vendor_voice_volume'):
@@ -469,11 +480,8 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    jmp vendor_duet_keyon\n')
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
                        'vendor_rest:\n    mov $15, #$00\n    mov $40, #$00\n')
-        body = replace(body, '    call vendor_gate_lookup\n',
-                       '    call vendor_gate_lookup\n    mov a, $AD\n    beq vendor_hold_gate_ready\n'
-                       '    mov $70, #$00\n    mov $71, #$00\nvendor_hold_gate_ready:\n')
-        source = replace(source, '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n    call vendor_gate_clear\n',
-                         '    call vendor_score_key_off\n')
+        body = replace(body, '    call vendor_gate_lookup\n', '')
+        body = replace(body, '    mov $74, #$00\n    mov $75, #$00\n    mov $76, #$00\n', '')
         source = source[:score_body_start] + body + source[score_body_end:]
         source = source.replace('.org $1000\n', '\n.org $0E4C\n' + completion + '\n' +
                                 (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch +
@@ -534,7 +542,9 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0E4C\n', '.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
-        source += '\n' + tie + '\n' + gate_length
+        source += '\n' + tie
+        source = replace(source, '.org $1240\n', '.org $1240\n' +
+                         (effects / 'vendor_gate.asm').read_text() + '\n')
         source += '\n.org $229B\n' + tempo_key
         source += '\n' + gain_queue
         source += '\n' + pan_queue
