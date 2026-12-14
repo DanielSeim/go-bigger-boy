@@ -60,13 +60,32 @@ def verify_counters(output, model, minimum):
             'counters': counters}, updates >= minimum
 
 
+def verify_replay(output, model):
+    evidence, passed = verify_viewport(output, model)
+    checks = {}
+    for label, button in (('pressed', 'a'), ('released', None)):
+        try:
+            replay = read_picture(output / f'replay-{label}.ppm')
+            verify_picture(replay, model, button)
+            if replay != read_picture(output / f'{label}.ppm'):
+                raise ValueError(f'{label}: replayed SNES picture differs')
+        except (OSError, ValueError) as error:
+            checks[label] = str(error)
+        else:
+            checks[label] = 'pass'
+    evidence['replay'] = checks
+    return evidence, passed and all(value == 'pass' for value in checks.values())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
     parser.add_argument('suite', type=Path, help='NTSC or PAL build_sgb_portable.py suite')
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
-    parser.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
+    witness = parser.add_mutually_exclusive_group()
+    witness.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
+    witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
     parser.add_argument('--keep-captures', action='store_true',
@@ -91,7 +110,8 @@ def main():
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     script = Path(__file__).with_suffix('.lua').resolve()
-    env = dict(os.environ, GBB_MESEN_WITNESS='all-rows' if args.all_rows else 'viewport')
+    witness_mode = 'all-rows' if args.all_rows else 'replay' if args.replay else 'viewport'
+    env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     if args.open_ipl:
         env['GBB_MESEN_OPEN_IPL'] = str(ipl)
     else:
@@ -119,6 +139,8 @@ def main():
                                     timeout=135, check=False)
         if args.all_rows:
             evidence, passed = verify_counters(Path(captures), model, args.min_updates)
+        elif args.replay:
+            evidence, passed = verify_replay(Path(captures), model)
         else:
             evidence, passed = verify_viewport(Path(captures), model)
         clock_path = Path(captures) / 'frame-clocks.txt'
@@ -143,6 +165,8 @@ def main():
         raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')
     if args.all_rows:
         print(f'{args.model}: {evidence["new_frames"]}/179 complete display updates')
+    elif args.replay:
+        print(f'{args.model}: identical viewport and input after state restore')
     else:
         print(f'{args.model}: all viewport checkpoints passed')
 

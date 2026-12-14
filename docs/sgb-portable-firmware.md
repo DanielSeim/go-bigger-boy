@@ -449,8 +449,7 @@ it by counting master clocks over the final eight SNES fields. Both
 `solo-volume-v1` boards pass startup, the complete viewport, button input,
 release and IPL execution in each region. Both NTSC runs measure 2,858,928
 clocks and both PAL runs measure 3,404,528 clocks. The checks cover the board
-program and both boot images in all four cases. Mesen's test here covers
-cold startup and input, with PAL reset and replay still open.
+program and both boot images in all four cases.
 [Mesen memory and state API](https://github.com/SourMesen/Mesen2/blob/2.1.1/UI/Debugger/Documentation/LuaDocumentation.json).
 
 ```sh
@@ -466,6 +465,15 @@ done
 
 For PAL, build a second suite with `--region pal` and use its directory in
 the checker. The region proof runs before the emulator is stopped.
+
+Pass `--replay` to save the complete emulated machine immediately after the
+cold viewport checkpoint. The checker records a press and release of A,
+restores the state in memory and repeats the input with the same SNES field
+schedule. On the `title-policy-v4` images both SGB boards in both regions
+produce byte-identical viewport and border pixels at the two replayed
+checkpoints. The checker also verifies the button-dependent pixels against
+the authored cartridge. The run exercises picture and input replay. PCM
+replay and a separate Mesen reset witness remain open.
 
 On the Linux host used here Mesen's single-file distribution needed
 `LD_PRELOAD="$(g++ -print-file-name=libstdc++.so.6)"` for its native runtime.
