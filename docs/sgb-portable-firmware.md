@@ -147,6 +147,15 @@ and the seven checked images in each extracted archive.
 | `sgb-firmware-ntsc.tar.gz` | `2c53e36a64f834860412be4109ed40bcacb082db70f9ba51fa4dd86739ed898d` |
 | `sgb-firmware-pal.tar.gz` | `a31a81dd4d390d0af307a24830c1dc554082671c21dbf5cfc82d8a14fdd8ab99` |
 
+The `palette-unmask-v1-archives/` exports include the mask-cancel
+correction. Two independent builds per region match the full-suite
+images. All seven member checksums validate after each archive is extracted.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e2d4e32d8dc2b432c2873080e04d52e6f8282d184516f6e150816f5da4233347` |
+| `sgb-firmware-pal.tar.gz` | `588ee4cd00ff8e8b47e7814de86627151800991dc9ea6b30907a9262cf816ec3` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -871,8 +880,27 @@ still needs independent qualification.
 selected palette supplies the shared backdrop. Colors are published during
 VBlank. Bit 6 can cancel the mask. Bit 7 requests a stored attribute file.
 A reset invalidates the stored palettes, and `PAL_SET` before a completed
-palette upload leaves the current display alone.
+palette upload preserves the current colors. Its mask-cancel bit still
+applies before the first upload. The preceding replacement returned
+before processing that bit and could leave the viewport black.
 See the [palette command formats](https://eldred.fr/pandocs/SGB_Command_Palettes.html).
+
+Both opaque original programs respond to `PAL_SET` with bit 6 set
+after a black mask and before any palette upload. Each resulting viewport
+hash matches the same program's explicit `MASK_EN 0` control. The previous
+portable programs retained their masked hash. The authored palette fixture
+now checks a black viewport during the request interval and exact
+restoration after `PAL_SET`, including after reset. It then runs the
+existing stored-palette, mask and attribute checks. The local black-box
+report is `sgb-absent-palette-mask-observation.json`. The expanded
+`palette-transfer.gb` hashes to
+`f9b841dd6d2fa76d3b83b779b74ce1b3723e7d4a46d714107cc9e35343ed2ad6`.
+The full-suite NTSC and PAL manifests hash to
+`d37f144db1826acd4cd93baa86420154f5edda9a596557411596eb234247b83a`
+and `a73712347fdac0e624d8c4345e759bde5fd9c1fa6e3cd138362c452bd2c09bb3`.
+Both preceding NTSC programs fail at the same unmask checkpoint with
+this cartridge. The updated programs pass the complete palette-transfer
+test on both boards in NTSC and PAL with all-open bsnes v115.
 
 Add `--transfers` to each emulator checker and use a fresh output directory.
 The eight-step fixture tests selection before the first transfer, a changed
@@ -4471,6 +4499,16 @@ with the preceding WRAM-mirror build in all-open bsnes, through
 arcade selection and the later input samples. One SGB1 PCM peak changes
 from 3,394 to 3,558. The aggregate comparison and exact input sequence
 are recorded in `default-frame-colors-v1-results/arcade.json`.
+
+The Japanese/North American Tetris DX cartridge with SHA-256
+`d349dc93423c6abcd775d3b6a8797df715a44a42ec837afb21bf17ae43b40a9e`
+uses a different uploaded border on each model. In stock bsnes v115,
+the top and bottom border crops agree with the corresponding original
+program after the title sequence and throughout the sampled inputs.
+Both portable runs show changing Game Boy pictures and audible PCM.
+The early original and replacement fields begin at different game
+phases. `default-frame-colors-v1-results/tetris-dx.json` records the nine
+samples per combination without retaining commercial screenshots.
 
 The `--border-banks` checker verifies the plain border, the visible theme
 before and after the shortcut, and reset on both models. It samples the

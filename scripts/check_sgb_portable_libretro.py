@@ -232,7 +232,7 @@ def verify_transfer_frame(rgb, boot_model, step):
     if step == 'before-transfer':
         verify_picture(rgb, boot_model, witness='transfers')
         return
-    if step == 'black-transfer':
+    if step in ('black-transfer', 'black-before-first-palette'):
         expected = bytearray(RGB['w'] * WIDTH * HEIGHT)
         for row in range(TOP, TOP + 144):
             start = (row * WIDTH + LEFT) * 3
@@ -775,11 +775,18 @@ def exercise_display(harness, output, boot_model, witness):
     harness.exercise(output, boot_model, 'cold', 150, witness=witness)
     for button, step in witness_steps(witness):
         pressed_frames = 32 if witness in ('viewport', 'commands') else 60
+        if step == 'before-transfer' and witness == 'transfers':
+            harness.exercise(output, boot_model, 'black-before-first-palette', 10, button,
+                             witness=witness, step='black-before-first-palette')
+            pressed_frames -= 10
         harness.exercise(output, boot_model, button, pressed_frames, button, witness=witness, step=step)
         harness.exercise(output, boot_model, f'{button}-released', 20, witness=witness, step=step)
     harness.core.retro_reset()
     harness.exercise(output, boot_model, 'reset', 150, witness=witness)
     if witness in ('transfers', 'attribute-files'):
+        if witness == 'transfers':
+            harness.exercise(output, boot_model, 'reset-mask-before-first-palette', 10, 'right',
+                             witness=witness, step='black-before-first-palette')
         harness.exercise(output, boot_model, 'reset-uninitialized-store', 60, 'right',
                          witness=witness, step='before-transfer')
 

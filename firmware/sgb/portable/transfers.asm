@@ -47,7 +47,8 @@ clear_screen_transfer:
 
 receive_palette_set:
     lda system_palettes_valid
-    beq palette_set_done
+    ; The mask flag also applies when no palette bank has completed.
+    beq read_palette_set_mask
     ldy #0
 next_palette_index:
     rep #$20
@@ -93,6 +94,7 @@ stored_color_zero:
     lda packet+9
     bpl palette_set_mask
     jsr apply_attribute_file
+read_palette_set_mask:
     lda packet+9
 palette_set_mask:
     and #$40

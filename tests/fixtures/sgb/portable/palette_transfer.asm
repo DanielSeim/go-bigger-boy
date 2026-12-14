@@ -28,7 +28,12 @@ command_input:
     dw cancel_freeze, black_transfer, set_replacement, unmasked_transfer
 
 before_transfer:
-    ld hl, select_first
+    ; A mask cancellation takes effect even without a loaded palette bank.
+    ld hl, black
+    call send_packet
+    ld b, 20
+    call wait_frames
+    ld hl, select_and_unmask
     jp send_packet
 
 setup_freeze:
