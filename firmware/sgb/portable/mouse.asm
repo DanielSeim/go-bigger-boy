@@ -254,6 +254,14 @@ mouse_previous_setting:
     sta menu_pad_edges+1
     rts
 mouse_palette_tools:
+.ifdef LOCAL_PALETTE_PASSWORDS
+    lda palette_code_open
+    beq mouse_check_open_palette_tool
+    lda mouse_motion
+    bit #$04                   ; Right-click downward switches code format.
+    bne mouse_editor_r
+mouse_check_open_palette_tool:
+.endif
     lda palette_chart_open
     ora palette_code_open
     beq mouse_check_tool_motion
@@ -276,7 +284,8 @@ mouse_menu_done:
     rts
 
 mouse_open_palette_chart:
-    lda #$10                   ; R opens the chart.
+mouse_editor_r:
+    lda #$10                   ; R opens the chart or switches code format.
     bra mouse_editor_low_edge
 mouse_open_palette_code:
     lda #$20                   ; L opens the code panel.

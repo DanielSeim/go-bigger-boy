@@ -612,6 +612,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='test the palette editor still preview and resume')
         selection.add_argument('--mouse', action='store_const', const='mouse',
                                dest='witness', help='drive the settings panel with a port-2 SNES mouse')
+        selection.add_argument('--mouse-decimal', action='store_const', const='mouse-decimal',
+                               dest='witness', help='import an authored decimal mapping with the mouse')
         selection.add_argument('--paint', action='store_const', const='paint',
                                dest='witness', help='exercise drawing, restriction, undo and clear')
         selection.add_argument('--paint-brush', action='store_const', const='paint-brush',
@@ -1402,7 +1404,7 @@ def exercise_palette_still(harness, output, boot_model):
     return {name: list(rgb) for name, rgb in observed.items()}
 
 
-def exercise_mouse(harness, output, boot_model):
+def exercise_mouse(harness, output, boot_model, *, decimal=False):
     observed = {}
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
 
@@ -1421,6 +1423,60 @@ def exercise_mouse(harness, output, boot_model):
         harness.mouse = mouse
         harness.exercise(output, boot_model, name, frames, pads=(primary,), verifier=verify)
         harness.mouse = (0, 0, 0, 0)
+
+    def captured(name):
+        return (output / f'{name}.ppm').read_bytes().split(b'\n', 3)[3]
+
+    def swatches(name):
+        screen = captured(name)
+        offsets = [(84 * WIDTH + 90 + 16 * index) * 3 for index in range(4)]
+        return [tuple(screen[offset:offset + 3]) for offset in offsets]
+
+    if decimal:
+        def verify_digit(name, column, expected):
+            rgb = captured(name)
+            rows = tuple(sum(1 << (7 - x) for x in range(8)
+                             if rgb[(y * WIDTH + 56 + 8 * column + x) * 3:
+                                    (y * WIDTH + 57 + 8 * column + x) * 3] == RGB['w'])
+                         for y in range(97, 104))
+            if rows != expected:
+                raise ValueError(f'{name}: wrong decimal digit at column {column}: {rows}')
+
+        observe('cold', frames=150)
+        observe('open-for-decimal', (0, 0, 1, 1))
+        observe('release-open-for-decimal')
+        observe('decimal-rgb-editor', (0, 0, 0, 1))
+        observe('release-decimal-rgb-editor')
+        observe('mouse-open-rgb-code', (0, 9, 0, 1), 1)
+        observe('mouse-rgb-code-ready')
+        observe('mouse-toggle-decimal', (0, 9, 0, 1), 1)
+        observe('mouse-decimal-ready')
+        verify_digit('mouse-decimal-ready', 0, (56, 68, 76, 84, 100, 68, 56))
+        ready = captured('mouse-decimal-ready')
+        if any(ready[(y * WIDTH + x) * 3:(y * WIDTH + x) * 3 + 3] == RGB['w']
+               for y in range(97, 104) for x in range(168, 208)):
+            raise ValueError('mouse left the RGB digits on the code panel')
+        observe('mouse-wrap-decimal-cursor', (-9, 0, 0, 0), 1)
+        observe('mouse-wrapped-decimal-cursor')
+        cursor = (108 * WIDTH + 56 + 8 * 13 + 2) * 3
+        if captured('mouse-wrapped-decimal-cursor')[cursor:cursor+3] != RGB['w']:
+            raise ValueError('mouse did not move to the last decimal digit')
+        # Two downward moves above left a positive sub-cell remainder.
+        observe('mouse-select-decimal-one', (0, -16, 0, 0), 1)
+        observe('mouse-decimal-one-ready')
+        verify_digit('mouse-decimal-one-ready', 13, (16, 48, 16, 16, 16, 16, 56))
+        observe('mouse-apply-decimal', (0, 0, 1, 0))
+        imported = [RGB[key] for key in ('r', 'g', 'b', 'w')]
+        actual = swatches('mouse-apply-decimal')
+        if actual != [tuple(color) for color in imported]:
+            raise ValueError(f'mouse did not apply the mapped decimal palette: {actual}')
+        observe('mouse-release-decimal-apply')
+        observe('mouse-close-after-decimal', (0, 0, 1, 1))
+        viewport = with_default_border(
+            b''.join(imported[index] for index in expected_frame(boot_model)), boot_model)
+        verify_rgb(captured('mouse-close-after-decimal'), viewport, 'mouse imported decimal viewport')
+        harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+        return observed
 
     observe('cold', frames=150)
     observe('both-buttons', (0, 0, 1, 1))
@@ -1491,14 +1547,6 @@ def exercise_mouse(harness, output, boot_model):
     observe('cancel-mouse-code', (0, 0, 0, 1))
     observe('release-code-cancel')
     observe('close-editor', (0, 0, 1, 1))
-
-    def captured(name):
-        return (output / f'{name}.ppm').read_bytes().split(b'\n', 3)[3]
-
-    def swatches(name):
-        screen = captured(name)
-        offsets = [(84 * WIDTH + 90 + 16 * index) * 3 for index in range(4)]
-        return [tuple(screen[offset:offset + 3]) for offset in offsets]
 
     original = [(level,) * 3 for level in (255, 173, 66, 5)]
     edited = original.copy()
@@ -2982,7 +3030,8 @@ def witness_cartridge(witness):
                    'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'palette-code-decimal': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
-                   'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
+                   'palette-still': 'lcd', 'mouse': 'viewport', 'mouse-decimal': 'viewport',
+                   'paint': 'viewport',
                    'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-pixel': 'viewport',
                    'paint-capacity': 'viewport',
                    'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
@@ -3097,10 +3146,11 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_still(harness, output, boot_model)
-            elif args.witness == 'mouse':
+            elif args.witness in ('mouse', 'mouse-decimal'):
                 multiplayer_steps = []
                 audio_results = {}
-                menu_steps = exercise_mouse(harness, output, boot_model)
+                menu_steps = exercise_mouse(harness, output, boot_model,
+                                            decimal=args.witness == 'mouse-decimal')
             elif args.witness == 'paint':
                 multiplayer_steps = []
                 audio_results = {}
@@ -3175,7 +3225,8 @@ def main():
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
         'reset': 'not exercised' if replay is not None or args.uploaded_music
-                 or witness in ('palette-still', 'mouse', 'paint-wram', 'attraction-idle') else 'pass',
+                 or witness in ('palette-still', 'mouse', 'mouse-decimal', 'paint-wram', 'attraction-idle')
+                 else 'pass',
         'multiplayer_steps': multiplayer_steps,
         'audio_results': audio_results,
         'menu_steps': menu_steps,

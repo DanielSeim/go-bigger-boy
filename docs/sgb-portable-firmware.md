@@ -77,6 +77,14 @@ both board programs, Game Boy bootstraps and the open SPC700 IPL. Two
 builds per region produce identical archives. The extracted images
 match the corresponding regional test suites.
 
+These exact exports pass the four fresh-process battery stages in
+all-open bsnes on all four profiles. They also pass 24 commercial
+smoke runs using four caller-owned cartridges. Both boards run in
+all-open bsnes NTSC and PAL and in stock bsnes NTSC. Each run shows a
+changing viewport and audible output after the final input release.
+Final PCM peaks span 6,634–19,217. The `battery/` and `commercial/`
+directories next to the archives retain the input hashes and reports.
+
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `c9407a3b71eaad3ca9d93a8a7c83cf9e9bcd33915b5956607556068fe0bb5744` |
@@ -562,6 +570,18 @@ input hashes per case. Failed or incomplete cases run again. On Linux
 the checkpoint file is locked while the runner is active. Marked
 temporary capture directories from an interrupted run are cleared on
 resume. Parallel shards use distinct output directories.
+
+Use `--merge` with all of one region's reports-only shards to create a
+single result. It checks case coverage, core and firmware identity,
+matching checker source hashes and each passing case's report. A failed
+case stays in the combined report and returns a failing exit status.
+
+```sh
+root=build-sgb-portable/pixel-pair-packing-v1/checked
+python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
+  "$root/ntsc" "$root/qualification-ntsc.json" \
+  --merge "$root"/qualification-ntsc-{1,2,3,4,5,6,7,8}
+```
 
 The `sample-order-v2` bsnes v115 run passed 361 of 362 cases. Its
 SGB1 effect sweep reached the 600-second runner limit and passed on a
@@ -5770,8 +5790,10 @@ The installed images can look up those passwords without the original
 firmware or a separate table file. The ordinary firmware export uses
 the four-word RGB555 panel. Arbitrary retail passwords still require
 their color mappings. The firmware ships with no retail color table.
-The R shortcut requires a controller. The mouse can edit and apply a
-code after the panel is open.
+With a port-2 mouse, right-click while moving down in the RGB editor
+to open the code panel. Repeat the gesture in the panel to switch
+formats. Horizontal motion selects the digit, vertical motion changes
+it, and a left click applies the code. A stationary right click cancels.
 
 Both boards in NTSC and PAL pass the 98-step all-open bsnes witness
 with two authored mappings. It checks an unknown password and cancel,
@@ -5796,7 +5818,16 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 The optional full-suite manifest SHA-256 values are
 `4d82383688cae5d1768ac89cd54f3e4c6b5c0b91f9275966122a689ffd32badc`
 for NTSC and `6ecd385df8519388fb83653d4e7a86c7e899dd529cc8b686824165f06912cfaf`
-for PAL. Local reports are in `build-sgb-portable/local-decimal-palette-v1/final/`.
+for PAL at the controller-only milestone. The mouse follow-up uses
+`5aedc42ac7cc409a5967c704da9db59c02bc38ca6f1a21c3c78880e0fe80b9fd`
+and `90aaeb2b8ba5b141b9b1ac70ef8d182c51928426064c2ab2c1e996234c4324f6`
+in the same order. The `--mouse-decimal` witness opens the editor with
+the mouse alone, switches formats, wraps to the last digit, imports
+the authored mapping and checks the full game picture after closing.
+It passes on both boards in NTSC and PAL. The controller-only image
+fails at the format switch. Both firmware-only rebuilds reproduce all
+seven final image hashes with the mapping file in reverse order.
+Reports are in `build-sgb-portable/local-decimal-palette-v1/mouse/checks/`.
 
 ## User borders and attraction mode
 
