@@ -84,7 +84,10 @@ match the corresponding regional test suites.
 
 Mesen 2.1.1 uses all-open startup on both boards in NTSC and PAL. Each
 profile passes the viewport and input checks and repeats all 15 timed
-DSP writes after restoring the live effect. The full-suite manifest
+DSP writes after restoring the live effect. Ares v147 passes all eight
+button press and release checks and pixel-exact input replay on the four
+profiles. All 12 selected bsnes cases pass for solo scores, paired ties
+and tremolo. The full-suite manifest
 hashes are `bfd19678cf36a1d917eba18225b95b39c0628d6caca833b8347adf5bfcb45896`
 for NTSC and `ba60ac43987d28393b427409ac47094d37b9d4741e645be2c0ab47969038d9d1`
 for PAL.
@@ -6489,11 +6492,12 @@ new firmware takes about 2.6.
 
 The paired eight-tick traces still show a first-to-second onset difference
 of about 5,440 SPC clocks. Later onset intervals in those passages fit the
-two-pulse window. An initial paired 64-tick run misses the release bound
-for one articulation by 115 SPC clocks. These traces leave fine-grained
-paired startup and gate scheduling open. They do not establish that tempo
-or the durations themselves should change. Baseline, trial and final
-reports are in `build-sgb-portable/score-gate-v1/`.
+two-pulse window. The paired 64-tick trial misses one release bound by
+115–123 SPC clocks on the two boards. A held-peer passage with varied
+durations at tempo 77 misses two release bounds on each board, by
+about 1,900 and 3,500–3,900 clocks. The traces leave fine-grained paired startup and
+gate scheduling open. Baseline, trial and final reports are in
+`build-sgb-portable/score-gate-v1/`.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
