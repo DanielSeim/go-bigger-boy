@@ -14,7 +14,7 @@ from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
-    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, PAIRED_ENVELOPE_CASES,
+    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -453,6 +453,33 @@ def verify_live_tempo(events, case):
     bounds = ((83000, 94000), (75500, 81500)) + tail[case.rsplit('-', 1)[1]]
     if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
         raise ValueError(f'wrong live tempo in {case}: {intervals}')
+
+
+def verify_tempo_order(events, case):
+    left = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600)
+    right = (1695, 1796, 1903, 2016, 2136, 2263, 2398, 2540)
+    if [(mask, voices) for _, mask, voices in events] != [
+            (12, {2: a, 3: b}) for a, b in zip(left, right)]:
+        raise ValueError(f'wrong tempo-order key-ons in {case}: {events}')
+    intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
+    # Both original programs reach 192 after the new fade. Cancelling its
+    # predecessor and setting 128 in either order gives a steady 128.
+    first_after_commands = {
+        'tempo-order-set-fade': (55500, 61000),
+        'tempo-order-fade-set': (53000, 58500),
+        'tempo-order-sets-around-fade': (49500, 55100),
+        'tempo-order-peer': (49500, 55100),
+        'tempo-order-cancel-set': (63000, 68200),
+        'tempo-order-set-cancel': (63000, 68200),
+    }[case]
+    if '-cancel' in case:
+        tail = ((63000, 68200),) * 4
+    else:
+        tail = ((40600, 47500),) + ((41000, 46500),) * 3
+    bounds = ((88000, 94000), (77500, 83500), first_after_commands) + tail
+    if any(not low <= interval <= high for interval, (low, high) in zip(intervals, bounds)):
+        raise ValueError(f'wrong ordered tempo progression in {case}: {intervals}')
+    return {'intervals': intervals}
 
 
 def verify_poly_tempo(events, case):
@@ -1355,6 +1382,7 @@ def main():
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--live-tempo', action='store_true', help='cancel a running tempo fade')
+    selection.add_argument('--tempo-order', action='store_true', help='check consecutive tempo commands')
     selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
     selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
@@ -1467,6 +1495,9 @@ def main():
     elif args.live_tempo:
         witnesses = [(f'uploaded-music-{case}.gb', lambda events, case=case: verify_live_tempo(events, case))
                      for case in LIVE_TEMPO_CASES]
+    elif args.tempo_order:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
+                     for case in TEMPO_ORDER_CASES]
     elif args.poly_tempo:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('tempo-paired', 'tempo-paired-fade', 'tempo-paired-steady')]
@@ -1574,6 +1605,8 @@ def main():
                         report[name].update(verify_tremolo(events, output))
                 elif args.poly_tempo:
                     report[name].update(verify_poly_tempo(events, rom.stem.removeprefix('uploaded-music-')))
+                elif args.tempo_order:
+                    report[name].update(verify_tempo_order(events, rom.stem.removeprefix('uploaded-music-')))
                 elif args.poly_gain:
                     report[name].update(verify_poly_gain(events, output, case=rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:

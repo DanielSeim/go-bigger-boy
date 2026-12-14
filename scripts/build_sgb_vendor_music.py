@@ -437,7 +437,10 @@ def build_payload(*, selection_wait=False, portable=False):
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
+        poly_tempo, tempo_set = poly_tempo.split('.org $07D8\n', 1)
+        source = replace(source, '.org $0800\n', '.org $07D8\n' + tempo_set + '\n.org $0800\n')
         pending_controls, tempo_key = pending_controls.split('.org $229B\n', 1)
+        tempo_key, tempo_queue = tempo_key.split('.org $23C5\n', 1)
         tremolo = (effects / 'vendor_tremolo.asm').read_text()
         tremolo_control, tremolo_live = tremolo.split('.org $1A90\n', 1)
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
@@ -477,6 +480,7 @@ local_pitch_slide_tick_done:
         source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
         source += '\n.org $235C\n' + echo_handoff
         source += '\n' + (effects / 'vendor_read_word.asm').read_text()
+        source += '\n.org $23C5\n' + tempo_queue
         source += '\n.org $23E4\n' + voice_settings
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $248D\n' + pending_controls

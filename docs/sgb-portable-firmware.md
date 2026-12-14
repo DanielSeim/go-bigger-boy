@@ -2520,8 +2520,8 @@ fast intervals are within the observed timing bounds. GBB improves from
 2/6 to 6/6 while preserving the original 6/6 solo, 6/6 vibrato fade and
 8/8 polyphony contracts. All six paired PCM checks pass in bsnes. This
 witness qualifies one tempo change per due event and
-the tested same-voice layout. Several interleaved commands before one
-event and ordering against a simultaneous pattern end remain open.
+the tested same-voice layout. The ordered-tempo witness below covers
+multiple commands before one event.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
@@ -2564,6 +2564,67 @@ python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/live-set-tempo-v1 \
   build-sgb-portable/live-set-tempo-v1-observations --live-tempo
 ```
+
+#### Consecutive tempo commands
+
+The portable sequencer preserves the order of `E7` and `E8` queued by
+a single voice for one note, tie, rest or pattern terminator. The old
+parser kept only the last command. A tempo assignment overwrote a newly
+queued fade or its cancellation. Conversely, a fade overwrote the
+assignment that should have supplied its starting tempo.
+
+The firmware reduces each voice's pending commands to the last fade,
+the last assignment before it and the last assignment after it. Earlier
+fades are replaced before they advance the score clock. A zero-duration
+fade cancels the existing ramp and leaves the current tempo in place.
+The existing due-event and voice order determines when these changes
+take effect. Both SPC upload block sizes are unchanged.
+
+Six authored scores start a 64-tick fade on the second note and issue
+the commands below immediately before the third. The same cartridge
+bytes were used for both original program traces and both portable builds.
+The table gives the interval from the third to the fourth key-on in SPC
+cycles. Each range covers SGB1 and SGB2.
+
+| Commands on the third note | Original programs | Previous portable | Corrected portable |
+| --- | ---: | ---: | ---: |
+| Set 128, fade to 192 | 56,981–56,984 | 63,049 | 56,898–56,985 |
+| Fade to 192, set 128 | 54,935–54,938 | 61,042–61,106 | 54,678–54,827 |
+| Set 128, fade to 192, set 144 | 51,131–51,174 | 54,957 | 50,687 |
+| Cancel, set 128 | 65,180–65,182 | 61,042–61,106 | 65,080 |
+| Set 128, cancel | 65,180–65,182 | 73,300–73,364 | 65,080–65,231 |
+| Set 128 and fade on voice 2, set 144 on voice 3 | 51,131–51,174 | 50,687 | 50,623 |
+
+Both original programs reach a steady interval of about 65,536 SPC
+cycles after cancellation and about 43,000–45,000 cycles after a completed
+fade. The focused contract checks every KON mask and pitch and the full
+interval sequence. Timing and waveforms still differ within those bounds.
+New tempo commands at a simultaneous pattern end need a dedicated
+black-box witness. [N-SPC tempo commands](https://sneslab.net/wiki/N-SPC_Engine#Tempo_(VCMD_$E7)).
+
+```sh
+suite=build-sgb-portable/tempo-order-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --tempo-order
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-order" --uploaded-music tempo-order-fade-set
+```
+
+The local firmware archives in `tempo-order-v1-archives/` contain the
+seven emulator images for each region. Two independent builds per
+region matched the full-suite images and the extracted archives.
+
+The preceding firmware passes 2 of the 12 new score traces in GBB.
+The corrected firmware passes all 12 and all 104 neighboring checks for
+live and fixed tempo, eight-voice playback, pattern ends, due controls
+and asynchronous pairs. The open-boot bsnes build passes 18 focused
+PCM checks per region, including all six new scores on both models.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `acb7cc1c4688a26ad8aa1e6020cde80d38a9c3ca95278f41da96ef6aba75a7c0` |
+| `sgb-firmware-pal.tar.gz` | `4accaf2aa2a3594479a7ee843fd32fc3069d3f52741b577e329650eb14f84102` |
 
 The six authored cartridges have identical bytes in the original and
 replacement comparisons. The preceding build fails the four cancellation

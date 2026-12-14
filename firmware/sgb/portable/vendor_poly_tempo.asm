@@ -1,7 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Stored with the pending pattern event. $0588 and $0589 are the target
-; and duration. Zero duration with a zero target cancels a fade in place.
-; An immediate tempo write replaces the accumulator and keeps the fade.
+; No score ticks elapse between commands on one pending event. Keep the
+; final fade, the last tempo set before it, and the last set after it.
+; $0588/$0589 hold target/duration. With duration zero, target 0 means no
+; fade command and target 1 means cancel. $058C/$058D hold the two sets.
 .org $1494
 vendor_tempo_fade_dispatch:
     mov $4A, a
@@ -16,16 +17,50 @@ vendor_tempo_fade_dispatch:
 local_tempo_done:
     jmp vendor_track
 local_queue_tempo_fade:
-    mov x, $9A
+    call vendor_begin_tempo_queue
+    mov a, $058D+x
+    beq local_store_tempo_fade
+    .byte $d5,$8c,$05
+    mov a, #$00
+    .byte $d5,$8d,$05
+local_store_tempo_fade:
     mov a, $49
-    beq local_store_tempo_target
+    beq local_cancel_tempo
     mov a, $4A
+    bra local_store_tempo_target
+local_cancel_tempo:
+    mov a, #$01
 local_store_tempo_target:
     .byte $d5,$88,$05
     mov a, $49
     .byte $d5,$89,$05
-    bra local_tempo_queued
+    jmp vendor_track
 
+vendor_apply_pending_tempo:
+    mov a, $058C+x
+    beq local_tempo_before_done
+    call vendor_set_tempo
+local_tempo_before_done:
+    mov a, $0589+x
+    bne local_start_fade
+    mov a, $0588+x
+    beq local_tempo_after_fade
+    mov $6D, #$00
+    bra local_tempo_after_fade
+local_start_fade:
+    mov $6D, a
+    mov a, $0588+x
+    mov $6E, a
+    call vendor_start_tempo_fade
+    mov x, $9A
+local_tempo_after_fade:
+    mov a, $058D+x
+    beq local_pending_tempo_done
+    jmp vendor_set_tempo
+local_pending_tempo_done:
+    ret
+
+.org $07D8
 vendor_queue_tempo:
     mov a, $49
     beq vendor_bad
@@ -34,30 +69,10 @@ vendor_queue_tempo:
     mov a, $49
     jmp vendor_set_solo_tempo
 local_queue_tempo_change:
-    mov x, $9A
+    call vendor_begin_tempo_queue
     mov a, $49
-    .byte $d5,$88,$05
-    mov a, #$00
-    .byte $d5,$89,$05
-local_tempo_queued:
-    call vendor_mark_tempo_pending
+    .byte $d5,$8d,$05
     jmp vendor_track
-vendor_apply_pending_tempo:
-    mov a, $0589+x
-    bne local_start_fade
-    mov a, $0588+x
-    bne local_set_pending_tempo
-    mov $6D, #$00
-    ret
-local_start_fade:
-    mov $6D, a
-    mov a, $0588+x
-    mov $6E, a
-    call vendor_start_tempo_fade
-    mov x, $9A
-    ret
-local_set_pending_tempo:
-    jmp vendor_set_tempo
 
 .org $248D
 vendor_clear_pattern_modulation:
@@ -65,11 +80,6 @@ vendor_clear_pattern_modulation:
     mov $A1, #$00             ; Voices with a pending tempo change.
     mov $A2, #$00             ; Voices with a pending song gain change.
     jmp vendor_clear_echo_queue
-vendor_mark_tempo_pending:
-    mov a, $A1
-    or a, $9E
-    mov $A1, a
-    ret
 vendor_apply_due_tempos:
     call vendor_rewind_voices
 local_due_tempo_voice:
@@ -95,3 +105,20 @@ vendor_key_with_tempo:
 local_tempo_ready_to_key:
     call vendor_apply_due_echo_setup
     jmp vendor_key_with_boundary_echo
+
+.org $23C5
+vendor_begin_tempo_queue:
+    mov x, $9A
+    mov a, $A1
+    and a, $9E
+    bne local_tempo_queue_ready
+    mov a, $A1
+    or a, $9E
+    mov $A1, a
+    mov a, #$00
+    .byte $d5,$88,$05
+    .byte $d5,$89,$05
+    .byte $d5,$8c,$05
+    .byte $d5,$8d,$05
+local_tempo_queue_ready:
+    ret
