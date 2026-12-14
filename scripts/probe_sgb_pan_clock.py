@@ -19,7 +19,7 @@ FADE_COMMANDS = {'pan': 0xE2, 'song': 0xE6, 'voice': 0xEE}
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
-          fade='pan'):
+          fade='pan', held_peer=False):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
@@ -37,8 +37,11 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
                       16, 127, 0x98, *controls, continuation,
                       32, 127, 0x99, 16, 127, 0x9A, 0)
         else:
-            events = (0xE0, 2, 0xE1, 10, 0xED, 224, 16, 127, 0xA0,
-                      16, 127, 0xA1, 32, 127, 0xA2, 16, 127, 0xA3, 0)
+            events = (0xE0, 2, 0xE1, 10, 0xED, 224)
+            if held_peer:
+                events += (32, 127, 0xA0, 32, 127, 0xA2, 16, 127, 0xA3, 0)
+            else:
+                events += (16, 127, 0xA0, 16, 127, 0xA1, 32, 127, 0xA2, 16, 127, 0xA3, 0)
         offset = 0x60 + i * 0x30
         score[offset:offset + 0x30] = bytes(events).ljust(0x30, b'\0')
     return build_cartridge((payload(((0x2B00, score),)),),
@@ -46,17 +49,19 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
 
 
 def observe(trace, paired, origin, *, fade='pan'):
-    writes, keyons = [], []
+    writes, keyons, peer_writes = [], [], []
     levels = {}
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
                 continue
             cycle, address, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
-            if 0x20 <= address <= 0x23:
+            if 0x20 <= address <= 0x23 or address == 0x30:
                 levels[address] = value
             if address == 0x21:
                 writes.append((cycle, levels.get(0x20, 0), value))
+            if address == 0x31:
+                peer_writes.append((cycle, levels.get(0x30, 0), value))
             if address == 0x4C and value & 4:
                 keyons.append((cycle, value, levels.get(0x22, 0) | levels.get(0x23, 0) << 8,
                                levels.get(0x20, 0), levels.get(0x21, 0)))
@@ -93,13 +98,15 @@ def observe(trace, paired, origin, *, fade='pan'):
             'writes_at_or_before_onset': approaching,
             'last_write_spc_clocks': ramp[-1][0] if ramp else None,
             'endpoint_spc_clocks': endpoint, 'write_count': len(ramp), 'changed_gain': changed,
-            'gain_writes_between_first_and_second_key_on': between}
+            'gain_writes_between_first_and_second_key_on': between,
+            'peer_gain_writes_between_owner_key_ons': [
+                (cycle - first, a, b) for cycle, a, b in peer_writes if first < cycle < onset - 2048]}
 
 
 def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
-        origin=0, target=20, fade='pan'):
+        origin=0, target=20, fade='pan', held_peer=False):
     image = build(tempo, paired, duration, assign_after=assign_after, event=event,
-                  origin=origin, target=target, fade=fade)
+                  origin=origin, target=target, fade=fade, held_peer=held_peer)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -120,7 +127,7 @@ def run(trace, images, model, tempo, paired, duration, *, original, assign_after
         report = observe(events, paired, origin, fade=fade)
     return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration, 'fade': fade,
             'tracks': 'paired' if paired else 'solo', 'assigned_after_fade': assign_after, 'event': event,
-            'origin': origin, 'target': target,
+            'origin': origin, 'target': target, 'held_peer': held_peer,
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                               for path in (program, boot, ipl)}, **report}
@@ -200,6 +207,14 @@ def verify_short_gain_onset(report):
         raise ValueError(f'one-tick {report["fade"]} fade continued after its event: {changes}')
     if duration == 2 and (not changes or sum(changes[-1][1:]) >= sum(onset)):
         raise ValueError(f'two-tick {report["fade"]} fade missed its second step: {changes}')
+    if report['held_peer']:
+        peer = report['peer_gain_writes_between_owner_key_ons']
+        if report['fade'] == 'voice' and peer:
+            raise ValueError(f'voice fade touched the held peer: {peer}')
+        if report['fade'] == 'song':
+            middle = report['note_intervals_spc_clocks'][0] // 2
+            if len(peer) != duration or abs(peer[0][0] - middle) > middle // 10:
+                raise ValueError(f'song fade missed a gain step on the held peer: {peer}')
 
 
 def main():
@@ -222,6 +237,8 @@ def main():
                         help='destination of the fade, pan 0..20 or gain 0..255')
     parser.add_argument('--event', choices=('note', 'tie', 'rest'), default='note',
                         help='timed event that owns the fade')
+    parser.add_argument('--held-peer', action='store_true',
+                        help='keep the second voice on one note across the first voice’s tie or rest')
     assertions = parser.add_mutually_exclusive_group()
     assertions.add_argument('--verify-one-tick', action='store_true',
                             help='require that the one-tick endpoint is visible at its timed event')
@@ -253,11 +270,13 @@ def main():
             args.fade == 'pan' or not args.duration or not set(args.duration) <= {1, 2}
             or args.target != 16 or args.origin or args.assign_after is not None):
         parser.error('--verify-short-gain-onset requires a song or voice fade of one or two ticks to 16')
+    if args.held_peer and (args.tracks != 'paired' or args.event == 'note'):
+        parser.error('--held-peer requires paired tracks and a tie or rest')
     try:
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
                        args.tracks == 'paired', duration, original=args.original,
                        assign_after=args.assign_after, event=args.event,
-                       origin=args.origin, target=args.target, fade=args.fade)
+                       origin=args.origin, target=args.target, fade=args.fade, held_peer=args.held_peer)
                    for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},

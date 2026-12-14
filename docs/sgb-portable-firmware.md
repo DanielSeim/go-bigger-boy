@@ -6802,6 +6802,38 @@ python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
   --tempo 96 --duration 1 --duration 2 --verify-short-gain-onset
 ```
 
+#### Paired gain at ties and rests
+
+The same one- and two-tick fade witnesses now cover ties and rests while
+the other track either starts a new note or holds its current note.
+The portable player writes the first gain at the controlling event and
+continues a longer ramp on the note clock even after key-off. The song
+fade updates held peer voices. The voice fade writes only to the channel
+that owns it. Effect-owned DSP channels remain protected, and neither
+continuation path produces an extra key-on.
+
+The original SGB1 writes the first gain about 90,400 SPC clocks after the
+first key-on at tempo 96. A second gain write follows about 3,100 clocks
+later for the two-tick case. The preceding portable build skipped the
+first write and omitted the second at a rest. An intermediate build
+restored writes on the controlling track but still missed the first
+write on a held peer. Both originals confirm that the peer receives this
+write for the song fade and receives none for the voice fade.
+
+Relative times and DSP register pairs are in
+`build-sgb-portable/paired-gain-continuation-v{1,2,3,4,5}/`.
+The authored cases check ordering, channel isolation, exact key-on masks
+and coarse fade duration. Gain magnitudes and sub-tick ramp writes still
+differ.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/paired-gain-continuation-v5/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-tie-song-held-peer.json --model sgb2 --tracks paired --event tie \
+  --fade song --held-peer --tempo 96 --duration 1 --duration 2 --verify-short-gain-onset
+```
+
 ### Startup and unclassified score commands
 
 The latest SGB2 startup change initializes the full word read for the

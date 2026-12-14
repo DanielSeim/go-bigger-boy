@@ -106,6 +106,8 @@ local_voice_gain_onset:
     beq local_voice_gain_done
     call vendor_step_voice_fade
     mov $34, a
+    mov a, $9E
+    mov $CD, a                ; First step belongs to this voice.
 local_voice_gain_done:
     ret
 local_check_voice_ramp:
@@ -167,8 +169,7 @@ local_voice_ramp_tick:
     .byte $75,$08,$27        ; CMP A,!$2708+X
     beq local_voice_ramp_next
     .byte $d5,$08,$27
-    mov a, $A8
-    or a, $9F
+    mov a, $9F
     .byte $48,$ff
     and a, $8F
     and a, $9E

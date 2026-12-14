@@ -135,7 +135,8 @@ def build_payload(*, selection_wait=False, portable=False):
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         gain = (effects / 'vendor_poly_gain.asm').read_text()
-        gain, gain_extension = gain.split('vendor_apply_queued_song_gain:\n', 1)
+        gain, song_fade_update = gain.split('\n.org $2AF1\n', 1)
+        gain, gain_extension = gain.split('vendor_publish_held_peers:\n', 1)
         gain_queues, gain_live = gain.split('.org $0350\n', 1)
         gain_step, gain_sustain = gain_live.split('.org $06A0\n', 1)
         gain_queue, gain_fade = gain_queues.split('.org $2632\n', 1)
@@ -474,6 +475,9 @@ local_pitch_slide_tick_done:
         count_note, voice_settings = count_note.split('.org $23E4\n', 1)
         source += '\n.org $1AE8\n' + defer_echo + '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
+        continuation, due_gain = (effects / 'vendor_continuation_gain.asm').read_text().split(
+            '\nvendor_prepare_due_gain:\n', 1)
+        source += '\n.org $1FBD\n' + continuation + '\n'
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
         source += '\n.org $207D\n' + tail_pan
         source += '\n.org $208F\n' + envelope_runtime
@@ -500,7 +504,9 @@ local_pitch_slide_tick_done:
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
         source += '\n.org $248D\n' + pending_controls
         mix_slide, mix_origin = (effects / 'vendor_mix_slide.asm').read_text().split('\n.org $266A', 1)
+        mix_slide, mix_records = mix_slide.split('\n.org $2620', 1)
         source += '\n' + mix_slide
+        source += '\nvendor_prepare_due_gain:\n' + due_gain + '\n.org $2620' + mix_records
         source += '\n.org $2632\n' + gain_fade
         source += '\n.org $266A' + mix_origin
         source += '\n.org $2680\n' + '.byte $00\n' * 128
@@ -511,6 +517,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $2998\n' + count_note
         source += '\n' + pan_origin
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
+        source += '\n.org $2AF1\n' + song_fade_update
         echo_code, echo_boundary = (effects / 'vendor_echo_config.asm').read_text().split('\n.org $0450\n', 1)
         source = replace(source, '.org $0600\n', '.org $0450\n' + echo_boundary + '\n.org $0600\n')
         # A separate IPL block keeps caller score, samples, directory and
@@ -534,7 +541,7 @@ local_pitch_slide_tick_done:
                                           + (effects / 'vendor_amplifier.asm').read_text()
                                           + '\nvendor_locate_sample:\n' + asset_lookup
                                           + '\nvendor_check_counted_target:\n' + counted_target
-                                          + '\n' + voice_gain + '\nvendor_apply_queued_song_gain:\n'
+                                          + '\n' + voice_gain + '\nvendor_publish_held_peers:\n'
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text()),
                             'spc', 0x0200)

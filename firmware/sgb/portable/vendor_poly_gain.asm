@@ -24,9 +24,8 @@ vendor_begin_song_gain_queue:
 local_song_gain_queued:
     ret
 vendor_prepare_gain_and_rewind:
-    mov a, $A2
-    and a, $A9
-    beq local_song_gain_done
+    jmp vendor_prepare_due_gain
+vendor_prepare_song_gain:
     call vendor_rewind_voices
 local_gain_voice:
     mov a, $A2
@@ -41,7 +40,10 @@ local_gain_voice:
 local_gain_next:
     call vendor_next_pattern_voice
     bcs local_gain_voice
-local_song_gain_done:
+    mov a, $CC
+    beq local_song_queue_done
+    jmp vendor_publish_held_peers
+local_song_queue_done:
     jmp vendor_rewind_voices
 
 .org $2632
@@ -107,8 +109,7 @@ local_song_fade_target:
 vendor_republish_sounding_gain:
     call vendor_rewind_after_gain
 local_sounding_gain_voice:
-    mov a, $A8
-    or a, $9F
+    mov a, $9F
     .byte $48,$ff
     and a, $8F
     and a, $9E
@@ -132,6 +133,26 @@ vendor_publish_sounding_gain:
     mov $B7, a
     jmp vendor_publish_volume
 
+vendor_publish_held_peers:
+    ; Refresh a held peer on the same score tick without retriggering it.
+    ; Due notes and continuations publish through their own event path.
+    mov a, $C1
+    bne local_held_peer_done
+    call vendor_rewind_voices
+local_held_peer_loop:
+    mov a, $A9
+    or a, $9F
+    .byte $48,$ff
+    and a, $8F
+    and a, $9E
+    beq local_song_onset_next
+    call vendor_publish_sounding_gain
+local_song_onset_next:
+    call vendor_next_pattern_voice
+    bcs local_held_peer_loop
+local_held_peer_done:
+    jmp vendor_rewind_voices
+
 vendor_apply_queued_song_gain:
     mov a, $4E90+x
     and a, #$01
@@ -154,6 +175,8 @@ local_apply_song_fade:
 local_advance_song_gain_onset:
     call vendor_step_song_fade
     mov $35, a
+    mov a, $9E
+    mov $CC, a                ; First step needs publishing to held voices.
     mov x, $9A
     ret
 local_apply_song_gain_after:
@@ -173,15 +196,6 @@ local_start_poly_gain:
     .byte $c5,$01,$4e         ; Gain at the beginning of the fade.
     .byte $c5,$02,$4e         ; Previous interpolated level.
     ret
-
-vendor_update_song_fade:
-    call vendor_step_song_fade
-    cmp a, $35
-    beq local_song_fade_unchanged
-    mov $35, a
-    jmp vendor_republish_sounding_gain
-local_song_fade_unchanged:
-    jmp vendor_publish_changed_voice_fades
 
 vendor_advance_song_gain:
     ; Apply each change along the original interpolation to the live
@@ -205,3 +219,13 @@ local_song_gain_step_done:
     mov a, $BE
     .byte $c5,$02,$4e,$ae     ; MOV !$4E02,A / POP A
     ret
+
+.org $2AF1
+vendor_update_song_fade:
+    call vendor_step_song_fade
+    cmp a, $35
+    beq local_song_fade_unchanged
+    mov $35, a
+    jmp vendor_republish_sounding_gain
+local_song_fade_unchanged:
+    jmp vendor_publish_changed_voice_fades

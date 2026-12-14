@@ -201,11 +201,11 @@ local_voice_gain_idle:
     bra poly_prepare_due_next
 poly_due_tie:
     ; A continuation replaces only the gate countdown.
-    call vendor_gate_length
+    call vendor_publish_gain_then_gate
     mov a, $40
     bra vendor_prepare_due_gate
 poly_due_rest:
-    mov a, $C0
+    call vendor_publish_gain_then_carried
     and a, $9E
     bne vendor_rearm_carried_gate
     mov x, $9A
