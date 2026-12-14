@@ -72,24 +72,37 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/paired-gain-continuation-v5/archives/`. Each region archive contains
+`build-sgb-portable/solo-gain-continuation-v2/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `40b3c416a824b04847375557edc668e593601f8811b91482c2e1fa0284432e40` |
-| `sgb-firmware-pal.tar.gz` | `f60d59364e947c8374a7c3fa742286b501b3cba31362da8a207a182682850db0` |
+| `sgb-firmware-ntsc.tar.gz` | `b3157d985e25917426f9d6a724edd9caba1baf6e43d1a3dd98e47fc769432560` |
+| `sgb-firmware-pal.tar.gz` | `91d5e48cc209592dbc3477634029542e10adc48d2735017e1c660cd185117bf9` |
 
-The latest builds apply paired song and voice fades at note, tie and
-rest boundaries. All 32 aligned and held-peer continuation cases pass
-on the NTSC images in the GBB trace. Both models and regions pass
+The latest builds keep solo song and voice fades running through
+rests. The NTSC images pass 16 timed continuation cases and all 38
+selected solo gain, mixer, tie and pattern-carry checks in GBB.
+Both models and regions pass cold boot, input and live-effect replay
+with the open IPL in Mesen. All eight targeted all-open bsnes runs for
+solo song and voice fades pass across the same profiles. The exact
+regional images come from `8655045`.
+
+The preceding builds in `paired-gain-continuation-v5/` apply paired
+song and voice fades at note, tie and rest boundaries. The exact NTSC
+images pass 32 aligned and held-peer continuation cases and 138
+selected mixer, boundary and polyphony checks in GBB. Both models and regions pass
 cold boot, input and live-effect replay with the open IPL in Mesen.
 All eight targeted all-open bsnes runs for paired song and voice
 fades pass across the same four profiles. Reports are in `mesen/`
 and `bsnes/` alongside the regional suites. The exact regional images
-come from `aaa6a8e`.
+come from `aaa6a8e`. All 16 fresh-process bsnes battery stages pass.
+Ares v147 passes the viewport and all eight controller inputs in those
+four profiles. Pixel-exact save replay passes in all four, including
+an isolated retry after one NTSC SGB2 load left the changed palette
+visible. The failing log and successful retry are in `ares/`.
 
 The preceding solo song and voice clock builds pass the same four
 Mesen profiles and all eight targeted all-open bsnes solo-fade
