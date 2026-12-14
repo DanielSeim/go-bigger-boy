@@ -19,7 +19,7 @@ behavior.
 
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
-| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [ares](#implementation-and-external-validation), and [Mesen](#mesen-211-viewport-and-input). Individual emulator paths differ in which boot images they load. |
+| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) covers NTSC. Individual emulator paths differ in which boot images they load. |
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [stored palettes](#stored-palette-transfers), and [game borders](#game-supplied-borders). Automatic retail palette matching remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
@@ -444,8 +444,13 @@ replacement's register setup. The report checks that the first instructions
 execute at `$FFC0`, `$FFC2` and `$FFC4`. This works with Mesen 2.1.1's
 existing test runner and leaves the installed emulator untouched. Ordinary
 Mesen startup uses its integrated IPL.
-Both NTSC `paint-detail-v3` images pass startup, the complete viewport,
-button input and release with all three replacement images loaded this way.
+The checker sets the SNES region from the firmware manifest and verifies
+it by counting master clocks over the final eight SNES fields. Both
+`solo-volume-v1` boards pass startup, the complete viewport, button input,
+release and IPL execution in each region. Both NTSC runs measure 2,858,928
+clocks and both PAL runs measure 3,404,528 clocks. The checks cover the board
+program and both boot images in all four cases. Mesen's test here covers
+cold startup and input, with PAL reset and replay still open.
 [Mesen memory and state API](https://github.com/SourMesen/Mesen2/blob/2.1.1/UI/Debugger/Documentation/LuaDocumentation.json).
 
 ```sh
@@ -458,6 +463,9 @@ for model in sgb1 sgb2; do
   python3 scripts/check_sgb_portable_mesen.py "$mesen" "$suite" "$model" "$suite-mesen-open-$model" --open-ipl
 done
 ```
+
+For PAL, build a second suite with `--region pal` and use its directory in
+the checker. The region proof runs before the emulator is stopped.
 
 On the Linux host used here Mesen's single-file distribution needed
 `LD_PRELOAD="$(g++ -print-file-name=libstdc++.so.6)"` for its native runtime.

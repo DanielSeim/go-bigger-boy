@@ -19,6 +19,7 @@ from check_sgb_portable_video_rate import decode_frame
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
 CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
+EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
 
 
 def read_picture(path):
@@ -62,7 +63,7 @@ def verify_counters(output, model, minimum):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
-    parser.add_argument('suite', type=Path, help='NTSC build_sgb_portable.py suite')
+    parser.add_argument('suite', type=Path, help='NTSC or PAL build_sgb_portable.py suite')
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
     parser.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
@@ -77,8 +78,7 @@ def main():
         parser.error('--min-updates must be between 1 and 179')
     mesen, suite, output = (path.resolve() for path in (args.mesen, args.suite, args.output))
     verify_inventory(suite)
-    if json.loads((suite / 'manifest.json').read_text()).get('region', 'ntsc') != 'ntsc':
-        parser.error('this check uses an NTSC SNES configuration')
+    region = json.loads((suite / 'manifest.json').read_text()).get('region', 'ntsc')
 
     model = int(args.model[-1])
     program = suite / f'{args.model}.program.rom'
@@ -110,7 +110,8 @@ def main():
         shutil.copy2(mesen, app)
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
         shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
-        command = [str(app), '--testRunner', '--timeout=120', '--gameBoy.model=SuperGameboy',
+        command = [str(app), '--testRunner', '--timeout=120', f'--snes.region={region.capitalize()}',
+                   '--gameBoy.model=SuperGameboy',
                    f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
                    '--debug.scriptWindow.allowIoOsAccess=true', str(cart), str(script)]
         with (output / 'mesen.log').open('wb') as log:
@@ -120,6 +121,12 @@ def main():
             evidence, passed = verify_counters(Path(captures), model, args.min_updates)
         else:
             evidence, passed = verify_viewport(Path(captures), model)
+        clock_path = Path(captures) / 'frame-clocks.txt'
+        field_clocks = int(clock_path.read_text()) if clock_path.is_file() else None
+        # A Lua end-of-frame callback can land a few master clocks apart
+        # relative to the PPU edge. The two regions differ by over 500,000.
+        passed = (passed and field_clocks is not None
+                  and abs(field_clocks - EIGHT_FIELD_CLOCKS[region]) <= 64)
         if args.open_ipl:
             proof = Path(captures) / 'ipl-execution.txt'
             operations = proof.read_text().splitlines() if proof.is_file() else []
@@ -127,7 +134,8 @@ def main():
             evidence['ipl_execution'] = operations
             passed = passed and operations == expected
     images = (mesen, program, boot, cart, script) + ((ipl,) if args.open_ipl else ())
-    report = {'model': args.model, 'exit': result.returncode, **evidence,
+    report = {'model': args.model, 'region': region, 'master_clocks_over_eight_fields': field_clocks,
+              'exit': result.returncode, **evidence,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in images}}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

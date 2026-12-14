@@ -5,6 +5,7 @@ local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] 
 local finalFrame = allRows and 459 or 260
 local outputDirectory = assert(os.getenv("GBB_MESEN_CAPTURE"))
 local iplPath = os.getenv("GBB_MESEN_OPEN_IPL")
+local timingStart
 
 if iplPath then
     local file = assert(io.open(iplPath, "rb"))
@@ -58,6 +59,9 @@ emu.addEventCallback(function(cpu)
         return
     end
     frame = frame + 1
+    if frame == finalFrame - 8 then
+        timingStart = assert(emu.getState()["memoryManager.masterClock"])
+    end
     if allRows then
         if frame >= 280 then
             saveFrame(string.format("frame-%03d", frame))
@@ -66,6 +70,10 @@ emu.addEventCallback(function(cpu)
         saveFrame(checkpoints[frame])
     end
     if frame == finalFrame then
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        local timing = assert(io.open(outputDirectory .. "/frame-clocks.txt", "w"))
+        timing:write(string.format("%d\n", clock - timingStart))
+        timing:close()
         emu.stop(0)
     end
 end, emu.eventType.endFrame)
