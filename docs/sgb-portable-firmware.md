@@ -480,7 +480,21 @@ schedule. On the `title-policy-v4` images both SGB boards in both regions
 produce byte-identical viewport and border pixels at the two replayed
 checkpoints. The checker also verifies the button-dependent pixels against
 the authored cartridge. The run exercises picture and input replay. PCM
-replay and a separate Mesen reset witness remain open.
+replay remains open.
+
+Pass `--reset` in a separate run to request a console reset after the
+first press and release sequence. The witness verifies the SNES reset
+event, then checks the second startup card, cold viewport and both button
+states. The `pattern-carry-v2` archives pass on SGB1 and SGB2 in NTSC and
+PAL. All four reset checks use Mesen's integrated SPC IPL. Four separate
+`--open-ipl --replay` runs with the same images verify the replacement IPL
+at boot and exercise state restore. The reports are in
+`build-sgb-portable/pattern-carry-v2-mesen-*`.
+
+```sh
+python3 scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  build-sgb-portable/pattern-carry-v2-pal sgb2 build-sgb-portable/mesen-reset-pal-sgb2 --reset
+```
 
 On the Linux host used here Mesen's single-file distribution needed
 `LD_PRELOAD="$(g++ -print-file-name=libstdc++.so.6)"` for its native runtime.

@@ -3,6 +3,7 @@ local frame = 0
 local witness = os.getenv("GBB_MESEN_WITNESS")
 local allRows = witness == "all-rows"
 local replay = witness == "replay"
+local reset = witness == "reset"
 local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] = "released"}
 local finalFrame = allRows and 459 or 260
 local outputDirectory = assert(os.getenv("GBB_MESEN_CAPTURE"))
@@ -10,6 +11,8 @@ local iplPath = os.getenv("GBB_MESEN_OPEN_IPL")
 local timingStart
 local snapshot
 local replaying = false
+local resetRequested = false
+local resetObserved = false
 
 if iplPath then
     local file = assert(io.open(iplPath, "rb"))
@@ -67,6 +70,17 @@ local function onNextInstruction(action)
     end, event, first, last, cpu, memory)
 end
 
+if reset then
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes or not resetRequested then return end
+        frame = 0
+        resetObserved = true
+        local proof = assert(io.open(outputDirectory .. "/reset-event.txt", "w"))
+        proof:write("SNES\n")
+        proof:close()
+    end, emu.eventType.reset)
+end
+
 if not allRows then
     emu.addEventCallback(function()
         emu.setInput({a = frame >= 140 and frame < 200}, 0)
@@ -85,12 +99,18 @@ emu.addEventCallback(function(cpu)
             saveFrame(string.format("frame-%03d", frame))
         end
     elseif checkpoints[frame] then
-        saveFrame((replaying and "replay-" or "") .. checkpoints[frame])
+        local prefix = replaying and "replay-" or resetObserved and "reset/" or ""
+        saveFrame(prefix .. checkpoints[frame])
     end
     if replay and frame == 140 and not replaying then
         onNextInstruction(function() snapshot = assert(emu.createSavestate()) end)
     end
     if frame == finalFrame then
+        if reset and not resetRequested then
+            resetRequested = true
+            emu.reset()
+            return
+        end
         if replay and not replaying then
             onNextInstruction(function()
                 replaying = true

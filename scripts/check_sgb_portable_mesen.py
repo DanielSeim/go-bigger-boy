@@ -77,6 +77,19 @@ def verify_replay(output, model):
     return evidence, passed and all(value == 'pass' for value in checks.values())
 
 
+def verify_reset(output, model):
+    evidence, passed = verify_viewport(output, model)
+    reset_dir = output / 'reset'
+    after, reset_passed = verify_viewport(reset_dir, model)
+    evidence['reset'] = after['checks']
+    try:
+        saw_reset = (output / 'reset-event.txt').read_text() == 'SNES\n'
+    except OSError:
+        saw_reset = False
+    evidence['snes_reset_event'] = saw_reset
+    return evidence, passed and reset_passed and saw_reset
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
@@ -86,6 +99,7 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
+    witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
     parser.add_argument('--keep-captures', action='store_true',
@@ -109,8 +123,11 @@ def main():
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
+    if args.reset:
+        (output / 'reset').mkdir()
     script = Path(__file__).with_suffix('.lua').resolve()
-    witness_mode = 'all-rows' if args.all_rows else 'replay' if args.replay else 'viewport'
+    witness_mode = ('all-rows' if args.all_rows else 'replay' if args.replay else
+                    'reset' if args.reset else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     if args.open_ipl:
         env['GBB_MESEN_OPEN_IPL'] = str(ipl)
@@ -141,6 +158,8 @@ def main():
             evidence, passed = verify_counters(Path(captures), model, args.min_updates)
         elif args.replay:
             evidence, passed = verify_replay(Path(captures), model)
+        elif args.reset:
+            evidence, passed = verify_reset(Path(captures), model)
         else:
             evidence, passed = verify_viewport(Path(captures), model)
         clock_path = Path(captures) / 'frame-clocks.txt'
@@ -167,6 +186,8 @@ def main():
         print(f'{args.model}: {evidence["new_frames"]}/179 complete display updates')
     elif args.replay:
         print(f'{args.model}: identical viewport and input after state restore')
+    elif args.reset:
+        print(f'{args.model}: all viewport checkpoints passed before and after reset')
     else:
         print(f'{args.model}: all viewport checkpoints passed')
 
