@@ -16,6 +16,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PATTERN_LEADING_CASES,
+    PATTERN_CARRY_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
@@ -1545,6 +1546,38 @@ def verify_pattern_leading(events, trace, case):
     return {'first_keyoff_offset': first_release, 'pattern_onset_offsets': [cycle - first for cycle in boundaries[1:]]}
 
 
+def verify_pattern_carry(events, trace, case):
+    next_note = case.endswith('-note')
+    absent = case.endswith('-absent')
+    closed = case.endswith('-closed')
+    expected = [(12, {2: 1068, 3: 1695}),
+                (12, {2: 1199, 3: 1796}) if next_note else (8, {3: 1796}),
+                (8, {3: 1903}) if absent else (12, {2: 1132, 3: 1903})]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong pattern onsets after clipping the old voice: {events}')
+    first, boundary, last = (cycle for cycle, _, _ in events)
+    releases = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] == 'D' and int(row['address']) == 0x5C and int(row['value']) & 4:
+                cycle = int(row['spc_cycle'])
+                if cycle > first:
+                    releases.append(cycle)
+    if not releases:
+        raise ValueError('voice 2 never released, including after the score ended')
+    release = releases[0]
+    if closed:
+        if not 54000 <= release - first <= 81000:
+            raise ValueError(f'closed gate changed timing: {release - first}')
+    elif absent:
+        if not 65000 <= release - last <= 110000:
+            raise ValueError(f'absent voice must hold until completion: {release - last}')
+    elif not boundary + 64000 <= release < last:
+        raise ValueError(f'voice released before the returning event gate: {release - boundary}')
+    return {'first_voice2_keyoff': release - first, 'boundary_offset': boundary - first,
+            'last_onset_offset': last - first}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -1585,6 +1618,7 @@ def main():
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--pan-cancel', action='store_true', help='check cancellation of live solo and paired pan fades')
     selection.add_argument('--pattern-leading', action='store_true', help='check leading silent events across a pattern change')
+    selection.add_argument('--pattern-carry', action='store_true', help='check sounding gates clipped by an earlier peer end')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
     selection.add_argument('--poly-echo', action='store_true', help='check echo fades across concurrent notes')
@@ -1709,6 +1743,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PAN_CANCEL_CASES]
     elif args.pattern_leading:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_LEADING_CASES]
+    elif args.pattern_carry:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_CARRY_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1843,6 +1879,8 @@ def main():
                     report[name].update(verify_pan_cancel(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pattern_leading:
                     report[name].update(verify_pattern_leading(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.pattern_carry:
+                    report[name].update(verify_pattern_carry(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pitch_slide:
                     case = rom.stem.removeprefix('uploaded-music-')
                     if case in PAIRED_SLIDE_CASES:

@@ -3974,14 +3974,61 @@ also passes 36 regional controls for the finite forms, invalid ties and
 pattern handoff. The final Libretro runs keep their reports under
 `build-sgb-portable/opening-tie-v2-bsnes/`.
 
-An additional paired experiment used both full-length gates and notes
-clipped by an earlier peer terminator. For each profile the tie and rest
-variants still produce the same key-on order, with at most small phase
-differences within each emulator. In the clipped form both original
-programs defer voice 2's first key-off until about 158,400 SPC clocks
-after the opening note. GBB releases voice 2 near 89,500, before the
-other voice's boundary onset. This is a separate carried-gate timing
-discrepancy. See `build-sgb-portable/cross-pattern-tie-live-gate-reference.json`.
+#### Carry sounding voices across pattern changes
+
+A short track can end the pattern while a peer note is still sounding.
+Both original board programs retain the open voice at that boundary.
+A rest or tie on the returning voice rearms its gate without a key-on.
+A new note retriggers it without an intervening key-off. If that voice
+is absent from the following pattern, it remains held until score
+completion in this witness. A voice whose gate already closed still
+releases at its original time.
+
+| Next pattern's use of voice 2 | Original first key-off | GBB before | GBB after |
+| --- | ---: | ---: | ---: |
+| Rest, tie or note | 158,423–158,480 | 89,500–89,564 | 169,763–169,937 |
+| Absent | 257,324–257,326 | 89,458–89,522 | 263,832–263,896 |
+| Previously closed gate | 60,104–60,157 | 71,618–71,682 | 71,467–71,618 |
+
+These are SPC clocks from the first key-on on each board. The early
+GBB write came from pattern teardown, which released every active voice
+except those prepared at the boundary. Teardown now preserves both the
+pending onsets and the active voices that have no latched key-off. It
+reuses the existing held-voice path for the next event and the existing
+score-completion or stop path for final release. The first implementation
+added per-voice clearing work and exceeded the existing 92,000-clock
+eight-voice transition limit. The final implementation clears the carried
+mask once per committed key-on group. The resulting intervals are 91,899
+and 91,835 clocks. The before/after reports
+retain the same five cartridge hashes and record all three note groups.
+The focused checks improve from 2/10 to 10/10. All 36 adjacent
+pattern-order, handoff, final-gate and polyphony checks also pass.
+Exact gate timing and
+gain still differ. The measurements are from emulator DSP traces on
+owned fixtures, including caller-supplied original programs. See the
+local files `cross-pattern-tie-live-gate-reference.json`,
+`pattern-carry-controls-before.json` and `pattern-carry-v2-pattern-carry.json`
+in `build-sgb-portable/`.
+
+```sh
+suite=build-sgb-portable/pattern-carry-v2-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pattern-carry
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-carry" --uploaded-music pattern-carry-absent
+```
+
+Two independent firmware-only builds per region reproduce all seven
+images and match the archives after extraction. The full-suite manifests
+hash to `fe312839c5db60884589437d0cc85de398ca11c90a9e21fd1261693d16bae5a9`
+for NTSC and `fb2ec8dc20713b83908dd19e03e5aa2832c85a33243fa48146efc3bd67c17a22`
+for PAL. The archives in `pattern-carry-v2-archives/` have these hashes.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `067c83eab501a6f69bd8c7a2860a6f472cd3e9491c150b79fcf86ccc2f6bacf2` |
+| `sgb-firmware-pal.tar.gz` | `69f50c2f0e0744799c3d741ab26b50b972d771c38758670bef8266137388e6c8` |
 
 The exports in `opening-tie-v2-archives/` reproduce all seven emulator images
 from both full suites. The two regional exports were independently built

@@ -43,16 +43,15 @@ vendor_prepare_boundary_due:
     ret
 
 vendor_finish_boundary:
-    mov $f2, #$5c
-    mov a, $C0
+    ; A peer can end the pattern while a keyed voice still has an open
+    ; gate. Carry it just like a note prepared at the boundary. The DSP
+    ; already received the key-offs in $A8, so no release is due here.
+    mov a, $A8
     .byte $48,$FF             ; EOR A,#$FF
     and a, $8F
-    mov $f3, a                ; Release departing voices, excluding held ones.
-    mov a, $8F
-    and a, $C0
-    mov $8F, a
+    mov $8F, a                ; Keep tracking the sounding voices for STOP.
     mov a, $9B
-    or a, $C0
+    or a, $8F
     mov $C0, a
     ret
 

@@ -196,10 +196,6 @@ local_voice_gain_idle:
     beq poly_due_rest
     cmp a, #$C8
     beq poly_due_tie
-    mov a, $C0
-    beq local_no_held_note
-    call vendor_clear_carried_voice
-local_no_held_note:
     call vendor_play
     bra poly_prepare_due_next
 poly_due_tie:
@@ -297,7 +293,13 @@ vendor_duet_key_pending:
     or a, $8F
     mov $8F, a
     mov a, $9B
+    ; A retrigger replaces the carried gate. Clear all keyed voices at
+    ; once, after preparing every ordered event at this tick.
     .byte $48,$FF             ; EOR A,#$FF
+    .byte $2D                 ; PUSH A
+    and a, $C0
+    mov $C0, a
+    .byte $AE                 ; POP A
     and a, $A8
     mov $A8, a
     mov $f2, #$5c
