@@ -313,8 +313,25 @@ int main(int argc,char** argv) {
         check(gbb::sdl::desktop_launch_options(6,smoke_args).smoke_frames==36000,"bounded ten-minute qualification parsed");
         smoke_args[5]=excessive;
         rejects([&]{gbb::sdl::desktop_launch_options(6,smoke_args);},"unbounded qualification rejected");
+        // The portable export's SGB1 bootstrap name and the legacy override
+        // select the same startup. Keep the explicit legacy override first.
+        options.hardware_model="sgb";
+        const auto legacy_boot_state=gbb::create_core(cfg.game_rom,options)->save_state();
+        std::filesystem::remove(root/"sgb.boot.rom");
+        write(root/"sgb1.boot.rom",cfg.gb_boot_rom);
+        check(gbb::create_core(cfg.game_rom,options)->save_state()==legacy_boot_state,
+              "portable SGB1 bootstrap export is used when the legacy override is absent");
+        write(root/"sgb1.boot.rom",std::array<std::uint8_t,1>{0});
+        rejects([&]{gbb::validate_sgb_firmware_images(root,"sgb");},
+                "short portable SGB1 bootstrap is rejected before launch");
+        rejects([&]{(void)gbb::create_core(cfg.game_rom,options);},
+                "short portable SGB1 bootstrap is rejected at launch");
+        write(root/"sgb.boot.rom",cfg.gb_boot_rom);
+        check(gbb::create_core(cfg.game_rom,options)->save_state()==legacy_boot_state,
+              "explicit legacy override takes precedence over the portable SGB1 bootstrap name");
         // Both boot images are optional; private SNES program images stay required.
         std::filesystem::remove(root/"sgb.boot.rom");
+        std::filesystem::remove(root/"sgb1.boot.rom");
         std::filesystem::remove(root/"sgb2.boot.rom");
         std::filesystem::remove(root/"spc700.rom");
         // An original audible cartridge fixture, not a private game dump.

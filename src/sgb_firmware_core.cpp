@@ -52,6 +52,11 @@ gameboy::DiagnosticBootRom gb_boot_image(const std::filesystem::path& directory,
     const auto path = directory / (sgb2 ? "sgb2.boot.rom" : "sgb.boot.rom");
     // A supplied image remains an explicit override; malformed files fail.
     if (std::filesystem::exists(path) || std::filesystem::is_symlink(path)) return fixed_image<256>(path);
+    if (!sgb2) {
+        const auto exported = directory / "sgb1.boot.rom";
+        if (std::filesystem::exists(exported) || std::filesystem::is_symlink(exported))
+            return fixed_image<256>(exported);
+    }
     return sgb2 ? gameboy::sgb2_boot_rom() : gameboy::sgb_boot_rom();
 }
 gameboy::SnesApuBus::IplRom spc_ipl_image(const std::filesystem::path& directory) {

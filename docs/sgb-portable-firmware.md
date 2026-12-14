@@ -334,10 +334,11 @@ settings and verifies both firmware inputs.
 
 For **GBB desktop**, pass the firmware export directory with `--sgb-firmware`
 and select `--sgb-model sgb` or `--sgb-model sgb2`. GBB will load the raw
-program and the exported `spc700.rom`. Its bundled GB bootstrap is identical
-to the export. An explicit SGB1 GB bootstrap override uses the filename
-`sgb.boot.rom`. GBB's desktop view uses its Game Boy renderer, while ares,
-bsnes and Mesen show the firmware's SNES graphics and settings menus.
+program and the exported `spc700.rom`. GBB also uses the exported GB
+bootstrap if present. For SGB1, an existing `sgb.boot.rom` override takes
+precedence over the export's `sgb1.boot.rom`. GBB's desktop view uses its
+Game Boy renderer. Ares, bsnes and Mesen show the firmware's SNES graphics
+and settings menus.
 
 The default image declares NTSC. Build with `--region pal` to produce the
 same board programs with PAL metadata and checksums for an emulator that
