@@ -20,13 +20,7 @@ local_pan_origin_assigned:
     ret
 
 ; Assigning E1 during E2 can drive the next fractional steps outside
-; the pan curves. Preserve the running position and clamp its DSP index.
-.org $207D
-vendor_render_pan_index:
-    mov a, $33
-    call vendor_bound_pan
-    .byte $5D                 ; MOV X,A
-    ret
+; the pan curves. The ramp tick keeps the audible position bounded.
 .org $2132
 vendor_bound_pan:
     bmi vendor_render_pan_left

@@ -130,6 +130,8 @@ vendor_mix_tick_increment:
     clrc
     adc a, $BD
     mov x, $BC
+    bne vendor_mix_tick_store
+    call vendor_bound_pan
 vendor_mix_tick_store:
     mov $BF, a
     mov a, vendor_mix_fields+x

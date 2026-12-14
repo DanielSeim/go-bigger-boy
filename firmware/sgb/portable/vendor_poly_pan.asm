@@ -32,6 +32,7 @@ vendor_poly_pan_step:
     .byte $d5,$85,$04
     mov a, $2707+x
     adc a, $0487+x
+    call vendor_bound_pan
 vendor_poly_pan_store:
     .byte $75,$07,$27         ; CMP A,!$2707+X
     beq vendor_poly_pan_next

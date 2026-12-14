@@ -69,10 +69,10 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The latest locally qualified firmware-only bundles are in
-`build-sgb-portable/pan-order-v2-archives/`. Each region archive contains
+The last firmware-only bundles that passed the eight-voice timing
+contract are in `build-sgb-portable/pan-assign-v2-archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. See
-[the image hashes and audio checks](#start-a-positive-fade-before-assigning-pan).
+[the image hashes and audio checks](#assign-pan-while-a-fade-is-running).
 Use the emulator-specific load instructions below.
 
 ```sh
@@ -3222,6 +3222,24 @@ Mesen with the open IPL reproduces all 15 timed DSP writes after
 restoring a live resident effect on each of the same four profiles.
 The numerical register, sound replay, and PCM verification reports are
 in `build-sgb-portable/pan-order-v2-*`.
+The broader GBB run found a timing regression in that exact build.
+The final eight-voice interval is 92,083 clocks on SGB1 and 92,083 on SGB2,
+above the unchanged 92,000-clock cap. A trial shorter lookup reaches
+92,035 clocks on SGB1 and remains above the cap. Applying the clamp
+when the fade updates the held position keeps ordinary note rendering on
+its original path. This build restores all eight voice-allocation
+contracts, with final intervals of 91,923 and 91,987 clocks.
+The `pan-order-v2` archives below reproduce the regression.
+
+The revised `pan-order-fast-v2` run also passes all 28 ordered-pan cases
+and replays the same 15 timed effect writes on all four Mesen profiles.
+Two independent regional exports match their full suites and the
+extracted archive contents.
+
+| Revised archive | SHA-256 |
+| --- | --- |
+| `pan-order-fast-v2-archives/sgb-firmware-ntsc.tar.gz` | `49dfad784960936c2b8b3461c7f33a36454099d813cb9cc4fe2a0ffe886c83c2` |
+| `pan-order-fast-v2-archives/sgb-firmware-pal.tar.gz` | `3251d1032f4e1c846c7752f3d3968a5b79ad369351c1b4353bed95a0c74ba0ca` |
 
 ```sh
 suite=build-sgb-portable/pan-order-v2-ntsc
