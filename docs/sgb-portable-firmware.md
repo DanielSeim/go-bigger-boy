@@ -615,6 +615,9 @@ the distinct-update counts are 140/155 in NTSC and 166/160 in PAL, in
 SGB1/SGB2 order. The results are in
 `build-sgb-portable/paint-pixel-v4-settled-*.json`. The update counts
 continue to vary with the build and region.
+The `tail-pan-v9` images reproduce the entire sequence of 180 counters
+on all four profiles. The matched reports are
+`build-sgb-portable/tail-pan-v9-cadence-*.json`.
 
 bsnes samples after 250 fields. Mesen samples from SNES field 280 through
 459. The witness SHA-256 is
@@ -3358,12 +3361,23 @@ boards. The earlier implementation's 16 new pan checks passed while its
 polyphony checks failed. The evidence is kept separately from the verified
 firmware.
 
+All 32 all-open bsnes PCM checks pass on the exact export, covering
+each score on both boards in NTSC and PAL. The four one-pixel drawing
+checks also pass, including erase and save-state replay. The 36 reports
+record the core, program and authored cartridge hashes in
+`build-sgb-portable/tail-pan-v9-bsnes/`. GBB also passes all 54
+adjacent pattern-boundary controls on the same NTSC programs.
+
 Mesen 2.1.1 boots the exact `tail-pan-v9` images with the open IPL in
 both regions and models. All four replay the same 15 timed DSP writes
 for a live effect across save and restore. The full regional manifests
 hash to `65c428c3a6d3918f5b099540260ed971a6c93cc79e2e4423fc5372a6a427685b`
 and `cf6b1721810508265148b18ba2936bc93f3f58258423e95cc126354d3d7b9c1e`
 for NTSC and PAL respectively.
+ares v147 verifies cold boot, all eight button press and release pairs,
+and viewport pixels for both exact NTSC images. Both runs time out
+during Xvfb teardown after completing the checks. The reports are
+`build-sgb-portable/tail-pan-v9-ares-{sgb1,sgb2}.json`.
 
 #### Vibrato
 
