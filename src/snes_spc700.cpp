@@ -613,6 +613,14 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     case 0xA8: subtract_with_carry(fetch()); cycles = 2; break; // SBC A,#imm
     case 0xA4: subtract_with_carry(read_direct(fetch()));
                cycles = 3; break; // SBC A,dp
+    case 0xA5: { // SBC A,!abs
+        const auto low = fetch();
+        const auto high = fetch();
+        subtract_with_carry(read_memory(static_cast<std::uint16_t>(
+            low | (static_cast<unsigned>(high) << 8))));
+        cycles = 4;
+        break;
+    }
     case 0xB4: { // SBC A,dp+X
         const auto offset = static_cast<std::uint8_t>(fetch() + registers_.x);
         subtract_with_carry(read_direct(offset));

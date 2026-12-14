@@ -2034,6 +2034,37 @@ void test_rol_direct() {
           "ROL dp rotates carry into bit 0 and bit 7 into carry");
 }
 
+void test_sbc_a_absolute() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{0x40, 0x60, 0xE8, 0x80, 0xA5, 0x20, 0x40};
+    bus.install_ipl(ipl);
+    bus.spc_write(0x4020, 0x00);
+    bus.spc_write(0x0120, 0x80);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (int instruction = 0; instruction < 3; ++instruction) {
+        check(cpu.step().supported, "initialize absolute SPC subtraction");
+    }
+
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::vector<Access> accesses;
+    accesses.reserve(4);
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
+                                   std::uint16_t address, std::uint8_t value) noexcept {
+        if (kind == 'R' || kind == 'W' || kind == 'I')
+            static_cast<std::vector<Access>*>(context)->emplace_back(cycle, kind, address, value);
+    }, &accesses);
+
+    const auto result = cpu.step();
+    check(result.supported && result.cycles == 4 && cpu.registers().a == 0x7F &&
+              cpu.registers().psw == 0x61,
+          "SBC A,!abs subtracts the incoming borrow and preserves the page flag");
+    check(accesses == std::vector<Access>{
+              {7, 'R', 0xFFC4, 0xA5}, {8, 'R', 0xFFC5, 0x20}, {9, 'R', 0xFFC6, 0x40},
+              {10, 'R', 0x4020, 0x00}},
+          "SBC A,!abs reads the operand on clock four without an idle or write");
+}
+
 void test_sbc_a_absolute_indexed_x() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2412,6 +2443,7 @@ int main() {
     test_or_a_absolute();
     test_sbc_a_immediate();
     test_sbc_a_direct();
+    test_sbc_a_absolute();
     test_sbc_a_direct_indexed_x();
     test_or_a_direct();
     test_and_direct_immediate();
