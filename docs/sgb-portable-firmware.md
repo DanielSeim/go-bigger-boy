@@ -72,23 +72,30 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/pan-unity-qualified-v2/archives/`. Each region archive contains
+`build-sgb-portable/pan-onset-first-step-v2/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `376f20535d11d4d7395198bbfea0b2bb806749a762c811b439029c4822852e25` |
-| `sgb-firmware-pal.tar.gz` | `695049cc06ec9efc9f9bdbec3ab23bb262e3be95dfab1295f833c2983f925ba4` |
+| `sgb-firmware-ntsc.tar.gz` | `62dcc52a0421fcf7aa691a64fc5342854a55b9ec6dd649b31c6c661443601e98` |
+| `sgb-firmware-pal.tar.gz` | `7789055a768621cc2dfed31f4a03097a36c36c4bc5191b06c83eee53320f5c19` |
 
-The latest builds add one-tick pan event handling. They pass cold boot,
+The latest builds advance new pan fades at the owning note, tie or rest.
+They pass cold boot,
 input and live-effect replay with the open IPL in Mesen on both models
 and regions. Save and restore reproduce all 15 timed DSP writes per
-profile. All 12 targeted all-open bsnes runs pass across the same four
-profiles, covering Kaeru startup and reset, paired mixer slides and
-paired pan assignment. Reports are in the `mesen-sound-replay/` and
-`bsnes/` directories alongside the regional suites.
+profile. All eight targeted all-open bsnes runs pass across the same
+four profiles, covering staggered mixer slides and assignment with a
+reversed fade. Reports are in the `mesen/` and `bsnes/` directories
+alongside the regional suites.
+
+The previous one-tick builds pass the four Mesen live-effect replays
+and 12 targeted all-open bsnes runs across both boards and regions.
+These bsnes runs cover Kaeru startup and reset, paired mixer slides and
+paired pan assignment. Reports are in
+`build-sgb-portable/pan-unity-qualified-v2/`.
 
 The earlier `border-theme-word-v1` SGB2 builds pass cold boot, input, reset and live-effect replay with
 the open IPL in Mesen for both regions. Save and restore reproduce all
@@ -6520,6 +6527,70 @@ suite=build-sgb-portable/pan-unity-qualified-v2/ntsc
 python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
   sgb2-one-tick-rest.json --model sgb2 --tracks paired --event rest \
   --tempo 96 --duration 1 --verify-one-tick
+```
+
+#### The first step of a longer pan fade
+
+Both original board programs write equal left and right gain at a new
+two-tick fade between the stereo endpoints. The write lands before key-on
+for a note and at the continuation boundary for a tie or rest. They then
+reach the far endpoint within that same event. Reversing the direction or
+using an inset pair of positions symmetric about the center gives the same
+initial balance. With an E1 assignment after E2, the original uses the
+slope from before the assignment and advances from the new position. For
+example, a two-tick fade from 0 to 20 followed by E1 at 5 begins at
+`66 / 11` on SGB1 instead of the unassigned `44 / 44`. The two channels
+can continue changing while the voice is keyed off during a rest.
+
+The solo player consumes a pending pan command at its next timed event
+and reuses the same step routine used by the running fade. The paired
+player uses the retained E2 slope for the first step, then stores the
+position for subsequent pulses. Both paths preserve the resident
+effect's ownership of the voice. Positive fades consume one duration
+unit at the event and keep their current clock and gain arithmetic for
+the remaining units. Gain updates now reach the DSP during rests for
+pan movement. The check for a cancelled solo fade still requires the
+same gain at each note.
+
+The two-tick checker covers note, tie and rest starts in solo and paired
+playback on each board. All 12 cartridges have identical SHA-256 values
+across the original, previous and current runs. The originals pass all
+12, the one-tick build passes 4 and the current build passes all 12.
+The eight previous failures comprise four note onsets still at `0 / 96`
+and four rests missing the center write. The new center gain is
+`48 / 48`. The original gain is `44 / 44`. Eight more matched-cartridge
+note comparisons at tempos 48 and 192 also pass on both implementations.
+The portable player takes about 2,200–3,200 SPC clocks after key-on to
+reach the far endpoint in those tests. The original measurements span
+1,231–8,553 clocks depending on board, tempo and track mode. Ramp timing
+after the first update, fractional stereo gain and some compound
+sequences remain open.
+
+The old reverse-edge check required the fourth note to retain the third
+note's gain. Both originals begin the reversal before the fourth key-on
+and produce `21 / 0` at that key-on in this low-volume witness. The new
+check follows the trajectory from that note, verifies the two channels
+move in opposite directions and verifies the endpoint. The staggered
+two-voice check now takes the initial gains from the first key-on and
+retains the independent timing and overlap checks for both fades.
+The earlier trial results and comparison gains are in
+`build-sgb-portable/pan-onset-first-step-v1/`. The regional builds,
+checks and before reports are in `pan-onset-first-step-v2/`, with
+the directional and original continuation probes in `pan-onset-direction-v1/`.
+The exact NTSC builds also pass all 110 native GBB checks for mixer
+slides, pan assignment and cancellation, pattern-tail pan, polyphony,
+solo gain and paired voice fades.
+The original programs also pass the revised native staggered check on
+both boards. The reverse-edge evidence uses the measured pan registers.
+The full portable checker expects the independently authored pitch values,
+which differ by a few units from the originals in those fixtures.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/pan-onset-first-step-v2/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-two-tick-rest.json --model sgb2 --tracks paired --event rest \
+  --tempo 96 --duration 2 --verify-two-tick-center
 ```
 
 The `pan-fraction-clock-v7` experiment shares the note clock's phase,

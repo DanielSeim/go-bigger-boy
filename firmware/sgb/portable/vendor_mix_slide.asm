@@ -70,6 +70,7 @@ vendor_reset_mix_slides:
     mov $BA, #$00
     mov a, #$00
     .byte $c5,$21,$26,$c5,$27,$26,$c5,$2d,$26
+    .byte $c5,$80,$5d         ; No unconsumed solo pan command.
     ret
 
 vendor_mix_slide_pulse:
@@ -88,8 +89,11 @@ vendor_mix_slide_pulse:
     mov $BC, #$00
     mov $BE, #$00             ; Any level changed
 vendor_mix_tick_record:
+    call vendor_mix_step_record
+    bra vendor_mix_tick_next
+vendor_mix_step_record:
     mov a, $2621+x
-    beq vendor_mix_tick_next
+    beq local_mix_step_done
     .byte $9c,$d5,$21,$26
     bne vendor_mix_tick_step
     mov a, $2622+x            ; Snap the last tick to the target.
@@ -115,7 +119,7 @@ vendor_mix_tick_step:
     mov $BD, a
     .byte $dd,$d5,$24,$26
     mov a, $BD
-    beq vendor_mix_tick_next
+    beq local_mix_step_done
     mov a, $2620+x
     bpl vendor_mix_tick_increment
     mov a, $BD
@@ -137,8 +141,9 @@ vendor_mix_tick_store:
     .byte $5d
     mov a, $BF
     .byte $d4,$00             ; MOV $00+X,A
-    mov $BE, #$01
-    mov x, $BC
+    jmp vendor_mark_mix_change
+local_mix_step_done:
+    ret
 vendor_mix_tick_next:
     .byte $7d                 ; MOV A,X
     clrc
@@ -148,13 +153,7 @@ vendor_mix_tick_next:
     bne vendor_mix_tick_record
     mov a, $BE
     beq vendor_mix_tick_done
-    mov a, $42
-    cmp a, #$C9
-    beq vendor_mix_tick_done
-    mov a, $9E
-    and a, $9F
-    bne vendor_mix_tick_done
-    jmp vendor_publish_volume
+    jmp vendor_publish_mix_step
 vendor_mix_tick_done:
     ret
 

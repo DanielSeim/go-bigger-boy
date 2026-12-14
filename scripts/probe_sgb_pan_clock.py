@@ -15,21 +15,21 @@ from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import bank, payload
 
 
-def build(tempo, paired, duration, *, assign_after=None, event='note'):
+def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
     for i in range(2 if paired else 1):
-        controls = (0xE2, duration, 20) if i == 0 else ()
+        controls = (0xE2, duration, target) if i == 0 else ()
         if i == 0 and assign_after is not None:
             controls += (0xE1, assign_after)
         if event == 'note':
-            events = (0xE0, 2, 0xE1, 0 if i == 0 else 10, 0xE5, 224,
+            events = (0xE0, 2, 0xE1, origin if i == 0 else 10, 0xE5, 224,
                       0xED, 224, 0xE7, tempo, 16, 127, 0x98 + i,
                       *controls, 64, 127, 0x99 + i, 16, 127, 0x9A + i, 0)
         elif i == 0:
             continuation = {'tie': 0xC8, 'rest': 0xC9}[event]
-            events = (0xE0, 2, 0xE1, 0, 0xED, 224, 0xE5, 224, 0xE7, tempo,
+            events = (0xE0, 2, 0xE1, origin, 0xED, 224, 0xE5, 224, 0xE7, tempo,
                       16, 127, 0x98, *controls, continuation,
                       32, 127, 0x99, 16, 127, 0x9A, 0)
         else:
@@ -41,7 +41,7 @@ def build(tempo, paired, duration, *, assign_after=None, event='note'):
                            ((35, bytes((0x41, 0, 0, 0, 1)), None),))
 
 
-def observe(trace, paired):
+def observe(trace, paired, origin):
     writes, keyons = [], []
     levels = {}
     with trace.open() as stream:
@@ -64,8 +64,10 @@ def observe(trace, paired):
                                for event, pitch in zip(notes, expected_pitches))):
         raise ValueError(f'wrong final three key-ons for pan clock witness: {notes}')
     first, onset, final = (event[0] for event in notes)
-    if notes[0][3] != 0 or notes[0][4] <= 0:
-        raise ValueError(f'pan witness prefix started at the wrong endpoint: {notes[0]}')
+    prefix_left, prefix_right = notes[0][3:]
+    if (not (0 <= prefix_left < 128 and 0 <= prefix_right < 128 and (prefix_left or prefix_right))
+            or (origin == 0 and prefix_left) or (origin == 20 and prefix_right)):
+        raise ValueError(f'pan witness has invalid prefix gains: {notes[0]}')
     left, right = notes[1][3:]
     if not (0 <= left < 128 and 0 <= right < 128 and (left or right)):
         raise ValueError(f'pan witness has invalid gains at the second note: {notes[1]}')
@@ -83,14 +85,17 @@ def observe(trace, paired):
     endpoint = next((cycle for cycle, a, b in approaching + changed if a > 0 and b == 0), None)
     between = [(cycle - first, a, b) for cycle, a, b in writes if first < cycle < onset]
     return {'note_intervals_spc_clocks': [onset - first, final - onset],
-            'initial_gain': [left, right], 'writes_at_or_before_onset': approaching,
+            'prefix_gain': [prefix_left, prefix_right], 'initial_gain': [left, right],
+            'writes_at_or_before_onset': approaching,
             'last_write_spc_clocks': ramp[-1][0] if ramp else None,
             'endpoint_spc_clocks': endpoint, 'write_count': len(ramp), 'changed_gain': changed,
             'gain_writes_between_first_and_second_key_on': between}
 
 
-def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note'):
-    image = build(tempo, paired, duration, assign_after=assign_after, event=event)
+def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
+        origin=0, target=20):
+    image = build(tempo, paired, duration, assign_after=assign_after, event=event,
+                  origin=origin, target=target)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -108,9 +113,10 @@ def run(trace, images, model, tempo, paired, duration, *, original, assign_after
         result = subprocess.run(command, capture_output=True, timeout=360)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr + result.stdout:
             raise ValueError(f'{model}, tempo {tempo}: trace did not reach its instruction bound')
-        report = observe(events, paired)
+        report = observe(events, paired, origin)
     return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration,
             'tracks': 'paired' if paired else 'solo', 'assigned_after_fade': assign_after, 'event': event,
+            'origin': origin, 'target': target,
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                               for path in (program, boot, ipl)}, **report}
@@ -132,6 +138,30 @@ def verify_one_tick(report):
         raise ValueError(f'one-tick {report["event"]} pan missed its event boundary: {changes}')
 
 
+def verify_two_tick_center(report):
+    """A cross-center two-tick fade writes equal gains at its owning event."""
+    at_note = report['event'] == 'note'
+    if at_note:
+        onset = report['initial_gain']
+        changes = report['changed_gain']
+    else:
+        middle = report['note_intervals_spc_clocks'][0] // 2
+        at_boundary = [(cycle, left, right) for cycle, left, right in
+                       report['gain_writes_between_first_and_second_key_on']
+                       if abs(cycle - middle) <= middle // 10]
+        if not at_boundary:
+            raise ValueError('no DSP gain write at the continuation boundary')
+        _, *onset = at_boundary[0]
+        changes = at_boundary[1:]
+    left, right = onset
+    if left <= 0 or left != right:
+        raise ValueError(f'two-tick pan did not reach center at its event: {left}/{right}')
+    target_channel = int(report['target'] < 10)
+    if not any((l, r)[target_channel] > 0 and not (r, l)[target_channel]
+               for _, l, r in changes):
+        raise ValueError('two-tick pan did not reach the endpoint after its first step')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -144,18 +174,29 @@ def main():
     parser.add_argument('--tracks', choices=('solo', 'paired'), required=True)
     parser.add_argument('--assign-after', type=int, choices=range(21), metavar='0..20',
                         help='assign a new pan position after E2 and before the next note')
+    parser.add_argument('--origin', type=int, choices=range(21), metavar='0..20', default=0,
+                        help='pan position of the first note')
+    parser.add_argument('--target', type=int, choices=range(21), metavar='0..20', default=20,
+                        help='destination of E2')
     parser.add_argument('--event', choices=('note', 'tie', 'rest'), default='note',
                         help='timed event that owns the fade')
-    parser.add_argument('--verify-one-tick', action='store_true',
-                        help='require that the one-tick endpoint is visible at its timed event')
+    assertions = parser.add_mutually_exclusive_group()
+    assertions.add_argument('--verify-one-tick', action='store_true',
+                            help='require that the one-tick endpoint is visible at its timed event')
+    assertions.add_argument('--verify-two-tick-center', action='store_true',
+                            help='require equal gains at the event and the endpoint soon afterward')
     parser.add_argument('--original', action='store_true', help='use local original firmware images')
     args = parser.parse_args()
-    if args.verify_one_tick and args.duration != [1]:
-        parser.error('--verify-one-tick requires --duration 1')
+    if args.verify_one_tick and (args.duration, args.origin, args.target) != ([1], 0, 20):
+        parser.error('--verify-one-tick requires --duration 1 with the default endpoints')
+    if args.verify_two_tick_center and (args.duration != [2] or {args.origin, args.target} != {0, 20}
+                                       or args.assign_after is not None):
+        parser.error('--verify-two-tick-center requires --duration 2 between opposite endpoints')
     try:
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
                        args.tracks == 'paired', duration, original=args.original,
-                       assign_after=args.assign_after, event=args.event)
+                       assign_after=args.assign_after, event=args.event,
+                       origin=args.origin, target=args.target)
                    for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},
@@ -164,6 +205,9 @@ def main():
         if args.verify_one_tick:
             for report in reports:
                 verify_one_tick(report)
+        if args.verify_two_tick_center:
+            for report in reports:
+                verify_two_tick_center(report)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB pan-clock observation failed: {error}\n')
 

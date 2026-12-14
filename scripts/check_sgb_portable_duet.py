@@ -771,10 +771,10 @@ def verify_mix_slide(events, trace, *, case):
             mask != 4 or voices.keys() != {2} or abs(voices[2] - pitch) > 5
             for (_, mask, voices), pitch in zip(events, expected)):
         raise ValueError(f'wrong notes while sliding mixer gains: {events}')
-    _, middle, final = (event[0] for event in events)
+    first, middle, final = (event[0] for event in events)
     levels = {}
     changes = []
-    initial = None
+    prefix = initial = None
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
@@ -782,16 +782,19 @@ def verify_mix_slide(events, trace, *, case):
             time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
             if address in (0x20, 0x21):
                 levels[address] = value
-            if address == 0x4C and value == 4 and time == middle:
-                initial = levels[0x20], levels[0x21]
+            if address == 0x4C and value == 4:
+                if time == first:
+                    prefix = levels[0x20], levels[0x21]
+                elif time == middle:
+                    initial = levels[0x20], levels[0x21]
             if address == 0x21 and middle < time < final - 3000:
                 pair = levels[0x20], value
                 if not changes or changes[-1][1] != pair:
                     changes.append((time - middle, pair))
-    if initial is None or initial[0] != 0 or initial[1] < 8:
-        raise ValueError(f'wrong initial pan or gain: {initial}')
+    if prefix is None or prefix[0] or initial is None or initial[0] >= initial[1] or initial[1] < 8:
+        raise ValueError(f'wrong prefix or initial pan: {prefix}, {initial}')
     if case == 'pan-zero':
-        if any(pair != initial for _, pair in changes):
+        if initial != prefix or any(pair != initial for _, pair in changes):
             raise ValueError('zero-duration pan fade moved the voice')
         return {'initial_volume': initial, 'changed_writes': 0}
     pairs = [initial, *(pair for _, pair in changes)]
@@ -802,7 +805,7 @@ def verify_mix_slide(events, trace, *, case):
         raise ValueError(f'nonmonotonic gain trajectory: {changes}')
     left, right = pairs[-1]
     if case == 'pan':
-        if (left, right) != (initial[1], 0):
+        if (left, right) != prefix[::-1]:
             raise ValueError(f'pan ramp did not reach the opposite channel: {changes}')
     elif left or right > initial[1] // 4:
         raise ValueError(f'volume ramp retained too much gain: {changes}')
@@ -821,7 +824,7 @@ def verify_paired_pan_slide(events, trace):
     first, left_start, right_start, end = [event[0] for event in events]
     if not first < left_start < right_start < end:
         raise ValueError(f'expected staggered note starts: {events}')
-    levels, changes = {}, {2: [], 3: []}
+    levels, changes, prefix = {}, {2: [], 3: []}, {}
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
@@ -829,26 +832,34 @@ def verify_paired_pan_slide(events, trace):
             time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
             if address in (32, 33, 48, 49):
                 levels[address] = value
-            if address in (33, 49) and first - 2000 <= time < end - 2000:
+            if address == 0x4C and time == first:
+                prefix = {voice: (levels[16 * voice], levels[16 * voice + 1])
+                          for voice in (2, 3)}
+            if address in (33, 49) and first < time < end - 3000:
                 pairs = changes[address >> 4]
                 pair = levels.get(address - 1, 0), value
-                if not pairs or pairs[-1][1] != pair:
+                previous = pairs[-1][1] if pairs else prefix[address >> 4]
+                if previous != pair:
                     pairs.append((time - first, pair))
     for voice, start, duration in ((2, left_start, 16), (3, right_start, 24)):
         pairs = changes[voice]
-        if len(pairs) < 9:
+        if len(pairs) < 8:
             raise ValueError(f'voice {voice} does not have a visible pan ramp: {pairs}')
-        origin = pairs[0][1]
+        origin = prefix[voice]
         source, destination = (1, 0) if voice == 2 else (0, 1)
         if origin[source] < 8 or origin[destination] or pairs[-1][1] != origin[::-1]:
             raise ValueError(f'voice {voice} did not reach the opposite channel: {pairs}')
-        if not (start - first <= pairs[1][0] <= start - first + 20000
+        # This voice's gain can change during its note setup, before KON.
+        # The interval from the preceding key-on is much larger than
+        # the setup window, so an anticipatory change still fails.
+        if not (start - first - 2500 <= pairs[0][0] <= start - first + 20000
                 and abs(pairs[-1][0] - (start - first + duration * 4096)) <= 14000):
             raise ValueError(f'voice {voice} panned before its own note or at the wrong rate: {pairs}')
+        trajectory = [origin, *(level for _, level in pairs)]
         if any(after[source] > before[source] or after[destination] < before[destination]
-               for (_, before), (_, after) in zip(pairs, pairs[1:])):
+               for before, after in zip(trajectory, trajectory[1:])):
             raise ValueError(f'voice {voice} reversed during its slide: {pairs}')
-    if changes[2][-1][0] <= changes[3][1][0]:
+    if changes[2][-1][0] <= changes[3][0][0]:
         raise ValueError('the two pan ramps did not overlap')
     return {'voice_pan_changes': changes}
 
@@ -915,9 +926,13 @@ def verify_pan_changes(events, trace, case):
                 raise ValueError(f'E1 at the target produced an out-of-range stereo level: {onsets}, {changes}')
             return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes)}
         if control == 'reverse-edge':
-            if (third != first[::-1] or fourth != third or not reversing
-                    or first not in reversing or any(sum(level) < first[1] - 1 for level in reversing)):
-                raise ValueError(f'fresh fade did not start at the audible edge: {onsets}, {reversing}')
+            trajectory = [fourth, *reversing]
+            if (third[0] != first[1] or fourth[0] > third[0] or fourth[0] <= fourth[1]
+                    or not 0 <= fourth[1] < first[1] or not reversing or reversing[-1] != first
+                    or any(sum(level) < first[1] * 4 // 5 for level in trajectory)
+                    or any(l1 < l2 or r1 > r2 for (l1, r1), (l2, r2) in zip(trajectory, trajectory[1:]))):
+                raise ValueError(f'reverse fade did not move from the audible edge to the opposite channel: '
+                                 f'{onsets}, {reversing}')
             return {'volumes_at_keyon': onsets, 'reversing': reversing}
         if control in ('set', 'set-fade'):
             if fourth != first[::-1] or not any(level != third for level in changes):

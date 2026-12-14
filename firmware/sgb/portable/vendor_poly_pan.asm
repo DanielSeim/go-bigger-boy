@@ -26,13 +26,7 @@ vendor_poly_pan_voice:
     mov a, $0484+x
     bra vendor_poly_pan_store
 vendor_poly_pan_step:
-    mov a, $0485+x
-    clrc
-    adc a, $0486+x
-    .byte $d5,$85,$04
-    mov a, $2707+x
-    adc a, $0487+x
-    call vendor_bound_pan
+    call vendor_step_poly_pan
 vendor_poly_pan_store:
     .byte $75,$07,$27         ; CMP A,!$2707+X
     beq vendor_poly_pan_next
@@ -40,9 +34,7 @@ vendor_poly_pan_store:
     mov a, $96
     and a, $BC
     beq vendor_poly_pan_next
-    mov a, $BC
-    and a, $A8
-    bne vendor_poly_pan_next  ; Gate is closed.
+    ; Gain registers are updated even when the score voice is keyed off.
     mov a, $BC
     and a, $9F
     bne vendor_poly_pan_next  ; Effect owns the DSP voice.
@@ -137,8 +129,6 @@ vendor_poly_pan_write_delta:
     .byte $d5,$86,$04
     mov a, $BD
     .byte $d5,$87,$04
-    mov a, $5C
-    or a, $9E
-    mov $5C, a
+    jmp vendor_apply_poly_pan_onset
 vendor_poly_pan_applied:
     ret
