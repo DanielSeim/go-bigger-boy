@@ -482,6 +482,21 @@ checkpoints. The checker also verifies the button-dependent pixels against
 the authored cartridge. The run exercises picture and input replay. PCM
 replay remains open.
 
+Pass `--sound-replay` to save the machine while the authored sustained
+effect is playing. The checker confirms that it received a key-on before
+the snapshot, then repeats the pitch-change and stop inputs after restore.
+It compares every captured DSP register/value pair and its SNES master-clock
+offset, along with both button-dependent pictures. The SGB1 and SGB2
+`pan-assign-v2` results agree before and after the restore in both regions.
+This verifies the SPC control stream for the witness. The emulator's
+resampled audio output is outside this check.
+
+```sh
+python3 scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  build-sgb-portable/pan-assign-v2-ntsc sgb1 build-sgb-portable/mesen-dsp-replay-ntsc-sgb1 \
+  --open-ipl --sound-replay
+```
+
 Pass `--reset` in a separate run to request a console reset after the
 first press and release sequence. The witness verifies the SNES reset
 event, then checks the second startup card, cold viewport and both button

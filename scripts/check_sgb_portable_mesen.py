@@ -30,7 +30,7 @@ def read_picture(path):
     return pixels[7 * WIDTH * 3:(7 + HEIGHT) * WIDTH * 3]
 
 
-def verify_viewport(output, model):
+def verify_viewport(output, model, *, button='a', witness='viewport'):
     results = {}
     for name in CHECKPOINTS:
         try:
@@ -38,7 +38,7 @@ def verify_viewport(output, model):
             if name == 'startup':
                 verify_cartridge_labels(picture, BOOT_LABELS)
             else:
-                verify_picture(picture, model, 'a' if name == 'pressed' else None)
+                verify_picture(picture, model, button if name == 'pressed' else None, witness=witness)
         except (OSError, ValueError) as error:
             results[name] = str(error)
         else:
@@ -60,13 +60,13 @@ def verify_counters(output, model, minimum):
             'counters': counters}, updates >= minimum
 
 
-def verify_replay(output, model):
-    evidence, passed = verify_viewport(output, model)
+def verify_replay(output, model, *, button='a', witness='viewport'):
+    evidence, passed = verify_viewport(output, model, button=button, witness=witness)
     checks = {}
-    for label, button in (('pressed', 'a'), ('released', None)):
+    for label, keys in (('pressed', button), ('released', None)):
         try:
             replay = read_picture(output / f'replay-{label}.ppm')
-            verify_picture(replay, model, button)
+            verify_picture(replay, model, keys, witness=witness)
             if replay != read_picture(output / f'{label}.ppm'):
                 raise ValueError(f'{label}: replayed SNES picture differs')
         except (OSError, ValueError) as error:
@@ -90,6 +90,26 @@ def verify_reset(output, model):
     return evidence, passed and reset_passed and saw_reset
 
 
+def verify_sound_replay(output, model):
+    evidence, passed = verify_replay(output, model, button='left', witness='audio')
+    traces = {}
+    try:
+        for label in ('original', 'restored'):
+            traces[label] = [tuple(int(field) for field in row.split(','))
+                             for row in (output / f'sound-{label}.csv').read_text().splitlines()]
+    except (OSError, ValueError):
+        return evidence, False
+    expected_order = [(address, value) for _, address, value in traces['original'] if address in (0x4C, 0x5C)]
+    key_on = next((index for index, (address, value) in enumerate(expected_order)
+                   if address == 0x4C and value & 0x20), None)
+    key_off = next((index for index, (address, value) in enumerate(expected_order)
+                    if address == 0x5C and value & 0x20 and key_on is not None and index > key_on), None)
+    evidence['sound_replay'] = {'register_writes': len(traces['original']),
+                                'retrigger_then_stop': key_off is not None,
+                                'identical_timed_writes': traces['original'] == traces['restored']}
+    return evidence, passed and key_off is not None and traces['original'] == traces['restored']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
@@ -100,6 +120,7 @@ def main():
     witness.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
+    witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
     parser.add_argument('--keep-captures', action='store_true',
@@ -121,13 +142,14 @@ def main():
         image = ipl.read_bytes()
         if len(image) != 64 or image[-2:] != b'\xc0\xff':
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
-    cart = suite / ('video-rate-all-rows.gb' if args.all_rows else 'viewport.gb')
+    cart = suite / ('video-rate-all-rows.gb' if args.all_rows else
+                    'audio-commands.gb' if args.sound_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     if args.reset:
         (output / 'reset').mkdir()
     script = Path(__file__).with_suffix('.lua').resolve()
     witness_mode = ('all-rows' if args.all_rows else 'replay' if args.replay else
-                    'reset' if args.reset else 'viewport')
+                    'reset' if args.reset else 'sound-replay' if args.sound_replay else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     if args.open_ipl:
         env['GBB_MESEN_OPEN_IPL'] = str(ipl)
@@ -160,6 +182,8 @@ def main():
             evidence, passed = verify_replay(Path(captures), model)
         elif args.reset:
             evidence, passed = verify_reset(Path(captures), model)
+        elif args.sound_replay:
+            evidence, passed = verify_sound_replay(Path(captures), model)
         else:
             evidence, passed = verify_viewport(Path(captures), model)
         clock_path = Path(captures) / 'frame-clocks.txt'
@@ -188,6 +212,8 @@ def main():
         print(f'{args.model}: identical viewport and input after state restore')
     elif args.reset:
         print(f'{args.model}: all viewport checkpoints passed before and after reset')
+    elif args.sound_replay:
+        print(f'{args.model}: identical viewport and timed DSP writes after state restore')
     else:
         print(f'{args.model}: all viewport checkpoints passed')
 

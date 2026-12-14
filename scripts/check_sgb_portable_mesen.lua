@@ -2,7 +2,8 @@
 local frame = 0
 local witness = os.getenv("GBB_MESEN_WITNESS")
 local allRows = witness == "all-rows"
-local replay = witness == "replay"
+local soundReplay = witness == "sound-replay"
+local replay = witness == "replay" or soundReplay
 local reset = witness == "reset"
 local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] = "released"}
 local finalFrame = allRows and 459 or 260
@@ -13,6 +14,10 @@ local snapshot
 local replaying = false
 local resetRequested = false
 local resetObserved = false
+local soundOutput
+local soundClock
+local soundRegister
+local liveSoundProof = false
 
 if iplPath then
     local file = assert(io.open(iplPath, "rb"))
@@ -81,9 +86,39 @@ if reset then
     end, emu.eventType.reset)
 end
 
+if soundReplay then
+    emu.addMemoryCallback(function(address, value)
+        if address == 0xF2 then
+            soundRegister = value
+        elseif soundRegister and soundRegister < 0x80 then
+            if frame >= 120 and frame < 140 and soundRegister == 0x4C and value & 0x20 ~= 0 then
+                liveSoundProof = true
+            end
+            if soundOutput then
+                local now = assert(emu.getState()["memoryManager.masterClock"])
+                soundOutput:write(string.format("%d,%d,%d\n", now - soundClock, soundRegister, value))
+            end
+        end
+    end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
+end
+
+local function beginSoundCapture(label)
+    if not soundReplay then return end
+    assert(liveSoundProof, "sustained effect did not begin before the checkpoint")
+    soundClock = assert(emu.getState()["memoryManager.masterClock"])
+    soundRegister = emu.read(0xF2, emu.memType.spcDebug)
+    soundOutput = assert(io.open(outputDirectory .. "/sound-" .. label .. ".csv", "w"))
+end
+
 if not allRows then
     emu.addEventCallback(function()
-        emu.setInput({a = frame >= 140 and frame < 200}, 0)
+        if soundReplay then
+            emu.setInput({right = frame >= 120 and frame < 130,
+                          left = frame >= 150 and frame < 200,
+                          down = frame >= 210 and frame < 220}, 0)
+        else
+            emu.setInput({a = frame >= 140 and frame < 200}, 0)
+        end
     end, emu.eventType.inputPolled)
 end
 emu.addEventCallback(function(cpu)
@@ -103,9 +138,16 @@ emu.addEventCallback(function(cpu)
         saveFrame(prefix .. checkpoints[frame])
     end
     if replay and frame == 140 and not replaying then
-        onNextInstruction(function() snapshot = assert(emu.createSavestate()) end)
+        onNextInstruction(function()
+            snapshot = assert(emu.createSavestate())
+            beginSoundCapture("original")
+        end)
     end
     if frame == finalFrame then
+        if soundOutput then
+            soundOutput:close()
+            soundOutput = nil
+        end
         if reset and not resetRequested then
             resetRequested = true
             emu.reset()
@@ -116,6 +158,7 @@ emu.addEventCallback(function(cpu)
                 replaying = true
                 frame = 140
                 emu.loadSavestate(assert(snapshot))
+                beginSoundCapture("restored")
             end)
             return
         end
