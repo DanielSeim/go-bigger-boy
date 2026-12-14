@@ -54,13 +54,7 @@ poly_valid_voice:
 vendor_duet_play:
     mov a, $96
     mov $A9, a
-    call vendor_duet_prepare_due
-    mov a, $4F
-    bne vendor_duet_first_onset
-    mov $f1, #$85
-    mov a, $fd
-    mov $4F, #$01
-vendor_duet_first_onset:
+    call vendor_prepare_poly_startup
     call vendor_key_with_tempo
     call vendor_duet_prefetch
 poly_clock_wait:

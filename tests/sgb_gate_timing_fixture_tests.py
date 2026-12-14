@@ -19,7 +19,8 @@ from build_sgb_gate_timing_fixture import CASES, build, score_payload
 from build_sgb_timing_fixture import build as old_build, timing_payload
 from check_sgb_gate_timing_reference import check_matrix, run
 from check_sgb_timing_reference import observe
-from probe_sgb_score_gates import CASES as PORTABLE_CASES, fixture as portable_fixture, timer_events
+from probe_sgb_score_gates import CASES as PORTABLE_CASES, fixture as portable_fixture, timer_events, verify_reference
+from check_sgb_portable_catalog_clock import REFERENCE as CATALOG_CLOCK_REFERENCE
 from schedule_sgb_score import schedule
 from sgb_timing_fixture_tests import trace
 
@@ -40,6 +41,31 @@ def matrix():
 
 
 class GateTimingFixtures(unittest.TestCase):
+    def test_paired_catalog_clock_reference_matches_owned_witnesses(self):
+        import hashlib
+        reference = json.loads(CATALOG_CLOCK_REFERENCE.read_text())
+        self.assertEqual(reference['format'], 'gbb-sgb-score-gates-v1')
+        rows = reference['observations']
+        self.assertEqual(len(rows), 10)
+        self.assertEqual(len({(r['model'], r['cartridge_sha256']) for r in rows}), 10)
+        self.assertEqual({r['model'] for r in rows}, {'sgb1', 'sgb2'})
+        for row in rows:
+            with self.subTest(model=row['model'], digest=row['cartridge_sha256']):
+                self.assertEqual(row['tracks'], 'paired')
+                self.assertNotIn('candidate', row)
+                self.assertEqual(len(row['reference']['notes']), 8)
+                self.assertEqual(row['reference']['notes'][0]['on'], 0)
+                upload = row.get('upload')
+                data = portable_fixture(row['tempo'], row['durations'], row['velocity'], row['tracks'],
+                                        row.get('leading_rest', 0),
+                                        resident=row.get('instrument') == 'resident' and upload is None,
+                                        aligned=row.get('peer') == 'aligned',
+                                        combined=upload == 'combined', spare_asset=upload == 'spare-asset')
+                digest = hashlib.sha256(data).hexdigest()
+                verify_reference(row, {'cartridge_sha256': digest}, 'paired')
+                with self.assertRaisesRegex(ValueError, 'different witness'):
+                    verify_reference(row, {'cartridge_sha256': '0' * 64}, 'paired')
+
     def test_paired_asset_controls_and_hardware_only_timer_extract(self):
         args = (*PORTABLE_CASES['short'], 'paired')
         images = [portable_fixture(*args, **options) for options in (

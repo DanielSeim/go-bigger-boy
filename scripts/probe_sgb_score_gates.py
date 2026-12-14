@@ -164,6 +164,16 @@ def observe(trace, images, model, original, game, schedule, events, *, resident=
                                         for path in (program, boot, ipl)}}
 
 
+def verify_reference(saved, identity, tracks, *, timers=False):
+    if (saved.get('tracks', 'solo') != tracks or
+            any(saved.get(key) != value for key, value in identity.items())):
+        raise ValueError('saved reference used a different witness or board')
+    expected = saved['reference']
+    if timers and 'timer_events' not in expected:
+        raise ValueError('saved reference does not include timer observations')
+    return expected
+
+
 def compare(trace, reference, candidate, case, model, tracks, *, tempo=None, leading_rest=0,
             resident=False, aligned=False, combined=False, spare_asset=False, timers=False):
     default_tempo, durations, velocity = CASES[case]
@@ -187,14 +197,9 @@ def compare(trace, reference, candidate, case, model, tracks, *, tempo=None, lea
         game, schedule = work / 'score.gb', work / 'input.txt'
         game.write_bytes(image)
         schedule.write_text('GBB SGB input v1\n0 none\n')
-        if reference.is_file():
-            saved = json.loads(reference.read_text())
-            if (saved.get('tracks', 'solo') != tracks or
-                    any(saved.get(key) != value for key, value in identity.items())):
-                raise ValueError('saved reference used a different witness or board')
-            expected = saved['reference']
-            if timers and 'timer_events' not in expected:
-                raise ValueError('saved reference does not include timer observations')
+        if isinstance(reference, dict) or reference.is_file():
+            saved = reference if isinstance(reference, dict) else json.loads(reference.read_text())
+            expected = verify_reference(saved, identity, tracks, timers=timers)
         else:
             expected = observe(trace, reference, model, True, game, schedule, work / 'reference.csv',
                                resident=resident or spare_asset, timers=timers)

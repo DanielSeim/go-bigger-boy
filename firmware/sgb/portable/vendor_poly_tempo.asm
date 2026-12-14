@@ -4,6 +4,28 @@
 ; $0588/$0589 hold target/duration. With duration zero, target 0 means no
 ; fade command and target 1 means cancel. $058C/$058D hold the two sets.
 ; Per-voice masks at $CE/$CF mark present assignments before/after a fade.
+.org $1440
+vendor_prepare_poly_startup:
+    mov a, $4F
+    bne local_prepare_poly_configured
+    ; A supplied instrument catalog lets the score clock run through the
+    ; first paired voice setup, even when both voices use resident samples.
+    ; Start a score without a catalog after its first voice setup as before.
+    mov a, $0512
+    bne local_arm_uploaded_timer
+    call vendor_duet_prepare_due
+    bra local_arm_poly_timer
+local_prepare_poly_configured:
+    jmp vendor_duet_prepare_due
+local_arm_uploaded_timer:
+    call local_arm_poly_timer
+    jmp vendor_duet_prepare_due
+local_arm_poly_timer:
+    mov $f1, #$85
+    mov a, $fd
+    mov $4F, #$01
+    ret
+
 .org $1494
 vendor_tempo_fade_dispatch:
     mov $4A, a

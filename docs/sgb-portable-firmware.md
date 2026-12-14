@@ -71,7 +71,33 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The [drawing slot reuse](#drawing-slot-reuse) bundles are in
+The [paired score startup](#paired-score-startup) bundles are in
+`build-sgb-portable/paired-catalog-clock-v1/archives/`. The regional
+full-suite manifest SHA-256 values are
+`4a8bdcdc2e0b17e2ba15d73e793b4971323c18c9e398c553a10156da1621476b`
+and `1bbe93c1b8499c313bb54f2269f76f2445a9a1855b7b17d18440f54082a5a830`,
+in NTSC/PAL order. Two separate firmware-only builds per region
+reproduce the archives byte for byte. Each extracted image matches
+the corresponding full-suite image.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `cd6bf929cf30a629136ccfce609dcc675430a99d682a7c53264c0574a7855887` |
+| `sgb-firmware-pal.tar.gz` | `fc87446c4641dded4f444565e03f0ade24e459de61f042245866199c8198098a` |
+
+Both exports pass cold boot, all eight forwarded inputs and
+pixel-exact viewport replay in ares v147. Mesen 2.1.1 uses all-open
+startup on both boards in both regions and replays all 15 timed DSP
+writes in each sustained-effect check. The same images pass the
+GBB local cable witness. The reports are in `ares/`, `mesen/` and
+`link-{ntsc,pal}.log` beside the builds. The ares checker verifies
+the region preference and the Mesen checker measures the master
+clocks over eight fields. The 12 bsnes score checks exercise an
+unchanged paired tempo, ordered voice gain, and an initial resting
+peer on all four profiles. `bsnes-score-controls.json` retains the
+reports after verifying each program and cartridge hash.
+
+The preceding [drawing slot reuse](#drawing-slot-reuse) bundles are in
 `build-sgb-portable/pixel-pair-packing-v1/checked/archives/`. Each contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two
 builds per region produce identical archives. The extracted images
@@ -924,11 +950,16 @@ rows from an incomplete WRAM stage into inactive VRAM during an
 otherwise unused VBlank. It drops the partial upload on capture
 restart and switches the visible tile set only after both halves.
 The trial produces 180 coherent samples in each all-open bsnes
-run at both 250 and 650 settling fields. NTSC SGB1 changes from
-141 to 138 updates at 250 and from 141 to 140 at 650. NTSC SGB2
-changes from 150 to 152 and from 153 to 154. PAL SGB1 changes from
-157 to 165 and from 161 to 158. The firmware retains its earlier
-schedule. The patch and matched reports remain under
+run at both 250 and 650 settling fields.
+
+| Region | Settling fields | SGB1 control → trial | SGB2 control → trial |
+| --- | ---: | ---: | ---: |
+| NTSC | 250 | 141 → 138 | 150 → 152 |
+| NTSC | 650 | 141 → 140 | 153 → 154 |
+| PAL | 250 | 157 → 165 | 162 → 161 |
+| PAL | 650 | 161 → 158 | 158 → 159 |
+
+The firmware retains its earlier schedule. The patch and matched reports are in
 `build-sgb-portable/viewport-inactive-half-v1/`.
 
 The cadence checker now verifies the library's reported video
@@ -6762,7 +6793,6 @@ cases and the sampled eight-tick aligned resident case are within 0.7 pulses.
 The resident source numbers differ
 because the portable driver uses its own samples. These timing results
 do not establish the waveform or the original driver's setup sequence.
-The paired clock experiments remain outside the program images.
 The reports identify both firmware sets and the exact authored cartridge.
 They are under `paired-clock-entry-v1/discriminators/`.
 The combined SGB1 control reproduces the original's first Timer 0
@@ -6778,17 +6808,37 @@ reports 23.33. Both drivers select the same sample numbers as in
 their resident-only controls. This separates asset-catalog presence
 from selecting an uploaded instrument.
 
-The `asset-clock-trial/experiment-v3.patch` arms Timer 0 before
-preparing the first paired note when a catalog is present. It
-changes the spare-asset interval to 21.80 pulses and the combined
+The portable player now arms Timer 0 before preparing the first
+paired event when a validated catalog is present. Scores without
+a catalog keep the established ordering. Later events keep using the
+running timer. The change leaves the tempo and timer period intact.
+It changes the spare-asset interval to 21.80 pulses and the combined
 upload interval from 23.62 to 21.79, compared with 20.94 in the
 original. The first nonzero Timer 0 read in the combined case
 increases from one count to three at the same +2,521 SPC clocks,
-compared with two at +279 in the original. The short and medium
-aligned score controls pass within two pulses, and 20 native tempo,
-voice assignment, voice-count and tuning controls pass. This remains
-a trial while coverage of starting a score after other uploads and
-the residual polling-phase difference are open.
+compared with two at +279 in the original. The early timing is still
+approximate. The unrestricted early-arm experiment above remains
+outside the firmware because it regresses catalog-free scores.
+
+The ten [pinned score observations](../tests/fixtures/sgb/portable/paired-catalog-clock.json)
+hold the original key-on and key-off times relative to the first
+key-on, and the original program, bootstrap, IPL and owned witness
+hashes. The new build passes all ten with the existing two-pulse
+tolerance. The preceding image passes three. For these ten cases,
+the largest initial onset error falls from 6,017 to 2,232 SPC clocks.
+The resident-only control keeps its initial interval of 47,524
+SPC clocks. The two leading-rest controls change by 32 clocks.
+The checker regenerates and verifies each witness cartridge and
+requires no original binaries to repeat the verification.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+root=build-sgb-portable/paired-catalog-clock-v1
+for region in ntsc pal; do
+  python3 scripts/check_sgb_portable_catalog_clock.py "$trace" \
+    "$root/$region" "$root/gates-$region.json"
+done
+```
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
