@@ -393,6 +393,12 @@ SGB2 menu case with the checker from `b71d49a`, as recorded in
 failed report is retained. Use a fixed checkout of `scripts/` when running
 a long inventory against an earlier build.
 
+The exact NTSC `paint-detail-v3` programs pass all 522 cases with
+the scripts pinned at `dabb445` and the all-open bsnes core. The report
+is `paint-detail-v3-full-ntsc/report.json`. Its firmware manifest hashes
+to `93dae66e337fda732b84ef95583de77bd3ad704fc523850085591edc6426e453`.
+The later changes retain their own focused results.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
@@ -901,6 +907,10 @@ and `a73712347fdac0e624d8c4345e759bde5fd9c1fa6e3cd138362c452bd2c09bb3`.
 Both preceding NTSC programs fail at the same unmask checkpoint with
 this cartridge. The updated programs pass the complete palette-transfer
 test on both boards in NTSC and PAL with all-open bsnes v115.
+All 12 palette-transfer, attribute-file and direct-command checks pass
+across the same four configurations.
+The pinned NTSC shard 2/32 passes 17 of 17 cases from the new 524-case
+inventory in `palette-unmask-v1-shard2/report.json`.
 
 Add `--transfers` to each emulator checker and use a fresh output directory.
 The eight-step fixture tests selection before the first transfer, a changed
@@ -4478,6 +4488,9 @@ The previous SGB2 image fails at the first palette change.
 All four board and region combinations pass in all-open bsnes v115.
 The SGB2 cue peaks span 864–869 across NTSC and PAL.
 The SGB1 and suppressed SGB2 witnesses stay at peak 1.
+All 28 focused checks pass across the four board and region combinations.
+They include attraction, alternate border sets, uploaded borders,
+the detailed drawing brush, menu commands and cartridge WRAM.
 
 ```sh
 suite=build-sgb-portable/default-frame-colors-v1-ntsc
