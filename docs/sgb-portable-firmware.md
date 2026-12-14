@@ -738,6 +738,17 @@ outside the firmware. The patch and reports are in
 | Mesen 2.1.1 | NTSC | 279 | 110 → 129 | 144 → 138 |
 | Mesen 2.1.1 | PAL | 279 | 152 → 162 | 130 → 139 |
 
+The `viewport-late-publish-v1` trial drains available ICD rows until
+SNES scanline 226 before starting the prepared full upload. The
+matched NTSC bsnes control and trial each produce 180 coherent
+pictures per profile. After 250 settling fields, complete updates
+change from 142 to 139 on SGB1 and 153 to 148 on SGB2. After 650 fields
+they change from 139 to 134 and from 146 to 139. Delaying the upload
+within that window gives the game more time before DMA and still
+reduces total delivery. The firmware retains the earlier schedule.
+The experimental patch, manifest and reports are in
+`build-sgb-portable/viewport-late-publish-v1/`.
+
 ```sh
 for region in ntsc pal; do
   for model in sgb1 sgb2; do
@@ -6460,6 +6471,41 @@ The early and later DSP writes and exact cartridge hashes are recorded
 in `build-sgb-portable/pan-clock-duration-v{2,3}/` and
 `build-sgb-portable/pan-clock-duration-portable-v1/`.
 
+The original one-tick endpoint at the second key-on repeats at tempos
+48, 96 and 192. It also survives an E1 assignment to the center between
+the fade command and the note. With a two-tick fade followed by the same
+assignment, the original again starts the note at the far endpoint.
+This additional control distinguishes start-of-note progression from
+setting the position when the fade command is parsed. The original
+observations are in `pan-clock-duration-one-tempo-v1/` and
+`pan-clock-short-assignment-v1/` under `build-sgb-portable/`.
+
+A solo-only trial that applies a one-tick target immediately during
+parsing reaches the correct stereo side on the simple score. Adding
+E1 after E2 leaves that trial at its center gain `48 / 48`. Both
+original boards reach the endpoint `70 / 0` on that score. A separate
+note-setup trial queues the one-tick fade through the later E1 and
+reaches `96 / 0` on both simple and compound scores. The magnitude
+still differs and the two-tick fade still starts at the wrong gain.
+These limited trials isolate the command ordering and remain outside
+the portable player. Their patch and measurements are in
+`pan-fade-unity-v3/` and `pan-unity-note-v1/`.
+
+The `pan-fraction-clock-v7` experiment shares the note clock's phase,
+resets the fraction on assignment and saturates both parts of the fixed
+point position at the stereo endpoints. The exact build passes 28 pan
+assignment checks with the matched-clock assertion, 8 pan-cancel
+checks, 8 polyphony checks, 12 voice-fade checks and 32 pattern-tail
+checks. Both overlapping-pan tests still fail. The trial's SGB1 paired
+last writes at tempos 48/96/192 are 259,032/127,936/62,432 clocks
+after key-on, against 247,478/122,082/60,897 on the original. For the
+separate staggered overlap score, the original voices first reach
+their audible endpoints in about 66,000 and 100,000 clocks. The
+trial retains the linear pan curve and arrives later. It does not ship
+in the firmware. The matched report and candidate source patch are in
+`build-sgb-portable/pan-fraction-clock-v7/`. The retail staggered
+DSP observations are in `build-sgb-portable/pan-overlap-retail-v1/`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
@@ -6469,6 +6515,9 @@ python3 scripts/probe_sgb_pan_clock.py "$trace" build-sgb-portable/border-theme-
 python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
   sgb1-short-fades-original.json --model sgb1 --tracks paired --original \
   --tempo 96 --duration 1 --duration 2 --duration 3
+python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
+  sgb1-short-fade-assignment.json --model sgb1 --tracks solo --original \
+  --tempo 96 --duration 1 --duration 2 --assign-after 10
 ```
 
 ### Startup and unclassified score commands
