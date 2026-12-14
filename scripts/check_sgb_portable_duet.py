@@ -15,7 +15,8 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
-    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES,
+    VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -850,6 +851,39 @@ def verify_paired_pan_slide(events, trace):
     return {'voice_pan_changes': changes}
 
 
+def verify_pan_cancel(events, trace, case):
+    paired = '-paired-' in case
+    expected = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
+    if [(mask, voices) for _, mask, voices in events] != [
+            (12, {2: left, 3: right}) if paired else (4, {2: left}) for left, right in expected]:
+        raise ValueError(f'wrong notes while stopping a pan fade: {events}')
+    volumes = {}
+    onsets, changes = [], []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            if address in (0x20, 0x21, 0x30, 0x31):
+                volumes[address] = value
+            if address == 0x21 and events[2][0] < time < events[3][0]:
+                changes.append((volumes[0x20], value))
+            if address == 0x4C and value & 4:
+                onsets.append((volumes[0x20], volumes[0x21],
+                               volumes.get(0x30, 0), volumes.get(0x31, 0)))
+    first, second, third, fourth = (entry[:2] for entry in onsets)
+    if first[0] or first != second or not all(0 < level < first[1] for level in third):
+        raise ValueError(f'pan fade never reached an intermediate balance: {onsets}')
+    if paired and (not all(onsets[0][2:]) or any(entry[2:] != onsets[0][2:] for entry in onsets)):
+        raise ValueError(f'pan cancellation changed the peer voice: {onsets}')
+    if case.endswith('-zero'):
+        if fourth != third or any(level != third for level in changes):
+            raise ValueError(f'zero-length E2 failed to hold the pan: {onsets}')
+    elif fourth != first[::-1] or not any(level != third for level in changes):
+        raise ValueError(f'pan control did not reach the opposite channel: {onsets}')
+    return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes)}
+
+
 def verify_pitch_slide(events, trace, *, case):
     if case == 'invalid':
         return verify_invalid(events)
@@ -1519,6 +1553,7 @@ def main():
     selection.add_argument('--repeat', action='store_true', help='check counted branches and persistent loops')
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
+    selection.add_argument('--pan-cancel', action='store_true', help='check cancellation of live solo and paired pan fades')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
     selection.add_argument('--poly-echo', action='store_true', help='check echo fades across concurrent notes')
@@ -1639,6 +1674,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_GAIN_ORDER_CASES]
     elif args.solo_gain:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SOLO_GAIN_CASES]
+    elif args.pan_cancel:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PAN_CANCEL_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1767,6 +1804,8 @@ def main():
                 elif args.mix_slides:
                     report[name].update(verify_mix_slide(
                         events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
+                elif args.pan_cancel:
+                    report[name].update(verify_pan_cancel(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pitch_slide:
                     case = rom.stem.removeprefix('uploaded-music-')
                     if case in PAIRED_SLIDE_CASES:

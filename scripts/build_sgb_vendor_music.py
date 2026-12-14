@@ -447,10 +447,11 @@ def build_payload(*, selection_wait=False, portable=False):
         tremolo_control, tremolo_live = tremolo.split('.org $1A90\n', 1)
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
+        pan_queue, pan_cancel = (effects / 'vendor_queue_pan.asm').read_text().split('\n.org $16EC', 1)
         source = source.replace('.org $1700\n',
                                 '\n'.join((poly_tempo, phrase_repeat, '.org $1550\n' + handoff,
                                            tremolo_control, '.org $1600\n' + envelope_offset,
-                                           pan_phase, inheritance, '.org $1700\n')))
+                                           pan_phase, inheritance, '.org $16EC' + pan_cancel, '.org $1700\n')))
         source += '\n.org $1A90\n' + tremolo_live
         source += '''
 vendor_solo_modulation_tick:
@@ -479,7 +480,7 @@ local_pitch_slide_tick_done:
         source += '\n' + tie + gate_length
         source += '\n.org $229B\n' + tempo_key
         source += '\n' + gain_queue
-        source += '\n' + (effects / 'vendor_queue_pan.asm').read_text()
+        source += '\n' + pan_queue
         source += '\n.org $235C\n' + echo_handoff
         source += '\n' + (effects / 'vendor_read_word.asm').read_text()
         source += '\n.org $23C5\n' + tempo_queue

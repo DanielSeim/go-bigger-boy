@@ -84,16 +84,16 @@ vendor_apply_poly_pan:
     and a, $5C
     mov $5C, a
     mov a, $BE
-    cmp a, #$01
+    bmi vendor_keep_live_pan  ; Kind $80 cancels and keeps the live pan.
+    lsr a
     bne vendor_start_poly_pan
-    ret                       ; A due E1 already set the parser's pan.
+    ret                       ; Kind 1 has already set the parser's pan.
 vendor_keep_live_pan:
     mov a, $2707+x
     mov $33, a
     ret
 vendor_start_poly_pan:
-    cmp a, #$03               ; E1 preceded E2 at this event.
-    beq vendor_poly_pan_base
+    bcs vendor_poly_pan_base  ; Kind 3: E1 preceded E2 at this event.
     call vendor_keep_live_pan
 vendor_poly_pan_base:
     mov a, $0481+x

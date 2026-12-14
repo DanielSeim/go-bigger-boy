@@ -2992,11 +2992,57 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 The firmware-only exports in `solo-volume-v1-archives/` reproduce all
 seven images from the respective full suites. Two independent builds per
 region produce identical exports, including after extraction.
+All 18 focused audio checks per region pass in all-open bsnes v115.
+That includes the solo cases, paired pan and volume controls, on both boards.
 
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `2626bd057e5121683b838fc94bcfb6b3b390ab3ab1daa3a41767d53b1691a4d6` |
 | `sgb-firmware-pal.tar.gz` | `2e6b89c00a492215c605e48f81965796dbc93803b84f845d402d0db2ce7ab8b9` |
+
+#### Cancel a running pan fade
+
+A zero-duration `E2` stops the affected voice's running pan and holds the
+current balance. With concurrent tracks, the cancellation is queued for
+the event that owns the command. The preceding image ignored zero duration
+and let the pan continue to the old target. The duration-zero control with
+no active slide still holds its initial position.
+
+Four authored scores use the same pan slide followed by a timed note with
+and without cancellation, with either one or two tracks. On both original
+programs the uncancelled third and fourth notes use left/right gains of
+`8/18` and `22/0`. The cancellation case uses `6/19` at both onsets. The
+portable running control uses `21/32` and `54/0`. Its cancellation case
+uses `21/32` at both onsets and leaves the peer unchanged. The GBB contract
+improves from 4/8 to 8/8 on identical cartridge bytes. Exact pan position
+and movement quantum at the boundary still differ.
+
+Separate `E1` probes show that the original programs preserve a live pan
+fade after a position assignment. When an `E1` and a new `E2` both precede
+the same note, the starting position can change without cancelling the
+new fade. A position assignment close to the endpoint can also overshoot.
+The portable pan positions currently index a bounded table, so the
+assignment and overshoot behavior needs an independently qualified
+interpolation path. This checkpoint implements the separately measured
+duration-zero operation.
+
+```sh
+suite=build-sgb-portable/pan-cancel-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pan-cancel
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-pan" --uploaded-music pan-cancel-paired-zero
+```
+
+The independently reproduced firmware-only archives are in
+`pan-cancel-v1-archives/`. Two builds per region agree byte for byte and
+match the seven emulator images in each full suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `1a719d2786c26d95661c6b9a7c30b42e1d11190a672539f9a015090d4da78896` |
+| `sgb-firmware-pal.tar.gz` | `dd63a8aaa43582ab5c58b0e75c75306b89c38c92f36c1d7a4d2e46a3bfd85ba4` |
 
 #### Vibrato
 
@@ -5567,7 +5613,21 @@ same time-based input. These runs establish basic operation and border
 agreement. Waveform and frame-timing comparisons require checkpoints
 aligned to each title's events.
 
-A later local smoke sample used `patterned-borders-v1` with Street Fighter II,
+A smoke sample with the `solo-gain-qualified` development images and
+stock bsnes v115 covers Kirby's Dream Land 2, Donkey Kong v1.1,
+Street Fighter II and Harvest Moon GB on both boards. The input sequence
+settles for 850 fields, holds Start for four, releases for 80, holds A for
+four, advances 130, holds Right for 20 and releases for 45. All eight
+replacement runs present a changing viewport and audible output after
+the final release. Final PCM peaks range from 8,287 to 16,531. The report
+also records runs with the original programs. These field-based samples
+capture different animation phases, and only one of the 56 corresponding
+border-region hashes agrees. They establish startup and audibility for
+those cartridges. Border, input-event and waveform equivalence need
+separate checkpoints. The report retains hashes and scalar observations
+in `build-sgb-portable/solo-gain-qualified-title-smoke.json`.
+
+A local smoke sample used `patterned-borders-v1` with Street Fighter II,
 Harvest Moon GB, Game & Watch Gallery, Pokémon Blue and Super Mario Land on
 both boards. The first four titles show changing multicolor game pictures
 and audible PCM through the Start and A sequence. The fixed host-frame

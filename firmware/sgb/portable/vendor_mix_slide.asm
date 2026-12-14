@@ -30,7 +30,7 @@ vendor_begin_mix_slide:
 vendor_mix_target_ready:
     mov $BD, a
     mov a, $49
-    beq local_mix_zero_duration
+    beq local_mix_cancel
     .byte $d5,$21,$26
     .byte $d5,$25,$26
     mov a, $BD
@@ -57,9 +57,6 @@ vendor_mix_delta:
     mov a, #$00
     .byte $d5,$24,$26         ; Reset the fractional remainder for a new ramp.
     bra vendor_mix_slide_done
-local_mix_zero_duration:
-    cmp x, #$00               ; E2 leaves pan alone, E6 and EE cancel.
-    beq vendor_mix_slide_done
 local_mix_cancel:
     call vendor_cancel_mix_slide
 vendor_mix_slide_done:

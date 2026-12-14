@@ -80,6 +80,8 @@ SONG_GAIN_ORDER_CASES = tuple(f'song-{case}' for case in (
 VOICE_GAIN_ORDER_CASES = ('voice-set-fade', 'voice-fade-set')
 SOLO_GAIN_CASES = tuple(f'solo-{control}-{action}' for control in ('song', 'voice')
                         for action in ('running', 'set', 'zero'))
+PAN_CANCEL_CASES = tuple(f'pan-cancel-{tracks}-{action}' for tracks in ('solo', 'paired')
+                         for action in ('running', 'zero'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -435,6 +437,20 @@ def build(case='complete', fault=None):
                             16, 127, pitch + 1, 0xF3, 16, 127, pitch + 2, 0))
             start = 0x60 + 48 * voice
             owned[start:start + 48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in PAN_CANCEL_CASES:
+        owned = bytearray(bank(echo=False))
+        if '-paired-' in case:
+            struct.pack_into('<H', owned, 0x26, 0x2B90)
+            peer = bytes((0xE0, 2, 0xE1, 10, 0xED, 127,
+                          16, 127, 0xA0, 8, 127, 0xA1, 24, 127, 0xA2, 16, 127, 0xA3, 0))
+            owned[0x90:0xC0] = peer.ljust(48, b'\0')
+        cancel = (0xE2, 0, 0) if case.endswith('-zero') else ()
+        track = bytes((0xE0, 2, 0xE1, 0, 0xED, 127, 0xE5, 224, 0xE7, 96,
+                       16, 127, 0x98, 0xE2, 24, 20, 8, 127, 0x99,
+                       *cancel, 24, 127, 0x9A, 16, 127, 0x9B, 0))
+        owned[0x60:0x90] = track.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in SOLO_GAIN_CASES:
