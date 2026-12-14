@@ -474,6 +474,20 @@ Its manifest SHA-256 is
 `5dcb77c79bf069503db15364c4567330012706c460d3cfe6499b779aa0947055`.
 This checkpoint precedes the later voice, title and leading-tie changes.
 
+Eight disjoint `pan-order-fast-v2` shards cover 334 cases per region on
+the same all-open core. PAL passes all 334. NTSC passes 333 in the shards,
+and its SGB1 drawing recovery timeout passes the unchanged case in a
+dedicated rerun. The reports are under
+`build-sgb-portable/pan-order-fast-v2-qualification-{ntsc,pal}-[1-8]/`
+and `build-sgb-portable/pan-order-fast-v2-ntsc-sgb1-paint-recovery.json`.
+These counts apply to the eight completed shards. The remaining shards
+of either inventory have separate qualification status.
+
+The PAL SGB1 effect sweep on the later `paint-sixteen-v1` images also
+reaches the batch runner's time limit and passes when run on its own
+with the same inputs. Its report is
+`build-sgb-portable/paint-sixteen-v1-bsnes/pal-sgb1-all-effects.json`.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
@@ -689,6 +703,26 @@ are in `build-sgb-portable/viewport-oldest-first-v1/`.
 | NTSC | 650 | 139 → 138 | 146 → 145 |
 | PAL | 250 | 161 → 160 | 159 → 163 |
 | PAL | 650 | 161 → 158 | 157 → 161 |
+
+A separate trial reserved a DMA channel for recovery after a viewport
+upload. It skipped the screen-transfer setup, selected the destination
+from the viewport row table, and preserved both write-head checks.
+The eight bsnes runs gain one to six complete updates. Mesen also
+improves on three profiles and loses six updates on NTSC SGB2.
+All successful runs contain 180 coherent samples. The PAL SGB2 Mesen
+control reaches the emulator's 120-second limit in the shared run.
+Its exact-input rerun completes with 130 updates. The trial remains
+outside the firmware. The patch and reports are in
+`build-sgb-portable/viewport-retained-channel-v1/`.
+
+| Engine | Region | Settle fields | SGB1 before → trial | SGB2 before → trial |
+| --- | --- | ---: | ---: | ---: |
+| bsnes v115 | NTSC | 250 | 142 → 145 | 154 → 155 |
+| bsnes v115 | NTSC | 650 | 139 → 142 | 146 → 151 |
+| bsnes v115 | PAL | 250 | 161 → 163 | 159 → 162 |
+| bsnes v115 | PAL | 650 | 161 → 167 | 157 → 160 |
+| Mesen 2.1.1 | NTSC | 279 | 110 → 129 | 144 → 138 |
+| Mesen 2.1.1 | PAL | 279 | 152 → 162 | 130 → 139 |
 
 ```sh
 for region in ntsc pal; do
