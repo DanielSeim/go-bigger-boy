@@ -69,8 +69,7 @@ local_start_poly_gain:
 
 .org $0350
 vendor_tick_song_fade:
-    mov a, $A3
-    beq local_song_fade_done
+    ; The caller checks the countdown before entering.
     dec $A3
     beq local_song_fade_target
     ; Interpolate between endpoints as weighted integers. The weights
@@ -96,15 +95,15 @@ local_song_fade_target:
     mov a, $4E00
 local_song_fade_update:
     cmp a, $35
-    beq local_song_fade_done
+    beq local_song_fade_unchanged
     mov $35, a
     jmp vendor_republish_sounding_gain
-local_song_fade_done:
-    ret
+local_song_fade_unchanged:
+    jmp vendor_publish_changed_voice_fades
 
 .org $06A0
 vendor_republish_sounding_gain:
-    call vendor_rewind_voices
+    call vendor_rewind_after_gain
 local_sounding_gain_voice:
     mov a, $A8
     or a, $9F
@@ -112,6 +111,13 @@ local_sounding_gain_voice:
     and a, $8F
     and a, $9E
     beq local_gain_next_voice
+    call vendor_publish_sounding_gain
+local_gain_next_voice:
+    call vendor_next_pattern_voice
+    bcs local_sounding_gain_voice
+    ret
+
+vendor_publish_sounding_gain:
     mov a, $2707+x
     mov $33, a
     mov a, $2706+x
@@ -122,8 +128,4 @@ local_sounding_gain_voice:
     mov $36, a
     mov a, $270C+x
     mov $B7, a
-    call vendor_publish_volume
-local_gain_next_voice:
-    call vendor_next_pattern_voice
-    bcs local_sounding_gain_voice
-    ret
+    jmp vendor_publish_volume

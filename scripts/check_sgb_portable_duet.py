@@ -14,7 +14,8 @@ from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
-    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, PAIRED_ENVELOPE_CASES,
+    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
+    VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -544,6 +545,66 @@ def verify_poly_gain(events, trace, *, case):
             raise ValueError(f'wrong shared gain fade: {snapshots}, {fade_writes}')
         result['gain_fade'] = left_writes
     return result
+
+
+def verify_voice_fades(events, trace, case):
+    pitches = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
+    if [(mask, voices) for _, mask, voices in events] != [
+            (12, {2: left, 3: right}) for left, right in pitches]:
+        raise ValueError(f'wrong paired voice-fade notes in {case}: {events}')
+    onsets = [time for time, _, _ in events]
+    if any(not low <= after - before <= high for (low, high), before, after in zip(
+            ((88000, 95000), (42000, 45000), (127000, 135000)), onsets, onsets[1:])):
+        raise ValueError(f'voice fade changed note timing in {case}: {onsets}')
+    registers = {0x20: 0, 0x21: 0, 0x30: 0, 0x31: 0}
+    changes = {0x21: [], 0x30: []}
+    snapshots = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[field]) for field in ('spc_cycle', 'address', 'value'))
+            if address in registers:
+                if address in changes and time > onsets[0] and value != registers[address]:
+                    changes[address].append((time - onsets[0], value))
+                registers[address] = value
+            elif address == 0x4C and value:
+                snapshots.append((registers[0x21], registers[0x30]))
+                if registers[0x20] or registers[0x31]:
+                    raise ValueError('voice fade routed a voice to the wrong stereo channel')
+    if len(snapshots) != len(onsets):
+        raise ValueError(f'missing gains at paired key-ons: {snapshots}')
+    left, right = zip(*snapshots)
+    if left[0] <= right[0] or right[0] == 0:
+        raise ValueError(f'missing opposed initial levels: {snapshots}')
+    if case.endswith('-steady'):
+        if any(changes.values()):
+            raise ValueError(f'unchanged control has moving gains: {changes}')
+    else:
+        if any(not writes or writes[0][0] < onsets[1] - onsets[0] - 2000
+               for writes in changes.values()):
+            raise ValueError(f'missing ramp or lookahead changed the first note: {changes}')
+        left_ramp, right_ramp = changes.values()
+        if not (left[0] > left[2] and right[0] < right[2]):
+            raise ValueError(f'wrong independent gain directions: {snapshots}')
+        if case.endswith('-song-fade'):
+            if not (left[3] * 4 < left[0] and right[3] < right[0]):
+                raise ValueError(f'wrong combined voice and song attenuation: {snapshots}')
+            if max(value for _, value in right_ramp) <= right[0]:
+                raise ValueError('the rising voice fade was lost under the song fade')
+        elif case.endswith('-zero-during'):
+            if left[3] != left[2] or left_ramp[-1][0] >= onsets[2] - onsets[0]:
+                raise ValueError(f'zero-length fade did not hold the current level: {snapshots}')
+        elif case.endswith('-set-before'):
+            if not (left[3] < left[2] < left[1] and left[1] * 3 < left[0] * 2
+                    and 198000 <= left_ramp[-1][0] <= 231000):
+                raise ValueError(f'fade ignored the preceding assignment: {snapshots}')
+        elif not (left[3] * 2 < left[2] and 198000 <= left_ramp[-1][0] <= 231000):
+            raise ValueError(f'voice fade did not reach its target: {left_ramp}')
+        if not case.endswith('-song-fade'):
+            if not (right[3] == left[0] and 198000 <= right_ramp[-1][0] <= 231000):
+                raise ValueError(f'peer voice did not finish its independent ramp: {right_ramp}')
+    return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
 
 
 def verify_long_form(events):
@@ -1385,6 +1446,7 @@ def main():
     selection.add_argument('--tempo-order', action='store_true', help='check consecutive tempo commands')
     selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
     selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
+    selection.add_argument('--voice-fades', action='store_true', help='check independent voice-volume fades')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
@@ -1504,6 +1566,8 @@ def main():
     elif args.poly_gain:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('volume-paired', 'volume-paired-fade', 'volume-paired-steady')]
+    elif args.voice_fades:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_FADE_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1609,6 +1673,8 @@ def main():
                     report[name].update(verify_tempo_order(events, rom.stem.removeprefix('uploaded-music-')))
                 elif args.poly_gain:
                     report[name].update(verify_poly_gain(events, output, case=rom.stem.removeprefix('uploaded-music-')))
+                elif args.voice_fades:
+                    report[name].update(verify_voice_fades(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))
@@ -1689,6 +1755,14 @@ def main():
             except ValueError as error:
                 failures.append(f'{name}: {error}')
     result = {'runs': report, 'failures': failures}
+    if args.voice_fades:
+        for model in ('sgb1', 'sgb2'):
+            changed = report.get(f'{model}-voice-fade-set-during', {}).get('gain_registers_at_key_on')
+            control = report.get(f'{model}-voice-fade-independent', {}).get('gain_registers_at_key_on')
+            if changed and control and not (
+                    changed[:2] == control[:2] and changed[2][0] < control[2][0]
+                    and changed[2][1] == control[2][1] and changed[3] == control[3]):
+                failures.append(f'{model}-voice-fade-set-during: ED did not change only the in-flight gain')
     (args.output / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     for failure in failures:
         print(failure)

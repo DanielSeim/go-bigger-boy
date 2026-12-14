@@ -91,7 +91,7 @@ local_score_complete:
 
 .org $1A28
 vendor_commit_boundary_tail:
-    call vendor_remember_voice_settings
+    call vendor_commit_boundary_voice_gain
     mov a, $9E
     or a, $A9
     mov $A9, a

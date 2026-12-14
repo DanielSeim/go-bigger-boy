@@ -156,6 +156,11 @@ images. All seven member checksums validate after each archive is extracted.
 | `sgb-firmware-ntsc.tar.gz` | `e2d4e32d8dc2b432c2873080e04d52e6f8282d184516f6e150816f5da4233347` |
 | `sgb-firmware-pal.tar.gz` | `588ee4cd00ff8e8b47e7814de86627151800991dc9ea6b30907a9262cf816ec3` |
 
+The latest local firmware exports add
+[ordered tempo commands](#consecutive-tempo-commands) and
+[independent voice volume fades](#independent-voice-volume-fades).
+They are available in `build-sgb-portable/voice-fade-qualified-archives/`.
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -2453,8 +2458,8 @@ programs reached their final observable gains at roughly 101,100 cycles
 for panning, 86,800 for song volume and 90,800 for voice volume. A zero
 pan duration leaves the previous pan in place. The ramps keep note
 onsets independent of gain updates. The authored gain magnitudes and
-intermediate ramp samples still differ. The exact ramp clock law and
-concurrent voice-volume and song-volume fades remain open.
+intermediate ramp samples still differ. The exact solo ramp clock law
+remains open. The later multitrack implementation uses the score clock.
 [N-SPC mixer commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
 
 In a score with multiple tracks, each voice can start its own `E2` pan
@@ -2716,6 +2721,92 @@ Two independent builds have identical SHA-256 inventories.
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-gain-fade-v5 \
   build-sgb-portable/poly-gain-observations --poly-gain
+```
+
+#### Independent voice volume fades
+
+The multitrack player accepts `EE` and advances each voice's volume ramp
+on the shared score clock. A lookahead records the command for its due
+event. A zero-duration `EE` holds the current level and stops that
+voice's ramp. An `ED` sets the current level and leaves the running
+ramp's slope, target and deadline in place. A simultaneous song fade
+publishes the combined gains. Open gates use the current levels, and
+effect-owned DSP voices are excluded from these writes.
+
+The fixture starts two voices on opposite sides. Voice 2 fades down
+while voice 3 fades up, and the next event arrives midway through the
+fade. Both original board programs preserve the independent ramps.
+An `ED` before the first `EE` changes the starting level. An `ED`
+during the ramp changes the current level and the ramp still reaches
+its original target. The zero-duration control holds only voice 2.
+The entries below are the DSP volume registers for voice 2's active
+side and voice 3's active side at their four shared key-ons.
+
+| Case | Both original programs | Both portable programs |
+| --- | --- | --- |
+| Independent | 22/2, 21/2, 11/7, 0/22 | 54/18, 54/18, 40/30, 13/54 |
+| With song fade | 22/2, 19/2, 5/3, 0/1 | 54/18, 54/18, 30/22, 3/14 |
+| Set volume during fade | 22/2, 21/2, 9/7, 0/22 | 54/18, 54/18, 38/30, 13/54 |
+| Zero duration during fade | 22/2, 21/2, 12/7, 12/22 | 54/18, 54/18, 40/30, 40/54 |
+| Set volume before first fade | 22/2, 4/2, 3/7, 0/22 | 54/18, 27/18, 22/30, 13/54 |
+| Steady control | 22/2 at all four | 54/18 at all four |
+
+Both original and replacement traces use the same six cartridge hashes.
+The preceding firmware passes only the two steady controls in GBB.
+The new firmware passes all 12 and preserves the 92,000-cycle
+eight-voice transition bound at 91,886 and 91,950 cycles. Exact gain
+quantization, the order of multiple volume commands before one event
+and combined trajectories with pan and tremolo still need distinct
+witnesses. [N-SPC mixer commands](https://sneslab.net/wiki/N-SPC_Engine#Voice_Command_Format).
+
+The driver extension ends below `$5880`. Pitch envelope records move
+to `$4B90–4C0E`, between the uploaded sample directory and instrument
+catalog. The low-byte phrase history moves to `$5B80–5BC0`, separate
+from the loop bookkeeping at `$5BFE–5BFF`. The two IPL uploads still
+preserve the caller's score, sample and catalog address ranges.
+
+```sh
+suite=build-sgb-portable/voice-fade-qualified-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --voice-fades
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-fade" --uploaded-music voice-fade-song-fade
+```
+
+The firmware-only archives in `voice-fade-qualified-archives/` contain
+the qualified images and their manifests. Two builds per region agree
+with each other and with the full-suite images. All seven image hashes
+in each archive validate after extraction.
+
+The open-boot bsnes build passes 28 focused PCM checks per region.
+That selection includes all six new scores on both models and eight
+neighboring tempo, gain, modulation, phrase and upload fixtures per
+model. Six native GBB host, 65C816, SPC700, DSP and IPL contracts pass.
+The final NTSC build passes 190 focused GBB score traces, including
+30 repeat/branch cases and 42 streamed-asset cases.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `32fdad14209e9e767e5d2fcf17b00cf63a2b813363b8697c55c16aaf7508945c` |
+| `sgb-firmware-pal.tar.gz` | `14c963b44fb98b003603b36926c727828682b7606d2a2c40699bf935b65f734a` |
+
+To capture the reference for the combined fade, use a caller-supplied
+program, matching Game Boy boot image and SPC IPL. Select KON DSP
+writes to `$4C` with value `$0C` and take the latest writes to
+`$21` and `$30` at each onset. The SGB1 capture uses
+`--sync-gb-sgb1`, its own program and boot images, and
+`--apu-clock-hz 1025280` for the established transport qualification.
+
+```sh
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+printf 'GBB SGB input v1\n0 none\n' >"$scratch/input.script"
+build/gameboy_snes_65c816_apu_trace /path/to/sgb2.program.rom /path/to/spc700.rom \
+  --sync-gb-sgb2 "$suite/uploaded-music-voice-fade-song-fade.gb" /path/to/sgb2.boot.rom \
+  --fractional-apu-sync --native-gb-input --input-script "$scratch/input.script" \
+  --ppu-dma-timing --host-bus-timing --instruction-limit 8000000 \
+  --sound-event-trace-output "$scratch/dsp.csv"
 ```
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
@@ -5155,7 +5246,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | General song controls across all voices, complete uploaded instruments and commercial soundtrack coverage. The resident music slots use replacement compositions. The known next-pattern delay is documented above. |
+| Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, and next-pattern timing. The resident music slots use replacement compositions. |
 | Menu | Direct retail-password entry, per-pixel freehand drawing, more distinct mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |

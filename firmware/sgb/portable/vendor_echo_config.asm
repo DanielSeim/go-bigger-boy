@@ -261,7 +261,7 @@ vendor_reset_echo_runtime:
 
 vendor_reset_echo_queue:
     mov a, #$00
-    .byte $c5,$81,$4f,$c5,$00,$57
+    .byte $c5,$81,$4f,$c5,$87,$4f
     jmp vendor_reset_percussion_pending
 
 vendor_echo_clock:

@@ -138,11 +138,11 @@ def build_payload(*, selection_wait=False, portable=False):
         gain_queues, gain_live = gain.split('.org $0350\n', 1)
         gain_step, gain_sustain = gain_live.split('.org $06A0\n', 1)
         gain_queue, gain_fade = gain_queues.split('.org $2632\n', 1)
-        echo_queue, echo_off = (effects / 'vendor_poly_echo.asm').read_text().split('.org $06D1\n', 1)
+        echo_queue, echo_off = (effects / 'vendor_poly_echo.asm').read_text().split('.org $06D4\n', 1)
         source = replace(source, '.org $0400\n', '\n.org $0350\n' + gain_step + '\n'
                          + echo_queue + '\n.org $0400\n')
         source = replace(source, '.org $0700\n', '\n.org $06A0\n' + gain_sustain
-                         + '\n.org $06D1\n' + echo_off + '\n.org $0700\n')
+                         + '\n.org $06D4\n' + echo_off + '\n.org $0700\n')
         percussion_parse, percussion_live = (effects / 'vendor_percussion.asm').read_text().split('vendor_queue_percussion_base:\n', 1)
         source = replace(source, '.org $0600\n', percussion_parse + '\n.org $0600\n')
         envelope = (effects / 'vendor_pitch_envelope.asm').read_text()
@@ -289,7 +289,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_volume:\n    mov a, $96\n    bne vendor_queue_song_gain\n'
                          '    .byte $cd,$06\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
         source = replace(source, 'vendor_track_volume:\n    mov a, $49\n',
-                         'vendor_track_volume:\n    .byte $cd,$0c\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
+                         'vendor_track_volume:\n    mov a, $96\n    bne vendor_set_pending_voice_gain\n'
+                         '    .byte $cd,$0c\n    call vendor_cancel_mix_slide\n'
+                         'vendor_store_track_gain:\n    mov a, $49\n')
         source = replace(source, 'vendor_tempo:\n    mov a, $49\n    beq vendor_bad\n'
                          '    mov $32, a\n    jmp vendor_track\n',
                          'vendor_tempo:\n    jmp vendor_queue_tempo\n')
@@ -500,19 +502,23 @@ local_pitch_slide_tick_done:
         echo_address = 0x5000
         poly_envelope = (effects / 'vendor_poly_envelope.asm').read_text()
         envelope_fields = tuple(range(0x13, 0x1e))
-        store_envelope = ''.join(f'    mov a, ${dp:02x}\n    .byte $d5,${0x10 + index:02x},$57\n'
+        store_envelope = ''.join(f'    mov a, ${dp:02x}\n    .byte $d5,${0x90 + index:02x},$4b\n'
                                  for index, dp in enumerate(envelope_fields))
-        load_envelope = ''.join(f'    mov a, ${0x5710 + index:04x}+x\n    mov ${dp:02x}, a\n'
+        load_envelope = ''.join(f'    mov a, ${0x4b90 + index:04x}+x\n    mov ${dp:02x}, a\n'
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5700  # Per-voice envelope state begins on the next page.
+        extension_end = 0x5880  # Phrase history starts here.
+        voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
+        voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
+        source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
                                           + (effects / 'vendor_amplifier.asm').read_text()
                                           + '\nvendor_locate_sample:\n' + asset_lookup
-                                          + '\nvendor_check_counted_target:\n' + counted_target),
+                                          + '\nvendor_check_counted_target:\n' + counted_target
+                                          + '\n' + voice_gain),
                             'spc', 0x0200)
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')

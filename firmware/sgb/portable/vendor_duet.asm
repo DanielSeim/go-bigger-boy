@@ -81,7 +81,7 @@ poly_clock_tempo:
     mov $41, a
     bcc poly_clock_modulate
     mov a, $5B
-    .byte $05,$00,$57         ; OR A,!$5700
+    .byte $05,$87,$4f         ; OR A,!$4F87
     beq poly_clock_advance
     mov $5A, #$01
     call vendor_poly_pitch_now
@@ -95,6 +95,10 @@ poly_steady_tempo:
     beq poly_steady_echo
     call vendor_echo_slide_tick
 poly_steady_echo:
+    mov a, $4F86
+    beq local_no_voice_fades
+    call vendor_tick_voice_fades
+local_no_voice_fades:
     mov a, $A3
     beq poly_steady_gain
     call vendor_tick_song_fade
@@ -110,7 +114,7 @@ poly_steady_gain:
     bra poly_clock_wait
 poly_clock_modulate:
     mov a, $5B
-    .byte $05,$00,$57
+    .byte $05,$87,$4f
     beq poly_clock_pulse
     mov $5A, #$00
     call vendor_poly_pitch_now
@@ -177,6 +181,11 @@ vendor_prepare_due_voice:
 vendor_prepare_due_settings:
     call vendor_prepare_due_percussion
     mov x, $9A
+    mov a, $AF                ; Voices whose live gain may differ from lookahead.
+    and a, $9E
+    beq local_voice_gain_idle
+    call vendor_apply_voice_gain
+local_voice_gain_idle:
     call vendor_remember_voice_settings
     call vendor_commit_global_transpose
     mov a, $9E
@@ -234,7 +243,7 @@ vendor_prefetch_due_voice:
     mov $5D, #$00
     mov $98, #$00             ; Global pitch change for this pending event
     .byte $fa,$95,$A7         ; Save the current global pitch during lookahead
-    call vendor_track
+    call vendor_clear_pending_voice_gain
     call vendor_store_voice
     ; The successor is ready before the previous gate can expire.
     mov a, $42

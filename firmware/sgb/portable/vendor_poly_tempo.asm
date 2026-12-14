@@ -79,7 +79,7 @@ vendor_clear_pattern_modulation:
     mov $5B, #$00             ; Voices with a sounding vibrato envelope.
     mov $A1, #$00             ; Voices with a pending tempo change.
     mov $A2, #$00             ; Voices with a pending song gain change.
-    jmp vendor_clear_echo_queue
+    jmp vendor_clear_mixer_queue
 vendor_apply_due_tempos:
     call vendor_rewind_voices
 local_due_tempo_voice:

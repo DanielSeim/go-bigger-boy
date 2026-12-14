@@ -73,6 +73,8 @@ LIVE_TEMPO_CASES = tuple(
 TEMPO_ORDER_CASES = ('tempo-order-set-fade', 'tempo-order-fade-set',
                      'tempo-order-sets-around-fade', 'tempo-order-cancel-set',
                      'tempo-order-set-cancel', 'tempo-order-peer')
+VOICE_FADE_CASES = tuple(f'voice-fade-{case}' for case in (
+    'independent', 'song-fade', 'set-during', 'zero-during', 'set-before', 'steady'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -428,6 +430,28 @@ def build(case='complete', fault=None):
                             16, 127, pitch + 1, 0xF3, 16, 127, pitch + 2, 0))
             start = 0x60 + 48 * voice
             owned[start:start + 48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in VOICE_FADE_CASES:
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        action = case.removeprefix('voice-fade-')
+        for voice in range(2):
+            change = () if action == 'steady' else (0xEE, 24, 127 if voice else 32)
+            settings = (0xE0, 2, 0xE1, 20 * voice, 0xED, 45 if voice else 127)
+            later = ()
+            if not voice:
+                settings += (0xE5, 224, 0xE7, 96)
+                if action == 'song-fade':
+                    change += (0xE6, 24, 64)
+                elif action == 'set-before':
+                    change = (0xED, 64, *change)
+                later = {'set-during': (0xED, 90), 'zero-during': (0xEE, 0, 50)}.get(action, ())
+            pitch = 0x98 + 8 * voice
+            track = bytes((*settings, 16, 127, pitch, *change, 8, 127, pitch + 1,
+                           *later, 24, 127, pitch + 2, 16, 127, pitch + 3, 0))
+            start = 0x60 + 48 * voice
+            owned[start:start + 48] = track.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in TEMPO_ORDER_CASES:

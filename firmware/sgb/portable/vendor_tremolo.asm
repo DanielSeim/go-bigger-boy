@@ -20,7 +20,7 @@ vendor_tremolo_off:
 vendor_reset_tremolo:
     mov a, #$00
     .byte $c5,$fc,$05,$c5,$fd,$05
-    jmp vendor_reset_poly_tremolo
+    jmp vendor_reset_poly_mixer
 vendor_begin_tremolo_note:
     mov a, $05FC
     beq local_tremolo_delay_done

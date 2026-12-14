@@ -63,7 +63,7 @@ local_next_echo_voice:
 local_key_without_echo:
     jmp vendor_duet_key_pending
 
-.org $06D1
+.org $06D4
 vendor_clear_echo_queue:
     mov $AC, #$00             ; Voices with a pending echo change.
     mov $B1, #$00             ; Voices with a pending echo send.

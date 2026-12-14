@@ -14,10 +14,12 @@ vendor_solo_song_volume_slide:
     .byte $cd,$06
     jmp vendor_begin_mix_slide
 vendor_voice_volume_slide:
+    mov a, $96
+    beq local_solo_voice_fade
+    jmp vendor_queue_voice_fade
+local_solo_voice_fade:
     .byte $cd,$0C
 vendor_begin_mix_slide:
-    mov a, $96
-    bne vendor_bad
     .byte $d8,$BE             ; MOV $BE,X
     call vendor_read
     mov x, $BE

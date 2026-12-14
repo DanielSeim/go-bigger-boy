@@ -80,7 +80,7 @@ vendor_record_phrase:
     mov a, $22                ; Address just past the pattern's pointer.
     .byte $80                 ; SETC
     .byte $A8,$02             ; SBC A,#$02
-    .byte $D5,$00,$58         ; MOV !$5800+X,A
+    .byte $D5,$80,$5B         ; MOV !$5B80+X,A
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
     .byte $D5,$80,$58         ; MOV !$5880+X,A
@@ -164,7 +164,7 @@ vendor_find_loop_target:
     mov a, $5880+x
     cmp a, $44
     bne vendor_previous_loop_entry
-    mov a, $5800+x
+    mov a, $5B80+x
     cmp a, $43
     bne vendor_previous_loop_entry
     .byte $80                 ; SETC
