@@ -575,6 +575,53 @@ show 179 and 178 after 650 settling frames. All four runs keep the 18
 counter rows internally consistent. The older two-row witness and its
 unchanged ROM bytes remain available for historical runs.
 
+#### Coherent frames and missed updates
+
+The `pan-assign-v2` images keep all 18 rows coherent through 180
+consecutive fields on both boards in each emulator and region below.
+The eight-bit counter can still hold or skip a guest frame. In PAL the
+guest can produce more than one frame between SNES fields.
+
+| Engine | Region | SGB1 distinct updates / 179 | SGB2 distinct updates / 179 |
+| --- | --- | ---: | ---: |
+| All-open bsnes v115 | NTSC | 142 | 154 |
+| All-open bsnes v115 | PAL | 162 | 163 |
+| Mesen 2.1.1 with the open IPL | NTSC | 132 | 135 |
+| Mesen 2.1.1 with the open IPL | PAL | 159 | 160 |
+
+bsnes samples after 250 fields. Mesen samples from SNES field 280 through
+459. The witness SHA-256 is
+`098156a86a8f8793b2ad7c29b5eb8f41376c8c89a8044da5441445c0249d3254`.
+A 12-field Mesen NTSC SGB1 bus trace at fields 250–261 reproduces a missed
+update. At master clock 90,365,124 the host requests a full 5,760-byte VRAM
+upload with row 8 next. After the upload, the ICD write head is on row 11
+in bank 3. Row 8 is still in bank 0 at the request at 90,414,488, then the
+write head advances to row 12 in bank 0, and the post-copy read at
+90,417,176 rejects the reclaimed data. The receiver abandons that partial
+frame and starts again on row 0. [ICD2 row ring](https://gbdev.gg8.se/wiki/articles/ICD2).
+
+A trial removed late-active-display row deferral and yielded 145/150
+distinct NTSC updates and 160/151 PAL updates in bsnes, in SGB1/SGB2 order.
+A separate trial tried one ICD capture at VBlank before the prepared
+viewport DMA. It yielded 125/141 in NTSC and 152/141 in PAL in bsnes and
+117/130 in NTSC and 147/133 in PAL in Mesen. All rows remained coherent.
+Both trials were reverted. The bounded result reports and trace are
+under `build-sgb-portable/`, in `pan-assign-v2-cadence-*`,
+`viewport-no-deferral-v1-*`, and `viewport-edge-row-v1-*`. High sustained
+throughput near the ring-reclaim boundary remains open.
+
+```sh
+for region in ntsc pal; do
+  for model in sgb1 sgb2; do
+    suite=build-sgb-portable/pan-assign-v2-$region
+    python3 scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-bsnes-cadence" --all-rows --settle-frames 250
+    python3 scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+      "$suite" "$model" "$suite-$model-mesen-cadence" --all-rows --open-ipl
+  done
+done
+```
+
 | Firmware | SGB1 updates / 179 intervals | SGB2 updates / 179 intervals |
 | --- | ---: | ---: |
 | Original, private black-box reference after 650 settling frames | 179 | 178 |
