@@ -224,29 +224,16 @@ bool SerialCable::Endpoint::peer_ready() const noexcept {
 
 void SerialCable::Endpoint::prepare_bit(const bool /*outgoing*/) noexcept {}
 
-bool SerialCable::Endpoint::request_internal_clock(SerialPort& port) noexcept {
-    if (cable_ == nullptr) return true;
-    if (cable_->internal_owner_ != nullptr &&
-        cable_->internal_owner_ != &port) {
-        return false;
-    }
-    cable_->internal_owner_ = &port;
-    return true;
-}
-
-void SerialCable::Endpoint::release_internal_clock(SerialPort& port) noexcept {
-    if (cable_ != nullptr && cable_->internal_owner_ == &port) {
-        cable_->internal_owner_ = nullptr;
-    }
+bool SerialCable::Endpoint::request_internal_clock(SerialPort&) noexcept {
+    // Both local endpoints run on one thread. The peer's live serial state
+    // determines ownership and is restored with the guest on state load.
+    return peer_ == nullptr || !peer_->transfer_active() || !peer_->internal_clock();
 }
 
 void SerialCable::connect(SerialPort& first, SerialPort& second) noexcept {
     disconnect();
     first_ = &first;
     second_ = &second;
-    internal_owner_ = nullptr;
-    first_endpoint_.set_cable(this);
-    second_endpoint_.set_cable(this);
     first_endpoint_.set_peer(second_);
     second_endpoint_.set_peer(first_);
     first_->set_endpoint(&first_endpoint_);
@@ -263,9 +250,6 @@ void SerialCable::disconnect() noexcept {
     if (second_ != nullptr) second_->set_endpoint(nullptr);
     first_endpoint_.set_peer(nullptr);
     second_endpoint_.set_peer(nullptr);
-    first_endpoint_.set_cable(nullptr);
-    second_endpoint_.set_cable(nullptr);
-    internal_owner_ = nullptr;
     first_ = nullptr;
     second_ = nullptr;
 }

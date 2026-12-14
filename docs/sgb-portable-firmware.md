@@ -72,22 +72,24 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/paired-gain-onset-v2/archives/`. Each region archive contains
+`build-sgb-portable/paired-gain-continuation-v5/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `43b50195da4e073f37f60803a4e101b9099fa945510b74779a016ee9a520337d` |
-| `sgb-firmware-pal.tar.gz` | `d4804d080ea9bac91448f272a802888fd06e48e948a40179077e67f6aec87c6c` |
+| `sgb-firmware-ntsc.tar.gz` | `40b3c416a824b04847375557edc668e593601f8811b91482c2e1fa0284432e40` |
+| `sgb-firmware-pal.tar.gz` | `f60d59364e947c8374a7c3fa742286b501b3cba31362da8a207a182682850db0` |
 
-The latest builds apply the first step of paired song and voice
-fades when the owning event starts. Both models and regions pass
+The latest builds apply paired song and voice fades at note, tie and
+rest boundaries. All 32 aligned and held-peer continuation cases pass
+on the NTSC images in the GBB trace. Both models and regions pass
 cold boot, input and live-effect replay with the open IPL in Mesen.
 All eight targeted all-open bsnes runs for paired song and voice
 fades pass across the same four profiles. Reports are in `mesen/`
-and `bsnes/` alongside the regional suites.
+and `bsnes/` alongside the regional suites. The exact regional images
+come from `aaa6a8e`.
 
 The preceding solo song and voice clock builds pass the same four
 Mesen profiles and all eight targeted all-open bsnes solo-fade
@@ -7035,9 +7037,23 @@ both transfers still active and advancing the same number of bits.
 Neither handler has run. The second checkpoint finds both cartridge
 handlers completed and each peer's received byte stored in WRAM.
 The witness gives the clock to each console in turn and repeats both
-directions after resetting both endpoints. External core link support,
-linked save-state replay and physical SGB2 cable testing remain open.
+directions after resetting both endpoints.
+
+A separate GBB contract restores two connected Game Boy guests after
+three serial edges and 127 CPU clocks into the next bit. Either guest
+can supply the clock. In both directions the replay completes the same
+bytes and requests both serial interrupts on the eighth edge. It then
+restores a byte with one endpoint armed and tests a competing clock
+request from the other endpoint. Previously the local cable kept its
+clock owner outside the guest states and granted the second request
+after a restore to a fresh pair. It now determines ownership from the
+peer's live serial registers. No save-state format change was needed.
+
+This replay requires a local cable already connected to both restored
+Game Boy guests and matching checkpoints from both sides. A full SNES
+host restore with a linked partner, link support in external cores and
+a physical SGB2 cable test are still unverified.
 
 ```sh
-ctest --test-dir build --output-on-failure -R '^gameboy_sgb_host_contract$'
+ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
 ```

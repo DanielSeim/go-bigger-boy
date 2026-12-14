@@ -439,6 +439,62 @@ void test_external_serial_save_state_after_peer_edge() {
     }
 }
 
+void test_sgb2_local_cable_save_state() {
+    for (bool sgb2_supplies_clock : {false, true}) {
+        gameboy::Emulator sgb2{gameboy::Cartridge{test_rom()}, gameboy::HardwareModel::sgb2};
+        gameboy::Emulator dmg{gameboy::Cartridge{test_rom()}, gameboy::HardwareModel::dmg};
+        gameboy::Emulator restored_sgb2{gameboy::Cartridge{test_rom()}, gameboy::HardwareModel::sgb2};
+        gameboy::Emulator restored_dmg{gameboy::Cartridge{test_rom()}, gameboy::HardwareModel::dmg};
+        gameboy::SerialCable cable, restored_cable;
+        cable.connect(sgb2.bus().serial_port(), dmg.bus().serial_port());
+        restored_cable.connect(restored_sgb2.bus().serial_port(), restored_dmg.bus().serial_port());
+        auto& source = sgb2_supplies_clock ? sgb2 : dmg;
+        auto& receiver = sgb2_supplies_clock ? dmg : sgb2;
+        auto& restored_source = sgb2_supplies_clock ? restored_sgb2 : restored_dmg;
+        auto& restored_receiver = sgb2_supplies_clock ? restored_dmg : restored_sgb2;
+        source.bus().write8(0xFF0F, 0);
+        receiver.bus().write8(0xFF0F, 0);
+        source.bus().write8(0xFF01, 0xA6);
+        receiver.bus().write8(0xFF01, 0x39);
+        receiver.bus().write8(0xFF02, 0x80);
+        source.bus().write8(0xFF02, 0x81);
+        source.bus().tick(512 * 3 + 127);
+        restored_source.load_state(source.save_state());
+        restored_receiver.load_state(receiver.save_state());
+        check(restored_source.bus().serial_port().phase() == 127 &&
+                  restored_source.bus().serial_port().bits_shifted() == 3 &&
+                  restored_receiver.bus().serial_port().bits_shifted() == 3,
+              "both restored console endpoints retain the serial edge and divider position");
+
+        source.bus().tick(512 * 5 - 128);
+        restored_source.bus().tick(512 * 5 - 128);
+        check((source.bus().read8(0xFF0F) & 8) == 0 &&
+                  (receiver.bus().read8(0xFF0F) & 8) == 0 &&
+                  (restored_source.bus().read8(0xFF0F) & 8) == 0 &&
+                  (restored_receiver.bus().read8(0xFF0F) & 8) == 0,
+              "both linked exchanges wait for the eighth edge to request IRQs");
+        source.bus().tick(1);
+        restored_source.bus().tick(1);
+        check(source.bus().read8(0xFF01) == 0x39 && receiver.bus().read8(0xFF01) == 0xA6 &&
+                  restored_source.save_state() == source.save_state() &&
+                  restored_receiver.save_state() == receiver.save_state() &&
+                  (restored_source.bus().read8(0xFF0F) & 8) != 0 &&
+                  (restored_receiver.bus().read8(0xFF0F) & 8) != 0,
+              "restoring both linked consoles reproduces both completed bytes and IRQs");
+
+        // The next byte is armed only by its clock owner at the save point.
+        // After reload the peer competes for the clock before the first edge.
+        source.bus().write8(0xFF02, 0x81);
+        restored_source.load_state(source.save_state());
+        restored_receiver.load_state(receiver.save_state());
+        receiver.bus().write8(0xFF02, 0x81);
+        restored_receiver.bus().write8(0xFF02, 0x81);
+        check(!receiver.bus().serial_port().internal_clock() &&
+                  !restored_receiver.bus().serial_port().internal_clock(),
+              "a restored local cable retains its active peer's clock ownership");
+    }
+}
+
 void test_serial_link_interrupt_handshake() {
     // A tiny ROM-level probe matching Pokémon's external-then-internal
     // connection routine. The ISR copies the received SB byte into the HRAM
@@ -1824,6 +1880,7 @@ int main() {
     test_cgb_fast_serial_starts_on_divider_subperiod();
     test_serial_save_state_round_trip();
     test_external_serial_save_state_after_peer_edge();
+    test_sgb2_local_cable_save_state();
     test_serial_link_interrupt_handshake();
     test_serial_link_interrupt_rearm();
     test_serial_link_asymmetric_scheduling();

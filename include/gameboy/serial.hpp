@@ -195,21 +195,17 @@ private:
     class Endpoint final : public SerialEndpoint {
     public:
         void set_peer(SerialPort* peer) noexcept { peer_ = peer; }
-        void set_cable(SerialCable* cable) noexcept { cable_ = cable; }
         [[nodiscard]] bool exchange_bit(bool outgoing) noexcept override;
         [[nodiscard]] bool peer_ready() const noexcept override;
         void prepare_bit(bool outgoing) noexcept override;
         [[nodiscard]] bool request_internal_clock(
             SerialPort& port) noexcept override;
-        void release_internal_clock(SerialPort& port) noexcept override;
 
     private:
         SerialPort* peer_{};
-        SerialCable* cable_{};
     } first_endpoint_, second_endpoint_;
     SerialPort* first_{};
     SerialPort* second_{};
-    SerialPort* internal_owner_{};
 };
 
 } // namespace gameboy
