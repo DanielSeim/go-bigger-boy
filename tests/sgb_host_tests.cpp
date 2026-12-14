@@ -35,6 +35,67 @@ bool equal(const std::vector<Host::StereoSample>& a,const std::vector<Host::Ster
     return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),
         [](auto x,auto y){ return x.left==y.left && x.right==y.right; });
 }
+void pal_clock_domains() {
+    using gameboy::SnesVideoRegion;
+    constexpr std::uint64_t master_hz = 21'281'370;
+    constexpr std::uint64_t field_clocks = 425'568;
+    constexpr std::uint64_t first_vblank = 225 * 1364;
+    gameboy::SnesHostTiming beam(SnesVideoRegion::pal);
+    beam.advance(first_vblank - 1);
+    check((beam.hvbjoy() & 0x80) == 0 && (beam.stat78() & 0x10),
+          "PAL region bit and last active clock");
+    beam.advance(1);
+    check((beam.hvbjoy() & 0x80) && (beam.rdnmi() & 0x80),
+          "PAL VBlank and NMI latch start on line 225");
+    beam.advance(field_clocks - first_vblank);
+    check(beam.line() == 0 && beam.field() && beam.frame_start_clocks() == field_clocks,
+          "even PAL field is 312 lines");
+    beam.advance(field_clocks - 1);
+    check(beam.line() == 311 && beam.horizontal_clock() == 1363 && beam.frames() == 1,
+          "odd PAL field has no short line");
+    beam.advance(1);
+    check(beam.line() == 0 && !beam.field() && beam.frame_start_clocks() == field_clocks * 2,
+          "odd PAL field wrap");
+
+    for (auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
+        auto cfg = config(model);
+        const auto oscillator = model == gameboy::HardwareModel::sgb2
+            ? 20'971'520ULL : master_hz;
+        gameboy::SgbIcdGbSource icd(cfg.game_rom, cfg.gb_boot_rom, model, SnesVideoRegion::pal);
+        check(icd.write(0x6003, 0, 0x81), "release PAL guest at clock zero");
+        icd.advance_to(field_clocks);
+        const auto guest = field_clocks * oscillator / (master_hz * 5);
+        check(icd.gb_cycles() >= guest && icd.gb_cycles() < guest + 24,
+              "both ICD clock sources align with the PAL master");
+
+        cfg.combined_audio = true;
+        cfg.console_amplifier_mute = true;
+        Host ntsc(cfg);
+        cfg.region = SnesVideoRegion::pal;
+        Host host(cfg), restored(cfg);
+        const auto target = field_clocks - 80;
+        (void)host.run_until(target, 100000);
+        const auto clock = host.cpu().timing().clocks();
+        check(host.status() == Host::Status::ready && clock >= target &&
+              host.cpu().timing().line() == 311 &&
+              host.apu_half_clocks() == clock * 2'048'000 / master_hz &&
+              host.samples_produced() == clock * 48000 / master_hz,
+              "PAL host synchronizes SPC and mixed PCM at the last scanline");
+        const auto saved = host.save_state();
+        const auto ntsc_before = ntsc.save_state();
+        check(!ntsc.load_state(saved) && ntsc.save_state() == ntsc_before &&
+              !host.load_state(ntsc_before) && host.save_state() == saved,
+              "cross-region save states are rejected without changing either host");
+        check(restored.load_state(saved) && restored.save_state() == saved,
+              "PAL snapshot retains pending samples and scanline phase");
+        for (auto* running : {&host, &restored})
+            (void)running->run_until(field_clocks + 20000, 20000);
+        check(host.cpu().timing().frames() == 1 && host.cpu().timing().field() &&
+              host.status() == Host::Status::ready && host.save_state() == restored.save_state() &&
+              equal(drain(host), drain(restored)),
+              "PAL replay crosses field wrap with the same CPU state and mixed audio");
+    }
+}
 void board_serial_link() {
     for (auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
         const bool has_connector = model == gameboy::HardwareModel::sgb2;
@@ -815,16 +876,17 @@ void amplifier_mute() {
     }
 }
 
-void live_divider() {
-    constexpr std::uint64_t master_hz = 21'477'273;
+void live_divider(gameboy::SnesVideoRegion region) {
+    const std::uint64_t master_hz = region == gameboy::SnesVideoRegion::pal ? 21'281'370 : 21'477'273;
     constexpr std::uint64_t units = 1260;
-    constexpr std::uint64_t period = master_hz * units;
+    const auto period = master_hz * units;
     constexpr unsigned dividers[]{4,5,7,9};
     constexpr std::uint64_t switches[]{2171,4728,6089,10004,13984,17931,42069,63017};
     for (auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
         auto cfg = config(model);
+        cfg.region = region;
         const auto oscillator = model == gameboy::HardwareModel::sgb2 ? 20'971'520ULL : master_hz;
-        gameboy::SgbIcdGbSource source(cfg.game_rom, cfg.gb_boot_rom, model);
+        gameboy::SgbIcdGbSource source(cfg.game_rom, cfg.gb_boot_rom, model, region);
         std::vector<std::uint64_t> actual, expected;
         actual.reserve(512);
         source.set_audio_sink([](void* context, std::uint64_t clock,
@@ -1009,6 +1071,7 @@ void batch_fault_phase_oracle() {
 }
 }
 int main() {
+    pal_clock_domains();
     board_serial_link();
     serial_irq_link_between_consoles();
     vblank_nmi_replay();
@@ -1020,5 +1083,8 @@ int main() {
     batch_fault_phase_oracle();
     mixer(); raw_apu_sink(); snapshots(); backpressure(); maximum_dma(); faults();
     snapshots(true); snapshots(true,44100); backpressure(true); maximum_dma(true); maximum_dma(true,true);
-    combined_chunks_and_reset(); amplifier_mute(); live_divider(); stop_timeline(); return failures?1:0;
+    combined_chunks_and_reset(); amplifier_mute();
+    live_divider(gameboy::SnesVideoRegion::ntsc);
+    live_divider(gameboy::SnesVideoRegion::pal);
+    stop_timeline(); return failures?1:0;
 }

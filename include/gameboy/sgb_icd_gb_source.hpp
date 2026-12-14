@@ -18,8 +18,8 @@ namespace gameboy {
 // step. SGB1 shares the SNES oscillator; SGB2 uses a dedicated oscillator.
 constexpr std::uint64_t sgb_icd_target_gb_cycles(
     const std::uint64_t master_elapsed, const unsigned divider,
-    const gameboy::HardwareModel model) noexcept {
-    constexpr std::uint64_t master_hz = 21'477'273ULL;
+    const gameboy::HardwareModel model,
+    const SnesVideoRegion region = SnesVideoRegion::ntsc) noexcept {
     if (model != gameboy::HardwareModel::sgb2) {
         switch (divider) {
         case 4: return master_elapsed / 4;
@@ -37,13 +37,17 @@ constexpr std::uint64_t sgb_icd_target_gb_cycles(
         return master_elapsed / denominator * oscillator_hz +
             master_elapsed % denominator * oscillator_hz / denominator;
     };
-    switch (divider) {
-    case 4: return convert(master_hz * 4);
-    case 5: return convert(master_hz * 5);
-    case 7: return convert(master_hz * 7);
-    case 9: return convert(master_hz * 9);
-    default: return convert(master_hz * divider);
-    }
+    const auto divided = [&](std::uint64_t master_hz) constexpr {
+        switch (divider) {
+        case 4: return convert(master_hz * 4);
+        case 5: return convert(master_hz * 5);
+        case 7: return convert(master_hz * 7);
+        case 9: return convert(master_hz * 9);
+        default: return convert(master_hz * divider);
+        }
+    };
+    return region == SnesVideoRegion::pal ? divided(snes_master_hz(SnesVideoRegion::pal))
+                                        : divided(snes_master_hz(SnesVideoRegion::ntsc));
 }
 
 // Live GB input for the bounded firmware host. The GB clock follows the
@@ -88,10 +92,12 @@ public:
     }
     explicit SgbIcdGbSource(std::vector<std::uint8_t> rom,
                              const gameboy::DiagnosticBootRom& boot_rom,
-                             gameboy::HardwareModel model);
+                             gameboy::HardwareModel model,
+                             SnesVideoRegion region = SnesVideoRegion::ntsc);
     explicit SgbIcdGbSource(gameboy::Cartridge cartridge,
                              const gameboy::DiagnosticBootRom& boot_rom,
-                             gameboy::HardwareModel model);
+                             gameboy::HardwareModel model,
+                             SnesVideoRegion region = SnesVideoRegion::ntsc);
     void import_battery_ram(const std::vector<std::uint8_t>& bytes) { gb_->import_battery_ram(bytes); }
     [[nodiscard]] const Emulator& emulator() const noexcept { return *gb_; }
     void set_live_button(Button button, bool pressed) noexcept;
@@ -236,6 +242,7 @@ private:
     std::uint8_t last_control_{};
     unsigned divider_{5};
     gameboy::HardwareModel model_{};
+    SnesVideoRegion region_;
     bool released_{};
     bool boot_reported_{};
     BootObserver boot_observer_{};

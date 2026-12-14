@@ -375,8 +375,9 @@ program and the exported `spc700.rom`. GBB also uses the exported GB
 bootstrap if present. For SGB1, an existing `sgb.boot.rom` override takes
 precedence over the export's `sgb1.boot.rom`. GBB's desktop view uses its
 Game Boy renderer. Ares, bsnes and Mesen show the firmware's SNES graphics
-and settings menus. GBB's bounded firmware host uses NTSC timing. Use the
-PAL build with an external SNES emulator configured for PAL.
+and settings menus. GBB's bounded host selects PAL timing when the
+loaded program declares region `02`. For external emulators, use the
+matching region setting if the core does not select it automatically.
 
 The default image declares NTSC. Build with `--region pal` to produce the
 same board programs with PAL metadata and checksums for an emulator that
@@ -4771,13 +4772,41 @@ The following checksums refer to the earlier second-controller menu build.
 The bounded GBB host can boot the exact portable program with the open
 SPC700 IPL and its Game Boy boot image. It executes 65C816 code and checks
 the SPC handoff, ICD2 packets and digital audio. SNES graphics remain
-covered by ares and bsnes.
+covered by ares, bsnes and Mesen.
+
+The desktop loader and `gameboy_snes_65c816_apu_trace` both select the
+PAL profile from LoROM region `02`. The bounded PAL host uses a
+21,281,370 Hz master clock, 312 non-interlaced scanlines per field, and
+the PAL bit in `STAT78`. It retains the SGB1 host clock divider and
+SGB2's independent oscillator. SPC rendezvous and mixed PCM use the
+regional master timeline without changing the configured SPC oscillator.
+[SNES field timing](https://snes.nesdev.org/wiki/Timing) ·
+[LoROM region field](https://snes.nesdev.org/wiki/ROM_header#%24FFD9).
+
+The host contracts cover the PAL field boundary, `STAT78`, a VTIME IRQ
+on line 311, audio sample accounting, and exact snapshot replay across
+the field wrap. A snapshot from one region is rejected by a host using
+the other region even when both were configured with identical ROM
+bytes. The PAL desktop adapter also restores its ready-frame cursor
+and unread audio on both board profiles.
+
+The exact drawing-slot reuse builds pass the native WRAM cartridge
+witness in all four profiles. It observes 232/226 guest frames in
+NTSC and 233/228 in PAL, in board order. Each run starts the resident
+SPC program, reaches its instruction bound, and verifies all six
+WRAM markers. The two PAL runs reach 9,664,549 and 9,621,722 SPC
+half-clocks respectively, exactly the targets computed from the
+PAL master oscillator. The logs and reports are in
+`build-sgb-portable/pal-host-v1/`.
 
 ```sh
 python3 scripts/check_sgb_portable_gbb.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/settings-final \
   build-sgb-portable/settings-gbb
 ```
+
+For the PAL cartridge-code check, pass the PAL suite directory with
+`--wram` and use a new report directory.
 
 The test holds a button on Game Boy LCD frames 30 through 57. It verifies
 the resident driver starts at `$0200`, one SOUND packet reaches the host,
@@ -4829,7 +4858,7 @@ SNES frame number followed by the four-digit hexadecimal port-1
 controller word. Frame zero identifies the first SNES field. A word stays
 held until the next event. For example, `0030` presses both shoulders and
 `0400` presses Down. The automatic controller read publishes the word
-at the normal NTSC latch boundary and keeps it visible until the next
+at the host's VBlank latch boundary and keeps it visible until the next
 read completes. The firmware receives the inputs through `$4218–4219`.
 This mode supports a standard port-1 pad.
 
@@ -6141,7 +6170,8 @@ conversion. It then draws a new one-pixel mark and checks the earlier
 art. Both previous NTSC images lose the new mark at `(164,29)`. Both
 boards pass in NTSC and PAL using all-open bsnes. The same candidate
 images pass Mesen viewport, input and live DSP replay in all four
-profiles. The GBB WRAM witness passes on both boards. The all-open
+profiles. Ares v147 passes all eight inputs and pixel-exact restore in
+each profile. The GBB WRAM witness passes on both boards. The all-open
 bsnes scanout witness observes 180 coherent fields per profile and
 141/150 NTSC and 157/162 PAL distinct updates over 179 intervals,
 in board order.

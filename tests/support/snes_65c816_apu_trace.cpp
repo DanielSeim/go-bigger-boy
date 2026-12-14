@@ -343,6 +343,8 @@ int main(int argc, char** argv) {
     try {
         const auto rom = gameboy::SgbProgramRom::from_file(
             std::filesystem::path(argv[1]));
+        const auto region = gameboy::sgb_program_region(rom.read(0, 0xFFD9));
+        const auto master_hz = gameboy::snes_master_hz(region);
         gameboy::SnesApuBus apu;
         if (path_count == 2) {
             if (std::filesystem::file_size(argv[2]) != 64) {
@@ -361,7 +363,7 @@ int main(int argc, char** argv) {
         std::optional<gameboy::SnesApuAudioEngine> core_apu;
         if (core_apu_engine) core_apu.emplace(spc);
         sgb_test::Snes65c816TraceCpu cpu(rom, apu,
-                                          path_count == 2 ? &spc : nullptr);
+                                          path_count == 2 ? &spc : nullptr, region);
         struct DmaSchedule {
             std::ofstream output;
             unsigned count{};
@@ -456,7 +458,7 @@ int main(int argc, char** argv) {
             const auto model = std::string_view(argv[3]) == "--sync-gb-sgb2"
                 ? gameboy::HardwareModel::sgb2 : gameboy::HardwareModel::sgb;
             icd = std::make_unique<sgb_test::SnesIcdGbSource>(
-                argv[4], argv[5], model);
+                argv[4], argv[5], model, region);
             icd->set_native_gb_input(native_gb_input);
             icd->set_audible_sound_substitution(audible_sound_probe);
             if (icd_packet_trace) icd->set_packet_observer(
@@ -1460,7 +1462,7 @@ int main(int argc, char** argv) {
             if (!output) throw std::runtime_error("could not write host WRAM output");
         }
         if (cycle_apu_sync) {
-            const auto target = cpu.timing().clocks() * apu_clock_hz / 21'477'273ULL;
+            const auto target = cpu.timing().clocks() * apu_clock_hz / master_hz;
             std::cout << "APU rendezvous target=" << target
                       << " completed=" << cpu.spc_cycles()
                       << " SPC_completed=" << spc.cycles()
@@ -1468,7 +1470,7 @@ int main(int argc, char** argv) {
             if (cpu.spc_cycles() != target || spc.cycles() != target)
                 throw std::runtime_error("cycle APU rendezvous overshot its master-clock target");
             if (fractional_apu_sync) {
-                const auto half_target = cpu.timing().clocks() * (std::uint64_t(apu_clock_hz) * 2) / 21'477'273ULL;
+                const auto half_target = cpu.timing().clocks() * (std::uint64_t(apu_clock_hz) * 2) / master_hz;
                 std::cout << "APU fractional target_half=" << half_target
                           << " completed_half=" << spc.half_cycles() << '\n';
                 if (spc.half_cycles() != half_target)
@@ -1496,7 +1498,8 @@ int main(int argc, char** argv) {
             if (host_startup.empty() || !host_startup_finished) throw std::runtime_error("incomplete host startup trace");
             if (!host_startup_path.parent_path().empty()) std::filesystem::create_directories(host_startup_path.parent_path());
             std::ofstream output(host_startup_path);
-            output << "{\"format\":\"gbb-sgb-host-startup-v1\",\"source\":\"gbb\",\"master_hz\":21477273,\"ppu_dma_timing\":"
+            output << "{\"format\":\"gbb-sgb-host-startup-v1\",\"source\":\"gbb\",\"master_hz\":"
+                   << master_hz << ",\"ppu_dma_timing\":"
                    << (ppu_dma_timing ? "true" : "false") << ",\"icd_dma_timing\":" << (icd_dma_timing ? "true" : "false")
                    << ",\"host_bus_timing\":" << (host_bus_timing ? "true" : "false")
                    << ",\"apu_half_hz\":" << apu_clock_hz * 2 << ",\"instructions\":[";
@@ -1522,7 +1525,7 @@ int main(int argc, char** argv) {
             std::ofstream output(boot_timeline_path);
             if (!output) throw std::runtime_error("could not create boot timeline");
             output << "{\"format\":\"gbb-sgb-boot-timeline-v1\",\"source\":\"gbb\","
-                "\"master_hz\":21477273,\"apu_half_hz\":" << apu_clock_hz * 2 << ",\"input_mode\":\""
+                "\"master_hz\":" << master_hz << ",\"apu_half_hz\":" << apu_clock_hz * 2 << ",\"input_mode\":\""
                 << (native_gb_input ? "gb-lcd-frame-held-v1" :
                     snes_pad_events.empty() ? "legacy-direct-gb-v1" : "snes-autojoy-frame-held-v1")
                 << "\",\"ppu_dma_timing\":" << (ppu_dma_timing ? "true" : "false")
@@ -1550,7 +1553,7 @@ int main(int argc, char** argv) {
             if (!output) throw std::runtime_error("could not create APU bus trace");
             output << "{\"format\":\"" << (timer_poll_trace ? "gbb-apu-bus-v2" : "gbb-apu-bus-v1")
                    << "\",\"source\":\"gbb\","
-                      "\"master_hz\":21477273,\"apu_half_hz\":" << apu_clock_hz * 2 << ',';
+                      "\"master_hz\":" << master_hz << ",\"apu_half_hz\":" << apu_clock_hz * 2 << ',';
             output << "\"ppu_dma_timing\":" << (ppu_dma_timing ? "true" : "false") << ',';
             output << "\"icd_dma_timing\":" << (icd_dma_timing ? "true" : "false") << ',';
             output << "\"host_bus_timing\":" << (host_bus_timing ? "true" : "false") << ',';

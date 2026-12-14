@@ -15,8 +15,9 @@ gameboy::DiagnosticBootRom read_boot(const std::filesystem::path& path) {
 }
 }
 SnesIcdGbSource::SnesIcdGbSource(const std::filesystem::path& rom,
-                               const std::filesystem::path& boot, gameboy::HardwareModel model)
-    : SgbIcdGbSource(gameboy::Cartridge::from_file(rom), read_boot(boot), model) {}
+                               const std::filesystem::path& boot, gameboy::HardwareModel model,
+                               gameboy::SnesVideoRegion region)
+    : SgbIcdGbSource(gameboy::Cartridge::from_file(rom), read_boot(boot), model, region) {}
 void SnesIcdGbSource::load_input_script(const std::filesystem::path& path) {
     gbb_sgb_input_script script{}; char error[128]{};
     if (!gbb_sgb_input_load(path.string().c_str(), &script, error, sizeof(error)))

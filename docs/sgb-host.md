@@ -45,7 +45,10 @@ is claimed.
 
 The caller supplies `SgbHostConfig`: program ROM bytes, game ROM bytes, GB boot
 image, SPC IPL, SGB1/SGB2 model, optional initial battery RAM and held-button
-events at native GB LCD-frame boundaries. The core does not open files or
+events at native GB LCD-frame boundaries. Select PAL explicitly through
+`SgbHostConfig::region` when driving the host API. The desktop adapter
+and 65C816 trace diagnostic select it from the portable program's LoROM
+region code. NTSC remains the default host API profile. The core does not open files or
 load/flush battery saves automatically. The local test runner explicitly reads
 the same initial `.sav` as the older diagnostic replay for baseline comparison.
 
@@ -54,6 +57,15 @@ PPU-DMA timing profiles. SNES accesses synchronize the APU before port reads
 and writes; ICD accesses and completed host instructions synchronize the GB.
 The default APU oscillator stays 1,024,000 Hz. The explicit reference oscillator
 is a diagnostic choice, not a runtime correction.
+
+PAL uses 425,568 master clocks in every non-interlaced field. The model
+feeds the selected SNES oscillator to the ICD time conversion and the
+audio mixer. SGB2's GB oscillator and both boards' configured SPC
+oscillators remain independent. PAL and NTSC host snapshots have
+distinct identities. PAL uses the v6 payload layout and older NTSC
+snapshots retain their existing reader and identity. The desktop
+wrapper uses each region's nominal presentation interval.
+[SNES timing](https://snes.nesdev.org/wiki/Timing).
 
 `step()` finishes one supported host instruction. `run_until(master_target,
 instruction_budget)` stops at an instruction boundary, so a long instruction

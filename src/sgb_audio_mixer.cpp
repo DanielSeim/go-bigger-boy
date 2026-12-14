@@ -5,12 +5,12 @@
 #include <stdexcept>
 
 namespace gameboy {
-SgbAudioMixer::SgbAudioMixer(unsigned hz, unsigned gb, unsigned snes)
-    : output_hz_(hz), gb_gain_q15_(gb), snes_gain_q15_(snes) {
+SgbAudioMixer::SgbAudioMixer(unsigned hz, unsigned gb, unsigned snes, SnesVideoRegion region)
+    : output_hz_(hz), gb_gain_q15_(gb), snes_gain_q15_(snes), master_hz_(snes_master_hz(region)) {
     if (hz < 8000 || hz > 48000 || gb > 32768 || snes > 32768)
         throw std::invalid_argument("invalid SGB audio rate or Q15 gain");
     maximum_sample_clock_ = std::numeric_limits<std::uint64_t>::max() / output_hz_;
-    maximum_advance_clock_ = (std::numeric_limits<std::uint64_t>::max() - master_hz) / output_hz_;
+    maximum_advance_clock_ = (std::numeric_limits<std::uint64_t>::max() - master_hz_) / output_hz_;
 }
 bool SgbAudioMixer::push(Source source, std::uint64_t clock, StereoSample sample) noexcept {
     const auto index = static_cast<unsigned>(source);
@@ -71,12 +71,12 @@ bool SgbAudioMixer::advance_to(std::uint64_t clock) noexcept {
     if (clock > maximum_advance_clock_) return false;
     const auto target = clock*output_hz_;
     if (target < time_) return false;
-    if (target < (produced_+1)*master_hz && target < next_event_) {
+    if (target < (produced_+1)*master_hz_ && target < next_event_) {
         const auto duration = static_cast<std::int64_t>(target-time_);
         left_area_ += left_level_*duration; right_area_ += right_level_*duration;
         time_ = target; return true;
     }
-    if (target/master_hz-produced_ > capacity-count_) return false;
+    if (target/master_hz_-produced_ > capacity-count_) return false;
     const auto consume = [&](Stream& stream) {
         bool changed = false;
         while (stream.count && stream.events[stream.head].clock * output_hz_ <= time_) {
@@ -97,15 +97,15 @@ bool SgbAudioMixer::advance_to(std::uint64_t clock) noexcept {
     while (time_ < target) {
         // Apply all changes at this time, including equal-timestamp reset/data.
         apply_events();
-        const auto boundary = (produced_+1)*master_hz;
+        const auto boundary = (produced_+1)*master_hz_;
         auto end = std::min(target,boundary);
         end = std::min(end,next_event_);
         const auto duration = static_cast<std::int64_t>(end-time_);
         left_area_ += left_level_*duration; right_area_ += right_level_*duration;
         time_ = end;
         if (end == boundary) {
-            constexpr auto divisor = std::int64_t(master_hz)*32768;
-            const auto round = [](std::int64_t value) {
+            const auto divisor = std::int64_t(master_hz_)*32768;
+            const auto round = [divisor](std::int64_t value) {
                 return value < 0 ? -((-value+divisor/2)/divisor) : (value+divisor/2)/divisor;
             };
             const auto l = round(left_area_), r = round(right_area_);
@@ -128,8 +128,8 @@ bool SgbAudioMixer::pop_sample(StereoSample& sample) noexcept {
 bool SgbAudioMixer::validate() const noexcept {
     if (output_hz_ < 8000 || output_hz_ > 48000 || gb_gain_q15_ > 32768 || snes_gain_q15_ > 32768 ||
         head_ >= capacity || count_ > capacity || produced_ < count_ || clipped_ > produced_ ||
-        produced_ != time_/master_hz) return false;
-    const auto area_bound = std::int64_t(time_%master_hz)*32768*(gb_gain_q15_+snes_gain_q15_);
+        produced_ != time_/master_hz_) return false;
+    const auto area_bound = std::int64_t(time_%master_hz_)*32768*(gb_gain_q15_+snes_gain_q15_);
     if (left_area_ < -area_bound || left_area_ > area_bound ||
         right_area_ < -area_bound || right_area_ > area_bound) return false;
     for (const auto* source : {&streams_[0], &streams_[1], &amplifier_}) {

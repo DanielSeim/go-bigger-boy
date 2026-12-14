@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gameboy/snes_audio_host.hpp"
+#include "gameboy/snes_video_region.hpp"
 
 #include <array>
 #include <cstddef>
@@ -24,10 +25,13 @@ public:
                                      std::uint8_t value) noexcept = 0;
 };
 
-// NTSC, non-interlace timing for the development trace. Master clocks, not
+// Non-interlaced timing for the bounded firmware host. Master clocks, not
 // interpreted instruction counts, drive the observable PPU status bits.
 class SnesHostTiming final {
 public:
+    explicit SnesHostTiming(SnesVideoRegion region = SnesVideoRegion::ntsc) noexcept
+        : region_(region) {}
+    [[nodiscard]] SnesVideoRegion region() const noexcept { return region_; }
     void advance(std::uint64_t master_clocks) noexcept;
     void cpu_cycle(unsigned master_clocks) noexcept;
     [[nodiscard]] std::uint8_t hvbjoy() const noexcept;
@@ -53,6 +57,10 @@ public:
 
 private:
     friend class SgbHostStateCodec;
+    [[nodiscard]] bool short_line(bool field) const noexcept {
+        return region_ == SnesVideoRegion::ntsc && field;
+    }
+    friend class SnesHostCpu;
     [[nodiscard]] unsigned line_length() const noexcept;
     [[nodiscard]] std::uint64_t autojoy_start() const noexcept;
     std::uint64_t clocks_{};
@@ -67,6 +75,7 @@ private:
     bool autojoy_enabled_{};
     std::uint64_t frames_{};
     std::uint64_t frame_start_clocks_{};
+    SnesVideoRegion region_;
 };
 
 // Bounded SGB firmware host CPU, deliberately incomplete SNES emulation. Every unsupported
@@ -102,7 +111,8 @@ public:
 
     SnesHostCpu(const gameboy::SgbProgramRom& rom,
                         gameboy::SnesApuBus& apu,
-                        gameboy::SnesSpc700* spc = nullptr);
+                        gameboy::SnesSpc700* spc = nullptr,
+                        SnesVideoRegion region = SnesVideoRegion::ntsc);
     [[nodiscard]] StepResult step() noexcept;
     [[nodiscard]] const Registers& registers() const noexcept { return r_; }
     [[nodiscard]] std::uint8_t debug_wram_byte(std::size_t address) const noexcept {

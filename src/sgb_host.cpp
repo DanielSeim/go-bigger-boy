@@ -27,6 +27,7 @@ struct SgbHost::Impl {
     bool combined;
     bool console_amplifier_mute;
     unsigned apu_hz;
+    const std::uint64_t master_hz;
     std::uint64_t maximum_step_start{}; // Derived from immutable oscillator.
     bool direct_dsp_clock_enabled{true}; // Diagnostic binding, never saved.
     bool dsp_phase_dispatch_enabled{true}; // Execution choice, never saved.
@@ -35,6 +36,10 @@ struct SgbHost::Impl {
     std::uint64_t produced{};
     Status status{Status::ready};
     SnesHostCpu::StepResult fault{};
+    [[nodiscard]] std::uint64_t master_at_apu_half(std::uint64_t halves) const noexcept {
+        const auto hz = std::uint64_t(apu_hz) * 2;
+        return halves / hz * master_hz + (halves % hz * master_hz + hz - 1) / hz;
+    }
     void bind_dsp_output() noexcept {
         if (!console_amplifier_mute) {
             apu.debug_set_dsp_write_observer(diagnostic_observer, diagnostic_context);
@@ -46,10 +51,7 @@ struct SgbHost::Impl {
             if (address == 0x6C) {
                 // The observer runs inside the half-cycle that accepts the
                 // write. Publish at its completion on the shared master clock.
-                const auto halves = half_cycles + 1;
-                const auto hz = std::uint64_t(host.apu_hz) * 2;
-                const auto clock = halves / hz * SgbAudioMixer::master_hz +
-                    (halves % hz * SgbAudioMixer::master_hz + hz - 1) / hz;
+                const auto clock = host.master_at_apu_half(half_cycles + 1);
                 if (!host.mixer->set_amplifier_mute(clock, (value & 0x40) != 0))
                     host.status = Status::host_fault;
             }
@@ -59,13 +61,13 @@ struct SgbHost::Impl {
     }
 
     explicit Impl(const SgbHostConfig& config)
-        : rom(config.program_rom), icd(config.game_rom, config.gb_boot_rom, config.model),
-          cpu(rom, apu.bus(), &apu.cpu_),
+        : rom(config.program_rom), icd(config.game_rom, config.gb_boot_rom, config.model, config.region),
+          cpu(rom, apu.bus(), &apu.cpu_, config.region),
           mixer(config.combined_audio ? std::make_unique<SgbAudioMixer>(
-              config.output_hz,config.gb_gain_q15,config.snes_gain_q15) : nullptr),
+              config.output_hz,config.gb_gain_q15,config.snes_gain_q15,config.region) : nullptr),
           combined(config.combined_audio),
           console_amplifier_mute(combined && config.console_amplifier_mute),
-          apu_hz(config.apu_clock_hz) {
+          apu_hz(config.apu_clock_hz), master_hz(snes_master_hz(config.region)) {
         apu.install_ipl(config.spc_ipl);
         if (console_amplifier_mute) {
             (void)mixer->set_amplifier_mute(0, (apu.bus().dsp_register(0x6C) & 0x40) != 0);
@@ -105,9 +107,7 @@ struct SgbHost::Impl {
                 ++self.produced;
                 if (self.combined) {
                     const auto halves = (self.produced * 32 - 4) * 2;
-                    const auto hz = std::uint64_t(self.apu_hz)*2;
-                    const auto clock = halves/hz*SgbAudioMixer::master_hz +
-                        (halves%hz*SgbAudioMixer::master_hz+hz-1)/hz;
+                    const auto clock = self.master_at_apu_half(halves);
                     if (!self.mixer->push(SgbAudioMixer::Source::snes,clock,sample)) return false;
                 } else {
                     if (self.count == buffer_capacity) return false;
@@ -152,9 +152,7 @@ struct SgbHost::Impl {
                 ++self.produced;
                 if (self.combined) {
                     const auto halves = self.apu.cpu().half_cycles();
-                    const auto hz = std::uint64_t(self.apu_hz)*2;
-                    const auto clock = halves/hz*SgbAudioMixer::master_hz +
-                        (halves%hz*SgbAudioMixer::master_hz+hz-1)/hz;
+                    const auto clock = self.master_at_apu_half(halves);
                     if (!self.mixer->push(SgbAudioMixer::Source::snes,clock,sample)) {
                         self.status = Status::host_fault; return false;
                     }
@@ -171,6 +169,8 @@ struct SgbHost::Impl {
 SgbHost::SgbHost(SgbHostConfig config) : config_(std::move(config)) {
     if (config_.model != HardwareModel::sgb && config_.model != HardwareModel::sgb2)
         throw std::invalid_argument("SGB host requires SGB1 or SGB2 model");
+    if (config_.region != SnesVideoRegion::ntsc && config_.region != SnesVideoRegion::pal)
+        throw std::invalid_argument("invalid SGB host video region");
     if (config_.output_hz < 8000 || config_.output_hz > 48000 ||
         config_.gb_gain_q15 > 32768 || config_.snes_gain_q15 > 32768)
         throw std::invalid_argument("invalid SGB audio rate or Q15 gain");
@@ -458,6 +458,9 @@ class SgbHostStateCodec {
         w(c.program_rom,c.game_rom,c.battery_ram,c.gb_boot_rom,c.spc_ipl,c.model,c.apu_clock_hz,c.input_events,
           c.combined_audio,c.output_hz,c.gb_gain_q15,c.snes_gain_q15);
         if (native_format) w(c.console_amplifier_mute);
+        // PAL uses the same payload layout with a distinct clock-domain
+        // identity. Existing NTSC states keep their original identity.
+        if (c.region == SnesVideoRegion::pal) w(c.region);
         return hash(w.out.data().data(),w.out.data().size());
     }
     template<class C> static void components(C& c, SgbHost::Impl& s) {
@@ -485,7 +488,8 @@ class SgbHostStateCodec {
            !c.cycle_apu_sync_ || !c.fractional_apu_sync_ || !c.ppu_dma_timing_ || !c.host_bus_timing_ ||
            c.apu_clock_hz_!=cfg.apu_clock_hz ||
            c.wram_port_address_>=0x20000 || c.last_wram_dma_target_>=0x20000 ||
-           t.line_>=262 || t.horizontal_clock_>=t.line_length() || t.frame_start_clocks_>t.clocks_ ||
+           t.line_>=snes_field_lines(cfg.region) || t.horizontal_clock_>=t.line_length() ||
+           t.frame_start_clocks_>t.clocks_ ||
            c.steps_>t.clocks_/6 || c.cpu_cycles_>t.clocks_/6 ||
            c.math_ready_cycle_>c.cpu_cycles_+16 || c.error_address_>0xffffff || s.fault.address>0xffffff ||
            (c.r_.e && ((c.r_.p&0x30)!=0x30 || (c.r_.s&0xff00)!=0x100)) ||
@@ -538,7 +542,7 @@ class SgbHostStateCodec {
         const auto half_hz=std::uint64_t(cfg.apu_clock_hz)*2;
         if(t.clocks_>std::numeric_limits<std::uint64_t>::max()/half_hz)
             throw SaveStateError("SGB clock overflow");
-        const auto expected=t.clocks_*half_hz/21477273;
+        const auto expected=t.clocks_*half_hz/s.master_hz;
         if((s.status==Status::ready || s.status==Status::buffer_full) &&
            (s.apu.cpu().half_cycles()!=expected || s.apu.pending_samples()!=0 ||
             c.spc_cycles_!=s.apu.cpu().cycles() ||
@@ -562,6 +566,7 @@ public:
             if(state.size()<25 || state.size()>limit ||
                std::memcmp(state.data(),"GBBSHOST",8)!=0 ||
                state[8] < 3 || state[8] > 6) return false;
+            if (host.config_.region == SnesVideoRegion::pal && state[8] < 6) return false;
             save_state_format::Reader tail(state,state.size()-8,8);
             if(tail.u64()!=hash(state.data(),state.size()-8)) return false;
             Reader r(state); std::uint64_t id{}; r(id);

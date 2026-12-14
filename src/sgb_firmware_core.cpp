@@ -20,8 +20,6 @@
 
 namespace gbb {
 namespace {
-constexpr unsigned frame_clocks = 1364 * 262;
-constexpr std::uint64_t master_hz = 21477273;
 constexpr std::array<InputDescriptor, 8> inputs{{
     {InputId::right,"Right"}, {InputId::left,"Left"}, {InputId::up,"Up"},
     {InputId::down,"Down"}, {InputId::a,"A"}, {InputId::b,"B"},
@@ -83,6 +81,13 @@ class FirmwareCore final : public EmulatorCore {
 public:
     FirmwareCore(gameboy::SgbHostConfig config, std::filesystem::path save)
         : host_(std::move(config)), save_path_(std::move(save)) {
+        const auto region = host_.cpu().timing().region();
+        const auto master_hz = gameboy::snes_master_hz(region);
+        frame_clocks_ = 1364 * gameboy::snes_field_lines(region);
+        next_frame_ = frame_clocks_;
+        descriptor_.refresh_rate = double(master_hz) / frame_clocks_;
+        descriptor_.clock_rate = double(master_hz);
+        descriptor_.nominal_cycles_per_frame = frame_clocks_;
         const auto& gb=host_.icd().emulator();
         // These cartridge peripherals have not been integrated into this path.
         if (gb.has_rtc() || gb.has_camera() || gb.has_rumble() || gb.bus().cartridge().requires_cgb())
@@ -114,7 +119,7 @@ public:
             const auto ram=host_.icd().emulator().export_battery_ram();
             host_.reset();
             if (descriptor_.has_battery && !ram.empty()) host_.import_battery_ram(ram);
-            next_frame_=frame_clocks; reset_failed_=false;
+            next_frame_=frame_clocks_; reset_failed_=false;
         } catch (...) { reset_failed_=true; }
     }
     unsigned step_instruction() override {
@@ -130,7 +135,7 @@ public:
     }
     bool frame_ready() const noexcept override { return host_.cpu().timing().clocks()>=next_frame_; }
     void consume_frame() noexcept override {
-        if (frame_ready()) next_frame_=host_.cpu().timing().clocks()/frame_clocks*frame_clocks+frame_clocks;
+        if (frame_ready()) next_frame_=host_.cpu().timing().clocks()/frame_clocks_*frame_clocks_+frame_clocks_;
     }
     VideoFrameView video_frame() const noexcept override {
         const auto& pixels=host_.icd().emulator().sgb_framebuffer();
@@ -166,13 +171,13 @@ public:
            read64(state,state.size()-8)!=hash(state,state.size()-8))
             throw std::runtime_error("Invalid experimental SGB firmware snapshot");
         const auto cursor=read64(state,8);
-        if(!cursor || cursor%frame_clocks || cursor>std::numeric_limits<std::uint64_t>::max()-frame_clocks)
+        if(!cursor || cursor%frame_clocks_ || cursor>std::numeric_limits<std::uint64_t>::max()-frame_clocks_)
             throw std::runtime_error("Invalid SGB firmware frame cursor");
         const std::vector<std::uint8_t> payload(state.begin()+16,state.end()-8);
         const auto previous=host_.save_state();
         if(!host_.load_state(payload)) throw std::runtime_error("SGB firmware snapshot identity or state mismatch");
         const auto clock=host_.cpu().timing().clocks();
-        if(clock>std::numeric_limits<std::uint64_t>::max()-frame_clocks || cursor>clock+frame_clocks) {
+        if(clock>std::numeric_limits<std::uint64_t>::max()-frame_clocks_ || cursor>clock+frame_clocks_) {
             if(!host_.load_state(previous)) reset_failed_=true;
             throw std::runtime_error("SGB firmware snapshot frame cursor is ahead of the host");
         }
@@ -228,11 +233,12 @@ private:
     std::vector<std::uint8_t> last_saved_ram_;
     std::string title_;
     mutable SceneSnapshot scene_;
-    std::uint64_t next_frame_{frame_clocks};
+    unsigned frame_clocks_{};
+    std::uint64_t next_frame_{};
     bool reset_failed_{};
     CoreDescriptor descriptor_{"gb","Game Boy / Game Boy Color",SystemId::game_boy,
         gameboy::Ppu::sgb_border_width,gameboy::Ppu::sgb_border_height,
-        double(master_hz)/frame_clocks,double(master_hz),frame_clocks,48000,2,
+        0,0,0,48000,2,
         inputs.data(),inputs.size(),CoreCapability::scene_layers};
 };
 }
@@ -251,6 +257,9 @@ std::unique_ptr<EmulatorCore> create_sgb_firmware_core(
     config.game_rom=std::move(rom); config.combined_audio=true; config.output_hz=48000;
     const auto& dir=options.sgb_firmware_directory;
     config.program_rom=read_image(dir/(sgb2?"sgb2.program.rom":"sgb1.program.rom"),0x80000);
+    if(gameboy::SgbProgramRom::validate(config.program_rom)!=gameboy::SgbProgramRom::Error::none)
+        throw std::invalid_argument("Unsupported SGB program image format");
+    config.region=gameboy::sgb_program_region(config.program_rom[0x7FD9]);
     config.gb_boot_rom=gb_boot_image(dir,sgb2);
     config.spc_ipl=spc_ipl_image(dir);
     auto save=options.persistence_path.empty()?options.source_path:options.persistence_path;

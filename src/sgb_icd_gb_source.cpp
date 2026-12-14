@@ -10,17 +10,17 @@
 
 namespace gameboy {
 namespace {
-constexpr std::uint64_t snes_clock_hz = 21'477'273;
 constexpr std::uint64_t sgb2_oscillator_hz = 20'971'520;
 // LCM of 4, 5, 7 and 9 gives all supported rates the same phase units.
 constexpr std::uint64_t phase_scale = 1260;
-constexpr std::uint64_t phase_period = snes_clock_hz * phase_scale;
 }
 
 SgbIcdGbSource::ClockPosition SgbIcdGbSource::clock_position(
     const std::uint64_t master_clocks) const noexcept {
     if (master_clocks < divider_epoch_clock_) return {0, 0};
     const auto elapsed = master_clocks - divider_epoch_clock_;
+    const auto snes_clock_hz = snes_master_hz(region_);
+    const auto phase_period = snes_clock_hz * phase_scale;
     const auto oscillator = model_ == HardwareModel::sgb2 ? sgb2_oscillator_hz : snes_clock_hz;
     const auto denominator = snes_clock_hz * divider_;
     const auto remainder = elapsed % denominator * oscillator * (phase_scale / divider_)
@@ -38,6 +38,8 @@ std::uint64_t SgbIcdGbSource::master_at_cycle(const std::uint64_t cycle) const n
             ? divider_epoch_clock_ + distance * divider_
             : std::numeric_limits<std::uint64_t>::max();
     }
+    const auto snes_clock_hz = snes_master_hz(region_);
+    const auto phase_period = snes_clock_hz * phase_scale;
     const auto oscillator = model_ == HardwareModel::sgb2 ? sgb2_oscillator_hz : snes_clock_hz;
     // Compute ceil((cycle distance * phase_period - old phase) / rate)
     // with quotient/remainder splitting to avoid a wide intermediate.
@@ -55,7 +57,7 @@ std::uint64_t SgbIcdGbSource::master_at_cycle(const std::uint64_t cycle) const n
 bool SgbIcdGbSource::valid_clock_epoch() const noexcept {
     if (divider_epoch_clock_ < release_clock_ || divider_epoch_clock_ > master_snapshot_ ||
         divider_epoch_cycle_ > (divider_epoch_clock_ - release_clock_) / 4 ||
-        divider_epoch_cycle_ > gb_cycles_ || divider_phase_ >= phase_period ||
+        divider_epoch_cycle_ > gb_cycles_ || divider_phase_ >= snes_master_hz(region_) * phase_scale ||
         (divider_epoch_clock_ == release_clock_ && divider_phase_ != 0))
         return false;
     if (pending_audio_.cycle == 0)
@@ -67,16 +69,16 @@ bool SgbIcdGbSource::valid_clock_epoch() const noexcept {
 
 SgbIcdGbSource::SgbIcdGbSource(std::vector<std::uint8_t> rom,
                                  const gameboy::DiagnosticBootRom& boot_rom,
-                                 const gameboy::HardwareModel model)
-    : SgbIcdGbSource(gameboy::Cartridge(std::move(rom)), boot_rom, model) {}
+                                 const gameboy::HardwareModel model, SnesVideoRegion region)
+    : SgbIcdGbSource(gameboy::Cartridge(std::move(rom)), boot_rom, model, region) {}
 
 SgbIcdGbSource::SgbIcdGbSource(gameboy::Cartridge cartridge,
                                  const gameboy::DiagnosticBootRom& boot_rom,
-                                 const gameboy::HardwareModel model)
+                                 const gameboy::HardwareModel model, SnesVideoRegion region)
     : gb_(std::make_unique<gameboy::Emulator>(
           std::move(cartridge), model,
           gameboy::BootRomMode::replacement)),
-      boot_image_(boot_rom), model_(model) {
+      boot_image_(boot_rom), model_(model), region_(region) {
     gb_->bus().install_boot_rom(boot_image_);
     gb_->bus().debug_enable_io_trace(true);
     bind_lcd_sink();
@@ -297,7 +299,7 @@ void SgbIcdGbSource::synchronize(const std::uint64_t master_clocks) noexcept {
     // GB's 4,194,304 Hz. Use a rational conversion to avoid accumulated
     // per-step rounding drift relative to the SNES master clock.
     const auto target = !divider_epoch_cycle_ && !divider_phase_
-        ? sgb_icd_target_gb_cycles(master_clocks - divider_epoch_clock_, divider_, model_)
+        ? sgb_icd_target_gb_cycles(master_clocks - divider_epoch_clock_, divider_, model_, region_)
         : clock_position(master_clocks).cycle;
     lcd_target_ = target;
     drain_lcd_events(target);

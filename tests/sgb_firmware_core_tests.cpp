@@ -239,6 +239,27 @@ int main(int argc,char** argv) {
         check(std::vector<std::uint8_t>(sgb1_snapshot.begin()+16,sgb1_snapshot.end()-8)==sgb1_oracle.save_state(),"SGB1 adapter exactly matches host");
         rejects([&]{sgb1->load_state(held);},"cross-model snapshot rejected");
         check(sgb1->save_state()==sgb1_snapshot,"cross-model failure transactional");
+        for (const auto* model : {"sgb", "sgb2"}) {
+            options.hardware_model = model;
+            auto pal_config = cfg;
+            pal_config.program_rom[0x7FD9] = 2;
+            const auto path = root / (options.hardware_model == "sgb" ? "sgb1.program.rom" : "sgb2.program.rom");
+            write(path, pal_config.program_rom);
+            auto pal = gbb::create_core(cfg.game_rom, options);
+            const auto& timing = pal->descriptor();
+            check(timing.clock_rate == 21'281'370 && timing.nominal_cycles_per_frame == 425568 &&
+                  timing.refresh_rate == 21'281'370.0 / 425568, "PAL LoROM region selects desktop timing");
+            const auto frame = gbb::advance_to_frame(*pal, timing.nominal_cycles_per_frame);
+            check(frame.frame_ready && frame.cycles >= 425568, "desktop PAL frame reaches its presentation boundary");
+            const auto snapshot = pal->save_state();
+            check(pal->take_audio_samples().size() == frame.cycles * 48000ULL / 21'281'370 * 2,
+                  "desktop PAL audio uses the selected master oscillator");
+            pal->consume_frame();
+            pal->load_state(snapshot);
+            check(pal->frame_ready() && pal->save_state() == snapshot, "desktop PAL frame and audio restore");
+            write(path, cfg.program_rom);
+        }
+        options.hardware_model = "sgb";
         auto faulty=cfg.program_rom; faulty[0x104]=0xff;
         write(root/"sgb1.program.rom",faulty);
         auto fault_core=gbb::create_core(cfg.game_rom,options);

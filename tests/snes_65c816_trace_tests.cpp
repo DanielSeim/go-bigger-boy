@@ -1293,6 +1293,30 @@ void test_hv_irq_latch() {
           "$4211 latches the V/H timer event and clears on read");
 }
 
+void test_pal_last_line_irq() {
+    const auto rom = program({
+        0xA9, 0x37, 0x8D, 0x09, 0x42, // VTIME=311
+        0xA9, 0x01, 0x8D, 0x0A, 0x42,
+        0xA9, 0x20, 0x8D, 0x00, 0x42, // Vertical IRQ enabled
+        0xAD, 0x11, 0x42,             // Read TIMEUP twice
+        0xAD, 0x11, 0x42,
+    });
+    for (auto region : {gameboy::SnesVideoRegion::pal, gameboy::SnesVideoRegion::ntsc}) {
+        gameboy::SnesApuBus apu;
+        sgb_test::Snes65c816TraceCpu cpu(rom, apu, nullptr, region);
+        for (unsigned i = 0; i < 6; ++i)
+            check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none, "VTIME setup");
+        auto& timing = const_cast<gameboy::SnesHostTiming&>(cpu.timing());
+        timing.advance(312 * 1364ULL - timing.clocks());
+        const auto expected = region == gameboy::SnesVideoRegion::pal ? 0x80 : 0;
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              (cpu.registers().a & 0xFFU) == expected &&
+              cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              (cpu.registers().a & 0xFFU) == 0,
+              "only PAL can latch a line 311 IRQ across field wrap");
+    }
+}
+
 void test_cli_clears_interrupt_disable() {
     const auto rom = program({0x78, 0x58}); // SEI; CLI
     gameboy::SnesApuBus apu;
@@ -1712,6 +1736,7 @@ int main(int argc, char** argv) {
     test_store_absolute_indexed_y();
     test_or_direct();
     test_hv_irq_latch();
+    test_pal_last_line_irq();
     test_cli_clears_interrupt_disable();
     test_irq_entry_and_rti();
     test_push_x();

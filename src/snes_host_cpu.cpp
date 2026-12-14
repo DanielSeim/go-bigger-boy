@@ -17,7 +17,7 @@ constexpr std::uint8_t overflow = 0x40;
 } // namespace
 
 unsigned SnesHostTiming::line_length() const noexcept {
-    return field_ && line_ == 240 ? 1360U : 1364U;
+    return short_line(field_) && line_ == 240 ? 1360U : 1364U;
 }
 
 void SnesHostTiming::advance(std::uint64_t master_clocks) noexcept {
@@ -37,7 +37,7 @@ void SnesHostTiming::advance(std::uint64_t master_clocks) noexcept {
         if (horizontal_clock_ == line_length()) {
             horizontal_clock_ = 0;
             refresh_done_ = false;
-            if (++line_ == 262) {
+            if (++line_ == snes_field_lines(region_)) {
                 line_ = 0;
                 field_ = !field_;
                 nmi_latched_ = false;
@@ -98,7 +98,8 @@ std::uint64_t SnesHostTiming::completed_autojoy_frames() const noexcept {
 
 std::uint8_t SnesHostTiming::stat78() noexcept {
     const auto result = static_cast<std::uint8_t>(
-        0x02 | (field_ ? 0x80 : 0) | (latched_ ? 0x40 : 0));
+        0x02 | (field_ ? 0x80 : 0) | (latched_ ? 0x40 : 0) |
+        (region_ == SnesVideoRegion::pal ? 0x10 : 0));
     if (latch_enable_) latched_ = false;
     return result;
 }
@@ -123,18 +124,18 @@ bool SnesHostTiming::software_latch() noexcept {
 
 SnesHostCpu::SnesHostCpu(
     const gameboy::SgbProgramRom& rom, gameboy::SnesApuBus& apu,
-    gameboy::SnesSpc700* spc)
-    : rom_(rom), apu_(apu), spc_(spc) {
+    gameboy::SnesSpc700* spc, SnesVideoRegion region)
+    : rom_(rom), apu_(apu), spc_(spc), timing_(region) {
     r_.pc = rom.reset_vector();
 }
 
 void SnesHostCpu::synchronize_apu() noexcept {
     if (spc_ == nullptr || error_ != Error::none) return;
-    // NTSC master oscillator (1.89e9/88 Hz) versus the 1.024 MHz S-SMP.
+    // The host oscillator and the S-SMP oscillator are independent.
     // Completed SPC accesses win an equal-clock tie with the host access.
     // The optional fractional path uses half-clock targets instead. Neither
     // convention claims independently verified hardware port visibility.
-    constexpr std::uint64_t master_hz = 21'477'273;
+    const auto master_hz = snes_master_hz(timing_.region());
     const std::uint64_t spc_hz = apu_clock_hz_;
     if (fractional_apu_sync_) {
         const auto target_half = timing_.clocks() * (spc_hz * 2) / master_hz;
@@ -201,7 +202,8 @@ void SnesHostCpu::update_irq() noexcept {
     sample_nmi();
     const auto now = timing_.clocks();
     const auto mode = interrupt_enable_ & 0x30U;
-    if (mode == 0 || irq_v_target_ >= 262) {
+    const auto lines = snes_field_lines(timing_.region());
+    if (mode == 0 || irq_v_target_ >= lines) {
         last_irq_clock_ = now;
         return;
     }
@@ -212,7 +214,7 @@ void SnesHostCpu::update_irq() noexcept {
                                const bool odd_field) {
         const auto line_start = frame_start +
             static_cast<std::uint64_t>(irq_v_target_) * 1364U -
-            (odd_field && irq_v_target_ > 240 ? 4U : 0U);
+            (timing_.short_line(odd_field) && irq_v_target_ > 240 ? 4U : 0U);
         const auto h = mode == 0x20U ? 0U : irq_h_target_;
         return line_start + (h == 0 ? 10U : 14U + h * 4U);
     };
@@ -222,7 +224,7 @@ void SnesHostCpu::update_irq() noexcept {
         irq_cache_previous_ = 0;
         if (timing_.frames() != 0) {
             const auto previous_start = irq_cache_frame_ -
-                (timing_.field() ? 262U * 1364U : 262U * 1364U - 4U);
+                (lines * 1364U - (timing_.short_line(!timing_.field()) ? 4U : 0U));
             irq_cache_previous_ = event_for(previous_start, !timing_.field());
         }
         irq_cache_valid_ = true;

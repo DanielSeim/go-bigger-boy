@@ -26,6 +26,7 @@ struct SgbHostConfig {
     bool console_amplifier_mute{};
     unsigned output_hz{48000}; // 8000..48000; native SNES mode ignores this rate.
     unsigned gb_gain_q15{16384}, snes_gain_q15{16384}; // 0..32768, provisional 50% each.
+    SnesVideoRegion region{SnesVideoRegion::ntsc};
 };
 
 // Bounded original firmware host, not a full SNES/PPU emulator. This opt-in
