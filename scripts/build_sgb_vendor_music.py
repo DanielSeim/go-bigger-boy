@@ -248,7 +248,7 @@ def build_payload(*, selection_wait=False, portable=False):
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
-            '    mov $AF, #$00\n' + source[table_end:]
+            '    mov $AF, #$00\n    mov $5F, #$00\n' + source[table_end:]
         source = replace(source, '    mov $21, a\n    mov $30, #$00\nvendor_track:\n',
                          '    mov $21, a\n    mov x, $9A\n    call vendor_restore_voice_settings\n'
                          'vendor_track:\n')
@@ -477,7 +477,13 @@ local_pitch_slide_tick_done:
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_begin_tremolo_note\n    call vendor_play\n')
-        source += '\n' + tie + gate_length
+        tie, solo_entry = tie.split('\n.org $0E3A\n', 1)
+        solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
+        convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
+        source = replace(source, '.org $0E4C\n', '.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
+        source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
+        source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
+        source += '\n' + tie + '\n' + gate_length
         source += '\n.org $229B\n' + tempo_key
         source += '\n' + gain_queue
         source += '\n' + pan_queue

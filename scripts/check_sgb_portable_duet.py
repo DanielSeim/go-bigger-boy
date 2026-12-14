@@ -15,7 +15,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
-    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES,
+    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PATTERN_LEADING_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
@@ -1515,6 +1515,36 @@ def verify_poly_tie(events, trace, *, rest):
     return {'first_keyoffs': keyoffs, 'onset_offsets': [middle - first, last - first]}
 
 
+def verify_pattern_leading(events, trace, case):
+    paired = '-paired-' in case
+    loop = '-loop-' in case
+    intro = (12, {2: 1068, 3: 1695}) if paired else (4, {2: 1068})
+    pattern = ((8, {3: 1796}), (12, {2: 1132, 3: 1903})) if paired else ((4, {2: 1132}),)
+    repeats, remainder = divmod(len(events) - 1, len(pattern))
+    minimum, maximum = (7, 10) if loop else (1, 1)
+    if not minimum <= repeats <= maximum or (remainder and not loop):
+        raise ValueError(f'wrong number of later patterns before completion or stop: {events}')
+    expected = [intro, *(pattern * repeats), *pattern[:remainder]]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong notes across the leading silent slot: {events}')
+    boundaries = [events[index][0] for index in range(0, 1 + repeats * len(pattern), len(pattern))]
+    if any(not 167000 <= after - before <= 190000 for before, after in zip(boundaries, boundaries[1:])):
+        raise ValueError(f'wrong time across the leading silent slot: {events}')
+    first = events[0][0]
+    first_release = None
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D' or int(row['address']) != 0x5C:
+                continue
+            offset = int(row['spc_cycle']) - first
+            if offset > 0 and int(row['value']) & 4:
+                first_release = offset
+                break
+    if first_release is None or not 54000 <= first_release <= 81000:
+        raise ValueError(f'leading tie unexpectedly held the preceding gate: {first_release}')
+    return {'first_keyoff_offset': first_release, 'pattern_onset_offsets': [cycle - first for cycle in boundaries[1:]]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -1554,6 +1584,7 @@ def main():
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--pan-cancel', action='store_true', help='check cancellation of live solo and paired pan fades')
+    selection.add_argument('--pattern-leading', action='store_true', help='check leading silent events across a pattern change')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
     selection.add_argument('--poly-echo', action='store_true', help='check echo fades across concurrent notes')
@@ -1676,6 +1707,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SOLO_GAIN_CASES]
     elif args.pan_cancel:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PAN_CANCEL_CASES]
+    elif args.pattern_leading:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_LEADING_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1728,6 +1761,8 @@ def main():
             instruction_limit = steps
             if full:
                 instruction_limit = '6100000'
+            elif args.pattern_leading and '-loop-' in cartridge:
+                instruction_limit = '6200000'
             elif cartridge.endswith(('-settled.gb', f'-{ECHO_DISABLE_CATALOG}.gb')):
                 instruction_limit = '3300000'
             ram = args.output / f'{name}.ram'
@@ -1806,6 +1841,8 @@ def main():
                         events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
                 elif args.pan_cancel:
                     report[name].update(verify_pan_cancel(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.pattern_leading:
+                    report[name].update(verify_pattern_leading(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pitch_slide:
                     case = rom.stem.removeprefix('uploaded-music-')
                     if case in PAIRED_SLIDE_CASES:

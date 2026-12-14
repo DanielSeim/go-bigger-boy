@@ -13,7 +13,7 @@ import wave
 from gb_hardware_rom import checksums
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
-    SOLO_GAIN_CASES, PAN_CANCEL_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    SOLO_GAIN_CASES, PAN_CANCEL_CASES, PATTERN_LEADING_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
@@ -547,7 +547,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'asset-extended', 'asset-extended-invalid',
                                                           'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid')
                                + LIVE_TEMPO_CASES + TEMPO_ORDER_CASES + SONG_GAIN_ORDER_CASES + VOICE_GAIN_ORDER_CASES
-                               + SOLO_GAIN_CASES + PAN_CANCEL_CASES + VOICE_FADE_CASES
+                               + SOLO_GAIN_CASES + PAN_CANCEL_CASES + PATTERN_LEADING_CASES + VOICE_FADE_CASES
                                + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
@@ -2647,6 +2647,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         raise ValueError('finite calls did not produce the repeated body and continuation')
     loop_span = {'repeat-loop': 120000, 'loop-offset': 66000, 'loop-offset-tie': 66000,
                  'repeat-shared-11': 66000, 'repeat-shared-12': 66000, 'repeat-shared-21': 66000}
+    loop_span.update((case, 39000) for case in PATTERN_LEADING_CASES if '-loop-' in case)
     if variant in loop_span and active[-1] - active[0] < loop_span[variant]:
         raise ValueError('persistent phrase stopped before the explicit stop request')
     if variant in ('tie', 'tie-rest'):

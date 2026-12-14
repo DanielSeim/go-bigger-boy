@@ -137,7 +137,7 @@ vendor_duet_note:
     bne poly_note_non_tie
     mov a, $AB
     and a, $9E
-    beq vendor_bad
+    beq vendor_poly_leading_tie
     ret
 poly_note_non_tie:
     mov a, $9E

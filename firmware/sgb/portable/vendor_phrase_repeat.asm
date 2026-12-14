@@ -183,6 +183,7 @@ vendor_reset_loop_budget:
     mov $29, #$08
     mov $45, #$00
     mov $46, #$00
+    .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
     mov a, $59FF
     mov $AE, a                ; Reuse only the loop's solo gate masks.
     ret

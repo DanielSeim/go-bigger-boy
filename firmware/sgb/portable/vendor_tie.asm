@@ -4,7 +4,7 @@
 ; The concurrent renderer has separate cursors and does not use this table.
 ; At most 128 events occupy $5D00–$5D7F below the sample storage.
 .org $2230
-vendor_single_event:
+vendor_single_index_event:
     mov x, $AE
     inc $AE
     mov a, $3d
@@ -40,3 +40,34 @@ vendor_play_tie:
     ; the decoder, pitch, instrument, or voice envelope registers.
     call vendor_gate_length
     jmp vendor_wait
+
+.org $0E3A
+vendor_single_event:
+    mov a, $5F
+    bne local_single_leading_done
+    inc $5F
+    mov a, $42
+    cmp a, #$C8
+    bne local_single_leading_done
+    call vendor_convert_leading_tie
+local_single_leading_done:
+    jmp vendor_single_index_event
+
+.org $0712
+vendor_convert_leading_tie:
+    ; A tie at the opening of a later pattern consumes a silent slot.
+    mov a, $45
+    or a, $B3                 ; Bit 1 is set after the loop budget renews.
+    lsr a                     ; The first pattern has only bit 0 set.
+    beq vendor_bad
+    mov $42, #$C9
+    ret
+
+.org $0690
+vendor_poly_leading_tie:
+    ; A tie after a rest inside the pattern still fails validation.
+    mov a, $A5
+    and a, $9E
+    bne vendor_bad
+    call vendor_convert_leading_tie
+    jmp poly_note_non_tie

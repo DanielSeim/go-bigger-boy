@@ -420,6 +420,13 @@ is `paint-detail-v3-full-ntsc/report.json`. Its firmware manifest hashes
 to `93dae66e337fda732b84ef95583de77bd3ad704fc523850085591edc6426e453`.
 The later changes retain their own focused results.
 
+The saved `song-gain-order-v1` NTSC inventory passes all 558 cases
+with the all-open bsnes core. See
+`build-sgb-portable/song-gain-order-v1-ntsc-libretro-full/report.json`.
+Its manifest SHA-256 is
+`5dcb77c79bf069503db15364c4567330012706c460d3cfe6499b779aa0947055`.
+This checkpoint precedes the later voice, title and leading-tie changes.
+
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-pitch-slide-v2 build-sgb-portable/qualification-01 \
@@ -3513,8 +3520,8 @@ Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the
 preceding gate before it expires. The final tie has its own duration and
-gate. A tie before a note or immediately after a rest fails validation.
-Ties across pattern boundaries still need a playback and reference contract.
+gate. A first-pattern tie or a tie after a rest in the same pattern fails
+validation. Later pattern entries follow the behavior described below.
 [N-SPC tie and rest format](https://sneslab.net/wiki/N-SPC_Engine#Tie_(VCMD_$C8)).
 
 Against both original programs, the owned note/rest control released the
@@ -3919,6 +3926,73 @@ polarity, level, instrument, transposition and fine tune. A fresh song
 initializes all eight records. During playback the scheduler saves the
 voice settings when the event becomes due, so a peer's prefetched
 event cannot apply those settings merely because the pattern ended.
+
+A later pattern can begin with `C8` even when its preceding voice gate has
+already closed. Two authored control pairs differ only in the first event
+of the second pattern, a rest (`C9`) or a tie (`C8`). Both original
+programs retain a silent opening slot in either case. Voice 2 releases
+around 62,000 SPC clocks after the first onset in the solo score and
+around 60,100 in the paired score. In the paired case the peer keeps its
+ordinary note at the pattern boundary. The following joint onset occurs
+around 173,400 clocks after the first. Neither original restarts voice 2
+at the boundary or holds the previous note until the following key-on.
+
+The preceding portable build rejects both tie variants during silent
+validation, before the first note. The revised parser treats a leading
+tie in a later pattern as a timed rest, using per-track event position.
+The focused GBB checks verify the same cartridges as the black-box
+runs, preserve both onset sequences and check that voice 2 releases
+before the boundary. On the final build the corrected release occurs at
+71,182–71,682 SPC clocks, and the next complete onset at 176,633–179,171.
+Exact gate and transition timing remain approximate.
+
+```sh
+suite=build-sgb-portable/opening-tie-v2-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pattern-leading
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-tie" --uploaded-music pattern-leading-paired-tie
+```
+
+The loop witnesses branch back to the second pattern and send a score-only
+stop. Both original boards play the same notes for the tie and rest forms.
+They match onset timestamps exactly for the solo pairs and within six SPC
+clocks for the paired witnesses. The initial repair stopped the tied loops
+after one visit. Resetting the traversal budget had made the target look like
+the first pattern in a new score. The loop flag now distinguishes those
+cases, including after a counted loop renews its budget. The immutable
+cartridge hashes and scalar onset observations are in
+`build-sgb-portable/cross-pattern-tie-loop-reference.json`.
+
+GBB passes 16/16 finite and loop witnesses. The intermediate repair
+passes 12/16 on the same ROMs. The final firmware also passes 52
+neighboring DSP checks for solo and paired ties, polyphony, pattern
+handoff, solo volume and pan cancellation. All 16 loop PCM runs pass
+in all-open bsnes v115 with both boards in NTSC and PAL. The prior build
+also passes 36 regional controls for the finite forms, invalid ties and
+pattern handoff. The final Libretro runs keep their reports under
+`build-sgb-portable/opening-tie-v2-bsnes/`.
+
+An additional paired experiment used both full-length gates and notes
+clipped by an earlier peer terminator. For each profile the tie and rest
+variants still produce the same key-on order, with at most small phase
+differences within each emulator. In the clipped form both original
+programs defer voice 2's first key-off until about 158,400 SPC clocks
+after the opening note. GBB releases voice 2 near 89,500, before the
+other voice's boundary onset. This is a separate carried-gate timing
+discrepancy. See `build-sgb-portable/cross-pattern-tie-live-gate-reference.json`.
+
+The exports in `opening-tie-v2-archives/` reproduce all seven emulator images
+from both full suites. The two regional exports were independently built
+twice and compared after extraction. The full-suite manifests hash to
+`6df0e187c8dd148c97829f175f659a9d817bd7ea5553654f3c4a7db855075e4e` (NTSC)
+and `a66933150b6062b1e595e31ba3162b98a5f95525cc9a3920492983aad74e4b40` (PAL).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `0e5f8efbc043da1485d9a6f8bd2559a4fd97fb276e7df02b12dac1d730ac4b34` |
+| `sgb-firmware-pal.tar.gz` | `f5a44e5cf9fa6730e1837decf65dd44512dfa94a1fa70d294896ed2df953b698` |
 
 The owned solo and paired witnesses begin their second pattern with
 bare notes. Both original boards keep the opposing pan positions and
@@ -4785,8 +4859,8 @@ report the separate Xvfb teardown timeout.
 
 All 24 new title and alternate-license cases pass on the final NTSC and
 PAL builds. The preceding NTSC build fails all 24 on the same cartridges
-with the default viewport colors. The unchanged and negative header
-controls use the same matcher in the final build.
+with the default viewport colors. With the unchanged and negative header
+controls, the final builds pass 36/36 checks in each region.
 
 ## Custom palette editing
 

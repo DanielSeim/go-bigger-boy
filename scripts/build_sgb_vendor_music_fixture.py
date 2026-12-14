@@ -82,6 +82,8 @@ SOLO_GAIN_CASES = tuple(f'solo-{control}-{action}' for control in ('song', 'voic
                         for action in ('running', 'set', 'zero'))
 PAN_CANCEL_CASES = tuple(f'pan-cancel-{tracks}-{action}' for tracks in ('solo', 'paired')
                          for action in ('running', 'zero'))
+PATTERN_LEADING_CASES = tuple(f'pattern-leading-{tracks}-{event}' for tracks in ('solo', 'paired')
+                              for event in ('rest', 'tie', 'loop-rest', 'loop-tie'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -439,6 +441,28 @@ def build(case='complete', fault=None):
             owned[start:start + 48] = events.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in PATTERN_LEADING_CASES:
+        owned = bytearray(bank(echo=False))
+        owned[0x60:0x100] = bytes(0xA0)
+        struct.pack_into('<3H', owned, 0x10, 0x2B20, 0x2B30, 0)
+        loop = '-loop-' in case
+        if loop:
+            struct.pack_into('<2H', owned, 0x14, 0xFF, 0x2B12)
+        struct.pack_into('<H', owned, 0x34, 0x2BC0)
+        leading = 0xC8 if case.endswith('-tie') else 0xC9
+        tracks = [(0x60, (0xE0, 2, 0xE5, 224, 0xE7, 96, 16, 0x5F, 0x98, 0)),
+                  (0xC0, (16, 0x7F, leading, 0x99, 0))]
+        if '-paired-' in case:
+            struct.pack_into('<H', owned, 0x26, 0x2B90)
+            struct.pack_into('<H', owned, 0x36, 0x2BE0)
+            tracks += [(0x90, (0xE0, 2, 16, 0x7F, 0xA0, 0)),
+                       (0xE0, (16, 0x7F, 0xA1, 0xA2, 0))]
+        for offset, events in tracks:
+            owned[offset:offset + len(events)] = bytes(events)
+        requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
+        if loop:
+            requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),), requests)
     if case in PAN_CANCEL_CASES:
         owned = bytearray(bank(echo=False))
         if '-paired-' in case:
