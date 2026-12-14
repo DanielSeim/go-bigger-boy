@@ -7003,6 +7003,18 @@ These runs establish startup and audibility for the sampled titles
 and operating modes. Full playthroughs and synchronized video and
 waveform comparisons remain open.
 
+The bounded smoke check can be repeated with a locally supplied cartridge.
+It verifies the firmware hash from the suite, runs from a temporary
+cartridge copy, and records the input sequence, viewport hashes and PCM
+peaks. The report identifies the cartridge by hash and stores no ROM,
+save, screenshot or PCM data.
+
+```sh
+python3 scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/paired-gain-continuation-v5/ntsc sgb2 \
+  /path/to/owned/cartridge.gb title-smoke.json
+```
+
 A local smoke sample used `patterned-borders-v1` with Street Fighter II,
 Harvest Moon GB, Game & Watch Gallery, Pokémon Blue and Super Mario Land on
 both boards. The first four titles show changing multicolor game pictures
