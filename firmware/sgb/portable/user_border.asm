@@ -21,6 +21,7 @@ reset_user_border:
 .if SGB2
     lda #$80
     sta border_pattern
+    stz default_border_theme
 .else
     stz border_pattern
 .endif
@@ -103,12 +104,20 @@ read_attraction_pad:
     lda #1
     sta user_border_dirty
 check_attraction_allowed:
-    lda user_border
-    beq clear_attraction_combo
     lda menu_hide_border
     ora menu_open
     ora attract_disabled
     bne clear_attraction_combo
+    lda user_border
+    bne attraction_available
+.if SGB2
+    lda border_active          ; The shortcut only recolors the built-in frame.
+    bne clear_attraction_combo
+    bra read_attraction_combo
+.else
+    bra clear_attraction_combo
+.endif
+attraction_available:
     ldx menu_last_pad
     bne read_attraction_combo
     lda user_border
@@ -149,6 +158,9 @@ clear_attraction_combo:
 begin_attraction:
     stz attract_combo
     lda user_border
+.if SGB2
+    beq cycle_default_border
+.endif
     cmp #PLAIN_BORDER
     bne animate_user_border
 .if SGB2
@@ -158,6 +170,20 @@ begin_attraction:
     jmp play_attraction_chime
 .endif
     rts
+.if SGB2
+cycle_default_border:
+    lda default_border_theme
+    clc
+    adc #6
+    cmp #default_border_colors_end - default_border_colors
+    bcc set_default_border_theme
+    lda #0
+set_default_border_theme:
+    sta default_border_theme
+    lda #1
+    sta user_border_dirty
+    jmp play_attraction_chime
+.endif
 animate_user_border:
     ldx #0
     stx border_phase_clock
@@ -344,6 +370,19 @@ publish_default_border_colors:
     stz user_border_dirty
     lda #49                    ; Opaque colors independent of the game palettes.
     sta CGADD
+.if SGB2
+    rep #$20
+    .a16
+    lda default_border_theme
+    and #$00FF
+    tax
+    sep #$20
+    .a8
+    .repeat 6, byte
+        lda default_border_colors + byte,x
+        sta CGDATA
+    .endrepeat
+.else
     ldx #0
 default_border_color_byte:
     lda default_border_colors,x
@@ -351,6 +390,7 @@ default_border_color_byte:
     inx
     cpx #6
     bne default_border_color_byte
+.endif
     rts
 
 publish_user_border_colors:
@@ -410,9 +450,17 @@ attraction_chord:
 default_border_colors:
 .if SGB2
     .word $6739,$4A52,$35AD
+    ; Original color choices for the six positions in the retail shortcut.
+    .word $627D,$3CB2,$2447
+    .word $23BF,$1E92,$1607
+    .word $4B90,$2689,$1924
+    .word $7ED1,$5169,$2846
+    .word $365F,$2533,$14A9
+    .word $4E73,$35AD,$2108
 .else
     .word $6B5A,$56B5,$3DEF
 .endif
+default_border_colors_end:
 user_border_colors:
     .word 0,$52EA,$3585,$2142
     .word 0,$47BE,$2677,$1D08

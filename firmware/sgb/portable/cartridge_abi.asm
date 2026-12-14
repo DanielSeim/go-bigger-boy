@@ -9,7 +9,9 @@
     jmp legacy_capture
     jmp legacy_capture
 
-.segment "CODE"
+; The fixed entry points stay in bank zero. Place their handlers in the
+; space between the poll and transfer entry points.
+.segment "ABI_CODE"
 
 legacy_poll:
     php

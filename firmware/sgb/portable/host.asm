@@ -206,6 +206,7 @@ paint_detail_low = $05EC      ; Eight bytes of low PPU plane pairs.
 paint_detail_high = $05F4     ; Eight bytes of high PPU plane pairs.
 paint_detail_mask = $05FC     ; Selected nibble within the packed byte.
 paint_detail_offset = $05FD   ; Byte offset of the selected sample.
+default_border_theme = $05FE  ; SGB2 byte offset of the selected three-color frame.
 VENDOR_MAX_REGIONS = 16
 VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE
@@ -431,6 +432,8 @@ attribute_pending = $1F
 .assert PAINT_DETAIL_UNDO + PAINT_DETAIL_BYTES <= PAINT_ERASE, error, "detail undo overlaps erase marks"
 .assert PAINT_DETAIL_BASE + (PAINT_DETAIL_SLOTS + 1) * 16 <= USER_BORDER_TILES, error, "detail characters overlap user borders"
 .assert paint_detail_offset < LEGACY_PACKET, error, "detail scratch overlaps cartridge packets"
+.assert paint_detail_offset < default_border_theme, error, "default border overlaps drawing scratch"
+.assert default_border_theme < LEGACY_PACKET, error, "default border overlaps the cartridge packet"
 .assert PAINT_MIXED_COUNT < $FF, error, "drawing tile slots exceed their byte field"
 .assert PAINT_ERASE + 32 * 28 / 2 <= $7EB000, error, "erase marks overlap cartridge WRAM"
 .assert PAINT_MAP + MAP_SIZE / 2 <= USER_BORDER_MAP, error, "drawing map overlaps border"

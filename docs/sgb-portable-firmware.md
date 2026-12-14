@@ -138,6 +138,15 @@ bootstrap and IPL images in the full suites and in the extracted archives.
 | `sgb-firmware-ntsc.tar.gz` | `3b7b921e02071aae70a93a858907c2e732df736b4b859ec1074f24b11d206623` |
 | `sgb-firmware-pal.tar.gz` | `08c9ba9675742bab3d2256e32871640e90628083ccb5c3f8a580c87cf4dbcef8` |
 
+The `default-frame-colors-v1-archives/` exports add the SGB2 default
+frame shortcut. Independent firmware-only builds match both full suites
+and the seven checked images in each extracted archive.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `2c53e36a64f834860412be4109ed40bcacb082db70f9ba51fa4dd86739ed898d` |
+| `sgb-firmware-pal.tar.gz` | `a31a81dd4d390d0af307a24830c1dc554082671c21dbf5cfc82d8a14fdd8ab99` |
+
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
 strings are cartridge detection fields. The extended maker code is `00`.
@@ -3840,6 +3849,10 @@ The authored cartridge hashes to
 The full-suite NTSC and PAL manifests hash to
 `0863c3c971ad8479e6d8d4a44accc217322b388c1c5f9787ce8336556dd4ad95`
 and `8dbe63d51ab216b9b9bcb09fdb95aaa4105c19b4a48a6784e2cb3120c25f30bc`.
+All 17 cases in NTSC shard 2/32 pass. Mesen 2.1.1 passes the startup,
+viewport and input checks with all three open images for both boards.
+ares v147 completes the eight WRAM operations on both boards with the
+open boot trailer. Both ares runs then time out during Xvfb teardown.
 
 `JUMP` runs code in the cartridge work RAM ranges, with an NMI vector
 at `$00:00BB`. Bank-zero code can return with RTS, and code in another
@@ -4412,6 +4425,48 @@ its regular set. The plain border remains black until another border is
 selected. A reset on SGB2 restores its own set. Each set has eight
 independently authored palettes and eight tile patterns.
 [Original border set shortcut](https://gbasp.ru/sgbsecrets-en.html#the-sgb-1-border-set).
+
+The built-in SGB2 frame also responds to L, L, L, L, R. The original
+program in stock bsnes v115 steps through six additional color choices
+and then returns to the cold frame. The color survives another button
+press and at least 400 neutral fields. The original SGB1 program shows
+the same frame and stays quiet. Both the enhanced viewport cartridge
+and its monochrome header control give the same SGB2 color sequence.
+The local reports retain border and viewport hashes and audio peaks.
+[Default border shortcut](https://gbasp.ru/sgbsecrets-en.html#default-border-color).
+
+The replacement cycles six independently authored frame palettes and
+the original replacement default. It leaves the game palette, custom
+drawing, uploaded border and saved user themes available. The gate
+respects `ATRC_EN`. A console reset restores the default choice. The
+`--default-border` test checks the full viewport shades, an incomplete
+shortcut, all seven choices, the return to the cold color, reset,
+suppression through the cartridge command and the chime.
+The previous SGB2 image fails at the first palette change.
+All four board and region combinations pass in all-open bsnes v115.
+The SGB2 cue peaks span 864–869 across NTSC and PAL.
+The SGB1 and suppressed SGB2 witnesses stay at peak 1.
+
+```sh
+suite=build-sgb-portable/default-frame-colors-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-default-border" --default-border
+```
+
+The larger code moves the callable RAM handlers into unused ROM after
+the poll entry points. The callable addresses at `$BBED/$BBF0` and
+`$C58D/$C590` stay fixed. The NTSC and PAL full-suite manifests hash to
+`510ff2226e167c3e5e06f5267f592abf6075845278b05c4cc3377418b8cc8763`
+and `5ec8f6e1a793705d5d8bbfebfde97200d38d0d0b176106361edc1db5b8fc8f07`.
+Mesen 2.1.1 passes startup, viewport, input and release on these two
+NTSC programs with the open GB bootstrap and SPC700 IPL.
+The locally supplied Space Invaders cartridge reaches the native SNES
+menu with the moved handlers. All 22 picture hashes per board agree
+with the preceding WRAM-mirror build in all-open bsnes, through
+arcade selection and the later input samples. One SGB1 PCM peak changes
+from 3,394 to 3,558. The aggregate comparison and exact input sequence
+are recorded in `default-frame-colors-v1-results/arcade.json`.
 
 The `--border-banks` checker verifies the plain border, the visible theme
 before and after the shortcut, and reset on both models. It samples the

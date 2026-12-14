@@ -563,6 +563,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise the seven-minute idle trigger')
         selection.add_argument('--border-banks', action='store_const', const='border-banks',
                                dest='witness', help='switch the SGB2 border bank from the plain border')
+        selection.add_argument('--default-border', action='store_const', const='default-border',
+                               dest='witness', help='cycle SGB2 default border colors and verify reset')
         selection.add_argument('--replay', action='store_const', const='replay',
                                dest='witness', help='restore the whole SGB with active sound')
         selection.add_argument('--palette-still', action='store_const', const='palette-still',
@@ -2257,6 +2259,69 @@ def exercise_border_banks(harness, output, boot_model):
             'switched': observed['switched-theme'][:6].hex()}
 
 
+def exercise_default_border(harness, output, boot_model):
+    borders = {}
+    peaks = {}
+
+    def observe(label, frames=12, keys=()):
+        def verify(rgb):
+            verify_viewport_shades(rgb, expected_frame(boot_model, command_fixture=True), label)
+            # The viewport starts at line 40. Compare only the top frame.
+            borders[label] = bytes(rgb[:TOP * WIDTH * 3])
+        harness.exercise(output, boot_model, label, frames, pads=(keys,), verifier=verify)
+
+    def chord(label, keys):
+        harness.samples = array('h')
+        try:
+            for key in keys:
+                harness.pressed = {(0, SNES_BUTTONS[key])}
+                for _ in range(4):
+                    harness.core.retro_run()
+                harness.pressed.clear()
+                for _ in range(4):
+                    harness.core.retro_run()
+            observe(label)
+            peaks[label] = max(map(abs, harness.samples), default=0)
+        finally:
+            harness.samples = None
+
+    observe('cold', frames=150)
+    chord('short-chord', 'lllr')
+    if borders['short-chord'] != borders['cold'] or peaks['short-chord'] >= 32:
+        raise ValueError('incomplete shortcut changed the default border')
+    chord('first-color', 'llllr')
+    observe('first-color-settled', frames=100)
+    if (borders['first-color'] != borders['cold']) != (boot_model == 2):
+        raise ValueError('default border shortcut did not select the board-specific color')
+    if borders['first-color-settled'] != borders['first-color']:
+        raise ValueError('default border color did not stay selected')
+    observe('disable-attraction', keys=('select',))
+    observe('disable-released')
+    chord('disabled-chord', 'llllr')
+    if borders['disabled-chord'] != borders['first-color'] or peaks['disabled-chord'] >= 32:
+        raise ValueError('ATRC_EN did not suppress the default border shortcut')
+    observe('enable-attraction', keys=('start',))
+    observe('enable-released')
+    color_steps = ('first-color', 'second-color', 'third-color', 'fourth-color',
+                   'fifth-color', 'sixth-color')
+    for label in color_steps[1:]:
+        chord(label, 'llllr')
+    colors = {borders[label] for label in color_steps}
+    if len(colors | {borders['cold']}) != (7 if boot_model == 2 else 1):
+        raise ValueError('default border did not expose seven distinct color choices')
+    chord('wrap-color', 'llllr')
+    if borders['wrap-color'] != borders['cold']:
+        raise ValueError('default border color did not wrap to the cold choice')
+    cues = [peaks[label] for label in color_steps]
+    if (boot_model == 2 and min(cues) < 128) or (boot_model == 1 and max(cues) >= 32):
+        raise ValueError(f'wrong default border cue levels: {peaks}')
+    harness.core.retro_reset()
+    observe('reset', frames=150)
+    if borders['reset'] != borders['cold']:
+        raise ValueError('reset did not restore the cold default border')
+    return {'distinct_color_choices': len(colors | {borders['cold']}), 'cue_peaks': peaks}
+
+
 def exercise_audio(harness, output, boot_model, witness):
     results = {}
     info = SystemAvInfo()
@@ -2612,7 +2677,7 @@ def main():
     witness = f'header-{args.header}' if args.header else args.witness
     rom_witness = {'startup': 'viewport', 'menu': 'viewport', 'menu-port2': 'multiplayer',
                    'palette-presets': 'viewport',
-                   'credits': 'viewport', 'border-banks': 'viewport',
+                   'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
@@ -2758,6 +2823,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_border_banks(harness, output, boot_model)
+            elif args.witness == 'default-border':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_default_border(harness, output, boot_model)
             elif args.witness == 'replay':
                 multiplayer_steps = []
                 audio_results = {}

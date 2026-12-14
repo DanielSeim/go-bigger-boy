@@ -30,7 +30,7 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--transfe
              ('--paint-recovery',), ('--paint-sharing',),
              ('--mouse-stroke',),
              ('--paint-eraser',), ('--paint-wram',),
-             ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--wram',),
+             ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--default-border',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--resident-music',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'calls',
