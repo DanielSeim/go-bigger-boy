@@ -27,11 +27,13 @@ CASES = {
 TIMER_PULSE = 2048
 
 
-def fixture(tempo, durations, velocity, tracks):
+def fixture(tempo, durations, velocity, tracks, leading_rest=0):
     score = bytearray(bank(echo=False))
     # Each note gets a distinct pitch so a partial run cannot be mistaken for
     # all eight articulations. A rest isolates the last gate from natural end.
     track = bytearray((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, tempo))
+    if leading_rest:
+        track.extend((leading_rest, 0xC9))
     for index, duration in enumerate(durations):
         track.extend((duration, index << 4 | velocity, 0x98 + index))
     track.extend((8, 0xC9, 0))
@@ -42,7 +44,7 @@ def fixture(tempo, durations, velocity, tracks):
         # Its independent gate changes also exercise the shared KOF mask.
         struct.pack_into('<H', score, 0x26, 0x2C00)
         peer = bytes((0xE0, 2, 0xE1, 20, 0xED, 64, 127, 0x2A))
-        peer += b'\x90' * (1 + (sum(durations) + 8) // 127) + b'\x00'
+        peer += b'\x90' * (1 + (leading_rest + sum(durations) + 8) // 127) + b'\x00'
         score.extend(peer)
     return build_cartridge(
         (payload(((0x2B00, score),)),
@@ -104,11 +106,14 @@ def observe(trace, images, model, original, game, schedule, events):
                               for path in (program, boot, ipl)}}
 
 
-def compare(trace, reference, candidate, case, model, tracks):
-    tempo, durations, velocity = CASES[case]
-    image = fixture(tempo, durations, velocity, tracks)
+def compare(trace, reference, candidate, case, model, tracks, *, tempo=None, leading_rest=0):
+    default_tempo, durations, velocity = CASES[case]
+    tempo = default_tempo if tempo is None else tempo
+    image = fixture(tempo, durations, velocity, tracks, leading_rest)
     identity = {'case': case, 'model': model, 'tempo': tempo, 'durations': list(durations),
                 'velocity': velocity, 'cartridge_sha256': hashlib.sha256(image).hexdigest()}
+    if leading_rest:
+        identity['leading_rest'] = leading_rest
     with TemporaryDirectory(prefix='gbb-sgb-score-gates-') as name:
         work = Path(name)
         game, schedule = work / 'score.gb', work / 'input.txt'
@@ -155,14 +160,22 @@ def main():
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     parser.add_argument('--case', choices=CASES, required=True)
     parser.add_argument('--tracks', choices=('solo', 'paired'), default='solo')
+    parser.add_argument('--tempo', type=int, help='override the case tempo (1–255)')
+    parser.add_argument('--leading-rest', type=int, default=0,
+                        help='rest for this many score ticks before the first note (0–127)')
     parser.add_argument('--verify', action='store_true',
                         help='check the two-pulse key-off and note-onset windows')
     args = parser.parse_args()
+    if args.tempo is not None and not 1 <= args.tempo <= 255:
+        parser.error('--tempo must be between 1 and 255')
+    if not 0 <= args.leading_rest <= 127:
+        parser.error('--leading-rest must be between 0 and 127')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
         report = compare(args.trace.resolve(), args.reference.resolve(),
-                         args.candidate.resolve(), args.case, args.model, args.tracks)
+                         args.candidate.resolve(), args.case, args.model, args.tracks,
+                         tempo=args.tempo, leading_rest=args.leading_rest)
         with args.output.open('x') as output:
             json.dump(report, output, indent=2)
             output.write('\n')

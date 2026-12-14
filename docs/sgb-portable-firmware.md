@@ -4798,6 +4798,8 @@ WRAM markers. The two PAL runs reach 9,664,549 and 9,621,722 SPC
 half-clocks respectively, exactly the targets computed from the
 PAL master oscillator. The logs and reports are in
 `build-sgb-portable/pal-host-v1/`.
+The separate PAL SOUND witness delivers one request per board and
+produces 24,824 and 24,182 nonzero PCM samples in board order.
 
 ```sh
 python3 scripts/check_sgb_portable_gbb.py \
@@ -6570,6 +6572,56 @@ trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 suite=build-sgb-portable/score-gate-v1/refitted/ntsc
 python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
   "$suite" gates-long.json --model sgb2 --case long --verify
+```
+
+#### Paired score startup
+
+The shorter paired witness can prepend an eight-tick rest using
+`--leading-rest 8` and vary the shared clock using `--tempo`.
+The resting track still sets its tempo before its first timed event.
+At tempos 48, 77 and 96 the stock portable image adds about 2.5–2.7
+timer pulses to the first-to-second audible interval on both boards
+when the first event is a note. With a leading rest, the same
+interval is within 472 SPC clocks of the original in all six runs.
+
+An SGB1 trace at tempo 96 records the first key-on just 545 SPC clocks
+after the portable driver enables Timer 0. Its first nonzero Timer 0
+read follows the key-on by 2,154 clocks. The original trace reads two
+pending counts 279 clocks after the first key-on. These register
+observations establish a different clock phase at playback entry.
+They do not expose the original score driver's internal state.
+
+The `arm-before-dsp` experiment moves timer enable before preparation
+of the initial set of DSP voices. The later notes in the tempo-96
+short witness retain the same steady intervals within
+one timer pulse. The initial interval at tempo 96 changes from
+about 22.89 to 21.01–21.04 pulses, compared with 20.23–20.24 in
+the originals. The same change improves the short first interval
+at tempos 48 and 77. It also brings shorter initial intervals to
+other scores. On the existing 16-tick paired tempo controls, three
+of six cases move below the 88,000-clock lower bound. On the ordered
+voice-gain controls, both SGB2 cases move below their initial
+88,000-clock bound. The original programs measure 91,354 clocks for
+steady tempo and 91,479 for the assignment control. SGB2 measures
+92,024 for the first interval of the voice set-then-fade control.
+Those are separate authored cartridges with different preparation
+paths. The experiment remains separate from the firmware while
+these differences are open.
+
+The patch and exact trial images are in
+`build-sgb-portable/paired-clock-entry-v1/arm-before-dsp/`.
+The parent directory retains the matched original and current
+observations, plus a bounded extract of timer polls and DSP key-ons.
+Trial failures are retained under `qualified/native/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/pixel-pair-packing-v1/checked/ntsc
+python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
+  "$suite" gates-paired.json --model sgb1 --case short --tracks paired --tempo 96
+python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
+  "$suite" gates-paired-rest.json --model sgb1 --case short --tracks paired \
+  --tempo 96 --leading-rest 8
 ```
 
 ### Uploaded-score gain and pan
