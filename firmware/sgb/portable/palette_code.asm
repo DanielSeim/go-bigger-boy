@@ -18,6 +18,18 @@ copy_palette_to_code:
     rts
 
 read_palette_code:
+.ifdef LOCAL_PALETTE_PASSWORDS
+    lda menu_pad_edges
+    and #$10
+    beq palette_code_current_format
+    jmp toggle_palette_code_format
+palette_code_current_format:
+    lda palette_code_open
+    cmp #2
+    bne read_hex_palette_code
+    jmp read_decimal_palette_code
+read_hex_palette_code:
+.endif
     lda menu_pad_edges+1
     bpl palette_code_check_apply
     jmp cancel_palette_code
@@ -81,6 +93,7 @@ lower_code_digit:
 code_digit_changed:
     and palette_code_mask
     ldy palette_code_shift
+insert_palette_digit:
     beq insert_code_low
     asl a
     asl a
@@ -155,6 +168,13 @@ draw_palette_code:
     bne palette_code_render_panel
     rts
 palette_code_render_panel:
+.ifdef LOCAL_PALETTE_PASSWORDS
+    lda palette_code_open
+    cmp #2
+    bne palette_code_render_hex
+    jmp draw_decimal_palette_code
+palette_code_render_hex:
+.endif
     stz palette_code_dirty
     stz palette_code_render
     ldy #MENU_MAP + 12 * 32 + 7
@@ -195,6 +215,191 @@ palette_code_write_cursor:
     bcc palette_code_next_cursor
     rts
 
+.ifdef LOCAL_PALETTE_PASSWORDS
+; The panel reuses its temporary RGB storage for the three BCD words.
+; Byte 6 contains the invalid-code indicator while in decimal mode.
+toggle_palette_code_format:
+    lda palette_code_open
+    cmp #2
+    bne open_decimal_palette_code
+    jmp open_palette_code
+open_decimal_palette_code:
+    lda #2
+    sta palette_code_open
+    stz palette_code_digit
+    ldx #6
+:
+    stz palette_code_words,x
+    dex
+    bpl :-
+    inc palette_code_dirty
+    rts
+
+.segment "PAINT_CODE"
+read_decimal_palette_code:
+    lda menu_pad_edges+1
+    bpl decimal_code_check_apply
+    jmp cancel_palette_code
+decimal_code_check_apply:
+    lda menu_pad_edges
+    bmi apply_decimal_palette_code
+    lda menu_pad_edges+1
+    and #$0F
+    beq decimal_code_done
+    inc palette_code_dirty
+    stz palette_code_words+6
+    lda menu_pad_edges+1
+    bit #$01
+    beq decimal_code_check_left
+    inc palette_code_digit
+    lda palette_code_digit
+    cmp #12
+    bcc decimal_code_check_left
+    stz palette_code_digit
+decimal_code_check_left:
+    lda menu_pad_edges+1
+    bit #$02
+    beq decimal_code_check_change
+    lda palette_code_digit
+    bne decimal_code_left
+    lda #12
+decimal_code_left:
+    dec a
+    sta palette_code_digit
+decimal_code_check_change:
+    lda menu_pad_edges+1
+    and #$0C
+    beq decimal_code_done
+    lda palette_code_digit
+    jsr palette_code_nibble
+    pha
+    lda menu_pad_edges+1
+    bit #$08
+    beq decimal_code_down
+    pla
+    inc a
+    cmp #10
+    bcc decimal_code_insert
+    lda #0
+    bra decimal_code_insert
+decimal_code_down:
+    pla
+    bne :+
+    lda #10
+:
+    dec a
+decimal_code_insert:
+    ; Reuse the hexadecimal editor's masked nibble write.
+    cpy #0
+    jmp insert_palette_digit
+decimal_code_done:
+    rts
+
+apply_decimal_palette_code:
+    ldx #0
+    rep #$20
+    .a16
+find_local_palette_password:
+    lda f:$020000 + palette_passwords,x
+    cmp palette_code_words
+    bne next_local_palette_password
+    lda f:$020000 + palette_passwords+2,x
+    cmp palette_code_words+2
+    bne next_local_palette_password
+    lda f:$020000 + palette_passwords+4,x
+    cmp palette_code_words+4
+    bne next_local_palette_password
+    .repeat 4, color
+        lda f:$020000 + palette_passwords+6+color*2,x
+        sta palette_code_words+color*2
+    .endrepeat
+    sep #$20
+    .a8
+    jmp apply_palette_code
+    .a16
+next_local_palette_password:
+    txa
+    clc
+    adc #14
+    tax
+    cpx #palette_passwords_end - palette_passwords
+    bcc find_local_palette_password
+    sep #$20
+    .a8
+    lda #1
+    sta palette_code_words+6
+    inc palette_code_dirty
+    rts
+
+.segment "CODE"
+draw_decimal_palette_code:
+    stz palette_code_dirty
+    stz palette_code_render
+    ldy #MENU_MAP + 10 * 32 + 10
+    sty VMADD
+    ldx #0
+    lda palette_code_words+6
+    beq decimal_mode_valid
+:
+    lda decimal_code_invalid,x
+    jsr publish_editor_cell
+    inx
+    cpx #13
+    bcc :-
+    bra decimal_code_digits
+decimal_mode_valid:
+    lda decimal_code_label,x
+    jsr publish_editor_cell
+    inx
+    cpx #13
+    bcc decimal_mode_valid
+decimal_code_digits:
+    ldy #MENU_MAP + 12 * 32 + 7
+    sty VMADD
+decimal_next_digit:
+    lda palette_code_render
+    beq decimal_write_digit
+    and #3
+    bne decimal_write_digit
+    lda #21
+    jsr publish_editor_cell
+decimal_write_digit:
+    lda palette_code_render
+    jsr palette_code_nibble
+    tax
+    lda palette_hex_tiles,x
+    jsr publish_editor_cell
+    inc palette_code_render
+    lda palette_code_render
+    cmp #12
+    bcc decimal_next_digit
+    ; The RGB panel has five extra cells. Erase them on format changes.
+    ldx #5
+:
+    lda #1
+    jsr publish_editor_cell
+    dex
+    bne :-
+    ldx #0
+    ldy #MENU_MAP + 13 * 32 + 7
+    sty VMADD
+decimal_next_cursor:
+    txa
+    beq decimal_write_cursor
+    and #3
+    bne decimal_write_cursor
+    lda #1
+    jsr publish_editor_cell
+decimal_write_cursor:
+    txa
+    cmp palette_code_digit
+    jsr write_editor_cursor
+    inx
+    cpx #16
+    bcc decimal_next_cursor
+    rts
+.endif
+
 .segment "RODATA"
 palette_hex_tiles:
     .repeat 10, digit
@@ -212,6 +417,23 @@ palette_code_tilemap:
     menu_label_row "UP DOWN EDIT"
     menu_label_row "A APPLY"
     menu_label_row "B TO RETURN"
+.ifdef LOCAL_PALETTE_PASSWORDS
+    menu_label_row "R CODE MODE"
+.else
     menu_label_row ""
+.endif
     .res 14 * 32 * 2, 0
 .assert * - palette_code_tilemap = MAP_SIZE, error, "palette code map has an invalid size"
+
+.ifdef LOCAL_PALETTE_PASSWORDS
+.segment "RODATA"
+decimal_code_label:
+    .byte 6,7,5,$1B,9,3,8,1,5,11,6,7,1 ; DECIMAL CODE
+decimal_code_invalid:
+    .byte 5,11,6,7,1,10,11,15,1,14,7,15,1 ; CODE NOT SET
+.segment "CHART_DATA"
+palette_passwords:
+    .incbin "palette-passwords.bin"
+palette_passwords_end:
+    .assert (* - palette_passwords) .mod 14 = 0, error, "invalid palette mapping table"
+.endif

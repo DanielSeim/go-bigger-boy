@@ -594,6 +594,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='exercise custom RGB555 editing')
         selection.add_argument('--palette-code', action='store_const', const='palette-code',
                                dest='witness', help='export, cancel and apply a custom palette code')
+        selection.add_argument('--palette-code-decimal', action='store_const', const='palette-code-decimal',
+                               dest='witness', help='validate decimal mode using the authored local mappings')
         selection.add_argument('--palette-chart', action='store_const', const='palette-chart',
                                dest='witness', help='check the two color chart pages and shade editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
@@ -1224,7 +1226,7 @@ def exercise_palette_chart(harness, output, boot_model):
     return {'distinct_swatches': 52, 'applied_color': picked_color, 'shade': 1}
 
 
-def exercise_palette_code(harness, output, boot_model, initial_palette=None):
+def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, decimal=False):
     results = []
     glyphs = {
         '0': (56, 68, 76, 84, 100, 68, 56), '1': (16, 48, 16, 16, 16, 16, 56),
@@ -1238,7 +1240,7 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None):
         '-': (0, 0, 0, 124, 0, 0, 0),
     }
 
-    def capture(name, keys=(), *, code=None, cursor=0, colors=None, frames=12):
+    def capture(name, keys=(), *, code=None, cursor=0, colors=None, alternate=False, unknown=None, frames=12):
         def verify(rgb):
             if name in ('cold', 'reset'):
                 verify_picture(rgb, boot_model)
@@ -1253,15 +1255,26 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None):
                                  for y in range(97, 104))
                     if rows != glyphs[digit]:
                         raise ValueError(f'{name}: wrong glyph at column {column}: {rows}')
-                for digit in range(16):
+                digits = 12 if alternate else 16
+                for digit in range(digits):
                     x = 56 + 8 * (digit + digit // 4)
                     if (at(x + 2, 108) == RGB['w']) != (digit == cursor):
                         raise ValueError(f'{name}: wrong code cursor at digit {digit}')
+                if alternate and any(at(x, y) == RGB['w']
+                                     for y in range(97, 104) for x in range(168, 208)):
+                    raise ValueError(f'{name}: stale RGB digits remain on the decimal panel')
             if colors is not None:
                 observed = [at(90 + 16 * index, 84) for index in range(4)]
                 if any(expected is not None and actual != expected
                        for actual, expected in zip(observed, colors)):
                     raise ValueError(f'{name}: wrong preview swatches: {observed}')
+            if unknown is not None:
+                # The first label glyph is C for CODE NOT SET and D for
+                # DECIMAL CODE. Check its actual pixels as well as the digits.
+                rows = tuple(sum(1 << (7 - x) for x in range(8)
+                                 if at(80 + x, y) == RGB['w']) for y in range(81, 88))
+                if rows != glyphs['C' if unknown else 'D']:
+                    raise ValueError(f'{name}: wrong decimal status label: {rows}')
         harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
         results.append(name)
 
@@ -1275,6 +1288,44 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None):
 
     capture('cold', frames=150)
     action('settings', 'l', 'r')
+    if decimal:
+        action('decimal-editor', 'y', colors=swatches)
+        action('decimal-open-code', 'l', code=original)
+        zero = '0000-0000-0000'
+        action('decimal-open', 'r', code=zero, alternate=True, unknown=False)
+        action('unknown-password-keeps-panel', 'a', code=zero, alternate=True, unknown=True)
+        action('decimal-cancel', 'b', colors=swatches)
+        action('decimal-reopen-code', 'l', code=original)
+        action('decimal-reopen', 'r', code=zero, alternate=True)
+        action('decimal-wrap-cursor', 'left', code=zero, cursor=11, alternate=True)
+        action('decimal-wrap-value', 'down', code='0000-0000-0009', cursor=11, alternate=True)
+        action('decimal-wrap-up', 'up', code=zero, cursor=11, alternate=True)
+        action('first-import-digit', 'up', code='0000-0000-0001', cursor=11, alternate=True)
+        pending = harness.snapshot()
+        colors = [RGB[key] for key in ('r', 'g', 'b', 'w')]
+        action('import-decimal', 'a', colors=colors)
+        action('decimal-shows-imported-rgb', 'l', code='001F-03E0-7C00-7FFF')
+        harness.restore(pending)
+        action('import-decimal-replay', 'a', colors=colors)
+        action('undo-decimal-import', 'select', colors=swatches)
+        action('undo-decimal-shows-original-rgb', 'l', code=original)
+        action('decimal-toggle-to-password', 'r', code=zero, alternate=True)
+        for digit in range(12):
+            code = '-'.join(('9' * (digit + 1) + '0' * (11 - digit))[i:i + 4] for i in (0, 4, 8))
+            action(f'select-second-password-digit-{digit}', 'down', code=code, cursor=digit, alternate=True)
+            if digit < 11:
+                action(f'advance-to-decimal-digit-{digit + 1}', 'right', code=code,
+                       cursor=digit + 1, alternate=True)
+        action('import-second-decimal', 'a', colors=[RGB[key] for key in ('b', 'r', 'g')] + [bytes(3)])
+        action('export-second-decimal', 'l', code='7C00-001F-03E0-0000')
+        action('close-second-decimal-export', 'b')
+        action('undo-second-decimal', 'select', colors=swatches)
+        action('reopen-after-second-decimal', 'l', code=original)
+        action('decimal-toggle-to-password-again', 'r', code=zero, alternate=True)
+        action('decimal-toggle-to-rgb', 'r', code=original)
+        harness.core.retro_reset()
+        capture('reset', frames=150)
+        return results
     if initial_palette is not None:
         # Core-specific color conversion can differ between these endpoints.
         # Verify directly rendered primaries and the full 15-bit code.
@@ -2929,7 +2980,7 @@ def witness_cartridge(witness):
     rom_witness = {'startup': 'viewport', 'menu': 'viewport', 'menu-port2': 'multiplayer',
                    'palette-presets': 'viewport',
                    'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
-                   'palette-editor': 'viewport', 'palette-code': 'viewport',
+                   'palette-editor': 'viewport', 'palette-code': 'viewport', 'palette-code-decimal': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
                    'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-pixel': 'viewport',
@@ -3031,12 +3082,13 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_editor(harness, output, boot_model)
-            elif args.witness == 'palette-code':
+            elif args.witness in ('palette-code', 'palette-code-decimal'):
                 multiplayer_steps = []
                 audio_results = {}
                 manifest = json.loads((suite / 'manifest.json').read_text())
                 menu_steps = exercise_palette_code(harness, output, boot_model,
-                                                   manifest.get('custom_palette'))
+                                                   manifest.get('custom_palette'),
+                                                   decimal=args.witness == 'palette-code-decimal')
             elif args.witness == 'palette-chart':
                 multiplayer_steps = []
                 audio_results = {}

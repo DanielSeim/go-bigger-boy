@@ -150,6 +150,8 @@ def main():
     parser.add_argument('original', type=Path, help='your local SGB1 or SGB2 program image')
     parser.add_argument('viewport', type=Path, help='the authored portable suite viewport.gb')
     parser.add_argument('password', type=password)
+    parser.add_argument('--mapping-line', action='store_true',
+                        help='print a line for the portable builder’s --palette-passwords file')
     args = parser.parse_args()
     if hashlib.sha256(args.core.read_bytes()).hexdigest() != CORE_SHA256:
         parser.error('this reader requires the documented bsnes state layout')
@@ -162,7 +164,12 @@ def main():
             try:
                 harness.load(args.original.resolve(), args.viewport.resolve())
                 try:
-                    print(convert(harness, args.password))
+                    code = convert(harness, args.password)
+                    if args.mapping_line:
+                        legacy = '-'.join(args.password[index:index + 4] for index in (0, 4, 8))
+                        print(legacy, code)
+                    else:
+                        print(code)
                 finally:
                     harness.core.retro_unload_game()
             finally:

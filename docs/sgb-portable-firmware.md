@@ -24,7 +24,7 @@ behavior.
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
-| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and the capacity for dense one-pixel drawings remain open. |
+| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport save and input replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
@@ -5672,7 +5672,6 @@ bsnes v115 binary with SHA-256
 Unrecognized layouts and unverified input sequences fail rather than
 printing a guessed code. The resulting replacement image itself works
 with its independent palettes and requires no original firmware.
-Direct decimal entry in the portable menus is still open.
 Both original board programs convert `0500-5005-0050` to four
 `7FFF` words. Both probes also convert `2012-0120-1201`
 to four `7C00` words and the default four-color password to the
@@ -5726,6 +5725,64 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   build-sgb-portable/palette-code-qualified sgb2 build-sgb-portable/palette-code-test \
   --palette-code
 ```
+
+### Local decimal palette passwords
+
+The optional decimal panel accepts codes from a mapping file supplied
+when building the program. Each line contains a twelve-digit password
+in three groups of four and its four RGB555 words. Blank lines and
+`#` comments are allowed. The builder checks for duplicate passwords
+and caps the table at 256 entries. The table is sorted before assembly
+so file order does not change the builds. The manifest records the
+canonical table hash and the entry count.
+
+```sh
+python3 scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
+  /path/to/your/sgb1.program.rom /path/to/viewport.gb \
+  7047-0470-4704 --mapping-line > my-palettes.txt
+
+python3 scripts/build_sgb_portable.py build-sgb-portable/my-palettes \
+  --firmware-only --palette-passwords my-palettes.txt
+```
+
+In the RGB editor, press L to open the code panel and R to switch to
+decimal entry. Left and Right select one of twelve digits, and Up and
+Down cycle through 0–9. A looks up the current code. An unknown code
+displays **CODE NOT SET** and preserves the palette. B discards pending
+edits. Select in the RGB editor restores the complete previous palette
+after a successful import. For a PAL export, add `--region pal`.
+
+The installed images can look up those passwords without the original
+firmware or a separate table file. The ordinary firmware export uses
+the four-word RGB555 panel. Arbitrary retail passwords still require
+their color mappings. The firmware ships with no retail color table.
+The R shortcut requires a controller. The mouse can edit and apply a
+code after the panel is open.
+
+Both boards in NTSC and PAL pass the 98-step all-open bsnes witness
+with two authored mappings. It checks an unknown password and cancel,
+digit and cursor wrap, save and replay during entry, all preview colors,
+both imports, Undo, switching back to RGB555 and reset. The default
+seven firmware images remain byte-identical to the drawing slot reuse
+exports. The parser tests check canonical serialization, malformed and
+duplicate entries, and the 256-row bound. A full table and a build
+combining decimal mappings with a preloaded palette both assemble.
+
+```sh
+printf '%s\n' '0000-0000-0001 001F-03E0-7C00-7FFF' \
+  '9999-9999-9999 7C00-001F-03E0-0000' > authored-mappings.txt
+python3 tests/sgb_portable_palette_tests.py
+suite=build-sgb-portable/decimal-palette-check-pal
+python3 scripts/build_sgb_portable.py "$suite" --region pal \
+  --palette-passwords authored-mappings.txt
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-decimal" --palette-code-decimal
+```
+
+The optional full-suite manifest SHA-256 values are
+`4d82383688cae5d1768ac89cd54f3e4c6b5c0b91f9275966122a689ffd32badc`
+for NTSC and `6ecd385df8519388fb83653d4e7a86c7e899dd529cc8b686824165f06912cfaf`
+for PAL. Local reports are in `build-sgb-portable/local-decimal-palette-v1/final/`.
 
 ## User borders and attraction mode
 
@@ -6526,7 +6583,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Area | Remaining work |
 | --- | --- |
 | Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, and next-pattern timing. The resident music slots use replacement compositions. |
-| Menu | Direct retail-password entry, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
+| Menu | Full retail password and preset coverage, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. Local decimal mappings support selected passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
