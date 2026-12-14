@@ -88,6 +88,10 @@ tempo and polyphony cases in the GBB trace host. Eight all-open bsnes
 tempo fade and assignment runs pass across NTSC and PAL. Mesen 2.1.1
 passes cold boot, input and live-effect replay with the open IPL on
 the four profiles, including 15 identical timed DSP writes per replay.
+The separate paired zero-tempo PCM check passes all 16 cases in
+all-open bsnes. A frozen score is audible for 88–89 NTSC fields or
+73–74 PAL fields on each selection. The steady and zero-then-set
+controls are audible for 16–17 NTSC fields or 14 PAL fields.
 
 The preceding builds in `solo-gain-continuation-v2/archives/` keep solo song and voice fades running through
 rests. The NTSC images pass 16 timed continuation cases and all 38
@@ -6915,15 +6919,16 @@ python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
 
 An authored score plays a prefix note, sets tempo with `E7 00` or
 starts a four-tick `E8` fade to zero, then starts the owning note.
-Both operations suppress the third note in the recorded original
-runs. `E7 00` followed immediately by `E7 60` plays all three
+Both operations suppress the third note in all eight freeze runs
+across the original SGB1 and SGB2 programs and both track layouts.
+`E7 00` followed immediately by `E7 60` plays all three
 notes. The previous portable player rejected the whole score at
 validation because it treated zero as invalid.
 
 The replacement treats zero as a valid tempo and keeps assignment
-presence separate from its value in the multitrack queue. The original
-SGB1 does not produce a new key-on after the Game Boy sends STOP and
-selects the same frozen score. The replacement continues servicing
+presence separate from its value in the multitrack queue. Neither
+original program produces a new key-on after the Game Boy sends STOP
+and selects the same frozen score. The replacement continues servicing
 audio commands while the note clock is stopped and plays the first
 two notes again after selection. A bounded SGB1 APU-port trace
 shows the steady control writing `01, 80, 01` to `$2140` after
