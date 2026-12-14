@@ -1807,7 +1807,7 @@ def exercise_paint_detail(harness, output, boot_model):
 
 def exercise_paint_pixel(harness, output, boot_model):
     observed = []
-    bounds = (24, 16, 160, 32)
+    bounds = (24, 16, 168, 32)
 
     def run(name, *buttons, frames=8, mouse=None, verify=lambda _: None):
         harness.mouse = mouse or (0, 0, 0, 0)
@@ -1949,6 +1949,36 @@ def exercise_paint_pixel(harness, output, boot_model):
     drawing.pop((149, 28))
     drawing[(157, 28)] = RGB['g']
     expect('erasure-releases-a-pixel-character', drawing)
+
+    # All sixteen slots are occupied again. Complete a two-by-two green
+    # square without changing any preceding pixels. The now exact detail
+    # representation should let the next single pixel use its freed slot.
+    open_paint('fold')
+    run('fold-move-left', frames=1, mouse=(-1, 0, 0, 0))
+    run('fold-top-left', frames=3, mouse=(0, 0, 1, 0))
+    run('fold-top-right', frames=1, mouse=(1, 0, 1, 0))
+    run('fold-bottom-right', frames=1, mouse=(0, 1, 1, 0))
+    run('fold-bottom-left', frames=1, mouse=(-1, 0, 1, 0))
+    run('fold-release', frames=20)
+    key('fold-close', 'b')
+    separate = drawing.copy()
+    drawing.pop((157, 28))
+    drawing.update({(x, y): RGB['g'] for x in (156, 157) for y in (28, 29)})
+    expect('complete-small-square-keeps-all-pixels', drawing)
+    folded = harness.snapshot()
+    open_paint('fold-undo')
+    key('undo-fold', 'x')
+    run('fold-undo-settle', frames=64)
+    key('fold-undo-close', 'b')
+    expect('undo-fold-restores-the-original-pixel-slot', separate)
+    harness.restore(folded)
+    open_paint('fold-reuse')
+    run('fold-reuse-move', frames=1, mouse=(8, 0, 0, 0))
+    run('fold-reuse-ink', frames=3, mouse=(0, 0, 1, 0))
+    run('fold-reuse-release')
+    key('fold-reuse-close', 'b')
+    drawing[(164, 29)] = RGB['g']
+    expect('completed-square-frees-one-pixel-slot', drawing)
     harness.core.retro_reset()
     run('reset', frames=150, verify=lambda picture: verify_picture(picture, boot_model))
     return observed

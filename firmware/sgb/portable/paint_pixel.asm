@@ -161,25 +161,15 @@ ink_next_pixel_row:
     rts
 
 commit_paint_pixel_edit:
-    ; Entirely transparent cells return their slot, including erasure by a
-    ; larger brush. A full pool leaves the prior artwork and Undo intact.
-    ldy #30
-    rep #$20
-    .a16
-check_empty_pixel_tile:
-    lda paint_pixel_planes,y
-    bne save_pixel_edit
-    dey
-    dey
-    bpl check_empty_pixel_tile
-    stz paint_cell_value
-    sep #$20
-    .a8
-    jmp record_paint_change
-    .a16
+    ; A character that can be represented exactly with two-pixel marks
+    ; returns its individual-pixel slot to the pool. The detail writer
+    ; further folds uniform quadrants into the ordinary canvas word.
+    lda #1
+    sta paint_pixel_changed
+    jsr pack_pixel_pairs
+    bcc save_pixel_edit
+    jmp commit_paint_detail_from_pixel
 save_pixel_edit:
-    sep #$20
-    .a8
     lda paint_cell_pixels+1
     cmp #>PAINT_PIXEL_MARKER
     bne claim_pixel_slot
@@ -238,6 +228,72 @@ edit_pixel_slot_ready:
     sta paint_cell_value+1
     jsr write_paint_cell
     jmp mark_detail_edit_dirty
+
+pack_pixel_pairs:
+    phx
+    ldy #0
+    ldx #0
+pack_pixel_pair_row:
+    .repeat 4, plane
+        .define pair_plane_byte paint_pixel_planes + 16 * (plane / 2) + (plane .mod 2)
+        lda pair_plane_byte,y
+        cmp pair_plane_byte+2,y
+        bne pixel_pairs_differ
+        lsr a
+        eor pair_plane_byte,y
+        and #$55
+        bne pixel_pairs_differ
+        .undefine pair_plane_byte
+    .endrepeat
+    lda #$80
+    sta paint_pixel_mask
+pack_pixel_pair_half:
+    jsr read_pixel_pair_color
+    sta paint_render_color
+    lsr paint_pixel_mask
+    lsr paint_pixel_mask
+    jsr read_pixel_pair_color
+    .repeat 4
+        asl a
+    .endrepeat
+    ora paint_render_color
+    sta paint_detail_pixels,x
+    inx
+    lsr paint_pixel_mask
+    lsr paint_pixel_mask
+    bne pack_pixel_pair_half
+    iny
+    iny
+    iny
+    iny
+    cpy #16
+    beq pixel_pairs_complete
+    jmp pack_pixel_pair_row
+pixel_pairs_complete:
+    plx
+    sec
+    rts
+pixel_pairs_differ:
+    plx
+    clc
+    rts
+
+read_pixel_pair_color:
+    lda #0
+    .repeat 4, plane
+        .define pair_plane_byte paint_pixel_planes + 16 * (plane / 2) + (plane .mod 2)
+        pha
+        lda pair_plane_byte,y
+        and paint_pixel_mask
+        beq :+
+        pla
+        ora #1 << plane
+        pha
+:
+        pla
+        .undefine pair_plane_byte
+    .endrepeat
+    rts
 
 release_paint_pixel_slot:
     lda paint_cell_pixels

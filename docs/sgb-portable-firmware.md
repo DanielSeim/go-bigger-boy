@@ -71,11 +71,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The [uploaded-note articulation](#uploaded-note-articulation) bundles
-are in `build-sgb-portable/score-gate-v1/refitted/archives/`. Each contains
+The [drawing slot reuse](#drawing-slot-reuse) bundles are in
+`build-sgb-portable/pixel-pair-packing-v1/checked/archives/`. Each contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two
 builds per region produce identical archives. The extracted images
 match the corresponding regional test suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `c9407a3b71eaad3ca9d93a8a7c83cf9e9bcd33915b5956607556068fe0bb5744` |
+| `sgb-firmware-pal.tar.gz` | `8cf02baf6be265bd23c50b2214113fb212553748f825c1cf8b45088c5d850336` |
+
+The preceding [uploaded-note articulation](#uploaded-note-articulation)
+bundles are in `build-sgb-portable/score-gate-v1/refitted/archives/`.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -6117,6 +6125,34 @@ regional manifests hash to
 and `20891f455494a2b6e775ea89655854de23186c0dbd987c95e3fdc275bd5492f9`
 in NTSC/PAL order. Exact reports are in
 `build-sgb-portable/paint-sixteen-v1-bsnes/`.
+
+#### Drawing slot reuse
+
+When an edit leaves every aligned 2×2 square in a tile uniform, the
+one-pixel pen can store the same colors in the detail pool. Uniform
+4×4 quadrants fit in the ordinary canvas word. Undo records the original
+tile before releasing its slot. If a detailed tile has no room in the
+detail pool, the edit can remain in its one-pixel slot. The pool still
+holds sixteen tiles that need arbitrary one-pixel detail.
+
+The extended `--paint-pixel` witness fills all sixteen slots, completes
+an aligned square, and checks Undo and save-state replay across the
+conversion. It then draws a new one-pixel mark and checks the earlier
+art. Both previous NTSC images lose the new mark at `(164,29)`. Both
+boards pass in NTSC and PAL using all-open bsnes. The same candidate
+images pass Mesen viewport, input and live DSP replay in all four
+profiles. The GBB WRAM witness passes on both boards. The all-open
+bsnes scanout witness observes 180 coherent fields per profile and
+141/150 NTSC and 157/162 PAL distinct updates over 179 intervals,
+in board order.
+
+The full-suite manifest SHA-256 values are
+`46a6e83561eabdd4734b8b386cf520ff622fe4b388a5d2d4deab175c9e34e220`
+for NTSC and
+`e03dd1202371aaa6a803738cc015aa914d82d6f600596df1a39a589f76f243bc`
+for PAL. Before and after reports are in
+`build-sgb-portable/pixel-pair-packing-v1/checks/`. The regional
+Mesen and scanout reports are under `checked/` in the same directory.
 
 The `--paint-pixel` witness checks individual pixels, a mouse diagonal,
 single-pixel right-click erasure, clear and undo, rainbow quadrant

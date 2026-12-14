@@ -197,6 +197,8 @@ paint_detail_occupancy:
     rts
 
 commit_paint_detail_edit:
+    stz paint_pixel_changed
+commit_paint_detail_from_pixel:
     ; Collapse to the dense representation whenever all four quadrants
     ; are uniform. Erasing a detailed tile thus releases its character.
     stz paint_cell_value
@@ -245,6 +247,12 @@ check_paint_detail_slot:
     cpx #PAINT_DETAIL_SLOTS / 8
     bcc find_paint_detail_slot
     plx
+    lda paint_pixel_changed
+    beq :+
+    ; A lossless conversion is optional when no detailed slot is free.
+    ; Retain the edit in the pixel pool instead.
+    jmp save_pixel_edit
+:
     rts
 claim_paint_detail_slot:
     ldy #0
@@ -260,6 +268,11 @@ claim_paint_detail_slot:
     plx
 write_paint_detail_edit:
     jsr remember_paint_cell
+    lda paint_cell_pixels+1
+    cmp #>PAINT_PIXEL_MARKER
+    bne :+
+    jsr release_paint_pixel_slot
+:
     phx
     lda paint_detail_slot
     jsr paint_bitmap_position_from_slot
