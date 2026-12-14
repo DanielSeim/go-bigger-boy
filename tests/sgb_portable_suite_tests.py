@@ -76,6 +76,64 @@ class QualificationResumeTests(unittest.TestCase):
                 self.assertFalse(path.exists())
                 self.assertTrue(evidence.exists())
 
+    def test_merge_requires_every_shard_and_report_identity(self):
+        inventory = [('sgb1', ()), ('sgb2', ())]
+        core = ('core.so', 'core')
+        manifest = {'region': 'ntsc', 'files': {
+            'sgb1.sfc': {'sha256': 'program-one'},
+            'sgb2.sfc': {'sha256': 'program-two'},
+            'viewport.gb': {'sha256': 'viewport'},
+        }}
+        sources = {'checker.py': '0' * 64}
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            shards = []
+            for index, (model, _) in enumerate(inventory, 1):
+                path = root / str(index)
+                path.mkdir()
+                shards.append(path)
+                shard = {'index': index, 'count': 2, 'inventory_cases': 2}
+                case = f'{model}-viewport'
+                write_complete(path / 'qualification.json', json.dumps({
+                    'core_sha256': core[1], 'core_filename': core[0],
+                    'manifest_sha256': 'manifest', 'scripts': sources, 'shard': shard,
+                    'cases': [case], 'keep_captures': False,
+                }))
+                write_complete(path / 'report.json', json.dumps({
+                    'shard': shard, 'manifest_sha256': 'manifest', 'core_sha256': core[1],
+                    'cases': {case: True}, 'passed': 1, 'total': 1,
+                }))
+                write_complete(path / f'{case}.json', json.dumps({
+                    'model': model, 'region': 'ntsc', 'cold_boot': 'pass', 'witness': 'viewport',
+                    'sha256': {core[0]: core[1], 'viewport.gb': 'viewport',
+                               f'{model}.sfc': manifest['files'][f'{model}.sfc']['sha256']},
+                }))
+
+            def merge(paths):
+                return suite.merge_shards(paths, inventory, core, manifest, 'manifest')
+
+            self.assertEqual(merge(list(reversed(shards)))['passed'], 2)
+            with self.assertRaisesRegex(ValueError, 'shard inputs differ'):
+                merge(shards[:1])
+            with self.assertRaisesRegex(ValueError, 'duplicate'):
+                merge([shards[0], shards[0]])
+            checkpoint_path = shards[1] / 'qualification.json'
+            checkpoint = json.loads(checkpoint_path.read_text())
+            write_complete(checkpoint_path, json.dumps(dict(checkpoint, scripts={'checker.py': '1' * 64})))
+            with self.assertRaisesRegex(ValueError, 'shard inputs differ'):
+                merge(shards)
+            write_complete(checkpoint_path, json.dumps(checkpoint))
+            (shards[1] / 'sgb2-viewport.json').write_text('{}')
+            with self.assertRaisesRegex(ValueError, 'mismatched evidence'):
+                merge(shards)
+            report_path = shards[1] / 'report.json'
+            report = json.loads(report_path.read_text())
+            report.update(passed=0, cases={'sgb2-viewport': False})
+            write_complete(report_path, json.dumps(report))
+            result = merge(shards)
+            self.assertEqual(result['passed'], 1)
+            self.assertFalse(result['cases']['sgb2-viewport'])
+
 
 if __name__ == '__main__':
     unittest.main()

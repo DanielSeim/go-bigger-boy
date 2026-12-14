@@ -208,6 +208,56 @@ def checker_sources():
     return dict(sorted(sources.items()))
 
 
+def qualified_cases():
+    options = WITNESSES + tuple(('--header', case) for case in HEADER_CASES)
+    options += tuple(('--uploaded-music', case) for case in MUSIC)
+    return sorted(((model, case) for model in ROM_SIZES for case in options),
+                  key=lambda pair: case_name(*pair))
+
+
+def merge_shards(shards, inventory, core_hash, manifest, manifest_hash):
+    """Verify one complete reports-only run across independently executed shards."""
+    by_index = {}
+    count = len(shards)
+    sources = None
+    for path in shards:
+        checkpoint = json.loads((path / 'qualification.json').read_text())
+        if sources is None:
+            sources = checkpoint['scripts']
+            if not isinstance(sources, dict) or not sources or any(
+                    not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)
+                    for digest in sources.values()):
+                raise ValueError(f'{path}: invalid checker source hashes')
+        index = checkpoint['shard']['index']
+        if type(index) is not int or not 1 <= index <= count or index in by_index:
+            raise ValueError(f'{path}: duplicate or out-of-range shard index')
+        cases = inventory[index - 1::count]
+        case_models = {case_name(model, case): model for model, case in cases}
+        shard = {'index': index, 'count': count, 'inventory_cases': len(inventory)}
+        if not case_models or checkpoint != {
+                'core_sha256': core_hash[1], 'core_filename': core_hash[0],
+                'manifest_sha256': manifest_hash, 'scripts': sources, 'shard': shard,
+                'cases': list(case_models), 'keep_captures': False}:
+            raise ValueError(f'{path}: shard inputs differ from the requested qualification')
+        report = json.loads((path / 'report.json').read_text())
+        results = report['cases']
+        if (report['shard'] != shard or report['core_sha256'] != core_hash[1]
+                or report['manifest_sha256'] != manifest_hash or results.keys() != case_models.keys()
+                or any(type(result) is not bool for result in results.values())
+                or report['total'] != len(results) or report['passed'] != sum(results.values())):
+            raise ValueError(f'{path}: invalid or incomplete shard report')
+        for case, model in case_models.items():
+            if results[case] and not saved_pass(path, case, model, core_hash, manifest):
+                raise ValueError(f'{path}: missing or mismatched evidence for {case}')
+        by_index[index] = results
+    cases = {case: outcome for outcomes in by_index.values() for case, outcome in outcomes.items()}
+    if len(cases) != len(inventory):
+        raise ValueError('shards do not cover the complete qualification inventory')
+    return {'core_sha256': core_hash[1], 'manifest_sha256': manifest_hash,
+            'scripts': sources, 'shards': count, 'total': len(cases),
+            'passed': sum(cases.values()), 'cases': cases}
+
+
 def lock_checkpoint(session):
     if sys.platform != 'win32':
         fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -230,16 +280,15 @@ def main():
                         help='reuse completed reports only for the same core, suite, checker and shard')
     parser.add_argument('--shard', type=parse_shard, default=(1, 1),
                         help='run one numbered share of the inventory, such as 1/8')
+    parser.add_argument('--merge', type=Path, nargs='+', metavar='SHARD_DIRECTORY',
+                        help='verify complete reports-only shards and write a combined report to output')
     args = parser.parse_args()
     if not 1 <= args.jobs <= 16:
         parser.error('--jobs must be between 1 and 16')
     if args.resume and args.keep_captures:
         parser.error('--resume requires a reports-only run')
     suite, core, output = (path.resolve() for path in (args.suite, args.core, args.output))
-    options = WITNESSES + tuple(('--header', case) for case in HEADER_CASES)
-    options += tuple(('--uploaded-music', case) for case in MUSIC)
-    inventory = sorted(((model, case) for model in ROM_SIZES for case in options),
-                       key=lambda pair: case_name(*pair))
+    inventory = qualified_cases()
     index, count = args.shard
     if count > len(inventory):
         parser.error('shard count exceeds the number of cases')
@@ -249,9 +298,21 @@ def main():
     manifest = json.loads(manifest_path.read_text())
     manifest.setdefault('region', 'ntsc')
     core_hash = (core.name, hashlib.sha256(core.read_bytes()).hexdigest())
+    manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    if args.merge:
+        if args.resume or args.keep_captures or args.shard != (1, 1):
+            parser.error('--merge requires complete reports-only shards')
+        try:
+            report = merge_shards(args.merge, inventory, core_hash, manifest, manifest_hash)
+            with output.open('x') as stream:
+                json.dump(report, stream, indent=2, sort_keys=True)
+                stream.write('\n')
+        except (OSError, KeyError, TypeError, AttributeError, ValueError) as error:
+            parser.error(str(error))
+        print(f'{report["passed"]}/{report["total"]} passing across {report["shards"]} shards')
+        return 0 if all(report['cases'].values()) else 1
     identity = {'core_sha256': core_hash[1], 'core_filename': core_hash[0],
-                'manifest_sha256': hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
-                'scripts': checker_sources(),
+                'manifest_sha256': manifest_hash, 'scripts': checker_sources(),
                 'shard': {'index': index, 'count': count, 'inventory_cases': len(inventory)},
                 'cases': [case_name(model, case) for model, case in cases],
                 'keep_captures': args.keep_captures}
