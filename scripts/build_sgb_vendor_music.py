@@ -288,10 +288,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    cmp a, #$EE\n    beq vendor_voice_volume_slide\n    cmp a, #$e5\n')
         source = replace(source, 'vendor_volume:\n    mov a, $49\n',
                          'vendor_volume:\n    mov a, $96\n    bne vendor_queue_song_gain\n'
-                         '    .byte $cd,$06\n    call vendor_cancel_mix_slide\n    mov a, $49\n')
+                         '    mov a, $49\n')
         source = replace(source, 'vendor_track_volume:\n    mov a, $49\n',
                          'vendor_track_volume:\n    mov a, $96\n    bne vendor_set_pending_voice_gain\n'
-                         '    .byte $cd,$0c\n    call vendor_cancel_mix_slide\n'
                          'vendor_store_track_gain:\n    mov a, $49\n')
         source = replace(source, 'vendor_tempo:\n    mov a, $49\n    beq vendor_bad\n'
                          '    mov $32, a\n    jmp vendor_track\n',

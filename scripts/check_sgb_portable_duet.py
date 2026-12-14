@@ -15,7 +15,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
-    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -547,15 +547,17 @@ def verify_poly_gain(events, trace, *, case):
     return result
 
 
-def observe_paired_gain(events, trace, case):
+def observe_score_gain(events, trace, case, *, paired=True):
     pitches = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
     if [(mask, voices) for _, mask, voices in events] != [
-            (12, {2: left, 3: right}) for left, right in pitches]:
-        raise ValueError(f'wrong paired notes in {case}: {events}')
+            (12, {2: left, 3: right}) if paired else (4, {2: left}) for left, right in pitches]:
+        raise ValueError(f'wrong notes in {case}: {events}')
     onsets = [time for time, _, _ in events]
+    limits = ((88000, 95000), (42000, 45000), (127000, 135000)) if paired else (
+        (85000, 95000), (41000, 45000), (127000, 135000))
     if any(not low <= after - before <= high for (low, high), before, after in zip(
-            ((88000, 95000), (42000, 45000), (127000, 135000)), onsets, onsets[1:])):
-        raise ValueError(f'wrong paired note timing in {case}: {onsets}')
+            limits, onsets, onsets[1:])):
+        raise ValueError(f'wrong note timing in {case}: {onsets}')
     registers = {0x20: 0, 0x21: 0, 0x30: 0, 0x31: 0}
     changes = {0x21: [], 0x30: []}
     snapshots = []
@@ -578,7 +580,7 @@ def observe_paired_gain(events, trace, case):
 
 
 def verify_song_gain_order(events, trace, case):
-    snapshots, changes = observe_paired_gain(events, trace, case)
+    snapshots, changes = observe_score_gain(events, trace, case)
     if any(left != right for left, right in snapshots):
         raise ValueError(f'song fade changed voices unevenly: {snapshots}')
     initial, second, third, final = (left for left, _ in snapshots)
@@ -599,7 +601,7 @@ def verify_song_gain_order(events, trace, case):
 
 
 def verify_voice_fades(events, trace, case):
-    snapshots, changes = observe_paired_gain(events, trace, case)
+    snapshots, changes = observe_score_gain(events, trace, case)
     onsets = [time for time, _, _ in events]
     left, right = zip(*snapshots)
     if left[0] <= right[0] or right[0] == 0:
@@ -635,7 +637,7 @@ def verify_voice_fades(events, trace, case):
 
 
 def verify_voice_gain_order(events, trace, case):
-    snapshots, changes = observe_paired_gain(events, trace, case)
+    snapshots, changes = observe_score_gain(events, trace, case)
     left, right = zip(*snapshots)
     if left[0] != right[0] or len(set(right)) != 1 or changes[0x30]:
         raise ValueError(f'voice fade changed the peer gain: {snapshots}')
@@ -649,6 +651,21 @@ def verify_voice_gain_order(events, trace, case):
         after = events[2][0] - events[0][0]
         if left[2] > left[3] or not any(gain > left[0] for time, gain in changes[0x21] if time > after):
             raise ValueError(f'voice assignment changed the fade slope or suppressed its wrap: {snapshots}')
+    return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
+
+
+def verify_solo_gain(events, trace, case):
+    snapshots, changes = observe_score_gain(events, trace, case, paired=False)
+    initial, second, third, final = (left for left, _ in snapshots)
+    if not 0 < third < second <= initial:
+        raise ValueError(f'wrong solo gain before the third note: {snapshots}')
+    after = events[2][0] - events[0][0]
+    writes = [(time, value) for time, value in changes[0x21] if time >= after]
+    if case.endswith('-zero'):
+        if final != third or writes:
+            raise ValueError(f'zero-length solo fade did not hold the current level: {snapshots}')
+    elif not 0 < final < third or not writes:
+        raise ValueError(f'solo fade stopped before its endpoint: {snapshots}')
     return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
 
 
@@ -1494,6 +1511,7 @@ def main():
     selection.add_argument('--voice-fades', action='store_true', help='check independent voice-volume fades')
     selection.add_argument('--song-gain-order', action='store_true', help='check ordered song-volume changes')
     selection.add_argument('--voice-gain-order', action='store_true', help='check ordered voice-volume changes')
+    selection.add_argument('--solo-gain', action='store_true', help='check solo volume assignments and cancellation')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
@@ -1619,6 +1637,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SONG_GAIN_ORDER_CASES]
     elif args.voice_gain_order:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_GAIN_ORDER_CASES]
+    elif args.solo_gain:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SOLO_GAIN_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1730,6 +1750,8 @@ def main():
                     report[name].update(verify_song_gain_order(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.voice_gain_order:
                     report[name].update(verify_voice_gain_order(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.solo_gain:
+                    report[name].update(verify_solo_gain(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))

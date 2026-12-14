@@ -23,7 +23,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [stored palettes](#stored-palette-transfers), and [game borders](#game-supplied-borders). Automatic retail palette matching remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and finer freehand drawing remain open. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in selected emulator paths | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). Standalone reset and replay coverage varies by emulator and region. |
@@ -2940,6 +2940,57 @@ rebuild byte for byte and match the full-suite images.
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `9d00bb4384c9dfcf8007525613a464f51e0abd88813198b3d03da70b2275a452` |
 | `sgb-firmware-pal.tar.gz` | `7cfb3cdd65fb54ecbc8e2b4d539f53fce85bc24b2fb37783ef1f7112a3924dcb` |
+
+#### Solo song and voice gain
+
+Single-track scores keep a running song-volume fade (`E6`) after a
+song-volume assignment (`E5`). A voice-volume assignment (`ED`) also
+keeps that voice's running `EE` fade. Each assignment replaces the current
+level while the fade retains its step and deadline. Duration zero cancels
+the corresponding volume fade and holds the level. The pan path is
+unchanged in this checkpoint.
+
+Six authored scores play four notes on voice 2. At the second note they
+start the specified fade. The third note either leaves the fade running,
+assigns a new level, or sends a zero-duration fade. These are the active
+right-channel DSP volume values at the four key-ons. Both original board
+programs agree on each sequence.
+
+| Score | Original programs | Previous portable | Corrected portable |
+| --- | --- | --- | --- |
+| Song fade, running | 22, 21, 13, 3 | 54, 54, 41, 22 | 54, 54, 41, 22 |
+| Song fade, assign level | 22, 21, 8, 3 | 54, 54, 34, 34 | 54, 54, 34, 22 |
+| Song fade, cancel | 22, 21, 14, 14 | 54, 54, 41, 22 | 54, 54, 41, 41 |
+| Voice fade, running | 22, 21, 11, 0 | 54, 54, 37, 13 | 54, 54, 37, 13 |
+| Voice fade, assign level | 22, 21, 9, 0 | 54, 54, 38, 38 | 54, 54, 38, 13 |
+| Voice fade, cancel | 22, 21, 12, 12 | 54, 54, 37, 13 | 54, 54, 37, 37 |
+
+The GBB contract improves from 4/12 to 12/12 with the same six cartridges.
+It checks all notes, their spacing and stereo routing, continued
+gain updates after assignment, and the absence of gain changes after
+cancellation. The portable DSP gain curve and solo ramp clock remain
+approximate. The SPC assembler guards the boundary between the ramp
+routine and its first mutable record at `$2620`.
+
+```sh
+suite=build-sgb-portable/solo-volume-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --solo-gain
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-gain" --uploaded-music solo-song-set
+```
+
+The firmware-only exports in `solo-volume-v1-archives/` reproduce all
+seven images from the respective full suites. Two independent builds per
+region produce identical exports, including after extraction.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `2626bd057e5121683b838fc94bcfb6b3b390ab3ab1daa3a41767d53b1691a4d6` |
+| `sgb-firmware-pal.tar.gz` | `2e6b89c00a492215c605e48f81965796dbc93803b84f845d402d0db2ce7ab8b9` |
+
+#### Vibrato
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
 counts score ticks. The phase advances on SPC timer pulses at a rate

@@ -78,6 +78,8 @@ VOICE_FADE_CASES = tuple(f'voice-fade-{case}' for case in (
 SONG_GAIN_ORDER_CASES = tuple(f'song-{case}' for case in (
     'running', 'set', 'zero', 'set-fade', 'fade-set'))
 VOICE_GAIN_ORDER_CASES = ('voice-set-fade', 'voice-fade-set')
+SOLO_GAIN_CASES = tuple(f'solo-{control}-{action}' for control in ('song', 'voice')
+                        for action in ('running', 'set', 'zero'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -433,6 +435,22 @@ def build(case='complete', fault=None):
                             16, 127, pitch + 1, 0xF3, 16, 127, pitch + 2, 0))
             start = 0x60 + 48 * voice
             owned[start:start + 48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in SOLO_GAIN_CASES:
+        owned = bytearray(bank(echo=False))
+        ramp, change = {
+            'solo-song-running': ((0xE6, 24, 96), ()),
+            'solo-song-set': ((0xE6, 24, 96), (0xE5, 144)),
+            'solo-song-zero': ((0xE6, 24, 96), (0xE6, 0, 180)),
+            'solo-voice-running': ((0xEE, 24, 32), ()),
+            'solo-voice-set': ((0xEE, 24, 32), (0xED, 90)),
+            'solo-voice-zero': ((0xEE, 24, 32), (0xEE, 0, 50)),
+        }[case]
+        track = bytes((0xE0, 2, 0xE1, 0, 0xED, 127, 0xE5, 224, 0xE7, 96,
+                       16, 127, 0x98, *ramp, 8, 127, 0x99,
+                       *change, 24, 127, 0x9A, 16, 127, 0x9B, 0))
+        owned[0x60:0x90] = track.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in SONG_GAIN_ORDER_CASES + VOICE_GAIN_ORDER_CASES:

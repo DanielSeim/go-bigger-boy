@@ -15,7 +15,7 @@ from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 from check_sgb_portable_libretro import HEADER_CASES
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
-    VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    SOLO_GAIN_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
@@ -60,7 +60,7 @@ MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'ca
          'asset-pair', 'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid',
          'asset-extended', 'asset-extended-invalid')
 MUSIC += (LIVE_TEMPO_CASES + TEMPO_ORDER_CASES + SONG_GAIN_ORDER_CASES + VOICE_GAIN_ORDER_CASES + VOICE_FADE_CASES
-          + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES)
+          + SOLO_GAIN_CASES + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES)
 MUSIC += (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
           + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES + (ASSET_TUNING_CASE,))
 MUSIC += tuple(f'voice-{voice}' for voice in range(8))

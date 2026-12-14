@@ -30,7 +30,7 @@ vendor_begin_mix_slide:
 vendor_mix_target_ready:
     mov $BD, a
     mov a, $49
-    beq vendor_mix_slide_done
+    beq local_mix_zero_duration
     .byte $d5,$21,$26
     .byte $d5,$25,$26
     mov a, $BD
@@ -39,7 +39,7 @@ vendor_mix_target_ready:
     .byte $5d,$f4,$00         ; MOV X,A / MOV A,$00+X
     mov x, $BE
     cmp a, $BD
-    beq vendor_mix_slide_ignored
+    beq local_mix_cancel
     bcc vendor_mix_slide_increase
     .byte $80,$a4,$BD         ; SETC / SBC A,$BD
     mov $BF, #$FF
@@ -55,9 +55,12 @@ vendor_mix_delta:
     mov a, $BF
     .byte $d5,$20,$26
     mov a, #$00
-    .byte $d5,$24,$26
+    .byte $d5,$24,$26         ; Reset the fractional remainder for a new ramp.
     bra vendor_mix_slide_done
-vendor_mix_slide_ignored:
+local_mix_zero_duration:
+    cmp x, #$00               ; E2 leaves pan alone, E6 and EE cancel.
+    beq vendor_mix_slide_done
+local_mix_cancel:
     call vendor_cancel_mix_slide
 vendor_mix_slide_done:
     jmp vendor_track
@@ -160,5 +163,6 @@ vendor_mix_tick_done:
 
 vendor_mix_fields:
     .byte $33,$00,$00,$00,$00,$00,$35,$00,$00,$00,$00,$00,$34
-.org $2620
-    .byte $00
+
+.org $2620                    ; First mutable mix record must stay clear of code.
+.byte $00
