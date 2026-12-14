@@ -127,9 +127,13 @@ def main():
                         help='retain the sampled images when measuring all rows')
     parser.add_argument('--min-updates', type=int, default=80,
                         help='minimum distinct updates with --all-rows')
+    parser.add_argument('--timeout', type=int, default=120,
+                        help='Mesen runner wall-clock limit in seconds (default: 120)')
     args = parser.parse_args()
     if not 1 <= args.min_updates <= 179:
         parser.error('--min-updates must be between 1 and 179')
+    if not 1 <= args.timeout <= 600:
+        parser.error('--timeout must be between 1 and 600 seconds')
     mesen, suite, output = (path.resolve() for path in (args.mesen, args.suite, args.output))
     verify_inventory(suite)
     region = json.loads((suite / 'manifest.json').read_text()).get('region', 'ntsc')
@@ -169,13 +173,13 @@ def main():
         shutil.copy2(mesen, app)
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
         shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
-        command = [str(app), '--testRunner', '--timeout=120', f'--snes.region={region.capitalize()}',
+        command = [str(app), '--testRunner', f'--timeout={args.timeout}', f'--snes.region={region.capitalize()}',
                    '--gameBoy.model=SuperGameboy',
                    f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
                    '--debug.scriptWindow.allowIoOsAccess=true', str(cart), str(script)]
         with (output / 'mesen.log').open('wb') as log:
             result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                    timeout=135, check=False)
+                                    timeout=args.timeout + 15, check=False)
         if args.all_rows:
             evidence, passed = verify_counters(Path(captures), model, args.min_updates)
         elif args.replay:
@@ -200,7 +204,7 @@ def main():
             passed = passed and operations == expected
     images = (mesen, program, boot, cart, script) + ((ipl,) if args.open_ipl else ())
     report = {'model': args.model, 'region': region, 'master_clocks_over_eight_fields': field_clocks,
-              'exit': result.returncode, **evidence,
+              'timeout_seconds': args.timeout, 'exit': result.returncode, **evidence,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in images}}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

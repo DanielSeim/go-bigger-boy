@@ -70,20 +70,22 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/title-policy-v5-archives/`. Each region archive contains
+`build-sgb-portable/border-theme-word-v1/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `5da08e4f51ba0e8ad97d664034ae5ae0c8c611db1d54ca35cd387b45333eb71f` |
-| `sgb-firmware-pal.tar.gz` | `d2681d7801073ed9d9e71c20cc63c85583623a29609af01799164ed3958505c2` |
+| `sgb-firmware-ntsc.tar.gz` | `1425ad37bf0ad0db775dda9a3049b2d9d17424871a7d5e317d8fc48855ce4d93` |
+| `sgb-firmware-pal.tar.gz` | `191db026a038b5fe3ed56a0d8fade5da9a9a4abca14a58127997fac14560f2d8` |
 
-The exact images pass cold boot, input and live-effect replay with the
-open IPL in all four Mesen profiles. Save and restore reproduce all
-15 timed DSP writes. All 64 bsnes automatic-palette checks pass.
-Reports are in `build-sgb-portable/title-policy-v5-mesen/` and
+The SGB2 builds pass cold boot, input, reset and live-effect replay with
+the open IPL in Mesen for both regions. Save and restore reproduce all
+15 timed DSP writes. SGB1 is byte-identical to the preceding build.
+That build passes the same four-profile live-effect replay and all 64
+bsnes automatic-palette checks. Reports are in
+`build-sgb-portable/border-theme-word-v1/`, `build-sgb-portable/title-policy-v5-mesen/` and
 `build-sgb-portable/title-policy-v5-qualification/`.
 
 The preceding `paint-sixteen-v1` bsnes all-row witness observes 142/154
@@ -6222,6 +6224,16 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Menu | Direct retail-password entry, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
+
+The latest SGB2 startup change initializes the full word read for the
+default border theme index at `$7E:05FE`. The loader already masked off
+the upper byte before indexing, so the previous uninitialized read at
+`$7E:05FF` did not select the wrong colors. Mesen 2.1.1 reports the read
+on the preceding build and no longer reports it on the new build.
+Both same-input SGB2 profiles pass reset and live-effect replay. The
+PAL replay takes longer than the default 120-second runner limit under
+concurrent load, so its successful rerun uses `--timeout 240`. The
+final witness fields and assertions are identical.
 
 An authored score inserts the late N-SPC commands `FB 00 FF`, `FC`, or
 `FD` followed by a note and `FE` between two test notes. The control

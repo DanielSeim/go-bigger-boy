@@ -22,6 +22,9 @@ reset_user_border:
     lda #$80
     sta border_pattern
     stz default_border_theme
+    ; Publishing the colors loads this index as a 16-bit word before
+    ; masking the high byte. Initialize the adjacent byte for that read.
+    stz default_border_theme+1
 .else
     stz border_pattern
 .endif

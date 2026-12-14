@@ -460,7 +460,7 @@ attribute_pending = $1F
 .assert PAINT_PIXEL_HIGH + PAINT_PIXEL_HALF <= PAINT_CELLS, error, "pixel canvas overlaps drawing cells"
 .assert paint_detail_offset < LEGACY_PACKET, error, "detail scratch overlaps cartridge packets"
 .assert paint_detail_offset < default_border_theme, error, "default border overlaps drawing scratch"
-.assert default_border_theme < LEGACY_PACKET, error, "default border overlaps the cartridge packet"
+.assert default_border_theme + 2 <= LEGACY_PACKET, error, "default border overlaps the cartridge packet"
 .assert PAINT_MIXED_COUNT < $FF, error, "drawing tile slots exceed their byte field"
 .assert PAINT_ERASE + 32 * 28 / 2 <= $7EB000, error, "erase marks overlap cartridge WRAM"
 .assert PAINT_MAP + MAP_SIZE / 2 <= USER_BORDER_MAP, error, "drawing map overlaps border"
