@@ -4823,6 +4823,9 @@ the field wrap. A snapshot from one region is rejected by a host using
 the other region even when both were configured with identical ROM
 bytes. The PAL desktop adapter also restores its ready-frame cursor
 and unread audio on both board profiles.
+The serial, firmware core, host, and 65C816 trace contracts all pass
+ASan and UBSan with leak detection disabled. The run log is
+`build-sgb-portable/pal-host-v1/sanitizer.log`.
 
 The exact drawing-slot reuse builds pass the native WRAM cartridge
 witness in all four profiles. It observes 232/226 guest frames in
@@ -6716,6 +6719,39 @@ The parent directory retains the matched original and current
 observations, plus a bounded extract of timer polls and DSP key-ons.
 Trial failures are retained under `qualified/native/`.
 
+A follow-up varies the placement of the sample transfer and the
+peer's note boundaries. All intervals below are first-to-second key-ons
+in 2,048-clock pulses. The same cartridge is used in each pair.
+
+| Board and authored score | Original | Portable |
+| --- | ---: | ---: |
+| SGB1, 8 ticks, uploaded separately, held peer | 20.23 | 22.89 |
+| SGB1, 8 ticks, uploaded separately, aligned peer | 20.71 | 23.65 |
+| SGB2, 8 ticks, uploaded separately, aligned peer | 20.71 | 23.62 |
+| SGB1, 8 ticks, uploaded with score, aligned peer | 20.94 | 23.62 |
+| SGB1, 17 ticks, uploaded separately, aligned peer | 44.72 | 47.63 |
+| SGB2, 17 ticks, uploaded separately, aligned peer | 44.71 | 47.63 |
+| SGB1, 8 ticks, resident instrument, held peer | 22.01 | 22.63 |
+| SGB2, 8 ticks, resident instrument, held peer | 22.03 | 22.66 |
+| SGB2, 8 ticks, resident instrument, aligned peer | 22.51 | 23.17 |
+| SGB1, 17 ticks, resident instrument, held peer | 46.01 | 46.62 |
+| SGB2, 17 ticks, resident instrument, held peer | 46.03 | 46.65 |
+
+Aligning both voices and combining the score and sample transfer each
+leave an initial delay in the uploaded-instrument cases. The held resident
+cases and the sampled eight-tick aligned resident case are within 0.7 pulses.
+The resident source numbers differ
+because the portable driver uses its own samples. These timing results
+do not establish the waveform or the original driver's setup sequence.
+The paired clock experiments remain outside the program images.
+The reports identify both firmware sets and the exact authored cartridge.
+They are under `paired-clock-entry-v1/discriminators/`.
+The combined SGB1 control reproduces the original's first Timer 0
+read of two counts at +279 SPC clocks after KON. The portable
+driver reads one at +2,521. This trace also retains the timer
+enable/target writes and key-on landmarks. It omits reads and writes
+to the programs' working memory.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 suite=build-sgb-portable/pixel-pair-packing-v1/checked/ntsc
@@ -6724,6 +6760,9 @@ python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-image
 python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
   "$suite" gates-paired-rest.json --model sgb1 --case short --tracks paired \
   --tempo 96 --leading-rest 8
+python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
+  "$suite" gates-combined.json --model sgb1 --case short --tracks paired \
+  --combined --aligned --timers
 ```
 
 ### Uploaded-score gain and pan

@@ -19,6 +19,7 @@ from build_sgb_gate_timing_fixture import CASES, build, score_payload
 from build_sgb_timing_fixture import build as old_build, timing_payload
 from check_sgb_gate_timing_reference import check_matrix, run
 from check_sgb_timing_reference import observe
+from probe_sgb_score_gates import CASES as PORTABLE_CASES, fixture as portable_fixture, timer_events
 from schedule_sgb_score import schedule
 from sgb_timing_fixture_tests import trace
 
@@ -39,6 +40,38 @@ def matrix():
 
 
 class GateTimingFixtures(unittest.TestCase):
+    def test_paired_asset_controls_and_hardware_only_timer_extract(self):
+        args = (*PORTABLE_CASES['short'], 'paired')
+        images = [portable_fixture(*args, **options) for options in (
+            {}, {'aligned': True}, {'resident': True}, {'combined': True}, {'spare_asset': True})]
+        self.assertEqual(len(set(images)), 5)
+        for rom in images:
+            self.assertEqual(len(rom), 32768)
+            self.assertEqual((sum(rom[0x134:0x14E]) + 25) & 255, 0)
+        # A combined upload copies the same score and descriptor/sample
+        # records as the split case, in a single payload.
+        score_size, = struct.unpack_from('<H', images[0], 0x4000)
+        end = 0x4000 + 4 + score_size
+        self.assertEqual(images[0][0x4000:end], images[3][0x4000:end])
+        self.assertEqual(images[0][0x5000:0x5023], images[3][end:end + 35])
+        self.assertEqual(images[0][0x4000:end], images[4][0x4000:end])
+        self.assertEqual(struct.unpack_from('<HH', images[4], 0x5000), (4, 0x4B0C))
+        self.assertEqual(struct.unpack_from('<HHB', images[4], 0x5008), (6, 0x4C42, 3))
+
+        rows = [dict(kind=kind, address=address, value=value, spc_half_clock=clock)
+                for kind, address, value, clock in (
+                    ('W', 0xF1, 0x85, 100), ('w', 0x43, 0x12, 150),
+                    ('K', 0xF3, 0x0C, 200), ('R', 0xFD, 0, 300),
+                    ('R', 0xFD, 2, 400), ('K', 0x43, 4, 550), ('K', 0xF3, 4, 600))]
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'timer.json'
+            path.write_text(json.dumps({'format': 'gbb-apu-bus-v2', 'events': rows}))
+            measured = timer_events(path, [{'on': 100}, {'on': 300}])
+            self.assertEqual([r['address'] for r in measured], [0xF1, 0xF3, 0xFD, 0xF3])
+            self.assertEqual([r['half_after_first_key'] for r in measured], [-100, 0, 200, 400])
+            with self.assertRaisesRegex(ValueError, 'does not cover'):
+                timer_events(path, [{'on': 100}, {'on': 301}])
+
     def test_control_and_parameter_isolation(self):
         self.assertEqual(build('control'), old_build('baseline'))
         control = score_payload('control')
