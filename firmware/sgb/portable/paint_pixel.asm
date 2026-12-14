@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Individual pixels use native SNES 4bpp planes. Two small pools keep
+; Individual pixels use native SNES 4bpp planes. Two pools keep
 ; live artwork and its undo snapshot separate from the cartridge's RAM.
 .segment "PAINT_CODE"
 
@@ -57,7 +57,7 @@ finish_pixel_copy:
 paint_pixel_offset:
     rep #$20
     .a16
-    and #$0007
+    and #$00FF
     .repeat 4
         asl a
     .endrepeat
@@ -188,9 +188,14 @@ save_pixel_edit:
 claim_pixel_slot:
     lda paint_undo_stroke
     bne exclude_saved_pixels
+    rep #$20
+    .a16
     lda paint_pixel_used
     bra scan_pixel_pool
+    .a8
 exclude_saved_pixels:
+    rep #$20
+    .a16
     lda paint_pixel_used
     ora paint_pixel_saved
 scan_pixel_pool:
@@ -201,8 +206,12 @@ scan_pixel_slot:
     iny
     cpy #PAINT_PIXEL_SLOTS
     bcc scan_pixel_slot
+    sep #$20
+    .a8
     rts
 take_pixel_slot:
+    sep #$20
+    .a8
     tya
 edit_pixel_slot_ready:
     sta paint_pixel_slot
@@ -215,12 +224,13 @@ edit_pixel_slot_ready:
     lda paint_pixel_slot
     rep #$20
     .a16
-    and #7
+    and #$00FF
+    asl a
     tay
+    lda paint_pixel_bit,y
+    tsb paint_pixel_used
     sep #$20
     .a8
-    lda paint_dirty_masks,y
-    tsb paint_pixel_used
     jsr write_pixel_planes
     lda paint_pixel_slot
     sta paint_cell_value
@@ -233,33 +243,34 @@ release_paint_pixel_slot:
     lda paint_cell_pixels
     rep #$20
     .a16
-    and #7
+    and #$00FF
+    asl a
     tay
+    lda paint_pixel_bit,y
+    trb paint_pixel_used
     sep #$20
     .a8
-    lda paint_dirty_masks,y
-    trb paint_pixel_used
     rts
 
 save_paint_pixel_undo:
+    rep #$20
+    .a16
     lda paint_pixel_used
     sta paint_pixel_saved
     beq save_empty_pixel_undo
     phb
     ldx #.loword(PAINT_PIXEL_LOW)
     ldy #.loword(PAINT_PIXEL_UNDO_LOW)
-    rep #$20
-    .a16
     lda #PAINT_PIXEL_HALF - 1
     mvn #$7E,#$7E
     ldx #.loword(PAINT_PIXEL_HIGH)
     ldy #.loword(PAINT_PIXEL_UNDO_HIGH)
     lda #PAINT_PIXEL_HALF - 1
     mvn #$7E,#$7E
-    sep #$20
-    .a8
     plb
 save_empty_pixel_undo:
+    sep #$20
+    .a8
     rts
 
 restore_paint_pixel_tile:
@@ -446,3 +457,7 @@ paint_pixel_row_masks:
     .byte $00,$F0,$0F,$FF
 paint_pixel_widths:
     .byte 0,$80,$C0,0,$F0,0,0,0,$FF
+paint_pixel_bit:
+    .repeat PAINT_PIXEL_SLOTS, slot
+        .word 1 << slot
+    .endrepeat

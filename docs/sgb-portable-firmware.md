@@ -19,7 +19,7 @@ behavior.
 
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
-| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) covers NTSC. Individual emulator paths differ in which boot images they load. |
+| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) checks both builds with matching region preferences. Individual emulator paths differ in which boot images they load. |
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [21 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
@@ -70,15 +70,22 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/tail-pan-v9-archives/`. Each region archive contains
+`build-sgb-portable/paint-sixteen-v1-archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `b168aaec4a9c9b30746b5550a3a831391bc55a879687eee9607252c8c1a9eb05` |
-| `sgb-firmware-pal.tar.gz` | `5273e5fe47638f1b213003867cb2b58d587c694f990a9dfb3cf7b776df630853` |
+| `sgb-firmware-ntsc.tar.gz` | `e774ba72f496f2a5f10192b90ddb063a2de9ff500349941559b2ea136fb80b67` |
+| `sgb-firmware-pal.tar.gz` | `55e8d75b866447ab263bbebb4e98c5e2d6535546009d99091e2fdac793b0a13d` |
+
+The exact images pass cold boot, input and live-effect replay with the
+open IPL in all four Mesen profiles. Save and restore reproduce all
+15 timed DSP writes. The bsnes all-row witness observes 142/154 coherent
+updates in NTSC and 161/159 in PAL over 179 intervals, in board order.
+Every sampled frame contains one consistent set of row counters.
+Reports are in `build-sgb-portable/paint-sixteen-v1-integrated/`.
 
 Use the emulator-specific load instructions below.
 
@@ -209,6 +216,12 @@ ares --system 'Super Famicom' --no-file-prompt \
   build-sgb-portable/game-border-final/sgb2.sfc \
   build-sgb-portable/game-border-final/viewport.gb
 ```
+
+For a PAL image, put PAL first in the emulator's region preference or
+pass `--setting 'Boot/Prefer=PAL, NTSC-J, NTSC-U, NTSC'`. The ares
+checker reads the firmware's region byte and records the preference
+used for that run. It does not measure ares's master clock.
+[ares v147 region preference](https://github.com/ares-emulator/ares/blob/v147/desktop-ui/emulator/emulator.cpp#L35-L52).
 
 Use the **Super Game Boy** subsystem in Libretro bsnes v115 with the same
 `.sfc` and `viewport.gb`. bsnes selects SGB1 or SGB2 using the program metadata
@@ -374,6 +387,12 @@ checks in ares v147 using their own GB boot trailers. Both ares processes
 then time out during Xvfb teardown in this environment. The runner
 preserves the completed witness report with a separate shutdown field
 and returns a failure for the teardown timeout.
+Both `paint-sixteen-v1` boards pass all 17 picture checkpoints in
+ares with both region preferences and the supplied GB boot trailers.
+Three processes require forced shutdown under Xvfb. The PAL SGB1 run
+reports a teardown timeout after completing all checks. The reports
+are in `build-sgb-portable/paint-sixteen-v1-ares/`.
+
 The single-command Libretro qualification checks the manifest, raw LoROMs,
 boot trailers and SHA-256 inventory before running the owned witnesses per
 board. Each witness gets a separate report or a failure log.
@@ -5751,13 +5770,28 @@ the settings owner, select Border, then move up while pressing the
 right button to open the one-pixel pen. Left clicks draw and right
 clicks erase one pixel in that mode.
 
-The one-pixel pen stores eight 8×8 tiles, in addition to the existing
+The one-pixel pen stores sixteen 8×8 tiles, in addition to the existing
 two-pixel and larger-brush capacity. A stroke can continue editing
 already allocated tiles when the pool is full, and new tiles at the limit
 leave earlier art intact. Erasing a tile entirely releases its slot.
 Clear and Undo retain the full color planes. The rainbow eraser still marks
 whole tiles or quadrants. Its preview leaves transparent pixels visible
 through to the underlying picture.
+
+The expanded pool uses the private tail of the main viewport staging
+area for the upper color planes. Its two Undo buffers sit in private
+WRAM gaps below the host stack. Assembly guards separate these buffers
+from the viewport, drawing cells and both cartridge code apertures.
+The low eight and high eight slots share a sixteen-bit allocation
+mask. Clear and Undo restore the full pool, including the high slots.
+The eight-slot image fails at pixel `(93,28)` in the same witness.
+All four `paint-sixteen-v1` profiles pass the expanded witness in
+all-open bsnes, including the full-pool clear and recovery. Their
+regional manifests hash to
+`17f74428c07c435701b6646a63075d61f85f84d694cba4eb3a30f9ea91795c17`
+and `20891f455494a2b6e775ea89655854de23186c0dbd987c95e3fdc275bd5492f9`
+in NTSC/PAL order. Exact reports are in
+`build-sgb-portable/paint-sixteen-v1-bsnes/`.
 
 The `--paint-pixel` witness checks individual pixels, a mouse diagonal,
 single-pixel right-click erasure, clear and undo, rainbow quadrant

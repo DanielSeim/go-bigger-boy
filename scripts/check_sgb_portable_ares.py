@@ -22,6 +22,7 @@ from check_sgb_portable_libretro import (
 # Bind each key to a separate position on the emulated SNES controller.
 ARES_BINDINGS = ('Pad.Right', 'Pad.Left', 'Pad.Up', 'Pad.Down',
                  'B..East', 'A..South', 'Select', 'Start')
+REGION_PREFERENCES = {'ntsc': 'NTSC-J, NTSC-U, NTSC, PAL', 'pal': 'PAL, NTSC-J, NTSC-U, NTSC'}
 
 
 def viewport_origin(screen, color=(255, 255, 255)):
@@ -94,9 +95,17 @@ def exercise_ares(args, output, workspace):
     witness = f'header-{args.header}' if args.header else args.witness
     cart = args.suite.resolve() / (f'{witness}.gb' if args.header else WITNESS_ROMS[witness])
     boot = args.suite.resolve() / f'{args.model}.boot.rom'
-    if firmware.read_bytes()[-256:] != boot.read_bytes():
+    image = firmware.read_bytes()
+    if image[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')
+    region_code = image[0x7FD9]
+    regions = {0: 'ntsc', 2: 'pal'}
+    if region_code not in regions:
+        raise ValueError(f'unknown portable firmware region byte ${region_code:02X}')
+    region = regions[region_code]
+    preference = REGION_PREFERENCES[region]
     command = [str(args.ares.resolve()), '--system', 'Super Famicom', '--no-file-prompt',
+               '--setting', f'Boot/Prefer={preference}',
                '--setting', 'Video/Multiplier=2', '--setting', 'Video/AspectCorrectionMode=None',
                '--setting', 'Video/ColorEmulation=false', '--setting',
                f'Paths/Saves={workspace}', str(firmware), str(cart)]
@@ -143,6 +152,7 @@ def exercise_ares(args, output, workspace):
                         shutdown = 'timed out'
     report = {
         'core': 'ares', 'model': args.model, 'expected_boot_marker': boot_model,
+        'firmware_region': region, 'region_preference': preference,
         'witness': witness,
         'boot_overlay_source': '256-byte SFC trailer', 'cold_boot': 'pass',
         'native_snes_viewport': 'pixel-exact shade pattern',

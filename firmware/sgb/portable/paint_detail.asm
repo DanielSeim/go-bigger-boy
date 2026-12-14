@@ -373,10 +373,10 @@ restore_paint_detail_bitmap:
     sta paint_detail_used
     lda paint_detail_saved+2
     sta paint_detail_used+2
-    sep #$20
-    .a8
     lda paint_pixel_saved
     sta paint_pixel_used
+    sep #$20
+    .a8
     rts
 
 publish_paint_detail_tile:

@@ -1790,7 +1790,7 @@ def exercise_paint_detail(harness, output, boot_model):
 
 def exercise_paint_pixel(harness, output, boot_model):
     observed = []
-    bounds = (24, 16, 120, 32)
+    bounds = (24, 16, 160, 32)
 
     def run(name, *buttons, frames=8, mouse=None, verify=lambda _: None):
         harness.mouse = mouse or (0, 0, 0, 0)
@@ -1898,20 +1898,29 @@ def exercise_paint_pixel(harness, output, boot_model):
     drawing[(37, 28)] = RGB['g']
     expect('mouse-only-pixel-pen', drawing)
 
-    # Two distinct cells are already marked. Add seven more, one at
-    # a time, and ensure the ninth never overwrites an occupied slot.
+    # Two distinct cells are already marked. Fill the free slots, then
+    # try one more without disturbing any occupied slot.
     harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
     open_paint('capacity')
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
     run('capacity-mouse-neutral')
-    for advance in range(1, 8):
+    for advance in range(1, 16):
         run(f'capacity-move-{advance}', frames=1, mouse=(8, 0, 0, 0))
         run(f'capacity-ink-{advance}', frames=3, mouse=(0, 0, 1, 0))
         run(f'capacity-release-{advance}')
-        if advance < 7:
+        if advance < 15:
             drawing[(37 + 8 * advance, 28)] = RGB['g']
     key('capacity-close', 'b')
     expect('pixel-pool-full-preserves-art', drawing)
+    open_paint('high-slots-clear')
+    key('clear-full-pool', 'select')
+    key('close-empty-full-pool', 'b')
+    expect('full-pool-cleared', {})
+    open_paint('high-slots-undo')
+    key('undo-full-pool-clear', 'x')
+    run('restore-full-pool', frames=64)
+    key('close-restored-full-pool', 'b')
+    expect('clear-undo-restores-all-sixteen-tiles', drawing)
     open_paint('reuse')
     run('reuse-move-left', frames=1, mouse=(-8, 0, 0, 0))
     run('reuse-erase-last', frames=3, mouse=(0, 0, 0, 1))
@@ -1920,8 +1929,8 @@ def exercise_paint_pixel(harness, output, boot_model):
     run('reuse-ink', frames=3, mouse=(0, 0, 1, 0))
     run('reuse-release-ink')
     key('reuse-close', 'b')
-    drawing.pop((85, 28))
-    drawing[(93, 28)] = RGB['g']
+    drawing.pop((149, 28))
+    drawing[(157, 28)] = RGB['g']
     expect('erasure-releases-a-pixel-character', drawing)
     harness.core.retro_reset()
     run('reset', frames=150, verify=lambda picture: verify_picture(picture, boot_model))

@@ -265,15 +265,18 @@ LEGACY_COMMAND = $02C2
 LEGACY_ROW_DATA = $0284        ; Word. DATA_TRN intermediate area in bank $7E.
 LEGACY_PACKET = $0600
 paint_pixel = $0610            ; One-pixel brush selected.
-paint_pixel_used = $0611
-paint_pixel_saved = $0612
-paint_pixel_slot = $0613
-paint_pixel_span = $0614
-paint_pixel_mask = $0615
-paint_pixel_changed = $0616
+paint_pixel_used = $0611       ; Word, one bit per character.
+paint_pixel_saved = $0613      ; Word, live slots at the start of Undo.
+paint_pixel_slot = $0615
+paint_pixel_span = $0616
+paint_pixel_mask = $0617
+paint_pixel_changed = $0618
 paint_pixel_planes = $0620     ; Scratch character in SNES 4bpp format.
 PAINT_PIXEL_LOW = $7E0640
-PAINT_PIXEL_UNDO_LOW = $7E06C0
+PAINT_PIXEL_UNDO_LOW = $7E0900 ; Between the two cartridge code apertures.
+PAINT_PIXEL_UNDO_HIGH = $7E0B00
+HOST_STACK_TOP = $0FFF
+HOST_STACK_FLOOR = $0C00
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
@@ -331,10 +334,9 @@ PAINT_DETAIL_CELLS = $7E3F00
 PAINT_DETAIL_UNDO = $7EAD00
 PAINT_DETAIL_MARKER = $F000    ; Distinct from all four-quadrant color words.
 PAINT_PIXEL_MARKER = $F100
-PAINT_PIXEL_SLOTS = 8
+PAINT_PIXEL_SLOTS = 16
 PAINT_PIXEL_HALF = 16 * PAINT_PIXEL_SLOTS
-PAINT_PIXEL_HIGH = $7E0000 + BORDER_PCT_DATA + BORDER_PCT_USED_BYTES
-PAINT_PIXEL_UNDO_HIGH = $7E0000 + BORDER_PCT_SECOND + BORDER_PCT_USED_BYTES
+PAINT_PIXEL_HIGH = $7E0000 + FRAME + FRAME_SIZE
 PAINT_PIXEL_BASE = PAINT_DETAIL_BASE + (PAINT_DETAIL_SLOTS + 1) * 16
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
@@ -449,10 +451,13 @@ attribute_pending = $1F
 .assert PAINT_PIXEL_BASE + (PAINT_PIXEL_SLOTS + 1) * 16 <= USER_BORDER_TILES, error, "detail characters overlap user borders"
 .assert LEGACY_PACKET + 16 <= paint_pixel, error, "pixel brush overlaps packet"
 .assert paint_pixel_planes + 32 <= .loword(PAINT_PIXEL_LOW), error, "pixel scratch overlaps canvas"
-.assert PAINT_PIXEL_LOW + PAINT_PIXEL_HALF <= PAINT_PIXEL_UNDO_LOW, error, "pixel canvas overlaps Undo"
-.assert .loword(PAINT_PIXEL_UNDO_LOW) + PAINT_PIXEL_HALF <= CARTRIDGE_HOOK, error, "pixel Undo overlaps hook"
-.assert PAINT_PIXEL_HIGH + PAINT_PIXEL_HALF <= PAINT_UNDO, error, "pixel canvas overlaps drawing journal"
-.assert PAINT_PIXEL_UNDO_HIGH + PAINT_PIXEL_HALF <= PAINT_MIXED_TILES, error, "pixel Undo overlaps drawing tiles"
+.assert .loword(PAINT_PIXEL_LOW) + PAINT_PIXEL_HALF <= CARTRIDGE_HOOK, error, "pixel canvas overlaps hook"
+.assert .loword(PAINT_PIXEL_UNDO_LOW) >= CARTRIDGE_HOOK_END, error, "pixel Undo overlaps hook"
+.assert .loword(PAINT_PIXEL_UNDO_LOW) + PAINT_PIXEL_HALF <= CARTRIDGE_CODE, error, "pixel Undo overlaps cartridge code"
+.assert .loword(PAINT_PIXEL_UNDO_HIGH) >= CARTRIDGE_CODE + $100, error, "pixel Undo overlaps cartridge code"
+.assert .loword(PAINT_PIXEL_UNDO_HIGH) + PAINT_PIXEL_HALF <= HOST_STACK_FLOOR, error, "pixel Undo overlaps host stack"
+.assert HOST_STACK_TOP < MAP_COPY, error, "host stack overlaps tilemap"
+.assert PAINT_PIXEL_HIGH + PAINT_PIXEL_HALF <= PAINT_CELLS, error, "pixel canvas overlaps drawing cells"
 .assert paint_detail_offset < LEGACY_PACKET, error, "detail scratch overlaps cartridge packets"
 .assert paint_detail_offset < default_border_theme, error, "default border overlaps drawing scratch"
 .assert default_border_theme < LEGACY_PACKET, error, "default border overlaps the cartridge packet"
@@ -477,7 +482,7 @@ reset:
     xce
     rep #$38
 .a16
-    ldx #$0FFF
+    ldx #HOST_STACK_TOP
     txs
     lda #$0000
     tcd
