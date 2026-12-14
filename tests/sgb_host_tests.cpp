@@ -65,6 +65,74 @@ void board_serial_link() {
               "only the SGB2 clocks the peer through both launches");
     }
 }
+void serial_irq_link_between_consoles() {
+    const auto install_exchange = [](std::vector<std::uint8_t>& rom,
+                                     std::uint8_t send, bool internal) {
+        const std::uint8_t game[]{
+            // DI; establish a stack and clear the completion marker and IF.
+            0xf3, 0x31, 0xff, 0xdf, 0xaf, 0xea, 0x00, 0xc0, 0xe0, 0x0f,
+            // Enable only the serial interrupt; write SB and arm SC.
+            0x3e, 0x08, 0xea, 0xff, 0xff, 0x3e, send, 0xe0, 0x01,
+            0x3e, static_cast<std::uint8_t>(internal ? 0x81 : 0x80), 0xe0, 0x02,
+            // EI; HALT; remain at the successor after the interrupt.
+            0xfb, 0x76, 0x18, 0xfe,
+        };
+        const std::uint8_t handler[]{
+            // Read SB into WRAM, then mark the serial vector as reached.
+            0xf0, 0x01, 0xea, 0x01, 0xc0, 0x3e, 0x7e, 0xea, 0x00, 0xc0, 0xd9,
+        };
+        std::copy(std::begin(game), std::end(game), rom.begin() + 0x150);
+        std::copy(std::begin(handler), std::end(handler), rom.begin() + 0x58);
+    };
+
+    for (bool sgb2_supplies_clock : {false, true}) {
+        auto cfg = config();
+        auto peer_rom = cfg.game_rom;
+        install_exchange(cfg.game_rom, 0xa6, sgb2_supplies_clock);
+        install_exchange(peer_rom, 0x39, !sgb2_supplies_clock);
+        // The small host fixture normally keeps the boot map enabled. This
+        // cartridge needs its own serial interrupt vector at $0058.
+        const auto boot_jump = cfg.gb_boot_rom.begin() + 32;
+        const std::uint8_t jump_to_handoff[]{0xc3, 0xfc, 0x00};
+        std::copy(std::begin(jump_to_handoff), std::end(jump_to_handoff), boot_jump);
+        const std::uint8_t handoff[]{0x3e, 0x01, 0xe0, 0x50};
+        std::copy(std::begin(handoff), std::end(handoff), cfg.gb_boot_rom.begin() + 0xfc);
+        gameboy::SgbIcdGbSource source(cfg.game_rom, cfg.gb_boot_rom, cfg.model);
+        gameboy::Emulator peer(gameboy::Cartridge(std::move(peer_rom)), gameboy::HardwareModel::dmg);
+        gameboy::SerialCable cable;
+        check(source.connect_serial_link(cable, peer.bus().serial_port()),
+              "SGB2 connects to a running Game Boy");
+        for (std::uint64_t clock : {0ULL, 40000ULL}) {
+            peer.reset();
+            check(source.write(0x6003, clock, 0x01) && source.write(0x6003, clock, 0x81),
+                  "linked SGB2 restarts through the ICD");
+            const auto advance = [&](std::uint64_t end) {
+                for (auto elapsed = peer.cpu().total_cycles() * 5; elapsed < end;
+                     elapsed = peer.cpu().total_cycles() * 5) {
+                    source.advance_to(clock + elapsed);
+                    (void)peer.step();
+                }
+                source.advance_to(clock + end);
+            };
+            const auto& sgb_port = source.emulator().bus().serial_port();
+            const auto& peer_port = peer.bus().serial_port();
+            advance(6000);
+            check(!source.emulator().bus().boot_rom_enabled() &&
+                      sgb_port.transfer_active() && peer_port.transfer_active() &&
+                      sgb_port.bits_shifted() > 0 && sgb_port.bits_shifted() == peer_port.bits_shifted() &&
+                      sgb_port.internal_clock() == sgb2_supplies_clock &&
+                      peer_port.internal_clock() != sgb2_supplies_clock,
+                  "both cartridges wait in the same in-flight exchange with the selected clock owner");
+            check(source.diagnostic_io_read(0xc000) == 0 && peer.bus().read8(0xc000) == 0,
+                  "neither serial interrupt handler runs before all eight bits reach both guests");
+            advance(40000);
+            check(!sgb_port.transfer_active() && !peer_port.transfer_active() &&
+                      source.diagnostic_io_read(0xc000) == 0x7e && peer.bus().read8(0xc000) == 0x7e &&
+                      source.diagnostic_io_read(0xc001) == 0x39 && peer.bus().read8(0xc001) == 0xa6,
+                  "each guest's serial interrupt handler observes the other cartridge's byte");
+        }
+    }
+}
 void clocked_lcd_rows() {
     struct Event {
         std::uint64_t clock; unsigned x,y; std::uint8_t pixel;
@@ -876,6 +944,7 @@ void batch_fault_phase_oracle() {
 }
 int main() {
     board_serial_link();
+    serial_irq_link_between_consoles();
     vblank_nmi_replay();
     clocked_lcd_rows();
     lcd_sink_batch_oracle();

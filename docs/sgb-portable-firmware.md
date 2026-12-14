@@ -6328,6 +6328,17 @@ those cartridges. Border, input-event and waveform equivalence need
 separate checkpoints. The report retains hashes and scalar observations
 in `build-sgb-portable/solo-gain-qualified-title-smoke.json`.
 
+The exact `paint-sixteen-v1` images repeat the same input sequence on
+these four cartridges. Both boards pass with the all-open bsnes core
+in NTSC and PAL and with stock bsnes in NTSC. Each of the 24 runs has
+at least two distinct sampled viewport images and audible PCM after
+the final release. Final peaks range from 6,285 to 17,915. The bounded
+smoke records hashes, sample counts and peaks in
+`build-sgb-portable/paint-sixteen-v1-commercial-smoke.json`.
+These runs establish startup and audibility for the sampled titles
+and operating modes. Full playthroughs and synchronized video and
+waveform comparisons remain open.
+
 A local smoke sample used `patterned-borders-v1` with Street Fighter II,
 Harvest Moon GB, Game & Watch Gallery, Pokémon Blue and Super Mario Land on
 both boards. The first four titles show changing multicolor game pictures
@@ -6354,5 +6365,17 @@ The authored cartridge in `gameboy_sgb_host_contract` sends `A6` after
 the ICD releases reset, receives `39` from the external-clock peer on SGB2
 and raises the Game Boy serial interrupt. SGB1 receives `FF` and leaves the
 peer idle. The contract repeats after an ICD reset. This qualifies the
-local cable through the GBB ICD source. External core link support and
-physical SGB2 cable testing remain separate.
+local cable through the GBB ICD source.
+
+A second witness links two executing Game Boy cartridges. Each enters
+HALT and waits for its own serial interrupt. The first checkpoint finds
+both transfers still active and advancing the same number of bits.
+Neither handler has run. The second checkpoint finds both cartridge
+handlers completed and each peer's received byte stored in WRAM.
+The witness gives the clock to each console in turn and repeats both
+directions after resetting both endpoints. External core link support,
+linked save-state replay and physical SGB2 cable testing remain open.
+
+```sh
+ctest --test-dir build --output-on-failure -R '^gameboy_sgb_host_contract$'
+```
