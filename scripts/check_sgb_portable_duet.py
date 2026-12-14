@@ -613,7 +613,9 @@ def verify_voice_fades(events, trace, case):
         if any(changes.values()):
             raise ValueError(f'unchanged control has moving gains: {changes}')
     else:
-        if any(not writes or writes[0][0] < onsets[1] - onsets[0] - 2000
+        # With both voices due the first voice's gain is published during
+        # setup, ahead of the second voice and the shared KON write.
+        if any(not writes or writes[0][0] < onsets[1] - onsets[0] - 2500
                for writes in changes.values()):
             raise ValueError(f'missing ramp or lookahead changed the first note: {changes}')
         left_ramp, right_ramp = changes.values()
@@ -2104,11 +2106,23 @@ def main():
     result = {'runs': report, 'failures': failures}
     if args.voice_fades:
         for model in ('sgb1', 'sgb2'):
-            changed = report.get(f'{model}-voice-fade-set-during', {}).get('gain_registers_at_key_on')
-            control = report.get(f'{model}-voice-fade-independent', {}).get('gain_registers_at_key_on')
-            if changed and control and not (
-                    changed[:2] == control[:2] and changed[2][0] < control[2][0]
-                    and changed[2][1] == control[2][1] and changed[3] == control[3]):
+            changed = report.get(f'{model}-voice-fade-set-during', {})
+            control = report.get(f'{model}-voice-fade-independent', {})
+            if not all('gain_registers_at_key_on' in run for run in (changed, control)):
+                continue
+            actual, baseline = (run['gain_registers_at_key_on'] for run in (changed, control))
+            # Compare the live ramp too. A one-step difference in the
+            # logical level can quantize to the same DSP byte at key-on.
+            levels = []
+            for run in (changed, control):
+                first, third = (run['keyons'][index][0] for index in (0, 2))
+                writes = run['voice_gain_changes'][0x21]
+                levels.append([next(gain for time, gain in reversed(writes)
+                                    if time <= third - first + offset)
+                               for offset in (12000, 18000, 24000, 30000)])
+            if not (actual[:2] == baseline[:2] and actual[2][0] <= baseline[2][0]
+                    and actual[2][1] == baseline[2][1] and actual[3] == baseline[3]
+                    and all(a <= b for a, b in zip(*levels)) and levels[0] != levels[1]):
                 failures.append(f'{model}-voice-fade-set-during: ED did not change only the in-flight gain')
     (args.output / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     for failure in failures:

@@ -178,6 +178,30 @@ def verify_score_clock(reports):
                              f'expected near {remaining_clocks:.0f} SPC clocks')
 
 
+def verify_short_gain_onset(report):
+    """Distinguish a gain fade's onset from its later score ticks."""
+    at_note = report['event'] == 'note'
+    if at_note:
+        onset = report['initial_gain']
+        changes = report['changed_gain']
+    else:
+        middle = report['note_intervals_spc_clocks'][0] // 2
+        boundary = [(cycle, left, right) for cycle, left, right in
+                    report['gain_writes_between_first_and_second_key_on']
+                    if abs(cycle - middle) <= middle // 10]
+        if not boundary:
+            raise ValueError('no DSP gain write at the continuation boundary')
+        _, *onset = boundary[0]
+        changes = [pair for pair in boundary[1:] if pair[1:] != onset]
+    duration = report['duration_score_ticks']
+    if sum(onset) >= sum(report['prefix_gain']):
+        raise ValueError(f'{report["fade"]} fade kept its prefix gain at onset: {onset}')
+    if duration == 1 and changes:
+        raise ValueError(f'one-tick {report["fade"]} fade continued after its event: {changes}')
+    if duration == 2 and (not changes or sum(changes[-1][1:]) >= sum(onset)):
+        raise ValueError(f'two-tick {report["fade"]} fade missed its second step: {changes}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -205,6 +229,8 @@ def main():
                             help='require equal gains at the event and the endpoint soon afterward')
     assertions.add_argument('--verify-score-clock', action='store_true',
                             help='require a 24-tick fade to follow the selected tempos')
+    assertions.add_argument('--verify-short-gain-onset', action='store_true',
+                            help='require gain to change at a one- or two-tick fade event')
     parser.add_argument('--original', action='store_true', help='use local original firmware images')
     args = parser.parse_args()
     if args.target is None:
@@ -223,6 +249,10 @@ def main():
                                     or args.origin or args.target != (20 if args.fade == 'pan' else 16)
                                     or args.assign_after is not None):
         parser.error('--verify-score-clock requires the default 24-tick note fade')
+    if args.verify_short_gain_onset and (
+            args.fade == 'pan' or not args.duration or not set(args.duration) <= {1, 2}
+            or args.target != 16 or args.origin or args.assign_after is not None):
+        parser.error('--verify-short-gain-onset requires a song or voice fade of one or two ticks to 16')
     try:
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
                        args.tracks == 'paired', duration, original=args.original,
@@ -241,6 +271,9 @@ def main():
                 verify_two_tick_center(report)
         if args.verify_score_clock:
             verify_score_clock(reports)
+        if args.verify_short_gain_onset:
+            for report in reports:
+                verify_short_gain_onset(report)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB pan-clock observation failed: {error}\n')
 

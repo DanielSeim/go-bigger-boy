@@ -72,30 +72,37 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/solo-mixer-score-clock-v1/archives/`. Each region archive contains
+`build-sgb-portable/paired-gain-onset-v2/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `f1098801ed0d84df5c211d16f1bf73b6fef9f5cdb90f47a9797171e93021b3e1` |
-| `sgb-firmware-pal.tar.gz` | `d02eab0e7d86860e7a6385ef1938a27461c1ce4e21101e089f6e7f3f02da1826` |
+| `sgb-firmware-ntsc.tar.gz` | `43b50195da4e073f37f60803a4e101b9099fa945510b74779a016ee9a520337d` |
+| `sgb-firmware-pal.tar.gz` | `d4804d080ea9bac91448f272a802888fd06e48e948a40179077e67f6aec87c6c` |
 
-The latest builds use the score clock for solo song-volume and
-voice-volume fades. Both models and regions pass cold boot, input
-and live-effect replay with the open IPL in Mesen. All eight targeted
-all-open bsnes runs for solo song and voice fades pass on the same
-four profiles. Reports are in `mesen/` and `bsnes/` alongside
-the regional suites.
+The latest builds apply the first step of paired song and voice
+fades when the owning event starts. Both models and regions pass
+cold boot, input and live-effect replay with the open IPL in Mesen.
+All eight targeted all-open bsnes runs for paired song and voice
+fades pass across the same four profiles. Reports are in `mesen/`
+and `bsnes/` alongside the regional suites.
+
+The preceding solo song and voice clock builds pass the same four
+Mesen profiles and all eight targeted all-open bsnes solo-fade
+runs. Their 12 matched 24-tick fade tests and eight short-onset
+comparisons agree with the originals on timing within the tested
+bounds and event ordering. The gain magnitudes still differ.
+Reports are in `build-sgb-portable/solo-mixer-score-clock-v1/`.
 
 The preceding builds use the score clock for pan fades after their first
 step. They pass cold boot, input and live-effect replay with the open
 IPL in Mesen on both models and regions, reproducing 15 timed DSP
 writes per profile. All eight targeted all-open bsnes runs pass across
 the same four profiles, covering solo and staggered mixer slides.
-Reports are in `build-sgb-portable/pan-score-clock-v2/`. The first
-90-case NTSC qualification shard passes in full on those images.
+Reports are in `build-sgb-portable/pan-score-clock-v2/`. The first two
+90-case NTSC qualification shards pass in full on those images.
 
 The preceding `pan-onset-first-step-v2` builds pass the four Mesen
 live-effect replays and eight all-open bsnes staggered fade and reverse
@@ -6703,8 +6710,7 @@ portable player finishes around 96,000 clocks at all three tempos.
 The portable one-tick fade now reaches its endpoint before key-on.
 Its endpoint is `0 / 6`. The two-tick portable onset is `0 / 51`.
 The original's different gain law remains visible even when the
-scheduler follows the same event ordering. The multitrack song and
-voice gain paths still need separate onset qualification.
+scheduler follows the same event ordering.
 
 Both original board programs continue DSP writes for the lower-volume
 24-tick native fixture until about 124,000 clocks after key-on.
@@ -6722,6 +6728,78 @@ trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 suite=build-sgb-portable/solo-mixer-score-clock-v1/ntsc
 python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
   sgb2-solo-song-clock.json --model sgb2 --tracks solo --fade song --verify-score-clock
+```
+
+#### Shared song gain and independent voice gain at paired note onset
+
+The matched two-track witnesses also show the first step of `E6` and
+`EE` before the shared key-on. For the one-tick fade the original
+publishes the final gain before key-on and has no subsequent level
+change. With two ticks it publishes an intermediate gain before
+key-on and reaches the target on a later score pulse. The preceding
+portable player begins both variants with the prefix gain and applies
+its first step after key-on.
+
+The paired song fade consumes its first step after interpreting the
+owning event's assignments. The voice fade uses its pending command to
+consume just that voice's first step. Both reuse their normal ramp
+step routines. The song mixer preserves the computed slope when
+an assignment follows the fade command. The score driver retains
+the current zero-length cancellation and peer voice ordering.
+Six phrase histories now occupy consecutive 64-byte ranges at
+`$5A40–$5BFF`. The two loop-address bytes and loop event cursor move
+after the solo mixer flags in page `$5D`.
+
+All twelve matched 24-tick fade comparisons pass across both boards,
+both fade kinds and tempos 48, 96 and 192. For the SGB1 paired
+song fade, the previous player's last writes occur at
+259,016 / 127,856 / 62,384 clocks after key-on. The new player
+finishes at 246,555 / 121,568 / 58,167, against
+247,493 / 122,103 / 61,043 on the original. All eight short-fade
+cases pass the onset check on both originals and the new player.
+The preceding player fails all eight. At key-on the portable curve
+produces `0 / 6` for one tick and `0 / 51` for two ticks. The
+originals produce `0 / 0` and `0 / 19` respectively. This amplitude
+gap and sub-tick update timing still need separate qualification.
+
+The earlier voice-coupling check allowed 2,000 clocks of setup before
+the shared key-on. The two voices' DSP writes in the revised player
+are about 2,067 and 429 clocks ahead of that key-on. The updated
+2,500-clock window keeps the guard against early lookahead writes.
+The original guard failures are retained alongside the verified runs
+in `build-sgb-portable/paired-gain-onset-v2/`. Reference observations
+with ROM hashes are in `build-sgb-portable/mixer-gain-clock-v1/`.
+
+The two original programs distinguish a running fade from a new ED
+assignment by `11 / 7` versus `9 / 7` at the third key-on in the
+assignment witness. Both portable variants produce `38 / 31` at
+that onset. The later portable gains at 12,000, 18,000, 24,000 and
+30,000 clocks are 35/33/31/28 without the assignment and 34/33/31/27
+with it. At those same relative clocks the original ramps also retain
+the assignment's attenuation. The check compares both key-ons and
+these held levels, preserving the same gain on the peer voice and
+the same final pair. Original and portable observations are in the
+paired build's report directories.
+All 40 focused shared-gain, command-order, independent voice-fade
+and polyphony checks pass. All 54 pattern-boundary and 30 phrase
+repeat and branch checks pass on the same images.
+
+The paired tie probe shows a separate gap after this note milestone.
+Original SGB1 writes the first song-gain step at the tie boundary.
+The portable one-tick case keeps the held DSP gain until the next
+key-on, and the two-tick case publishes only the second step. The
+live gain and DSP register need to be synchronized at the continuation.
+The reproducible traces are in
+`build-sgb-portable/paired-gain-continuation-v1/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/paired-gain-onset-v2/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-paired-voice-clock.json --model sgb2 --tracks paired --fade voice --verify-score-clock
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-paired-voice-onset.json --model sgb2 --tracks paired --fade voice \
+  --tempo 96 --duration 1 --duration 2 --verify-short-gain-onset
 ```
 
 ### Startup and unclassified score commands
@@ -6882,6 +6960,11 @@ at least two distinct sampled viewport images and audible PCM after
 the final release. Final peaks range from 6,285 to 17,915. The bounded
 smoke records hashes, sample counts and peaks in
 `build-sgb-portable/paint-sixteen-v1-commercial-smoke.json`.
+The later `pan-score-clock-v2` builds pass the same 24 runs with
+isolated cartridge copies. Each test presents a changing viewport
+and audible PCM after the final release. Peak magnitudes range from
+6,634 to 17,936. Reports with the cartridge, firmware and core hashes
+are in `build-sgb-portable/pan-score-clock-v2/commercial/`.
 These runs establish startup and audibility for the sampled titles
 and operating modes. Full playthroughs and synchronized video and
 waveform comparisons remain open.

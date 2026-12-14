@@ -76,7 +76,8 @@ vendor_apply_song_gain:
 
 .org $0350
 vendor_tick_song_fade:
-    ; The caller checks the countdown before entering.
+    jmp vendor_update_song_fade
+vendor_step_song_fade:
     dec $A3
     beq local_song_fade_target
     ; Interpolate between endpoints as weighted integers. The weights
@@ -100,13 +101,7 @@ vendor_tick_song_fade:
     jmp vendor_advance_song_gain
 local_song_fade_target:
     mov a, $4E00
-local_song_fade_update:
-    cmp a, $35
-    beq local_song_fade_unchanged
-    mov $35, a
-    jmp vendor_republish_sounding_gain
-local_song_fade_unchanged:
-    jmp vendor_publish_changed_voice_fades
+    ret
 
 .org $06A0
 vendor_republish_sounding_gain:
@@ -151,6 +146,16 @@ local_apply_song_fade:
     mov $A3, a                ; Zero length stops a running fade.
     beq local_apply_song_gain_after
     call local_start_poly_gain
+    mov a, $4E90+x
+    and a, #$04
+    beq local_advance_song_gain_onset
+    mov a, $058F+x
+    mov $35, a
+local_advance_song_gain_onset:
+    call vendor_step_song_fade
+    mov $35, a
+    mov x, $9A
+    ret
 local_apply_song_gain_after:
     mov a, $4E90+x
     and a, #$04
@@ -168,6 +173,15 @@ local_start_poly_gain:
     .byte $c5,$01,$4e         ; Gain at the beginning of the fade.
     .byte $c5,$02,$4e         ; Previous interpolated level.
     ret
+
+vendor_update_song_fade:
+    call vendor_step_song_fade
+    cmp a, $35
+    beq local_song_fade_unchanged
+    mov $35, a
+    jmp vendor_republish_sounding_gain
+local_song_fade_unchanged:
+    jmp vendor_publish_changed_voice_fades
 
 vendor_advance_song_gain:
     ; Apply each change along the original interpolation to the live
@@ -190,4 +204,4 @@ local_song_gain_step_done:
     .byte $2d                 ; PUSH A
     mov a, $BE
     .byte $c5,$02,$4e,$ae     ; MOV !$4E02,A / POP A
-    jmp local_song_fade_update
+    ret

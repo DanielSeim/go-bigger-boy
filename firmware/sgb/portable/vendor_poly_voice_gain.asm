@@ -93,13 +93,22 @@ local_check_voice_gain_after:
     mov $34, a
     mov a, #$00
     .byte $d5,$96,$4e         ; ED changes the level, preserving a running step.
-    ret
+    bra local_voice_gain_onset
 local_skip_voice_gain_after:
     .byte $ae
-    ret
-local_check_voice_ramp:
+local_voice_gain_onset:
+    mov a, $4F89
+    and a, $9E
+    beq local_voice_gain_done
     mov a, $4F89
     .byte $44,$9e,$c5,$89,$4f
+    mov a, $4E92+x
+    beq local_voice_gain_done
+    call vendor_step_voice_fade
+    mov $34, a
+local_voice_gain_done:
+    ret
+local_check_voice_ramp:
     mov a, $4E92+x
     bne local_start_voice_ramp
     mov a, $9E
@@ -152,31 +161,9 @@ local_voice_ramp_tick:
     mov a, $4F86
     and a, $9E
     beq local_voice_ramp_next
-    mov a, $4E94+x
-    .byte $9c,$d5,$94,$4e
-    bne local_voice_ramp_step
-    mov a, $4F86
-    .byte $44,$9e,$c5,$86,$4f
-    mov a, $4E95+x
-    bra local_voice_ramp_publish
-local_voice_ramp_step:
-    ; The integer byte wraps if an assignment moves the running fade
-    ; past its range. The last tick still sets the original target.
-    mov a, $4E99+x
-    bne local_voice_ramp_decrease
-    mov a, $4E96+x
-    clrc
-    adc a, $4E97+x
-    .byte $d5,$96,$4e
     mov a, $2708+x
-    adc a, $4E98+x
-    bra local_voice_ramp_publish
-local_voice_ramp_decrease:
-    mov a, $4E96+x
-    .byte $80,$b5,$97,$4e,$d5,$96,$4e
-    mov a, $2708+x
-    .byte $b5,$98,$4e
-local_voice_ramp_publish:
+    mov $34, a
+    call vendor_step_voice_fade
     .byte $75,$08,$27        ; CMP A,!$2708+X
     beq local_voice_ramp_next
     .byte $d5,$08,$27
@@ -203,6 +190,32 @@ vendor_publish_changed_voice_fades:
     mov a, $4F88
     beq local_voice_ramp_done
     jmp vendor_republish_sounding_gain
+
+vendor_step_voice_fade:
+    mov a, $4E94+x
+    .byte $9c,$d5,$94,$4e
+    bne local_voice_ramp_step
+    mov a, $4F86
+    .byte $44,$9e,$c5,$86,$4f
+    mov a, $4E95+x
+    ret
+local_voice_ramp_step:
+    ; Reassignment preserves the slope. The last step restores the target.
+    mov a, $4E99+x
+    bne local_voice_ramp_decrease
+    mov a, $4E96+x
+    clrc
+    adc a, $4E97+x
+    .byte $d5,$96,$4e
+    mov a, $34
+    adc a, $4E98+x
+    ret
+local_voice_ramp_decrease:
+    mov a, $4E96+x
+    .byte $80,$b5,$97,$4e,$d5,$96,$4e
+    mov a, $34
+    .byte $b5,$98,$4e
+    ret
 
 .org $1AF1
 vendor_rewind_after_gain:
