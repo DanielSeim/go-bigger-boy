@@ -5,11 +5,12 @@
 ; integer pan remains in the per-voice settings.
 
 vendor_poly_pan_pulse:
-    inc $BB
-    mov a, $BB
-    cmp a, #$02
-    bcc vendor_poly_pan_done
-    mov $BB, #$00
+    mov a, $41
+    clrc
+    adc a, $32
+    bcs local_poly_pan_tick
+    ret
+local_poly_pan_tick:
     .byte $cd,$00
     mov $BC, #$01             ; DSP voice bit
 vendor_poly_pan_voice:

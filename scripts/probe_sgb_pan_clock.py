@@ -162,6 +162,18 @@ def verify_two_tick_center(report):
         raise ValueError('two-tick pan did not reach the endpoint after its first step')
 
 
+def verify_pan_clock(reports):
+    """Keep 24-tick fade writes close to the observed 23 remaining score ticks."""
+    for report in reports:
+        tempo = report['tempo']
+        remaining_clocks = 23 * 256 * 2048 / tempo
+        last_write = report['last_write_spc_clocks']
+        if (report['endpoint_spc_clocks'] is None or last_write is None
+                or not 0.92 * remaining_clocks <= last_write <= 1.05 * remaining_clocks):
+            raise ValueError(f'24-tick fade at tempo {tempo} ended at {last_write}, '
+                             f'expected near {remaining_clocks:.0f} SPC clocks')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -185,6 +197,8 @@ def main():
                             help='require that the one-tick endpoint is visible at its timed event')
     assertions.add_argument('--verify-two-tick-center', action='store_true',
                             help='require equal gains at the event and the endpoint soon afterward')
+    assertions.add_argument('--verify-score-clock', action='store_true',
+                            help='require a 24-tick crossfade to follow the selected tempos')
     parser.add_argument('--original', action='store_true', help='use local original firmware images')
     args = parser.parse_args()
     if args.verify_one_tick and (args.duration, args.origin, args.target) != ([1], 0, 20):
@@ -192,6 +206,10 @@ def main():
     if args.verify_two_tick_center and (args.duration != [2] or {args.origin, args.target} != {0, 20}
                                        or args.assign_after is not None):
         parser.error('--verify-two-tick-center requires --duration 2 between opposite endpoints')
+    if args.verify_score_clock and (args.duration not in (None, [24]) or args.event != 'note'
+                                    or (args.origin, args.target) != (0, 20)
+                                    or args.assign_after is not None):
+        parser.error('--verify-score-clock requires the default 24-tick note crossfade')
     try:
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
                        args.tracks == 'paired', duration, original=args.original,
@@ -208,6 +226,8 @@ def main():
         if args.verify_two_tick_center:
             for report in reports:
                 verify_two_tick_center(report)
+        if args.verify_score_clock:
+            verify_pan_clock(reports)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB pan-clock observation failed: {error}\n')
 

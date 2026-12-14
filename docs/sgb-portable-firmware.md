@@ -72,24 +72,30 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/pan-onset-first-step-v2/archives/`. Each region archive contains
+`build-sgb-portable/pan-score-clock-v2/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `62dcc52a0421fcf7aa691a64fc5342854a55b9ec6dd649b31c6c661443601e98` |
-| `sgb-firmware-pal.tar.gz` | `7789055a768621cc2dfed31f4a03097a36c36c4bc5191b06c83eee53320f5c19` |
+| `sgb-firmware-ntsc.tar.gz` | `66972d4a6628d524bb15a101f0b136195ce397997d9c43756015ee2390c9c115` |
+| `sgb-firmware-pal.tar.gz` | `3a023a3238ae6502664469b9e03108f2e15b86ff0b4eef07b95d45c91d6754c4` |
 
-The latest builds advance new pan fades at the owning note, tie or rest.
-They pass cold boot,
-input and live-effect replay with the open IPL in Mesen on both models
-and regions. Save and restore reproduce all 15 timed DSP writes per
-profile. All eight targeted all-open bsnes runs pass across the same
-four profiles, covering staggered mixer slides and assignment with a
-reversed fade. Reports are in the `mesen/` and `bsnes/` directories
-alongside the regional suites.
+The latest builds use the score clock for pan fades after their first
+step. They pass cold boot, input and live-effect replay with the open
+IPL in Mesen on both models and regions, reproducing 15 timed DSP
+writes per profile. All eight targeted all-open bsnes runs pass across
+the same four profiles, covering solo and staggered mixer slides.
+Reports are in the `mesen/` and `bsnes/` directories alongside the
+regional suites.
+
+The preceding `pan-onset-first-step-v2` builds pass the four Mesen
+live-effect replays and eight all-open bsnes staggered fade and reverse
+assignment checks. Those exact images also pass ares v147 viewport
+boot, all eight forwarded inputs and pixel-exact save-state replay for
+both boards and regions. The ares reports are in the preceding build's
+`ares/` directory.
 
 The previous one-tick builds pass the four Mesen live-effect replays
 and 12 targeted all-open bsnes runs across both boards and regions.
@@ -6607,6 +6613,49 @@ trial retains the linear pan curve and arrives later. It does not ship
 in the firmware. The matched report and candidate source patch are in
 `build-sgb-portable/pan-fraction-clock-v7/`. The retail staggered
 DSP observations are in `build-sgb-portable/pan-overlap-retail-v1/`.
+
+#### Pan completion follows score tempo
+
+The portable pan ramps now advance when the same fractional score
+accumulator crosses a whole tick as note durations. New fades still
+consume their first step at the owning event. Song-volume and voice-volume
+ramps keep their previous clocks. No DSP gain curve or note clock changed.
+
+The matched 24-tick witness has the same cartridge hash per tempo and
+track mode across all implementations. Both originals and the new
+firmware pass all twelve checks of the last pan write. The preceding
+portable build fails all twelve because the duration stays around
+91,000–93,000 clocks at every tempo. The first write reaching the
+audible endpoint can precede the last write on the original. The
+portable player still produces fewer distinct intermediate gains and
+usually reaches its first audible endpoint at its last step.
+
+| Model and track mode | Last DSP pan write at tempos 48 / 96 / 192, original | Last write, portable |
+| --- | --- | --- |
+| SGB1 solo | 248,553 / 124,085 / 61,713 | 248,028 / 123,169 / 59,670 |
+| SGB1 paired | 247,478 / 122,082 / 60,897 | 246,667 / 121,679 / 58,203 |
+| SGB2 solo | 250,598 / 124,032 / 61,766 | 248,095 / 123,169 / 59,670 |
+| SGB2 paired | 249,522 / 122,132 / 60,942 | 246,603 / 121,679 / 58,267 |
+
+The prior ramp duration checks used the earlier clock. In the solo
+low-volume pan fixture the original first reaches the far endpoint at
+roughly 99,000 clocks and still writes it around 124,000. The staggered
+paired fixture's original last writes occur about 81,000 and 124,000
+clocks after each voice's key-on. The revised checks use the measured
+completion intervals, and continue to require independent onset times,
+monotonic gain changes, correct endpoints and genuine overlap. The
+older failures and original-program reference observations are retained
+in `build-sgb-portable/pan-score-clock-v2/`. Baseline hashes and
+traces of the preceding player are in `pan-score-clock-v1/`.
+All 98 native GBB mixer-slide, assignment, cancellation, pattern-tail
+pan, polyphony and solo gain checks pass on the exact NTSC images.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/pan-score-clock-v2/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-pan-score-clock.json --model sgb2 --tracks paired --verify-score-clock
+```
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace

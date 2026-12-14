@@ -74,20 +74,24 @@ vendor_reset_mix_slides:
     ret
 
 vendor_mix_slide_pulse:
-    ; Approximate the observed mixer clock with a pair of APU timer pulses
-    ; per duration unit. This clock is separate from the note tempo.
+    ; Pan uses the same phase carry as the note clock. Song and voice
+    ; level still use their earlier two-pulse clock.
     mov a, $2621
     .byte $05,$27,$26         ; OR A,!$2627
     .byte $05,$2D,$26
     beq vendor_mix_tick_done
+    mov $BE, #$00             ; Any level changed.
+    call vendor_tick_solo_pan
+    mov a, $2627
+    .byte $05,$2D,$26
+    beq vendor_publish_mix_changes
     inc $BB
     mov a, $BB
     cmp a, #$02
-    bcc vendor_mix_tick_done
+    bcc vendor_publish_mix_changes
     mov $BB, #$00
-    .byte $cd,$00
-    mov $BC, #$00
-    mov $BE, #$00             ; Any level changed
+    .byte $cd,$06
+    mov $BC, #$06
 vendor_mix_tick_record:
     call vendor_mix_step_record
     bra vendor_mix_tick_next
@@ -151,6 +155,7 @@ vendor_mix_tick_next:
     .byte $5d,$d8,$bc
     cmp x, #$12
     bne vendor_mix_tick_record
+vendor_publish_mix_changes:
     mov a, $BE
     beq vendor_mix_tick_done
     jmp vendor_publish_mix_step

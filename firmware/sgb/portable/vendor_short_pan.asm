@@ -44,6 +44,19 @@ local_solo_continuation_pan:
 local_solo_onset_done:
     jmp vendor_begin_tremolo_note
 
+vendor_tick_solo_pan:
+    mov a, $2621
+    beq local_solo_pan_pulse_done
+    mov a, $41
+    clrc
+    adc a, $32
+    bcc local_solo_pan_pulse_done
+    mov $BC, #$00
+    mov x, $BC
+    jmp vendor_mix_step_record
+local_solo_pan_pulse_done:
+    ret
+
 vendor_mark_mix_change:
     mov x, $BC
     mov a, #$01

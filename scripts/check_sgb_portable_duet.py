@@ -798,7 +798,11 @@ def verify_mix_slide(events, trace, *, case):
             raise ValueError('zero-duration pan fade moved the voice')
         return {'initial_volume': initial, 'changed_writes': 0}
     pairs = [initial, *(pair for _, pair in changes)]
-    if len(changes) < 8 or not 75000 <= changes[-1][0] <= 110000:
+    # Pan lasts 23 more score ticks after the event's first step. The
+    # original continues writing at its final register values, so the
+    # first audible arrival may precede the last DSP write by several ticks.
+    earliest, latest = (92000, 126000) if case == 'pan' else (75000, 110000)
+    if len(changes) < 8 or not earliest <= changes[-1][0] <= latest:
         raise ValueError(f'wrong volume ramp duration or number of steps: {changes}')
     if any(left1 < left0 or right1 > right0
            for (left0, right0), (left1, right1) in zip(pairs, pairs[1:])):
@@ -852,8 +856,14 @@ def verify_paired_pan_slide(events, trace):
         # This voice's gain can change during its note setup, before KON.
         # The interval from the preceding key-on is much larger than
         # the setup window, so an anticipatory change still fails.
-        if not (start - first - 2500 <= pairs[0][0] <= start - first + 20000
-                and abs(pairs[-1][0] - (start - first + duration * 4096)) <= 14000):
+        first_change = pairs[0][0] - (start - first)
+        completion = pairs[-1][0] - (start - first)
+        # The original's quiet gain reaches the endpoint early at this
+        # quantization. Its last writes land at about 81k/124k clocks
+        # for the 16/24-tick fades at tempo 96.
+        score_tick = 2048 * 256 / 96
+        if not (-2500 <= first_change <= 20000
+                and (duration - 5) * score_tick <= completion <= duration * score_tick):
             raise ValueError(f'voice {voice} panned before its own note or at the wrong rate: {pairs}')
         trajectory = [origin, *(level for _, level in pairs)]
         if any(after[source] > before[source] or after[destination] < before[destination]
