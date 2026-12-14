@@ -15,7 +15,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
-    SONG_GAIN_ORDER_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -631,6 +631,24 @@ def verify_voice_fades(events, trace, case):
         if not case.endswith('-song-fade'):
             if not (right[3] == left[0] and 198000 <= right_ramp[-1][0] <= 231000):
                 raise ValueError(f'peer voice did not finish its independent ramp: {right_ramp}')
+    return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
+
+
+def verify_voice_gain_order(events, trace, case):
+    snapshots, changes = observe_paired_gain(events, trace, case)
+    left, right = zip(*snapshots)
+    if left[0] != right[0] or len(set(right)) != 1 or changes[0x30]:
+        raise ValueError(f'voice fade changed the peer gain: {snapshots}')
+    if not 0 < left[1] < left[0] or not 0 < left[3] < left[1]:
+        raise ValueError(f'wrong start or endpoint for ordered voice gain: {snapshots}')
+    if case == 'voice-set-fade' and not left[3] < left[2] < left[1]:
+        raise ValueError(f'voice fade ignored its reduced starting gain: {snapshots}')
+    # The faster fall can still quantize to the same DSP gain as the
+    # endpoint by the third note. The other command order remains higher.
+    if case == 'voice-fade-set':
+        after = events[2][0] - events[0][0]
+        if left[2] > left[3] or not any(gain > left[0] for time, gain in changes[0x21] if time > after):
+            raise ValueError(f'voice assignment changed the fade slope or suppressed its wrap: {snapshots}')
     return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
 
 
@@ -1475,6 +1493,7 @@ def main():
     selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
     selection.add_argument('--voice-fades', action='store_true', help='check independent voice-volume fades')
     selection.add_argument('--song-gain-order', action='store_true', help='check ordered song-volume changes')
+    selection.add_argument('--voice-gain-order', action='store_true', help='check ordered voice-volume changes')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
@@ -1598,6 +1617,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_FADE_CASES]
     elif args.song_gain_order:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SONG_GAIN_ORDER_CASES]
+    elif args.voice_gain_order:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_GAIN_ORDER_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1707,6 +1728,8 @@ def main():
                     report[name].update(verify_voice_fades(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.song_gain_order:
                     report[name].update(verify_song_gain_order(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.voice_gain_order:
+                    report[name].update(verify_voice_gain_order(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))

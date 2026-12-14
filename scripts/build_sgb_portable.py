@@ -14,7 +14,8 @@ from gb_hardware_rom import LOGO, checksums
 from build_sgb_prototype import assemble, build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import (
-    LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
+    VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES,
@@ -195,7 +196,8 @@ def build(tools, *, firmware_only=False):
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
         files['uploaded-music-effects-allocation.gb'] = build_vendor_fixture('effects-allocation')
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
-        for variant in (LIVE_TEMPO_CASES + TEMPO_ORDER_CASES + SONG_GAIN_ORDER_CASES + VOICE_FADE_CASES
+        for variant in (LIVE_TEMPO_CASES + TEMPO_ORDER_CASES + SONG_GAIN_ORDER_CASES + VOICE_GAIN_ORDER_CASES
+                        + VOICE_FADE_CASES
                         + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES):
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         for variant in (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES

@@ -174,7 +174,8 @@ The `voice-fade-qualified-archives/` exports add
 [ordered tempo commands](#consecutive-tempo-commands) and
 [independent voice volume fades](#independent-voice-volume-fades).
 The latest local builds add [ordered song gain](#ordered-song-gain) and
-are available in `build-sgb-portable/song-gain-order-v1-archives/`.
+[ordered voice gain](#ordered-voice-gain). They are available in
+`build-sgb-portable/voice-gain-order-v1-archives/`.
 
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
@@ -2896,6 +2897,49 @@ build/gameboy_snes_65c816_apu_trace /path/to/sgb2.program.rom /path/to/spc700.ro
   --ppu-dma-timing --host-bus-timing --instruction-limit 8000000 \
   --sound-event-trace-output "$scratch/dsp.csv"
 ```
+
+#### Ordered voice gain
+
+The multitrack renderer keeps the last `EE` fade and the last `ED`
+assignment on either side of it. The earlier assignment changes the
+fade's starting level. The later assignment changes its live accumulator
+and keeps its slope and deadline. The accumulator wraps when the live
+level crosses the byte range. The last tick sets the original target.
+
+Two authored scores move the same `ED 64` from before to after
+`EE 24,32`. The channels start at opposite stereo endpoints and only
+voice 2 receives the change. On both original programs the order changes
+the affected DSP gain at the third key-on from 3 to 0. The order with
+`ED` last then has a wraparound pulse up to 89 before the final
+gain of 0. Voice 3 stays at 22. In the previous firmware both orders
+produce the same intermediate gain of 22 and finish at 13. After the
+change the `ED`-first case retains that trajectory, and the
+`ED`-last case reads 13 at the third key-on, wraps to 108 during the
+held note, and returns to 13. Voice 3 stays at 54. This qualifies the
+ordering, wrap and return to the target at the observed clock rate.
+The portable mixer still uses its own gain curve.
+
+```sh
+suite=build-sgb-portable/voice-gain-order-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --voice-gain-order
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-gain" --uploaded-music voice-fade-set
+```
+
+The GBB check improves from 2/4 to 4/4 using the same cartridge
+bytes. The final firmware also passes all 60 related GBB cases for
+voice fades, polyphony, song gain, tremolo, pattern ends and ties.
+The open-boot bsnes build passes 10 focused checks per region,
+including both new scores on each board. The firmware-only exports in
+`voice-gain-order-v1-archives/`
+rebuild byte for byte and match the full-suite images.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `9d00bb4384c9dfcf8007525613a464f51e0abd88813198b3d03da70b2275a452` |
+| `sgb-firmware-pal.tar.gz` | `7cfb3cdd65fb54ecbc8e2b4d539f53fce85bc24b2fb37783ef1f7112a3924dcb` |
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
 counts score ticks. The phase advances on SPC timer pulses at a rate

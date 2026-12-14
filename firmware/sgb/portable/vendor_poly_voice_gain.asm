@@ -1,16 +1,14 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Per-voice slots at $4E90 separate the queued EE duration and target
-; (offsets 2–3) from live duration, target, fraction and step (4–9).
+; Per-voice slots at $4E90 separate queued ED before EE (offset 1),
+; queued EE duration/target (2–3), and the live fade (4–9).
 ; ED stores its pending value in the normal parser record. The voice's
-; committed integer gain is in $2708. $4F85 masks pending assignments,
-; $4F86 masks live ramps and
-; $4F89 masks queued fades. $AF tracks
-; voices that have used a fade in the current pattern, including ones
-; whose fade finished after the next event was read.
+; committed integer gain is in $2708. $4F85 and $4F8A mask assignments
+; after and before EE. $4F86 masks live ramps and $4F89 queued fades.
+; $AF tracks voices whose live gain may differ from their prefetched gain.
 ; A nonzero $4F88 requests a gain refresh after the current song fade tick.
 vendor_clear_mixer_queue:
     mov a, #$00
-    .byte $c5,$85,$4f,$c5,$89,$4f
+    .byte $c5,$85,$4f,$c5,$89,$4f,$c5,$8a,$4f
     mov a, $4F86
     mov $AF, a
     jmp vendor_clear_echo_queue
@@ -26,6 +24,17 @@ vendor_queue_voice_fade:
     .byte $d5,$93,$4e
     mov a, $49
     .byte $d5,$92,$4e
+    mov a, $4F85
+    and a, $9E
+    beq local_mark_voice_fade
+    mov a, $4F85
+    .byte $44,$9e,$c5,$85,$4f ; ED has moved to the earlier side of EE.
+    mov a, $34
+    .byte $d5,$91,$4e
+    mov a, $4F8A
+    or a, $9E
+    .byte $c5,$8a,$4f
+local_mark_voice_fade:
     mov a, $4F89
     or a, $9E
     .byte $c5,$89,$4f
@@ -58,21 +67,37 @@ local_boundary_voice_gain_ready:
     jmp vendor_remember_voice_settings
 
 vendor_apply_voice_gain:
-    mov a, $4F85
-    and a, $9E
-    beq local_load_voice_gain
-    mov a, $4F85
-    .byte $44,$9e,$c5,$85,$4f ; EOR A,$9E / MOV !$4F85,A
-    mov a, #$00
-    .byte $d5,$96,$4e         ; ED changes the level, preserving a running step.
-    bra local_check_voice_ramp
-local_load_voice_gain:
+    mov a, $34                ; Retain the parser's latest ED value.
+    .byte $2d
     mov a, $2708+x
     mov $34, a
-local_check_voice_ramp:
     mov a, $4F89
     and a, $9E
-    beq local_voice_gain_ready
+    beq local_check_voice_gain_after
+    mov a, $4F8A
+    and a, $9E
+    beq local_apply_voice_fade
+    mov a, $4F8A
+    .byte $44,$9e,$c5,$8a,$4f
+    mov a, $4E91+x
+    mov $34, a
+local_apply_voice_fade:
+    call local_check_voice_ramp
+local_check_voice_gain_after:
+    mov a, $4F85
+    and a, $9E
+    beq local_skip_voice_gain_after
+    mov a, $4F85
+    .byte $44,$9e,$c5,$85,$4f ; EOR A,$9E / MOV !$4F85,A
+    .byte $ae
+    mov $34, a
+    mov a, #$00
+    .byte $d5,$96,$4e         ; ED changes the level, preserving a running step.
+    ret
+local_skip_voice_gain_after:
+    .byte $ae
+    ret
+local_check_voice_ramp:
     mov a, $4F89
     .byte $44,$9e,$c5,$89,$4f
     mov a, $4E92+x
@@ -135,6 +160,8 @@ local_voice_ramp_tick:
     mov a, $4E95+x
     bra local_voice_ramp_publish
 local_voice_ramp_step:
+    ; The integer byte wraps if an assignment moves the running fade
+    ; past its range. The last tick still sets the original target.
     mov a, $4E99+x
     bne local_voice_ramp_decrease
     mov a, $4E96+x
@@ -143,16 +170,12 @@ local_voice_ramp_step:
     .byte $d5,$96,$4e
     mov a, $2708+x
     adc a, $4E98+x
-    bcc local_voice_ramp_publish
-    mov a, #$FF
     bra local_voice_ramp_publish
 local_voice_ramp_decrease:
     mov a, $4E96+x
     .byte $80,$b5,$97,$4e,$d5,$96,$4e
     mov a, $2708+x
     .byte $b5,$98,$4e
-    bcs local_voice_ramp_publish
-    mov a, #$00
 local_voice_ramp_publish:
     .byte $75,$08,$27        ; CMP A,!$2708+X
     beq local_voice_ramp_next
