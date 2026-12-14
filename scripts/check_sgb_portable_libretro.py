@@ -408,6 +408,14 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     verify_rgb(rgb, with_default_border(b''.join(shades[index] for index in indices), boot_model), label)
 
 
+def verify_battery_picture(rgb, boot_model, button=None, *, saved):
+    indices = expected_frame(boot_model, button)
+    for row in range(TOP + 17 * 8, TOP + 18 * 8):
+        offset = row * WIDTH + LEFT + 19 * 8
+        indices[offset:offset + 8] = bytes([3 if saved else 0]) * 8
+    verify_viewport_shades(rgb, indices, f'battery marker, saved={saved}')
+
+
 def verify_monochrome_picture(rgb, boot_model, button, witness):
     expected = expected_frame(boot_model, button, command_fixture=True)
     colors = {

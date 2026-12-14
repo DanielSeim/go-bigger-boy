@@ -27,6 +27,7 @@ behavior.
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and the capacity for dense one-pixel drawings remain open. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). In ares v147 the restored picture is correct, but input to the Game Boy fails after load in the tested setup. |
+| Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
 
 ## Build and load
@@ -48,6 +49,7 @@ The builder creates a fresh directory with these files.
 | `sgb1.sfc`, `sgb2.sfc` | Corresponding program image followed by the 256-byte Game Boy bootstrap |
 | `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
 | `viewport.gb` | Owned 32 KiB monochrome Game Boy fixture with model and button markers |
+| `battery.gb` | Owned MBC1 fixture with an 8 KiB battery-backed record, display marker and erase controls |
 | `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
 | `menu-commands.gb` | Owned GB fixture for palette priority, user controls and the packet lock |
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
@@ -5778,6 +5780,37 @@ exact binaries. All four exit normally with the mapped Quit hotkey.
 xvfb-run -a python3 scripts/check_sgb_portable_ares.py /path/to/ares \
   /path/to/Database build-sgb-portable/border-theme-word-v1/ntsc \
   sgb2 build-sgb-portable/ares-sgb2-replay --replay --boot-timeout 35
+```
+
+### Cartridge battery saves
+
+`battery.gb` tests an authored 8 KiB MBC1 save across four separate
+emulator processes. The initial viewport shows an empty marker.
+Start writes two correlated bytes in the guest RAM. The next launch
+displays the saved marker without input. A third launch sees the same
+data and erases it with Select, and a fourth launch sees the marker
+cleared. Every stage verifies the viewport and Game Boy input as
+applicable. The same save path stays mounted throughout the test.
+
+All four board and region profiles pass every stage in all-open
+bsnes v115 with the open boot images. They also pass in ares v147
+with its matching region preferences and the open Game Boy boot
+trailer. The core writes an 8,192-byte save in both test setups.
+The ares whole-machine save-state issue is independent of this
+cartridge-battery result. The ROM SHA-256 is
+`3231a6dc86fd92afd608bfa1742f34098352b12579317f7f173d1378e16b5430`.
+Reports in `build-sgb-portable/portable-battery-v1/` retain image
+hashes and the four observations. The suite adds this cartridge
+without changing the seven firmware images.
+[Libretro bsnes save files](https://github.com/libretro/docs/blob/master/docs/library/bsnes.md).
+
+```sh
+suite=build-sgb-portable/with-battery-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_battery.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-battery.json"
+xvfb-run -a python3 scripts/check_sgb_portable_ares.py /path/to/ares \
+  /path/to/Database "$suite" sgb2 "$suite-sgb2-battery-ares" --battery --boot-timeout 35
 ```
 
 ## Mouse in the settings panel

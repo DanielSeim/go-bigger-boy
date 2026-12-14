@@ -147,6 +147,9 @@ ELSE
     ld [hli], a
     dec b
     jr nz, .input_tile
+IF DEF(GBB_BATTERY_WITNESS)
+    call battery_marker
+ENDC
 ENDC
 ENDC
 ENDC
@@ -165,6 +168,45 @@ copy:
     or c
     jr nz, copy
     ret
+
+IF DEF(GBB_BATTERY_WITNESS)
+; Two correlated bytes distinguish a guest save from empty or partial SRAM.
+; Start writes the record, Select erases it, and every frame shows its
+; current validity in the bottom-right viewport tile.
+battery_marker:
+    ld a, $0A
+    ld [$0000], a
+    ld a, [$9827]
+    and a
+    jr z, .check_erase
+    ld a, $5A
+    ld [$A017], a
+    ld a, $A5
+    ld [$BFFE], a
+    jr .read
+.check_erase:
+    ld a, [$9826]
+    and a
+    jr z, .read
+    xor a
+    ld [$A017], a
+    ld [$BFFE], a
+.read:
+    ld a, [$A017]
+    cp $5A
+    jr nz, .empty
+    ld a, [$BFFE]
+    cp $A5
+    ld a, 3
+    jr z, .display
+.empty:
+    xor a
+.display:
+    ld [$9A33], a
+    xor a
+    ld [$0000], a
+    ret
+ENDC
 
 IF DEF(GBB_VIDEO_RATE_WITNESS)
 write_counter:

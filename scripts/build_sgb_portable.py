@@ -87,7 +87,9 @@ def build_fixture(directory, tools, *, witness='viewport'):
     obj = directory / 'viewport.o'
     linked = directory / 'viewport.gb'
     defines = ['-DGBB_COMMAND_WITNESS=1'] if witness not in (
-        'viewport', 'lcd', 'video-rate', 'video-rate-all-rows') else []
+        'viewport', 'battery', 'lcd', 'video-rate', 'video-rate-all-rows') else []
+    if witness == 'battery':
+        defines.append('-DGBB_BATTERY_WITNESS=1')
     if witness == 'attributes':
         defines.append('-DGBB_ATTRIBUTE_WITNESS=1')
     if witness == 'transfers':
@@ -130,6 +132,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
         raise ValueError('fixture code overlaps cartridge header')
     rom[0x104:0x134] = LOGO
     rom[0x134:0x140] = {'viewport': b'GBB SGB TEST', 'commands': b'GBB SGB CMDS',
+                       'battery': b'GBB SGB SRAM',
                        'video-rate': b'GBB SGB RATE',
                        'video-rate-all-rows': b'GBB SGB ROWS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
@@ -143,6 +146,9 @@ def build_fixture(directory, tools, *, witness='viewport'):
     rom[0x144:0x146] = b'00'
     rom[0x146] = 3               # SGB support
     rom[0x14B] = 0x33
+    if witness == 'battery':
+        rom[0x147] = 0x03       # MBC1 + RAM + battery.
+        rom[0x149] = 0x02       # 8 KiB SRAM.
     return checksums(rom)
 
 
@@ -189,6 +195,7 @@ def build(tools, *, firmware_only=False, custom_palette=None):
         if firmware_only:
             return files
         files['viewport.gb'] = build_fixture(directory, tools)
+        files['battery.gb'] = build_fixture(directory, tools, witness='battery')
         files['video-rate.gb'] = build_fixture(directory, tools, witness='video-rate')
         files['video-rate-all-rows.gb'] = build_fixture(directory, tools, witness='video-rate-all-rows')
         files['display-commands.gb'] = build_fixture(directory, tools, witness='commands')

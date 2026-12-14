@@ -15,7 +15,7 @@ from PIL import Image, ImageGrab
 
 from check_sgb_portable_libretro import (
     BUTTONS, HEIGHT, WIDTH, WITNESS_ROMS,
-    add_witness_options, verify_picture, witness_steps,
+    add_witness_options, verify_battery_picture, verify_picture, witness_steps,
 )
 
 # ares v147 Xlib keyboard group, with A through H at input IDs 35..42.
@@ -134,6 +134,75 @@ def verify_replay(args, app, display, output, boot_model, origin):
     return results
 
 
+def battery_stage(app, display, output, boot_model, stage, timeout):
+    def observe(label, button=None, *, saved, origin=None):
+        return check(app, display, output, boot_model, label, origin=origin,
+                     timeout=timeout if origin is None else 10,
+                     verify=lambda rgb: verify_battery_picture(rgb, boot_model, button, saved=saved))
+
+    origin = observe(f'{stage}-cold', saved=stage in ('read', 'erase'))
+    focus(app)
+    if stage not in ('write', 'erase'):
+        return
+    saved = stage == 'write'
+    key, button = ('h', 'start') if saved else ('g', 'select')
+    subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
+    try:
+        observe(f'{stage}-pressed', button, saved=saved, origin=origin)
+    finally:
+        subprocess.run(['xdotool', 'keyup', key], check=True, timeout=5)
+    observe(f'{stage}-released', saved=saved, origin=origin)
+
+
+def focus(app):
+    window, = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid',
+                                       str(app.pid)], text=True, timeout=5).splitlines()
+    subprocess.run(['xdotool', 'windowfocus', window], check=True, timeout=5)
+
+
+def shutdown_ares(app, *, graceful):
+    if app.poll() is not None:
+        return 'exited' if app.returncode == 0 else 'quit error'
+    if graceful:
+        try:
+            press('F12')
+            return 'quit hotkey' if app.wait(timeout=5) == 0 else 'quit error'
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+    app.terminate()
+    try:
+        app.wait(timeout=5)
+        return 'terminated'
+    except subprocess.TimeoutExpired:
+        app.kill()
+    try:
+        app.wait(timeout=5)
+        return 'forced'
+    except subprocess.TimeoutExpired:
+        return 'timed out'
+
+
+def run_battery(args, command, env, workspace, output, boot_model):
+    results = {}
+    for stage in ('write', 'read', 'erase', 'empty'):
+        completed = False
+        with (output / f'{stage}.log').open('w') as log:
+            app = subprocess.Popen(command, env=env, cwd=workspace, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                battery_stage(app, env['DISPLAY'], output, boot_model, stage, args.boot_timeout)
+                completed = True
+            except (RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                results[stage] = str(error)
+            finally:
+                status = shutdown_ares(app, graceful=completed)
+        if not completed:
+            break
+        results[stage] = 'pass' if status == 'quit hotkey' else status
+        if results[stage] != 'pass':
+            break
+    return results
+
+
 def exercise_ares(args, output, workspace):
     data = workspace / 'data/ares'
     data.mkdir(parents=True)
@@ -149,7 +218,12 @@ def exercise_ares(args, output, workspace):
                SDL_AUDIODRIVER='dummy')
     firmware = args.suite.resolve() / f'{args.model}.sfc'
     witness = f'header-{args.header}' if args.header else args.witness
-    cart = args.suite.resolve() / (f'{witness}.gb' if args.header else WITNESS_ROMS[witness])
+    if args.battery:
+        witness = 'battery'
+        cart = workspace / 'battery.gb'
+        cart.write_bytes((args.suite / 'battery.gb').read_bytes())
+    else:
+        cart = args.suite.resolve() / (f'{witness}.gb' if args.header else WITNESS_ROMS[witness])
     boot = args.suite.resolve() / f'{args.model}.boot.rom'
     image = firmware.read_bytes()
     if image[-256:] != boot.read_bytes():
@@ -164,20 +238,31 @@ def exercise_ares(args, output, workspace):
                '--setting', f'Boot/Prefer={preference}',
                '--setting', 'Video/Multiplier=2', '--setting', 'Video/AspectCorrectionMode=None',
                '--setting', 'Video/ColorEmulation=false', '--setting',
-               f'Paths/Saves={saves}', str(firmware), str(cart)]
+               f'Paths/Saves={saves}/', str(firmware), str(cart)]
     boot_model = int(args.model[-1])
     display = env['DISPLAY']
     shutdown = 'exited'
     replay = {}
+    if args.battery:
+        results = run_battery(args, command, env, workspace, output, boot_model)
+        report = {'core': 'ares', 'model': args.model, 'firmware_region': region,
+                  'region_preference': preference, 'battery_checks': results,
+                  'save_files': {str(path.relative_to(saves)): path.stat().st_size
+                                 for path in saves.rglob('*') if path.is_file()},
+                  'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                             for path in (args.ares, firmware, cart, boot)}}
+        (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+        print(json.dumps(report, indent=2))
+        if len(results) != 4 or any(value != 'pass' for value in results.values()):
+            raise SystemExit('ares battery witness failed, see report.json')
+        return
     with (output / 'ares.log').open('w') as log:
         app = subprocess.Popen(command, env=env, cwd=workspace, stdout=log, stderr=subprocess.STDOUT)
         succeeded = False
         try:
             origin = check(app, display, output, boot_model, 'cold', witness=witness,
                            timeout=args.boot_timeout)
-            window, = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid',
-                                               str(app.pid)], text=True, timeout=5).splitlines()
-            subprocess.run(['xdotool', 'windowfocus', window], check=True, timeout=5)
+            focus(app)
             steps = (('right', None),) if args.header else witness_steps(witness)
             for (button, step), key in zip(steps, 'abcdefgh'):
                 options = {'origin': origin, 'witness': witness, 'step': step}
@@ -196,26 +281,7 @@ def exercise_ares(args, output, workspace):
             replay = verify_replay(args, app, display, output, boot_model, origin)
             succeeded = True
         finally:
-            if succeeded and app.poll() is None:
-                try:
-                    press('F12')
-                    shutdown = 'quit hotkey' if app.wait(timeout=5) == 0 else 'quit error'
-                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                    pass
-            if app.poll() is None:
-                shutdown = 'terminated'
-                app.terminate()
-                try:
-                    app.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    shutdown = 'forced'
-                    app.kill()
-                    try:
-                        app.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        # The Xvfb wrapper can close the display after the
-                        # signaled child stalls. Preserve the witness report.
-                        shutdown = 'timed out'
+            shutdown = shutdown_ares(app, graceful=succeeded)
     report = {
         'core': 'ares', 'model': args.model, 'expected_boot_marker': boot_model,
         'firmware_region': region, 'region_preference': preference,
@@ -245,12 +311,15 @@ def main():
     parser.add_argument('--boot-timeout', type=int, default=10,
                         help='seconds to wait for the full initial viewport on this host')
     parser.add_argument('--replay', action='store_true', help='save and restore the viewport with ares hotkeys')
+    parser.add_argument('--battery', action='store_true', help='test cartridge battery RAM across four fresh launches')
     add_witness_options(parser)
     args = parser.parse_args()
     if not 1 <= args.boot_timeout <= 120:
         parser.error('--boot-timeout must be between 1 and 120 seconds')
     if args.replay and (args.header or args.witness != 'viewport'):
         parser.error('--replay requires the viewport witness')
+    if args.battery and (args.replay or args.header or args.witness != 'viewport'):
+        parser.error('--battery selects its own cartridge and cannot be combined with another witness')
     if not os.environ.get('DISPLAY'):
         parser.error('run in an isolated X11 display, for example xvfb-run -a')
     for name in ('Super Famicom.bml', 'Super Famicom Boards.bml'):
