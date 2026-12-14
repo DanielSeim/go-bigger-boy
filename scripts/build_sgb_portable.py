@@ -282,6 +282,13 @@ def build(tools, *, firmware_only=False, custom_palette=None):
                 ('yakuman', b'YAKUMAN', 1), ('yoshi-cookie', b"YOSHI'S COOKIE", 1),
                 ('zelda', b'ZELDA', 1), ('zelda-other-license', b'ZELDA', 2),
                 ('kid-icarus', b'KID ICARUS', 1), ('kirby', b'KIRBY DREAM LAND', 1),
+                ('kirby-pinball', b"KIRBY'S PINBALL", 1),
+                ('kirby-pinball-other-license', b"KIRBY'S PINBALL", 2),
+                ('wario', b'SUPERMARIOLAND3', 1),
+                ('world-cup', b'WORLD CUP', 1),
+                ('tetris-2', b'TETRIS2', 1),
+                ('cookie-japan', b'YOSSY NO COOKIE', 1),
+                ('yoshi-japan', b'YOSSY NO TAMAGO', 1),
                 ('metroid2', b'METROID2', 1), ('tennis', b'TENNIS', 1), ('tetris', b'TETRIS', 1)):
             automatic = dmg.copy()
             automatic[0x134:0x144] = title.ljust(16, b'\0')

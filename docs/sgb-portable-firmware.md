@@ -20,7 +20,7 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) checks both builds with matching region preferences. Individual emulator paths differ in which boot images they load. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [21 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [25 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
@@ -70,20 +70,24 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/paint-sixteen-v1-archives/`. Each region archive contains
+`build-sgb-portable/title-policy-v5-archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `e774ba72f496f2a5f10192b90ddb063a2de9ff500349941559b2ea136fb80b67` |
-| `sgb-firmware-pal.tar.gz` | `55e8d75b866447ab263bbebb4e98c5e2d6535546009d99091e2fdac793b0a13d` |
+| `sgb-firmware-ntsc.tar.gz` | `5da08e4f51ba0e8ad97d664034ae5ae0c8c611db1d54ca35cd387b45333eb71f` |
+| `sgb-firmware-pal.tar.gz` | `d2681d7801073ed9d9e71c20cc63c85583623a29609af01799164ed3958505c2` |
 
 The exact images pass cold boot, input and live-effect replay with the
 open IPL in all four Mesen profiles. Save and restore reproduce all
-15 timed DSP writes. The bsnes all-row witness observes 142/154 coherent
-updates in NTSC and 161/159 in PAL over 179 intervals, in board order.
+15 timed DSP writes. All 64 bsnes automatic-palette checks pass.
+Reports are in `build-sgb-portable/title-policy-v5-mesen/` and
+`build-sgb-portable/title-policy-v5-qualification/`.
+
+The preceding `paint-sixteen-v1` bsnes all-row witness observes 142/154
+coherent updates in NTSC and 161/159 in PAL over 179 intervals, in board order.
 Every sampled frame contains one consistent set of row counters.
 Reports are in `build-sgb-portable/paint-sixteen-v1-integrated/`.
 All 24 exact bsnes menu, drawing, game-border and cartridge WRAM checks
@@ -670,6 +674,21 @@ complete outputs to 128/140 in NTSC and 153/148 in PAL in bsnes, and
 two host blanks even when a recovered row permits the next complete
 guest frame. This trial was also reverted. Reports remain in
 `build-sgb-portable/viewport-near-reuse-v1-*`.
+
+A later trial checks the beam at line 225 and, within the first
+64 dots, tries to copy the oldest completed guest row before the
+full viewport DMA. All eight bsnes runs retain coherent rows. The
+change gains at most four updates in the sampled intervals and
+loses up to three elsewhere. The firmware keeps the committed
+schedule. The patch, image manifests and bounded counter reports
+are in `build-sgb-portable/viewport-oldest-first-v1/`.
+
+| Region | Settling fields | SGB1 before → trial | SGB2 before → trial |
+| --- | ---: | ---: | ---: |
+| NTSC | 250 | 142 → 143 | 154 → 153 |
+| NTSC | 650 | 139 → 138 | 146 → 145 |
+| PAL | 250 | 161 → 160 | 159 → 163 |
+| PAL | 650 | 161 → 158 | 157 → 161 |
 
 ```sh
 for region in ntsc pal; do
@@ -5272,6 +5291,35 @@ All 24 new title and alternate-license cases pass on the final NTSC and
 PAL builds. The preceding NTSC build fails all 24 on the same cartridges
 with the default viewport colors. With the unchanged and negative header
 controls, the final builds pass 36/36 checks in each region.
+
+On the next build, both privately supplied original programs select
+another four title palettes. The portable matcher uses independently
+authored presets. The default controls `WORLD CUP` and `TETRIS2`
+remain on the ordinary monochrome palette in both references.
+
+| Title field | Tested old licensee | Authored preset |
+| --- | --- | ---: |
+| `KIRBY'S PINBALL` | `01`, `02` | 10 |
+| `SUPERMARIOLAND3` | `01` | 19 |
+| `YOSSY NO COOKIE` | `01` | 5 |
+| `YOSSY NO TAMAGO` | `01` | 27 |
+
+The original-program observations use stock bsnes v115 at field 650.
+The comparator records match decisions and owned cartridge hashes in
+`build-sgb-portable/extended-automatic-palette-baseline.json`.
+All ten newly positive NTSC checks fail on the preceding portable
+programs with the same cartridges and pass after updating the matcher.
+There are 16 passing cases per board and region in all-open bsnes,
+including the positive and default controls. The NTSC and PAL full-suite
+manifest hashes are `e04008e4fe74f171a3becbe874fa943d91e48cb4ad3e8ed7d0e26bbfac070065`
+and `7ffba0d0e3ee30ada95560ba60a6a4d6a1686264ddc973ae7b02119faeac570d`.
+
+```sh
+suite=build-sgb-portable/title-policy-v5-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-pinball" --header kirby-pinball-other-license
+```
 
 ## Custom palette editing
 

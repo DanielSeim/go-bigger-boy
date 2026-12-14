@@ -242,15 +242,19 @@ monochrome_titles:
     monochrome_title "HOSHINOKA-BI", 10, 1
     monochrome_title "KID ICARUS", 24, 1
     monochrome_title "KIRBY DREAM LAND", 10, 1
+    monochrome_title "KIRBY'S PINBALL", 10, 0
     monochrome_title "MARIO & YOSHI", 27, 1
     monochrome_title "METROID2", 26, 1
     monochrome_title "QIX", 25, 0
     monochrome_title "SOLARSTRIKER", 31, 1
+    monochrome_title "SUPERMARIOLAND3", 19, 1
     monochrome_title "TENNIS", 15, 1
     monochrome_title "TETRIS", 29, 1
     monochrome_title "X", 30, 1
     monochrome_title "YAKUMAN", 23, 1
     monochrome_title "YOSHI'S COOKIE", 5, 1
+    monochrome_title "YOSSY NO COOKIE", 5, 1
+    monochrome_title "YOSSY NO TAMAGO", 27, 1
     monochrome_title "ZELDA", 12, 0
     .byte 0
 cartridge_startup_message:
