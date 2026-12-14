@@ -55,6 +55,11 @@ public:
     [[nodiscard]] Status status() const noexcept;
     [[nodiscard]] const SnesHostCpu& cpu() const noexcept;
     [[nodiscard]] const SgbIcdGbSource& icd() const noexcept;
+    // Local SGB2 connector. Advance both peers on one thread. The peer must
+    // remain alive until disconnect or host destruction. It must not be
+    // attached to another cable. Save and restore matching peer checkpoints.
+    [[nodiscard]] bool connect_serial_link(SerialPort& peer) noexcept;
+    void disconnect_serial_link() noexcept;
     void set_button(Button button, bool pressed) noexcept;
     void import_battery_ram(const std::vector<std::uint8_t>& bytes);
     [[nodiscard]] std::uint64_t apu_half_clocks() const noexcept;
@@ -102,7 +107,9 @@ public:
 private:
     friend class SgbHostStateCodec;
     struct Impl;
+    void install_impl(std::unique_ptr<Impl> replacement) noexcept;
     const SgbHostConfig config_;
     std::unique_ptr<Impl> impl_;
+    SerialCable serial_link_;
 };
 } // namespace gameboy

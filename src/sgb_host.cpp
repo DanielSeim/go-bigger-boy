@@ -177,6 +177,17 @@ SgbHost::SgbHost(SgbHostConfig config) : config_(std::move(config)) {
     reset();
 }
 SgbHost::~SgbHost() = default;
+bool SgbHost::connect_serial_link(SerialPort& peer) noexcept {
+    if (peer.has_endpoint()) return false;
+    return impl_->icd.connect_serial_link(serial_link_, peer);
+}
+void SgbHost::disconnect_serial_link() noexcept {
+    serial_link_.disconnect();
+}
+void SgbHost::install_impl(std::unique_ptr<Impl> replacement) noexcept {
+    serial_link_.rebind_first(replacement->icd.gb_->bus().serial_port());
+    impl_ = std::move(replacement);
+}
 void SgbHost::debug_set_dsp_write_observer(SnesApuAudioEngine::DspWriteObserver observer,
                                          void* context) noexcept {
     impl_->diagnostic_observer=observer; impl_->diagnostic_context=context;
@@ -256,7 +267,9 @@ void SgbHost::reset() {
         fresh->spc_port_context=impl_->spc_port_context;
         fresh->apu.debug_set_spc_port_write_observer(fresh->spc_port_observer,fresh->spc_port_context);
     }
-    impl_.swap(fresh);
+    // A cold reset aborts the current byte on both sides. Retain the cable.
+    serial_link_.reset_peer();
+    install_impl(std::move(fresh));
 }
 bool SgbHost::step() noexcept {
     auto& s = *impl_;
@@ -587,7 +600,8 @@ public:
             (void)candidate->icd.gb_->bus().debug_take_io_trace();
             validate(host.config_,*candidate);
             if (candidate->combined) candidate->mixer->refresh_cache();
-            host.impl_.swap(candidate); return true;
+            host.install_impl(std::move(candidate));
+            return true;
         } catch(...) { return false; }
     }
 };

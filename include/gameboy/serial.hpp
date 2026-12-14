@@ -192,6 +192,11 @@ public:
     void disconnect() noexcept;
 
 private:
+    friend class SgbHost;
+    // Rebind after restoring the first guest. Both ports retain their
+    // emulated serial phase and only the host-side connection moves.
+    void rebind_first(SerialPort& replacement) noexcept;
+    void reset_peer() noexcept;
     class Endpoint final : public SerialEndpoint {
     public:
         void set_peer(SerialPort* peer) noexcept { peer_ = peer; }

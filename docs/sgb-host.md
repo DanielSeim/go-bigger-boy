@@ -79,6 +79,19 @@ The cold APUs and volatile RAM are deterministic emulation baselines, not a
 claim about physical power-on RAM randomness. See
 [cold-reset validation](sgb-boot-validation.md#whole-host-cold-reset-validation).
 
+### Local SGB2 link
+
+`SgbHost::connect_serial_link(peer.bus().serial_port())` connects the
+guest's SGB2 serial registers directly to a local Game Boy peer. SGB1
+has no connector. Advance both systems on one thread and keep the peer
+alive until disconnect or host destruction. Attach the destination
+host and save and restore matching checkpoints on both sides when
+replaying a linked session. A successful host restore preserves
+the connected peer and the partial-byte registers from the snapshot.
+Cold host reset aborts transfers on both sides and retains the cable.
+The host state format stays at version 6. The cable and peer instance
+belong to the caller's session.
+
 ## Backpressure
 
 Unread SNES-side PCM lives in a fixed 16,384-sample stereo ring. Before starting

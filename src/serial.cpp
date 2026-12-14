@@ -240,6 +240,18 @@ void SerialCable::connect(SerialPort& first, SerialPort& second) noexcept {
     second_->set_endpoint(&second_endpoint_);
 }
 
+void SerialCable::rebind_first(SerialPort& replacement) noexcept {
+    if (first_ == nullptr) return;
+    first_->set_endpoint(nullptr);
+    first_ = &replacement;
+    second_endpoint_.set_peer(first_);
+    first_->set_endpoint(&first_endpoint_);
+}
+
+void SerialCable::reset_peer() noexcept {
+    if (second_ != nullptr) second_->reset_link();
+}
+
 void SerialCable::disconnect() noexcept {
     // Disconnecting a cable must not leave either guest's SC transfer active
     // with no endpoint to complete it. Reset first while the cable endpoint is

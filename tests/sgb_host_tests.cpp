@@ -131,7 +131,73 @@ void serial_irq_link_between_consoles() {
                       source.diagnostic_io_read(0xc001) == 0x39 && peer.bus().read8(0xc001) == 0xa6,
                   "each guest's serial interrupt handler observes the other cartridge's byte");
         }
+
+        cable.disconnect();
+        peer.reset();
+        {
+            Host host(cfg);
+            check(host.connect_serial_link(peer.bus().serial_port()), "full SGB2 host connects");
+            const auto advance = [&](std::uint64_t target) {
+                while (host.cpu().timing().clocks() < target) {
+                    if (!host.step()) {
+                        check(false, "linked SGB2 host advances");
+                        return;
+                    }
+                    while (peer.cpu().total_cycles() * 5 < host.cpu().timing().clocks())
+                        (void)peer.step();
+                }
+            };
+            const auto port = [&]() -> const gameboy::SerialPort& {
+                return host.icd().emulator().bus().serial_port();
+            };
+            advance(8000);
+            check(port().transfer_active() && port().bits_shifted() > 0 &&
+                      port().bits_shifted() == peer.bus().serial_port().bits_shifted(),
+                  "whole-host checkpoint contains a partially shifted cable byte");
+            const auto host_state = host.save_state(), peer_state = peer.save_state();
+            advance(40000);
+            const auto last_host = host.save_state(), last_peer = peer.save_state();
+            check(port().last_received() == 0x39 &&
+                      peer.bus().serial_port().last_received() == 0xa6 &&
+                      port().transfers_completed() == 1 &&
+                      host.icd().emulator().bus().debug_cpu_read8(0xc000) == 0x7e &&
+                      host.icd().emulator().bus().debug_cpu_read8(0xc001) == 0x39 &&
+                      peer.bus().read8(0xc000) == 0x7e && peer.bus().read8(0xc001) == 0xa6,
+                  "both guests receive the cable byte through the full host");
+            peer.load_state(peer_state);
+            auto invalid = host_state;
+            invalid.back() ^= 1;
+            check(!host.load_state(invalid) && host.save_state() == last_host &&
+                      peer.save_state() == peer_state,
+                  "a rejected full-host snapshot leaves both cable endpoints alone");
+            check(host.load_state(host_state) && host.save_state() == host_state &&
+                      peer.save_state() == peer_state,
+                  "restoring the full host rebinds without changing either guest's serial state");
+            advance(40000);
+            check(host.save_state() == last_host && peer.save_state() == last_peer,
+                  "full-host replay reproduces guest interrupts, link bytes, timing and pending PCM");
+            peer.load_state(peer_state);
+            check(host.load_state(host_state), "mid-byte restore before cold reset");
+            host.reset();
+            check(!peer.bus().serial_port().transfer_active() &&
+                      peer.bus().serial_port().has_endpoint() && port().has_endpoint(),
+                  "cold reset aborts the partial byte and keeps both ends attached");
+            peer.reset();
+            advance(40000);
+            check(port().last_received() == 0x39 &&
+                      peer.bus().serial_port().last_received() == 0xa6,
+                  "the cable works on a new launch after cold reset");
+            host.disconnect_serial_link();
+            check(!port().has_endpoint() && !peer.bus().serial_port().has_endpoint(),
+                  "disconnect clears both local endpoints");
+            check(host.connect_serial_link(peer.bus().serial_port()),
+                  "a disconnected Game Boy can reconnect to the full host");
+        }
+        check(!peer.bus().serial_port().has_endpoint(), "host destruction releases the Game Boy port");
     }
+    Host sgb1(config(gameboy::HardwareModel::sgb));
+    gameboy::SerialPort peer;
+    check(!sgb1.connect_serial_link(peer) && !peer.has_endpoint(), "full SGB1 host has no connector");
 }
 void clocked_lcd_rows() {
     struct Event {
