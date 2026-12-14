@@ -72,17 +72,24 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/solo-gain-continuation-v2/archives/`. Each region archive contains
+`build-sgb-portable/tempo-freeze-v2/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `b3157d985e25917426f9d6a724edd9caba1baf6e43d1a3dd98e47fc769432560` |
-| `sgb-firmware-pal.tar.gz` | `91d5e48cc209592dbc3477634029542e10adc48d2735017e1c660cd185117bf9` |
+| `sgb-firmware-ntsc.tar.gz` | `67c0e2cb14193eea66c99c81a660bfc7ca91e7353ae9da07b7747f7c9c91f3f0` |
+| `sgb-firmware-pal.tar.gz` | `2773c8ac3ac7e15352157a0d9ae873ad742e1e93c7941a02ae7e146c07d70b07` |
 
-The latest builds keep solo song and voice fades running through
+These builds accept [zero-tempo scores](#tempo-zero-and-host-commands).
+Both boards pass all 16 authored tempo controls and 44 additional
+tempo and polyphony cases in the GBB trace host. Eight all-open bsnes
+tempo fade and assignment runs pass across NTSC and PAL. Mesen 2.1.1
+passes cold boot, input and live-effect replay with the open IPL on
+the four profiles, including 15 identical timed DSP writes per replay.
+
+The preceding builds in `solo-gain-continuation-v2/archives/` keep solo song and voice fades running through
 rests. The NTSC images pass 16 timed continuation cases and all 38
 selected solo gain, mixer, tie and pattern-carry checks in GBB.
 Both models and regions pass cold boot, input and live-effect replay
@@ -6903,6 +6910,51 @@ python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
 ```
 
 ### Startup and unclassified score commands
+
+#### Tempo zero and host commands
+
+An authored score plays a prefix note, sets tempo with `E7 00` or
+starts a four-tick `E8` fade to zero, then starts the owning note.
+Both operations suppress the third note in the recorded original
+runs. `E7 00` followed immediately by `E7 60` plays all three
+notes. The previous portable player rejected the whole score at
+validation because it treated zero as invalid.
+
+The replacement treats zero as a valid tempo and keeps assignment
+presence separate from its value in the multitrack queue. The original
+SGB1 does not produce a new key-on after the Game Boy sends STOP and
+selects the same frozen score. The replacement continues servicing
+audio commands while the note clock is stopped and plays the first
+two notes again after selection. A bounded SGB1 APU-port trace
+shows the steady control writing `01, 80, 01` to `$2140` after
+the three guest packets. The frozen control writes `01, 80, 80`.
+The guest's restart request arrives at the SNES, but the second
+`01` is absent from the observed APU writes. The frozen case also
+lacks the APU port-zero response seen during the steady control
+between STOP and restart. These results leave the cause of the
+stalled original exchange open. The replacement provides recovery
+from the frozen score, which remains a compatibility difference.
+
+The GBB SPC700 observer needed the six-clock direct-page `AND`
+instruction to run the multitrack cases. Its CPU regression exercises
+page selection, write timing and flags. [SPC700 bus timing, table 7a](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=2).
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/tempo-freeze-v2/ntsc
+python3 scripts/probe_sgb_tempo_freeze.py "$trace" "$suite" \
+  sgb2-tempo-freeze.json --model sgb2 --tracks paired --case set-zero
+python3 scripts/probe_sgb_tempo_freeze.py "$trace" /path/to/local/reference-images \
+  original-sgb2-tempo-freeze.json --model sgb2 --tracks paired --case set-zero --original
+python3 scripts/check_sgb_portable_tempo_freeze.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 tempo-freeze-pcm.json --tracks paired --case set-zero
+```
+
+The Libretro checker measures sustained audio, the silent interval after
+STOP and the new interval after reselect. The GBB DSP trace distinguishes
+the affected pitches and simultaneous key-on masks, which the PCM
+durations alone cannot identify. Reports are in `tempo-freeze-v2/`,
+including `original-port-check/` and the authored cartridge hashes.
 
 The latest SGB2 startup change initializes the full word read for the
 default border theme index at `$7E:05FE`. The loader already masked off

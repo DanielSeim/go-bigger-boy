@@ -3,6 +3,7 @@
 ; final fade, the last tempo set before it, and the last set after it.
 ; $0588/$0589 hold target/duration. With duration zero, target 0 means no
 ; fade command and target 1 means cancel. $058C/$058D hold the two sets.
+; Per-voice masks at $CE/$CF mark present assignments before/after a fade.
 .org $1494
 vendor_tempo_fade_dispatch:
     mov $4A, a
@@ -18,11 +19,7 @@ local_tempo_done:
     jmp vendor_track
 local_queue_tempo_fade:
     call vendor_begin_tempo_queue
-    mov a, $058D+x
-    beq local_store_tempo_fade
-    .byte $d5,$8c,$05
-    mov a, #$00
-    .byte $d5,$8d,$05
+    call vendor_move_queued_tempo
 local_store_tempo_fade:
     mov a, $49
     beq local_cancel_tempo
@@ -37,10 +34,7 @@ local_store_tempo_target:
     jmp vendor_track
 
 vendor_apply_pending_tempo:
-    mov a, $058C+x
-    beq local_tempo_before_done
-    call vendor_set_tempo
-local_tempo_before_done:
+    call vendor_set_tempo_before_fade
     mov a, $0589+x
     bne local_start_fade
     mov a, $0588+x
@@ -54,22 +48,19 @@ local_start_fade:
     call vendor_start_tempo_fade
     mov x, $9A
 local_tempo_after_fade:
-    mov a, $058D+x
-    beq local_pending_tempo_done
-    jmp vendor_set_tempo
-local_pending_tempo_done:
-    ret
+    jmp vendor_set_tempo_after_fade
 
 .org $07D8
 vendor_queue_tempo:
-    mov a, $49
-    beq vendor_bad
     mov a, $96
     bne local_queue_tempo_change
     mov a, $49
     jmp vendor_set_solo_tempo
 local_queue_tempo_change:
     call vendor_begin_tempo_queue
+    mov a, $CF
+    or a, $9E
+    mov $CF, a
     mov a, $49
     .byte $d5,$8d,$05
     jmp vendor_track
@@ -116,9 +107,63 @@ vendor_begin_tempo_queue:
     or a, $9E
     mov $A1, a
     mov a, #$00
-    .byte $d5,$88,$05
-    .byte $d5,$89,$05
-    .byte $d5,$8c,$05
-    .byte $d5,$8d,$05
+    .byte $d5,$88,$05,$d5,$89,$05
+    mov a, $9E
+    .byte $48,$ff
+    jmp vendor_clear_tempo_presence
 local_tempo_queue_ready:
     ret
+
+; TEMPO_HELPERS
+.org $24B5
+vendor_set_tempo_before_fade:
+    mov a, $058C+x
+    mov $4B, a
+    mov a, $CE
+    jmp vendor_set_present_tempo
+
+.org $2374
+vendor_set_tempo_after_fade:
+    mov a, $058D+x
+    mov $4B, a
+    mov a, $CF
+    jmp vendor_set_present_tempo
+
+.org $0434
+vendor_set_present_tempo:
+    and a, $9E
+    beq local_tempo_absent
+    mov a, $4B
+    jmp vendor_set_tempo
+local_tempo_absent:
+    ret
+
+.org $15F6
+vendor_clear_tempo_presence:
+    ; A holds the inverted current voice bit.
+    mov $4B, a
+    .byte $29,$4b,$ce,$29,$4b,$cf ; AND $CE,$4B / AND $CF,$4B
+    ret
+
+.org $20F6
+vendor_move_queued_tempo:
+    mov a, $CF
+    and a, $9E
+    bne local_tempo_move
+    ret
+local_tempo_move:
+    jmp vendor_fold_tempo_assignment
+
+.org $1615
+vendor_clear_tempo_after:
+    mov a, $CF
+    .byte $44,$9e
+    mov $CF, a
+    ret
+
+.org $07F2
+vendor_fold_tempo_assignment:
+    .byte $09,$9e,$ce         ; OR $CE,$9E
+    mov a, $058D+x
+    .byte $d5,$8c,$05
+    jmp vendor_clear_tempo_after

@@ -443,6 +443,7 @@ def build_payload(*, selection_wait=False, portable=False):
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo, tempo_set = poly_tempo.split('.org $07D8\n', 1)
+        pending_controls, tempo_helpers = pending_controls.split('; TEMPO_HELPERS\n', 1)
         source = replace(source, '.org $0800\n', '.org $07D8\n' + tempo_set + '\n.org $0800\n')
         pending_controls, tempo_key = pending_controls.split('.org $229B\n', 1)
         tempo_key, tempo_queue = tempo_key.split('.org $23C5\n', 1)
@@ -535,6 +536,13 @@ local_pitch_slide_tick_done:
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
+        # Insert the tempo helpers into checked gaps before the next section.
+        tempo_gaps = {'0434': '0440', '2374': '2380', '24B5': '24C0', '15F6': '1600',
+                      '20F6': '2100', '1615': '1620', '07F2': '0800'}
+        for part in tempo_helpers.split('.org $')[1:]:
+            position, body = part.split('\n', 1)
+            marker = f'.org ${tempo_gaps[position]}\n'
+            source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

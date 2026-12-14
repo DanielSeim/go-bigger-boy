@@ -4,7 +4,6 @@
 .org $2900
 vendor_tempo_fade:
     call vendor_read
-    beq vendor_bad
     jmp vendor_tempo_fade_dispatch
 vendor_start_tempo_fade:
     mov a, $6E
