@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compare steady uploaded-score gains against caller-supplied SGB images."""
+
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_vendor_music_fixture import assets, bank, payload
+
+
+VOLUMES = (0, 16, 32, 48, 64, 80, 96, 127, 160, 192, 224, 255)
+SWEEPS = {
+    'song': VOLUMES,
+    'voice': VOLUMES,
+    'velocity': tuple(range(16)),
+    'pan': (0, 1, 2, 4, 6, 8, 9, 10, 11, 12, 14, 16, 18, 19, 20),
+    'joint': (32, 64, 96, 127, 160, 192, 224, 255),
+    'edge-pan': tuple(range(21)),
+    'edge-velocity': tuple(range(16)),
+    'gain-holdout': (254, 210, 178, 143, 254, 107, 177, 253, 182, 149, 207, 63, 227, 223),
+}
+HOLDOUT = ((253, 194, 109, 253, 254, 246, 184, 231, 141, 206, 80, 207, 251, 163),
+           (10, 4, 12, 0, 7, 18, 19, 8, 10, 5, 6, 10, 17, 7),
+           (15, 14, 12, 9, 3, 10, 11, 8, 13, 14, 6, 15, 10, 13))
+
+
+def fixture(case):
+    song, voice = (255, 255) if case.startswith('edge-') or case == 'gain-holdout' else (160, 127)
+    notes = bytearray((0xE0, 2, 0xE1, 10, 0xE5, song, 0xED, voice, 0xE7, 96))
+    if case not in ('velocity', 'edge-velocity', 'gain-holdout'):
+        notes.extend((16, 127))
+    for index, value in enumerate(SWEEPS[case]):
+        if case in ('song', 'joint', 'gain-holdout'):
+            notes.extend((0xE5, value))
+        if case in ('voice', 'joint'):
+            notes.extend((0xED, value))
+        if case in ('pan', 'edge-pan'):
+            notes.extend((0xE1, value))
+        if case in ('velocity', 'edge-velocity'):
+            notes.extend((16, 0x70 | value))
+        if case == 'gain-holdout':
+            voice, pan, velocity = (row[index] for row in HOLDOUT)
+            notes.extend((0xED, voice, 0xE1, pan, 16, 0x70 | velocity))
+        notes.append(0x98 + index)
+    notes.append(0)
+    score = bytearray(bank(echo=False))
+    score[0x60:0x60 + len(notes)] = notes
+    return build_cartridge((payload(((0x2B00, score),)),
+                            payload(assets(descriptor=(2, 255, 224, 184, 2, 176)))),
+                           ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
+
+
+def key_ons(path, count):
+    registers, notes = {}, []
+    with path.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            registers[address] = value
+            if address == 0x4C and value & 4 and registers.get(0x24) == 2:
+                pitch = registers[0x22] | registers[0x23] << 8
+                notes.append((int(row['spc_cycle']), pitch, registers[0x20], registers[0x21], 2))
+    # Discard startup activity, then verify the uploaded run is complete.
+    notes = notes[-count:]
+    if len(notes) != count or any(b[1] <= a[1] for a, b in zip(notes, notes[1:])):
+        raise ValueError(f'expected {count} ascending key-ons for uploaded sample 2: {notes}')
+    return notes
+
+
+def observe(trace, images, model, case, original, game, schedule, events):
+    program, ipl = images / f'{model}.program.rom', images / 'spc700.rom'
+    boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
+    command = [trace, program, ipl, f'--sync-gb-{model}', game, boot,
+               '--native-gb-input', '--input-script', schedule, '--ppu-dma-timing',
+               '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
+               '10500000' if original else '5500000', '--sound-event-trace-output', events]
+    if original and model == 'sgb1':
+        command.extend(('--apu-clock-hz', '1025280'))
+    result = subprocess.run(command, capture_output=True, timeout=600)
+    if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+        diagnostic = result.stderr.decode(errors='replace').strip()[-300:]
+        raise ValueError(f'{model}, {case}: trace stopped with {result.returncode}: {diagnostic}')
+    return {'notes': key_ons(events, len(SWEEPS[case])),
+            'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                              for path in (program, boot, ipl)}}
+
+
+def compare(trace, reference, candidate, case, model):
+    image = fixture(case)
+    with TemporaryDirectory(prefix='gbb-sgb-score-gain-') as name:
+        work = Path(name)
+        game, schedule = work / 'score.gb', work / 'input.txt'
+        game.write_bytes(image)
+        schedule.write_text('GBB SGB input v1\n0 none\n')
+        expected = observe(trace, reference, model, case, True, game, schedule, work / 'ref.csv')
+        actual = observe(trace, candidate, model, case, False, game, schedule, work / 'current.csv')
+    pairs = list(zip(expected['notes'], actual['notes'], strict=True))
+    # The upper notes use the two engines' approximated pitch scales.
+    # A one-percent tolerance admits that rounding and disallows a semitone.
+    if any(abs(ref[1] - test[1]) * 100 > ref[1] for ref, test in pairs):
+        raise ValueError('the reference and candidate runs contain different authored pitches')
+    errors = [abs(ref[channel] - test[channel]) for ref, test in pairs for channel in (2, 3)]
+    return {'case': case, 'model': model, 'inputs': SWEEPS[case],
+            'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+            'reference': expected, 'candidate': actual,
+            'absolute_error': sum(errors), 'maximum_error': max(errors)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('trace', type=Path)
+    parser.add_argument('reference', type=Path)
+    parser.add_argument('candidate', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
+    parser.add_argument('--case', choices=SWEEPS, required=True)
+    args = parser.parse_args()
+    try:
+        if args.output.exists() or args.output.is_symlink():
+            raise ValueError('report already exists')
+        report = compare(args.trace.resolve(), args.reference.resolve(),
+                         args.candidate.resolve(), args.case, args.model)
+        with args.output.open('x') as output:
+            json.dump(report, output, indent=2)
+            output.write('\n')
+        print(f"{args.model} {args.case}: error {report['absolute_error']}, "
+              f"maximum {report['maximum_error']}")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        parser.exit(1, f'SGB score gain observation failed: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

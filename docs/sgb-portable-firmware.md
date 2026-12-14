@@ -72,26 +72,41 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/tempo-freeze-v2/archives/`. Each region archive contains
+`build-sgb-portable/tempo-square-tremolo-v1/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `67c0e2cb14193eea66c99c81a660bfc7ca91e7353ae9da07b7747f7c9c91f3f0` |
-| `sgb-firmware-pal.tar.gz` | `2773c8ac3ac7e15352157a0d9ae873ad742e1e93c7941a02ae7e146c07d70b07` |
+| `sgb-firmware-ntsc.tar.gz` | `d7e19886774f5b818c3c111340107d5be6a1de633384f96b3281275c62c98d0b` |
+| `sgb-firmware-pal.tar.gz` | `b356455d12b2b62eb40436dd33b0966bea545caee855f78486a56dcdf3f25661` |
 
-These builds accept [zero-tempo scores](#tempo-zero-and-host-commands).
+These builds use the revised [uploaded-score mixer](#uploaded-score-gain-and-pan).
+Ares v147 passes both model markers, all eight button press and release
+checks, and pixel-exact save replay in both regions. All 20 selected
+all-open bsnes runs pass across the four profiles. They cover solo and
+paired tremolo, independent voice fades, shared gain and mixer slides.
+The same profiles pass all 16 paired zero-tempo PCM cases in bsnes and
+startup, input and live-effect save replay in Mesen 2.1.1. The focused
+GBB mixer checks cover ordered gain, solo and paired fades, pan
+assignments, tremolo, and eight-voice scheduling. The complete
+Libretro inventory remains separate from these targeted checks.
+
+The preceding builds in `tempo-freeze-v2/archives/` first accept
+[zero-tempo scores](#tempo-zero-and-host-commands).
 Both boards pass all 16 authored tempo controls and 44 additional
 tempo and polyphony cases in the GBB trace host. Eight all-open bsnes
 tempo fade and assignment runs pass across NTSC and PAL. Mesen 2.1.1
 passes cold boot, input and live-effect replay with the open IPL on
 the four profiles, including 15 identical timed DSP writes per replay.
 The separate paired zero-tempo PCM check passes all 16 cases in
-all-open bsnes. A frozen score is audible for 88–89 NTSC fields or
-73–74 PAL fields on each selection. The steady and zero-then-set
-controls are audible for 16–17 NTSC fields or 14 PAL fields.
+all-open bsnes. At a peak threshold of 40, a frozen score is audible
+for 88–89 NTSC fields or 73–74 PAL fields on each selection. The
+steady and zero-then-set controls are audible for 16–17 NTSC fields
+or 14 PAL fields. The updated checker uses a threshold of 8 to
+track the longer, quieter tail of the revised mixer and directly
+checks that the STOP interval returns to the idle PCM floor.
 
 The preceding builds in `solo-gain-continuation-v2/archives/` keep solo song and voice fades running through
 rests. The NTSC images pass 16 timed continuation cases and all 38
@@ -6397,7 +6412,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
-### Uploaded-score gain and pan trial
+### Uploaded-score gain and pan
 
 Eight authored score sweeps run the same cartridges with both original
 programs, the current portable player and a trial mixer. The original boards
@@ -6444,11 +6459,9 @@ The portable pan also repaints only when the integer position changes.
 The original emits more intermediate gain updates. The reports in
 `build-sgb-portable/score-gain-square-clock-v2/` retain this clock trial.
 
-The mixer trial remains outside the firmware. The probe sources,
+The first mixer trial stayed outside the firmware. The probe sources,
 bounded DSP reports, candidate patch and manifests are in
-`build-sgb-portable/score-gain-square-v1/`. The next comparison needs
-to qualify ramp interpolation and its clock against the reference
-observations while preserving ordered, cancelled and overlapping fades.
+`build-sgb-portable/score-gain-square-v1/`.
 
 The later `score-gain-square-v3` trial reruns the same 114 notes with the
 updated score clocks. Both boards reproduce the 1,960 to 105 error
@@ -6471,6 +6484,33 @@ for an assertion about the clock. The waveform and intermediate
 changes still differ. The measurements are in `steady/`,
 `solo-blackbox/`, `ramps-current/` and `ramps-trial/` in the trial
 directory.
+
+The revised mixer multiplies tremolo attenuation into voice gain
+before squaring the combined gain. The first square trial also
+squared the attenuation separately and passed only two of six
+tremolo checks. With one square, all six pass. Solo modulation
+covers DSP gain 0–7, and the first paired note covers 0–11 and
+3–11 on its two active sides. Both original board programs show
+the same ranges. The samples within each oscillation still differ.
+For example, the first solo gain write in the original SGB1 trace
+lands 14,448 SPC clocks after KON, while the revised replacement
+writes at 24,153. The next steps in modulation timing can use the
+unchanged solo and paired witness cartridges.
+
+The gain and pan checks now account for the original's quantization
+at low gain. A nonzero logical endpoint can produce a zero DSP
+value. The stereo, pitch, slope, endpoint and command-order checks
+continue to run. The pan test times the first quantized endpoint
+and records the last register write separately.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/tempo-square-tremolo-v1/ntsc
+python3 scripts/probe_sgb_score_gain_curve.py "$trace" /path/to/local/reference-images \
+  "$suite" gain-holdout.json --model sgb2 --case gain-holdout
+python3 scripts/check_sgb_portable_duet.py "$trace" "$suite" \
+  tremolo-observations --tremolo
+```
 
 #### Pan duration at three tempos
 

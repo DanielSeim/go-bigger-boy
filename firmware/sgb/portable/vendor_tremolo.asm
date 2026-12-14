@@ -61,7 +61,7 @@ vendor_tremolo_oscillate:
     .byte $48,$ff
 local_tremolo_triangle:
     .byte $1c,$ec,$fc,$05,$cf,$dd ; ASL A / MOV Y,!$05FC / MUL YA / MOV A,Y
-    .byte $48,$ff,$fd,$cf,$dd,$fd ; Invert attenuation and square the remaining level.
+    .byte $48,$ff,$fd       ; Apply attenuation before squaring total gain.
     mov a, $34
     .byte $2d                 ; PUSH A: keep the unmodulated channel volume.
     .byte $cf,$dd

@@ -18,7 +18,9 @@ def intervals(peaks):
     """Join active fields across the short gaps inside the authored waveforms."""
     activity = []
     for frame, peak in enumerate(peaks):
-        if frame < 65 or peak < 40:
+        # A long, quiet sustained note can fall well below its onset.
+        # The idle witness stays at peak 1 and the steady release fades quickly.
+        if frame < 65 or peak < 8:
             continue
         if activity and frame - activity[-1][1] <= 8:
             activity[-1][1] = frame
@@ -61,7 +63,10 @@ def observe(core, suite, model, case, paired, region):
 def verify(report):
     activity = report['active_intervals']
     if len(activity) != 2 or activity[1][0] - activity[0][1] < 30:
-        raise ValueError(f'expected two score intervals separated by audible stop: {activity}')
+        raise ValueError(f'expected two score intervals separated by a quiet stop: {activity}')
+    first_end, second_start = activity[0][1], activity[1][0]
+    if max(report['pcm_peaks'][first_end + 12:second_start]) > 2:
+        raise ValueError('STOP did not restore the idle PCM floor')
     durations = [last - first + 1 for first, last in activity]
     minimum, maximum = ((60, 160) if report['case'] in ('set-zero', 'fade-zero') else (10, 25))
     if not all(minimum <= duration <= maximum for duration in durations):

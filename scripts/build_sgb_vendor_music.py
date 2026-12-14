@@ -26,6 +26,24 @@ def replace(source, old, new):
     return source.replace(old, new)
 
 
+def portable_velocity():
+    # Independently interpolate six monotonic control points over 0..15.
+    anchors = (0, 105, 141, 177, 217, 254)
+    return tuple((anchors[index // 3] * (3 - index % 3)
+                  + anchors[min(5, index // 3 + 1)] * (index % 3) + 1) // 3
+                 for index in range(16))
+
+
+def portable_pan():
+    # Ease the incoming channel in and out across the 21 legal positions.
+    gains = []
+    for index in range(21):
+        rise, fall = 5 * index ** 2, 3 * (20 - index) ** 2
+        scale = rise + fall
+        gains.append((127 * rise + scale // 2) // scale)
+    return tuple(gains)
+
+
 def build_payload(*, selection_wait=False, portable=False):
     """Return one legacy program, or the two IPL blocks for the portable host."""
     if type(selection_wait) is not bool:
@@ -370,13 +388,38 @@ def build_payload(*, selection_wait=False, portable=False):
                        'local_poly_note_ready:\n    mov a, $42\n')
         body = replace(body, 'vendor_gate_off:\n    mov $f2, #$5c\n    mov $f3, #$04\n',
                        'vendor_gate_off:\n    call vendor_score_gate_off\n')
-        body = replace(body, '    call vendor_measured_volume\n',
-                       '    call vendor_measured_volume\n    call vendor_pan_phase\n')
-        # Portable E1 follows the original left-to-right pan convention.
-        # The older diagnostic path used the reverse index for both curves.
-        body = replace(body, 'vendor_pan_left+x', 'vendor_pan_right+x')
-        body = replace(body, '    mov a, vendor_pan_right+x\n    .byte $eb, $4b, $cf, $dd\n    mov $7a, a\n',
-                       '    mov a, vendor_pan_left+x\n    .byte $eb, $4b, $cf, $dd\n    mov $7a, a\n')
+        initial = body.index('    mov a, $35\n', body.index('vendor_voice_volume:\n'))
+        publish = body.index('    mov a, #$20\n    call vendor_select_voice\n', initial)
+        body = body[:initial] + '''    mov a, $31
+    and a, #$0f
+    .byte $5d                    ; MOV X,A
+    mov a, vendor_velocity+x
+    .byte $eb,$35,$cf,$dd        ; Y = velocity × song gain / 256
+    .byte $eb,$34,$cf,$dd        ; Y = previous × voice gain / 256
+    .byte $cf,$dd                ; Square the combined level (A holds Y).
+    mov $4b, a
+    mov x, $33
+    mov a, vendor_pan_right+x
+    .byte $eb,$4b,$cf,$dd
+    mov $79, a
+    mov a, vendor_pan_left+x
+    .byte $eb,$4b,$cf,$dd
+    mov $7a, a
+    call vendor_pan_phase
+''' + body[publish:]
+        # Keep the older diagnostic renderer's individual measured values
+        # and linear tables when assembling that separate firmware.
+        pan = portable_pan()
+        for table, count, entries in (
+                ('vendor_velocity', 16, portable_velocity()),
+                ('vendor_pan_left', 21, pan[::-1]),
+                ('vendor_pan_right', 21, pan)):
+            label = f'{table}:\n'
+            start = source.index(label) + len(label)
+            end = source.index('\n', start)
+            if len(entries) != count:
+                raise ValueError(f'{table} has the wrong number of entries')
+            source = source[:start] + '.byte ' + ','.join(f'${entry:02x}' for entry in entries) + source[end:]
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$00\n    mov $f2, #$4c\n'
                        '    mov $f3, #$04\n    inc $d7\n    mov a, $d7\n    bne vendor_wait\n'
                        '    inc $d8\n    bra vendor_wait\n',
@@ -436,9 +479,6 @@ def build_payload(*, selection_wait=False, portable=False):
                                 (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch +
                                 '\n.org $0FE8\n' + echo_dispatch +
                                 '\n.org $1000\n')
-        source = replace(source, 'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n',
-                         'vendor_measured_volume:\n    mov a, $54\n    beq vendor_volume_done\n'
-                         '    mov a, $0518\n    and a, #$04\n    beq vendor_volume_done\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)

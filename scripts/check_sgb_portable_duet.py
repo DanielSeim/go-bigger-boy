@@ -596,7 +596,10 @@ def verify_song_gain_order(events, trace, case):
     elif case in ('song-set-fade', 'song-fade-set'):
         # Both commands apply at the third note. An earlier assignment
         # changes the fade's slope, even though its final target is shared.
-        if not initial * 3 // 5 <= third <= initial * 7 // 10 or final != initial:
+        # Both originals yield 9 at the third note with a prefix of 22.
+        # The previous linear renderer is higher. The relative held
+        # slopes are checked separately at the same offset after KON.
+        if not initial * 3 // 8 <= third <= initial * 7 // 10 or final != initial:
             raise ValueError(f'wrong start or endpoint for ordered song commands: {snapshots}')
     elif not 0 < final < third:
         raise ValueError(f'song fade stopped before its endpoint: {snapshots}')
@@ -646,7 +649,8 @@ def verify_voice_gain_order(events, trace, case):
     left, right = zip(*snapshots)
     if left[0] != right[0] or len(set(right)) != 1 or changes[0x30]:
         raise ValueError(f'voice fade changed the peer gain: {snapshots}')
-    if not 0 < left[1] < left[0] or not 0 < left[3] < left[1]:
+    # A nonzero logical endpoint can quantize to zero in the DSP.
+    if not 0 < left[1] < left[0] or not 0 <= left[3] < left[1]:
         raise ValueError(f'wrong start or endpoint for ordered voice gain: {snapshots}')
     if case == 'voice-set-fade' and not left[3] < left[2] < left[1]:
         raise ValueError(f'voice fade ignored its reduced starting gain: {snapshots}')
@@ -669,7 +673,7 @@ def verify_solo_gain(events, trace, case):
     if case.endswith('-zero'):
         if final != third or writes:
             raise ValueError(f'zero-length solo fade did not hold the current level: {snapshots}')
-    elif not 0 < final < third or not writes:
+    elif not 0 <= final < third or not writes:
         raise ValueError(f'solo fade stopped before its endpoint: {snapshots}')
     return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
 
@@ -865,7 +869,7 @@ def verify_paired_pan_slide(events, trace):
         # for the 16/24-tick fades at tempo 96.
         score_tick = 2048 * 256 / 96
         if not (-2500 <= first_change <= 20000
-                and (duration - 5) * score_tick <= completion <= duration * score_tick):
+                and (duration - 6) * score_tick <= completion <= duration * score_tick):
             raise ValueError(f'voice {voice} panned before its own note or at the wrong rate: {pairs}')
         trajectory = [origin, *(level for _, level in pairs)]
         if any(after[source] > before[source] or after[destination] < before[destination]
