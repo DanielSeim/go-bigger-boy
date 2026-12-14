@@ -596,6 +596,12 @@ guest can produce more than one frame between SNES fields.
 | Mesen 2.1.1 with the open IPL | NTSC | 132 | 135 |
 | Mesen 2.1.1 with the open IPL | PAL | 159 | 160 |
 
+The later `pan-order-fast-v2` bundles give the same entire sequence of
+180 counters on all four bsnes profiles. Mesen still gives 180 coherent
+frames per profile, with 109/107 distinct NTSC updates and 158/162 in
+PAL. That build changes only the SPC player. The cause of the Mesen
+cadence difference is unverified.
+
 bsnes samples after 250 fields. Mesen samples from SNES field 280 through
 459. The witness SHA-256 is
 `098156a86a8f8793b2ad7c29b5eb8f41376c8c89a8044da5441445c0249d3254`.
@@ -616,6 +622,14 @@ Both trials were reverted. The bounded result reports and trace are
 under `build-sgb-portable/`, in `pan-assign-v2-cadence-*`,
 `viewport-no-deferral-v1-*`, and `viewport-edge-row-v1-*`. High sustained
 throughput near the ring-reclaim boundary remains open.
+
+A third trial split the prepared VRAM upload when the ICD head was
+ahead of the next row. Both halves stayed coherent. The split reduced
+complete outputs to 128/140 in NTSC and 153/148 in PAL in bsnes, and
+105/111 in NTSC and 155/146 in PAL in Mesen. The ready frame then needs
+two host blanks even when a recovered row permits the next complete
+guest frame. This trial was also reverted. Reports remain in
+`build-sgb-portable/viewport-near-reuse-v1-*`.
 
 ```sh
 for region in ntsc pal; do
@@ -3222,7 +3236,7 @@ endpoint-assignment controls. The replacement intentionally gives a
 bounded stereo result for that sequence. Exact gain and timer
 quantization still differ from the originals.
 
-The final GBB run passes all 28 ordered-pan checks across both boards.
+The first GBB run passes all 28 ordered-pan checks across both boards.
 All-open bsnes passes 56 PCM checks across both boards and regions.
 Mesen with the open IPL reproduces all 15 timed DSP writes after
 restoring a live resident effect on each of the same four profiles.
