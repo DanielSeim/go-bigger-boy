@@ -812,6 +812,8 @@ if(GAMEBOY_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/private_rom_validation_tests.py)
         add_test(NAME gameboy_sgb_firmware_shard_contract
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_firmware_shard_tests.py)
+        add_test(NAME gameboy_sgb_portable_palette_contract
+            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_palette_tests.py)
         add_test(NAME gameboy_tsan_shard_contract
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tsan_contract_shard_tests.py
                 --firmware-runner $<TARGET_FILE:gameboy_sgb_original_firmware_tests>

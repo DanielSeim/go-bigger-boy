@@ -379,6 +379,20 @@ and settings menus. GBB's bounded host selects PAL timing when the
 loaded program declares region `02`. For external emulators, use the
 matching region setting if the core does not select it automatically.
 
+The drawing slot reuse images complete a 240-frame GBB desktop smoke
+run on all four profiles with SDL dummy audio and software rendering.
+Each run opens the audio device and reaches the normal smoke-test exit.
+The concurrent runs do not sustain real time and report frequent audio
+queue underruns. They establish startup and frame progression only.
+Run the ROM from a temporary directory to keep its save and settings
+separate. On Linux the dummy backends can be selected as follows.
+
+```sh
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software \
+  build/gbb /path/to/viewport.gb --sgb-firmware /path/to/pal-export \
+  --sgb-model sgb2 --frontend-smoke-frames 240
+```
+
 The default image declares NTSC. Build with `--region pal` to produce the
 same board programs with PAL metadata and checksums for an emulator that
 selects video timing from the cartridge header. This is also useful for
