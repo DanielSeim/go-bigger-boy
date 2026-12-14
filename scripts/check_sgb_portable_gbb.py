@@ -4,6 +4,7 @@
 
 import argparse
 from array import array
+from contextlib import nullcontext
 import csv
 import hashlib
 import json
@@ -12,6 +13,7 @@ import re
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import wave
 
 
@@ -111,23 +113,29 @@ def main():
     source = args.firmware or args.suite
     for model in ('sgb1', 'sgb2'):
         firmware = source / f'{model}.program.rom'
-        output = args.output / f'{model}.{"wram" if args.wram else "wav"}'
         cartridge = args.suite / witness
         command = [str(args.trace), str(firmware), str(source / 'spc700.rom'),
                    f'--sync-gb-{model}', str(cartridge), str(source / f'{model}.boot.rom'),
                    '--instruction-limit', instruction_limit,
                    '--ppu-dma-timing',
-                   '--native-gb-input', '--input-script', str(held),
-                   '--host-wram-output' if args.wram else '--pcm-output', str(output)]
+                   '--native-gb-input', '--input-script', str(held)]
         if args.uploaded_fade:
             events_output = args.output / f'{model}.csv'
             command += ['--fractional-apu-sync', '--host-bus-timing', '--sound-event-trace-output',
                         str(events_output)]
         else:
             command += ['--core-apu-engine', '--allow-unanchored-pcm']
-        result = subprocess.run(command, capture_output=True, text=True, timeout=60)
-        log = result.stdout + result.stderr
-        (args.output / f'{model}.log').write_text(log)
+        # Keep the verified WRAM markers and trace log. The complete dump is
+        # only needed for extraction and may contain private cartridge data.
+        capture_dir = (TemporaryDirectory(prefix='gbb-sgb-wram-')
+                       if args.wram else nullcontext(args.output))
+        with capture_dir as directory:
+            output = Path(directory) / f'{model}.{"wram" if args.wram else "wav"}'
+            command += ['--host-wram-output' if args.wram else '--pcm-output', str(output)]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+            log = result.stdout + result.stderr
+            (args.output / f'{model}.log').write_text(log)
+            wram = output.read_bytes() if args.wram and output.is_file() else b''
         if result.returncode != 4 or 'SNES CPU trace reached instruction bound' not in log:
             raise RuntimeError(f'{model}: the CPU stopped before the observation bound')
         if 'SPC700 entered uploaded program at $0200 (entry $0200)' not in log:
@@ -143,7 +151,6 @@ def main():
             'gb_frames': frames,
         }
         if args.wram:
-            wram = output.read_bytes()
             if len(wram) != 0x20000 or frames < 180:
                 raise ValueError(f'{model}: incomplete WRAM observation')
             actual = {offset: wram[offset] for offset in WRAM_MARKERS}

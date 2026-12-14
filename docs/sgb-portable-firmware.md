@@ -3841,6 +3841,10 @@ python3 scripts/check_sgb_portable_gbb.py /path/to/gameboy_snes_65c816_apu_trace
   "$suite" "$suite-gbb-wram" --wram
 ```
 
+The GBB check extracts six marker bytes from a temporary WRAM dump.
+It preserves the marker report and trace logs and removes the full
+dump when the check finishes.
+
 The WRAM and drawing-isolation witnesses pass on both NTSC and both
 PAL boards in all-open bsnes v115. The bounded GBB host retains all six
 markers on both boards after 232 and 230 guest frames, respectively.
