@@ -15,7 +15,8 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
-    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PATTERN_LEADING_CASES,
+    SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
+    PATTERN_LEADING_CASES,
     PATTERN_CARRY_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
@@ -852,12 +853,12 @@ def verify_paired_pan_slide(events, trace):
     return {'voice_pan_changes': changes}
 
 
-def verify_pan_cancel(events, trace, case):
+def verify_pan_changes(events, trace, case):
     paired = '-paired-' in case
     expected = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: left, 3: right}) if paired else (4, {2: left}) for left, right in expected]:
-        raise ValueError(f'wrong notes while stopping a pan fade: {events}')
+        raise ValueError(f'wrong notes while changing a pan fade: {events}')
     volumes = {}
     onsets, changes = [], []
     with trace.open() as stream:
@@ -873,6 +874,22 @@ def verify_pan_cancel(events, trace, case):
                 onsets.append((volumes[0x20], volumes[0x21],
                                volumes.get(0x30, 0), volumes.get(0x31, 0)))
     first, second, third, fourth = (entry[:2] for entry in onsets)
+    if '-assign-' in case:
+        control = case.split('-', 3)[-1]
+        if first[0] or first != second or not first[1]:
+            raise ValueError(f'pan assignment changed the prefix: {onsets}')
+        if paired and (not all(onsets[0][2:]) or any(entry[2:] != onsets[0][2:] for entry in onsets)):
+            raise ValueError(f'pan assignment changed the peer voice: {onsets}')
+        if control == 'set' and third != first:
+            raise ValueError(f'E1 did not assign the original position at the third note: {onsets}')
+        if control == 'set-fade' and not 0 < third[0] < third[1] < first[1]:
+            raise ValueError(f'the new fade did not start at the assigned position: {onsets}')
+        if control in ('set', 'set-fade'):
+            if fourth != first[::-1] or not any(level != third for level in changes):
+                raise ValueError(f'pan assignment dropped the fade or its target: {onsets}')
+        elif not 0 < third[0] < third[1] < first[1] or fourth != third or any(level != third for level in changes):
+            raise ValueError(f'E1 with zero-length E2 did not hold the assigned position: {onsets}')
+        return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes)}
     if first[0] or first != second or not all(0 < level < first[1] for level in third):
         raise ValueError(f'pan fade never reached an intermediate balance: {onsets}')
     if paired and (not all(onsets[0][2:]) or any(entry[2:] != onsets[0][2:] for entry in onsets)):
@@ -1617,6 +1634,7 @@ def main():
     selection.add_argument('--pan-phase', action='store_true', help='check independent stereo phase')
     selection.add_argument('--mix-slides', action='store_true', help='check pan and volume fade trajectories')
     selection.add_argument('--pan-cancel', action='store_true', help='check cancellation of live solo and paired pan fades')
+    selection.add_argument('--pan-assign', action='store_true', help='check position assignment with live solo and paired fades')
     selection.add_argument('--pattern-leading', action='store_true', help='check leading silent events across a pattern change')
     selection.add_argument('--pattern-carry', action='store_true', help='check sounding gates clipped by an earlier peer end')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
@@ -1741,6 +1759,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SOLO_GAIN_CASES]
     elif args.pan_cancel:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PAN_CANCEL_CASES]
+    elif args.pan_assign:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PAN_ASSIGN_CASES]
     elif args.pattern_leading:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_LEADING_CASES]
     elif args.pattern_carry:
@@ -1875,8 +1895,8 @@ def main():
                 elif args.mix_slides:
                     report[name].update(verify_mix_slide(
                         events, output, case=rom.stem.removeprefix('uploaded-music-mix-slide-')))
-                elif args.pan_cancel:
-                    report[name].update(verify_pan_cancel(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.pan_cancel or args.pan_assign:
+                    report[name].update(verify_pan_changes(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pattern_leading:
                     report[name].update(verify_pattern_leading(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pattern_carry:

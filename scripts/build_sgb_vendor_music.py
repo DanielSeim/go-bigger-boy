@@ -276,9 +276,8 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
-                         'vendor_pan:\n    mov a, $96\n    beq vendor_cancel_solo_pan\n'
-                         '    call vendor_queue_static_pan\n    bra vendor_static_pan\n'
-                         'vendor_cancel_solo_pan:\n    .byte $cd,$00\n    call vendor_cancel_mix_slide\n'
+                         'vendor_pan:\n    mov a, $96\n    beq vendor_static_pan\n'
+                         '    call vendor_queue_static_pan\n'
                          'vendor_static_pan:\n'
                          '    mov a, $49\n    and a, #$C0\n    mov $B7, a\n'
                          '    mov a, $49\n    and a, #$1F\n')

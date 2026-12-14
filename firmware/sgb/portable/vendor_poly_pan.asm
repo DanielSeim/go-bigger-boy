@@ -79,20 +79,24 @@ vendor_apply_poly_pan:
     mov $BE, a
     mov a, #$00
     .byte $d5,$80,$04
+    mov a, $BE
+    cmp a, #$01
+    beq vendor_poly_pan_done ; E1 changes position while the ramp keeps running.
     mov a, $9E
     .byte $48,$FF
     and a, $5C
     mov $5C, a
     mov a, $BE
-    bmi vendor_keep_live_pan  ; Kind $80 cancels and keeps the live pan.
+    bpl vendor_start_poly_pan
     lsr a
-    bne vendor_start_poly_pan
-    ret                       ; Kind 1 has already set the parser's pan.
+    bcs local_pan_done        ; Kind $81 cancels and applies the E1 position.
 vendor_keep_live_pan:
     mov a, $2707+x
     mov $33, a
+local_pan_done:
     ret
 vendor_start_poly_pan:
+    lsr a
     bcs vendor_poly_pan_base  ; Kind 3: E1 preceded E2 at this event.
     call vendor_keep_live_pan
 vendor_poly_pan_base:

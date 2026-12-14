@@ -1,11 +1,15 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Parse and validate every command, but publish only when the timed event
-; is due. Zero duration cancels the ramp and retains the current pan.
+; is due. Kind bits record E1, a new E2, or E2 cancellation ($80).
+; Cancellation holds the current pan unless the event also assigns it.
 .org $2300
 vendor_queue_static_pan:
     mov a, $3d
     beq vendor_queue_static_done
-    mov $5D, #$01
+    mov a, $5D
+    and a, #$80               ; A pending cancellation survives E1.
+    or a, #$01
+    mov $5D, a
 vendor_queue_static_done:
     ret
 vendor_queue_poly_pan:
@@ -22,14 +26,9 @@ vendor_queue_poly_pan:
     mov a, $4A
     mov $B9, a
     mov a, $5D
-    cmp a, #$01
-    beq vendor_queue_pan_after_static
-    cmp a, #$03
-    beq vendor_queue_pan_done
-    mov $5D, #$02
-    bra vendor_queue_pan_done
-vendor_queue_pan_after_static:
-    mov $5D, #$03
+    and a, #$01
+    or a, #$02
+    mov $5D, a
 vendor_queue_pan_done:
     jmp vendor_track
 
@@ -46,8 +45,6 @@ vendor_save_pending_pan:
 vendor_queue_pan_cancel:
     mov a, $5D
     and a, #$01               ; Preserve a pending E1 in kind 1 or 3.
-    bne local_queue_pan_cancel
-    mov a, #$80
-local_queue_pan_cancel:
+    or a, #$80
     mov $5D, a
     jmp vendor_track

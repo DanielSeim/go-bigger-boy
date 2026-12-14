@@ -2518,8 +2518,8 @@ remains open. The later multitrack implementation uses the score clock.
 In a score with multiple tracks, each voice can start its own `E2` pan
 fade. The parser records the command for its next note, tie or rest.
 The scheduler applies it only when that event becomes due, so prefetch
-cannot change a sounding voice early. An immediate `E1` cancels the
-fade at its own event. The current pan survives subsequent events,
+cannot change a sounding voice early. An immediate `E1` updates the
+pan at its own event. The current pan survives subsequent events,
 and voices occupied by a sound effect keep their effect gains.
 
 The paired witness sends opposite 16- and 24-unit ramps on DSP voices
@@ -3047,13 +3047,10 @@ improves from 4/8 to 8/8 on identical cartridge bytes. Exact pan position
 and movement quantum at the boundary still differ.
 
 Separate `E1` probes show that the original programs preserve a live pan
-fade after a position assignment. When an `E1` and a new `E2` both precede
-the same note, the starting position can change without cancelling the
-new fade. A position assignment close to the endpoint can also overshoot.
-The portable pan positions currently index a bounded table, so the
-assignment and overshoot behavior needs an independently qualified
-interpolation path. This checkpoint implements the separately measured
-duration-zero operation.
+fade after a position assignment. A position assignment close to the
+endpoint can also overshoot. The portable pan positions currently index
+a bounded table. The overshoot and all orderings of a new positive-length
+fade still need an independently qualified interpolation path.
 
 ```sh
 suite=build-sgb-portable/pan-cancel-v1-ntsc
@@ -3074,6 +3071,59 @@ both boards and the existing zero-length and independent pan controls.
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `1a719d2786c26d95661c6b9a7c30b42e1d11190a672539f9a015090d4da78896` |
 | `sgb-firmware-pal.tar.gz` | `dd63a8aaa43582ab5c58b0e75c75306b89c38c92f36c1d7a4d2e46a3bfd85ba4` |
+
+#### Assign pan while a fade is running
+
+The original programs let a plain `E1` change the position without ending
+the live fade. In the authored assignment-to-origin score, the third
+note returns to the right channel and the fourth reaches the old left
+endpoint. Previously the replacement stays on the right. A new ordered
+`E1` then positive `E2` uses the assigned position as its start. With
+zero-duration `E2`, either order applies `E1` and holds that balance.
+These observations agree between both original boards in solo and paired
+scores. The paired voice keeps its own gain.
+
+| Third and fourth note control | Original left/right | Portable left/right |
+| --- | --- | --- |
+| Assign origin during live fade | `0/22`, `22/0` | `0/54`, `54/0` |
+| Assign position then start a new fade | `3/20`, `22/0` | `10/43`, `54/0` |
+| Assign position and cancel, either order | `2/21`, `2/21` | `10/43`, `10/43` |
+
+Solo assignments now leave the existing fade state intact. The paired
+parser preserves a pending cancellation when it receives a position
+assignment. It commits both at the next event without muting or moving
+the other voice. The intermediate change lost a cancellation followed
+by `E1` in the same event. The paired control reproduces this as a wrong
+fourth note gain of `54/0`. The observed beginning and end of the fade
+are checked separately from exact mixer quantization. The original
+observations and cartridge hashes are recorded in
+`build-sgb-portable/pan-order-baseline.json` and
+`build-sgb-portable/pan-assign-zero-reference.json`.
+
+GBB passes all 16 assignment cases, up from 12 on the previous images.
+It also passes the 30 existing pan cancellation, phase, mixer slide and
+polyphony checks. The final images preserve the 92,000-clock cap for
+the eight-voice transition.
+
+```sh
+suite=build-sgb-portable/pan-assign-v2-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --pan-assign
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-pan" --uploaded-music pan-assign-paired-zero-set
+```
+
+The `pan-assign-v2-archives/` firmware exports match independent rebuilds
+and the full suites after extraction. The full-suite manifest SHA-256
+values are `7c4b9192a73701f143605d18b24be9acd33f1724a974cd6a55bd5904216e225f`
+(NTSC) and `65e29db3a38468e63976ff18f96bebec63431a1c6c3248a0d3d378bdad3945a0`
+(PAL).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `10bd38512f2292f2ef7ab2944590c71d54024d1023b65e510bc424148f3caa2c` |
+| `sgb-firmware-pal.tar.gz` | `b1a5181921d40b38e0146fbeef1c750cbd7a0fb50e360afc854a4970f65895f0` |
 
 #### Vibrato
 
@@ -4015,8 +4065,9 @@ eight-voice transition limit. The final implementation clears the carried
 mask once per committed key-on group. The resulting intervals are 91,899
 and 91,835 clocks. The before/after reports
 retain the same five cartridge hashes and record all three note groups.
-The focused checks improve from 2/10 to 10/10. All 36 adjacent
-pattern-order, handoff, final-gate and polyphony checks also pass.
+The focused checks improve from 2/10 to 10/10. All 90 adjacent
+pattern-order, handoff, final-gate, polyphony and boundary-control
+checks also pass.
 All 32 all-open bsnes PCM checks pass across SGB1 and SGB2 in NTSC and
 PAL, including the five new cartridges and three boundary controls.
 Exact gate timing and
