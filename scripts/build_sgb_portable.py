@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,12 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
+def parse_palette_code(value):
+    if not re.fullmatch(r'[0-7][0-9a-fA-F]{3}(?:-[0-7][0-9a-fA-F]{3}){3}', value):
+        raise argparse.ArgumentTypeError('enter four RGB555 words as XXXX-XXXX-XXXX-XXXX (0000–7FFF)')
+    return value.upper()
+
+
 def validate_program(rom, model, region='ntsc'):
     mapping = (0x30, 0xE3, 9, 0) if model == 'sgb2' else (0x20, 0xE3, 8, 0)
     if len(rom) != ROM_SIZES[model] or rom[0x7FD5:0x7FD9] != bytes(mapping):
@@ -58,12 +65,13 @@ def validate_program(rom, model, region='ntsc'):
         raise ValueError(f'{model}: invalid LoROM checksum')
 
 
-def build_program(directory, model, tools, region):
+def build_program(directory, model, tools, region, *, custom_palette=False):
     obj = directory / 'host.o'
     linked = directory / 'host.bin'
-    run(tools.ca65, '--bin-include-dir', directory, '-D', f'SGB2={int(model == "sgb2")}',
-        '-D', f'REGION={REGION_CODES[region]}', '-o', obj,
-        FIRMWARE / 'host.asm')
+    defines = ['-D', f'SGB2={int(model == "sgb2")}', '-D', f'REGION={REGION_CODES[region]}']
+    if custom_palette:
+        defines += ['-D', 'CUSTOM_INITIAL_PALETTE=1']
+    run(tools.ca65, '--bin-include-dir', directory, *defines, '-o', obj, FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
     if len(rom) != 0x18000 or any(rom[0x7FDC:0x7FE0]):
@@ -138,7 +146,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
     return checksums(rom)
 
 
-def build(tools, *, firmware_only=False):
+def build(tools, *, firmware_only=False, custom_palette=None):
     files = {}
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
@@ -160,8 +168,13 @@ def build(tools, *, firmware_only=False):
             raise ValueError('SPC promotion routine overlaps the vendor extension')
         (directory / 'vendor-promote.bin').write_bytes(promote)
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
+        if custom_palette is not None:
+            code = parse_palette_code(custom_palette)
+            (directory / 'custom-palette.bin').write_bytes(
+                b''.join(int(word, 16).to_bytes(2, 'little') for word in code.split('-')))
         for model in ('sgb1', 'sgb2'):
-            program = build_program(directory, model, tools, tools.region)
+            program = build_program(directory, model, tools, tools.region,
+                                    custom_palette=custom_palette is not None)
             boot = directory / f'{model}.boot.rom'
             run(sys.executable, ROOT / 'scripts/build_dmg_boot_rom.py', '--model',
                 'sgb' if model == 'sgb1' else 'sgb2', '--check', '--output', boot,
@@ -295,12 +308,14 @@ def main():
                         help='target video timing declared to the SNES emulator')
     parser.add_argument('--firmware-only', action='store_true',
                         help='export both program and bootstrap images and the open IPL without test cartridges')
+    parser.add_argument('--custom-palette', type=parse_palette_code,
+                        help='seed the Custom slot on reset with four RGB555 words in shade order')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
     if args.output.exists():
         parser.error('output directory already exists')
-    files = build(args, firmware_only=args.firmware_only)
+    files = build(args, firmware_only=args.firmware_only, custom_palette=args.custom_palette)
     manifest = {
         'scope': ('portable SGB1 and SGB2 firmware' if args.firmware_only
                   else 'portable SGB1 and SGB2 firmware with independent test cartridges'),
@@ -308,6 +323,8 @@ def main():
         'files': {name: {'size': len(image), 'sha256': hashlib.sha256(image).hexdigest()}
                   for name, image in sorted(files.items())},
     }
+    if args.custom_palette is not None:
+        manifest['custom_palette'] = args.custom_palette
     args.output.mkdir(parents=True, exist_ok=False)
     for name, image in files.items():
         (args.output / name).write_bytes(image)

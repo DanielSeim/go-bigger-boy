@@ -1207,7 +1207,7 @@ def exercise_palette_chart(harness, output, boot_model):
     return {'distinct_swatches': 52, 'applied_color': picked_color, 'shade': 1}
 
 
-def exercise_palette_code(harness, output, boot_model):
+def exercise_palette_code(harness, output, boot_model, initial_palette=None):
     results = []
     glyphs = {
         '0': (56, 68, 76, 84, 100, 68, 56), '1': (16, 48, 16, 16, 16, 16, 56),
@@ -1223,6 +1223,9 @@ def exercise_palette_code(harness, output, boot_model):
 
     def capture(name, keys=(), *, code=None, cursor=0, colors=None, frames=12):
         def verify(rgb):
+            if name in ('cold', 'reset'):
+                verify_picture(rgb, boot_model)
+
             def at(x, y):
                 offset = (y * WIDTH + x) * 3
                 return rgb[offset:offset+3]
@@ -1239,7 +1242,8 @@ def exercise_palette_code(harness, output, boot_model):
                         raise ValueError(f'{name}: wrong code cursor at digit {digit}')
             if colors is not None:
                 observed = [at(90 + 16 * index, 84) for index in range(4)]
-                if observed != colors:
+                if any(expected is not None and actual != expected
+                       for actual, expected in zip(observed, colors)):
                     raise ValueError(f'{name}: wrong preview swatches: {observed}')
         harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
         results.append(name)
@@ -1254,6 +1258,32 @@ def exercise_palette_code(harness, output, boot_model):
 
     capture('cold', frames=150)
     action('settings', 'l', 'r')
+    if initial_palette is not None:
+        # Core-specific color conversion can differ between these endpoints.
+        # Verify directly rendered primaries and the full 15-bit code.
+        def endpoint_color(word):
+            value = int(word, 16)
+            levels = [(value >> shift) & 31 for shift in (0, 5, 10)]
+            return bytes(level * 255 // 31 for level in levels) if all(
+                level in (0, 31) for level in levels) else None
+
+        seeded = [endpoint_color(word) for word in initial_palette.split('-')]
+        action('seeded-editor', 'y', colors=seeded)
+        action('seeded-code', 'l', code=initial_palette)
+        changed_digit = f'{(int(initial_palette[0], 16) + 1) % 8:X}'
+        action('change-seeded-code', 'up', code=changed_digit + initial_palette[1:])
+        action('apply-seeded-edit', 'a', colors=[None, *seeded[1:]])
+        action('undo-seeded-edit', 'select', colors=seeded)
+        action('export-restored-seed', 'l', code=initial_palette)
+        action('close-seeded-code', 'b', colors=seeded)
+        action('copy-game-colors', 'y', colors=swatches)
+        action('show-game-color-code', 'l', code=original)
+        harness.core.retro_reset()
+        capture('reset', frames=150)
+        action('reset-settings', 'l', 'r')
+        action('reset-seeded-editor', 'y', colors=seeded)
+        action('reset-seeded-code', 'l', code=initial_palette)
+        return results
     action('editor', 'y', colors=swatches)
     action('export', 'l', code=original)
     action('wrap-first-digit', 'up', code='0FFF-56B5-294A-0842')
@@ -2948,7 +2978,9 @@ def main():
             elif args.witness == 'palette-code':
                 multiplayer_steps = []
                 audio_results = {}
-                menu_steps = exercise_palette_code(harness, output, boot_model)
+                manifest = json.loads((suite / 'manifest.json').read_text())
+                menu_steps = exercise_palette_code(harness, output, boot_model,
+                                                   manifest.get('custom_palette'))
             elif args.witness == 'palette-chart':
                 multiplayer_steps = []
                 audio_results = {}

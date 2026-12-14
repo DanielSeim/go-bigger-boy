@@ -1344,6 +1344,13 @@ interrupt:
 .segment "RODATA"
 palette:
     .word $7FFF, $56B5, $294A, $0842
+.ifdef CUSTOM_INITIAL_PALETTE
+initial_custom_palette:
+    .incbin "custom-palette.bin"
+    .assert * - initial_custom_palette = 8, error, "Custom palette must have four RGB555 words"
+.else
+initial_custom_palette = palette
+.endif
 
 row_offsets:
     .repeat ROWS, row

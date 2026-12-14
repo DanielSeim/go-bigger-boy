@@ -17,7 +17,7 @@ reset_palette_editor:
     sta editor_undo_index
     ldx #7
 init_custom_colors:
-    lda palette,x
+    lda initial_custom_palette,x
     sta CUSTOM_PALETTE,x
     dex
     bpl init_custom_colors

@@ -5339,6 +5339,30 @@ An independent mixed-field input, `1234-5678-9012`, gives
 `67BF-7FE0-0255-777F` on both boards.
 [Published retail password format](https://gamefaqs.gamespot.com/snes/588731-super-game-boy/faqs/58647).
 
+Use `--custom-palette` to put an authored or converted RGB555 code in
+the Custom slot of both board images. Open Settings and press Y on the
+Palette row to use it. Game palettes and startup selection behave as
+usual. Edits remain in memory until reset. Reset restores the supplied
+code, and Y inside the editor still copies the game's current colors.
+
+```sh
+python3 scripts/build_sgb_portable.py build-sgb-portable/my-custom-palette \
+  --firmware-only --custom-palette 67BF-265B-10B5-2866
+```
+
+The manifest records the requested four words. The builder validates
+the full RGB555 range, and the standalone images require only the
+eight supplied color bytes. The local converter still needs the
+caller's original program to convert a legacy decimal password.
+
+All four bsnes profiles verify the code `001F-03E0-7C00-7FFF`, its
+displayed swatches, edit and Undo, copying game colors and restoring
+the seeded values on reset. An unseeded image deliberately tested
+against that manifest fails the swatch check. Unseeded rebuilds
+reproduce the seven `tail-pan-v9` firmware images in both regions.
+Two seeded firmware-only builds per region also match byte for byte.
+The profile reports are in `build-sgb-portable/custom-palette-seed-v1/`.
+
 The checker verifies every code glyph and cursor cell, wraps the high
 digit, cancels an edit, applies changes to the first and fourth colors,
 and reads the new code back from the panel. It resets the firmware and
