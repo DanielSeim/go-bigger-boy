@@ -20,7 +20,7 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) covers NTSC. Individual emulator paths differ in which boot images they load. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [stored palettes](#stored-palette-transfers), and [game borders](#game-supplied-borders). Automatic retail palette matching remains open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [21 automatic title matches](#additional-automatic-startup-palettes). The title matcher uses independently authored color presets. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
@@ -3045,7 +3045,9 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 The independently reproduced firmware-only archives are in
 `pan-cancel-v1-archives/`. Two builds per region agree byte for byte and
-match the seven emulator images in each full suite.
+match the seven emulator images in each full suite. All-open bsnes v115
+passes 12 focused checks in each region, including all four new scores on
+both boards and the existing zero-length and independent pan controls.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -4710,6 +4712,81 @@ The same bsnes cadence test remains at 140 and 148 updates after 150
 settling fields and 144 and 148 after 650. ares v147 completes the
 cold and eight-button press/release checks on both boards, with the
 documented Xvfb teardown timeout in both runs.
+
+#### Additional automatic startup palettes
+
+Both privately supplied original programs select a distinct palette for
+each of the ten title fields below on an authored monochrome cartridge
+with old licensee `01`. The same cartridge with an unknown title
+provides the default control. A second test uses old licensee `02` for
+`QIX` and `ZELDA`. Both originals still choose their respective title
+palettes. These title matches now use the full 16-byte field in the
+portable programs. `QIX` and `ZELDA` accept either tested licensee and
+the other new entries retain the `01` match. The existing title and
+license policy for Super Mario Land has separate controls.
+
+| Title field | Authored preset |
+| --- | ---: |
+| `F1RACE` | 20 |
+| `GBWARS` | 28 |
+| `HOSHINOKA-BI` | 10 |
+| `MARIO & YOSHI` | 27 |
+| `QIX` | 25 |
+| `SOLARSTRIKER` | 31 |
+| `X` | 30 |
+| `YAKUMAN` | 23 |
+| `YOSHI'S COOKIE` | 5 |
+| `ZELDA` | 12 |
+
+The 21-title match table now lives in LoROM bank `$02`, with explicit long reads.
+The longer table exposed a stale high byte in the accumulator after the
+title offset crossed `$0100`. With a 16-bit index register, transferring
+the palette offset from the 8-bit accumulator also copied that high byte.
+The initial build read colors beyond the preset table and displayed a
+black viewport for `X`, `YAKUMAN`, `YOSHI'S COOKIE` and `ZELDA`. The SNES
+WRAM trace confirmed the headers and all-zero loaded colors. The matcher
+now zero-extends the palette offset before indexing the presets.
+Image sizes and the cartridge-facing addresses stay the same. The `XENON`
+control exposes accidental prefix matching of `X`. The checks use owned
+cartridge code with independently authored title fixtures, and compare
+all viewport pixels at startup, after a forbidden palette command and
+again after reset. The original profiles were sampled after 650 fields in
+stock bsnes v115. Only cartridge hashes and match observations are retained
+in `build-sgb-portable/monochrome-title-expansion-reference.json`.
+
+```sh
+suite=build-sgb-portable/title-policy-v4-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+for model in sgb1 sgb2; do
+  for case in zelda zelda-other-license qix-other-license x x-prefix; do
+    python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "$suite-$model-$case" --header "$case"
+  done
+done
+```
+
+The firmware-only archives in `title-policy-v4-archives/` reproduce all
+seven images. Both independent builds per region match the full suites and
+the extracted archives. The full-suite manifest SHA-256 values are
+`8d847c204588b15f3c5686024fad46daa273d224d7f9d8f96cbc24f3e5727ec6` (NTSC)
+and `ca8c9c92a785b1e8c308a25bf1f9d2069cc7eb4575d463b6b0cd006db353a233` (PAL).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `98d40c859b70a06fabce0b9ecbcb6072827679b5af17902c502bf0d4c03c2960` |
+| `sgb-firmware-pal.tar.gz` | `2917969492e33d30fbb5a35cb0340eb13689bc2c8f746d8ea34004429dc3c8f9` |
+
+Mesen 2.1.1 passes cold startup, the viewport, input and open IPL
+execution on these exact images in both regions. The in-memory state
+replay reproduces both input pictures on all four combinations.
+ares v147 passes the NTSC viewport and all eight press/release pairs
+on both boards with their open boot trailers. Both ares checks then
+report the separate Xvfb teardown timeout.
+
+All 24 new title and alternate-license cases pass on the final NTSC and
+PAL builds. The preceding NTSC build fails all 24 on the same cartridges
+with the default viewport colors. The unchanged and negative header
+controls use the same matcher in the final build.
 
 ## Custom palette editing
 

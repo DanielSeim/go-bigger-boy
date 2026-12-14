@@ -128,30 +128,38 @@ select_monochrome_border:
     lda #1                     ; Use a built-in frame if the game supplies none.
     sta user_border
     sta user_border_dirty
-    lda CARTRIDGE_HEADER + $14B - $104
-    cmp #1                     ; Old Nintendo licensee in the measured headers.
-    bne header_packet_done
     ldx #0
 find_startup_palette:
-    lda monochrome_titles,x
+    lda f:$028000 + (monochrome_titles - $8000),x
     beq header_packet_done
     phx
     ldy #0
 compare_startup_title:
-    lda monochrome_titles,x
+    lda f:$028000 + (monochrome_titles - $8000),x
     cmp CARTRIDGE_HEADER + $134 - $104,y
     bne next_startup_title
     inx
     iny
     cpy #16
     bne compare_startup_title
-    lda monochrome_titles,x
+    lda f:$028000 + (monochrome_titles - $8000),x  ; Required old licensee, or zero.
+    beq startup_palette_index
+    cmp CARTRIDGE_HEADER + $14B - $104
+    bne next_startup_title
+startup_palette_index:
+    lda f:$028000 + (monochrome_titles + 1 - $8000),x
     plx
     dec a
     .repeat 3
         asl a
     .endrepeat
+    ; The preceding 16-bit title offset can leave a nonzero high byte in A.
+    rep #$20
+    .a16
+    and #$00FF
     tax
+    sep #$20
+    .a8
     jsr copy_automatic_colors
     lda #1
     sta palette_dirty
@@ -162,7 +170,7 @@ next_startup_title:
 .a16
     txa
     clc
-    adc #17
+    adc #18
     tax
     sep #$20
 .a8
@@ -212,29 +220,39 @@ cartridge_error_idle:
 .segment "RODATA"
 header_offsets:
     .byte 0,14,28,42,56,70,84
-.macro monochrome_title title, preset
+cartridge_logo:
+    .incbin "cartridge-logo.bin"
+.segment "CHART_DATA"
+.macro monochrome_title title, preset, licensee
     .assert .strlen(title) <= 16, error, "cartridge title exceeds the header field"
     .assert preset >= 1 .and preset <= USER_PALETTE_COUNT, error, "invalid cartridge palette preset"
     .byte title
     .res 16 - .strlen(title), 0
-    .byte preset
+    .byte licensee, preset
 .endmacro
 monochrome_titles:
-    monochrome_title "SUPER MARIOLAND", 6
-    monochrome_title "MARIOLAND2", 21
-    monochrome_title "ALLEY WAY", 7
-    monochrome_title "BASEBALL", 9
-    monochrome_title "DR.MARIO", 13
-    monochrome_title "GOLF", 16
-    monochrome_title "KID ICARUS", 24
-    monochrome_title "KIRBY DREAM LAND", 10
-    monochrome_title "METROID2", 26
-    monochrome_title "TENNIS", 15
-    monochrome_title "TETRIS", 29
+    monochrome_title "SUPER MARIOLAND", 6, 1
+    monochrome_title "MARIOLAND2", 21, 1
+    monochrome_title "ALLEY WAY", 7, 1
+    monochrome_title "BASEBALL", 9, 1
+    monochrome_title "DR.MARIO", 13, 1
+    monochrome_title "F1RACE", 20, 1
+    monochrome_title "GBWARS", 28, 1
+    monochrome_title "GOLF", 16, 1
+    monochrome_title "HOSHINOKA-BI", 10, 1
+    monochrome_title "KID ICARUS", 24, 1
+    monochrome_title "KIRBY DREAM LAND", 10, 1
+    monochrome_title "MARIO & YOSHI", 27, 1
+    monochrome_title "METROID2", 26, 1
+    monochrome_title "QIX", 25, 0
+    monochrome_title "SOLARSTRIKER", 31, 1
+    monochrome_title "TENNIS", 15, 1
+    monochrome_title "TETRIS", 29, 1
+    monochrome_title "X", 30, 1
+    monochrome_title "YAKUMAN", 23, 1
+    monochrome_title "YOSHI'S COOKIE", 5, 1
+    monochrome_title "ZELDA", 12, 0
     .byte 0
-cartridge_logo:
-    .incbin "cartridge-logo.bin"
-.segment "CHART_DATA"
 cartridge_startup_message:
     .res 11 * 32 * 2, 0
     menu_label_row "GO BIGGER BOY"

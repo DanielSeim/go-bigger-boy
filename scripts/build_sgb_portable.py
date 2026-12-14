@@ -257,6 +257,13 @@ def build(tools, *, firmware_only=False):
                 ('same-prefix', b'SUPER MARIOLANDX', 1), ('same-title', b'SUPER MARIOLAND', 2),
                 ('alleyway', b'ALLEY WAY', 1), ('baseball', b'BASEBALL', 1),
                 ('dr-mario', b'DR.MARIO', 1), ('golf', b'GOLF', 1),
+                ('f1race', b'F1RACE', 1), ('gbwars', b'GBWARS', 1),
+                ('hoshinoka-bi', b'HOSHINOKA-BI', 1), ('mario-yoshi', b'MARIO & YOSHI', 1),
+                ('qix', b'QIX', 1), ('qix-other-license', b'QIX', 2),
+                ('solarstriker', b'SOLARSTRIKER', 1),
+                ('x', b'X', 1), ('x-prefix', b'XENON', 1),
+                ('yakuman', b'YAKUMAN', 1), ('yoshi-cookie', b"YOSHI'S COOKIE", 1),
+                ('zelda', b'ZELDA', 1), ('zelda-other-license', b'ZELDA', 2),
                 ('kid-icarus', b'KID ICARUS', 1), ('kirby', b'KIRBY DREAM LAND', 1),
                 ('metroid2', b'METROID2', 1), ('tennis', b'TENNIS', 1), ('tetris', b'TETRIS', 1)):
             automatic = dmg.copy()
