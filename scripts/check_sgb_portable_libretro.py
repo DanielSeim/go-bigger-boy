@@ -2691,6 +2691,24 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
             'active_loud_frames': [active[0], active[-1]] if active else []}
 
 
+def witness_cartridge(witness):
+    if witness == 'uploaded-music-split-assets':
+        return 'uploaded-music.gb'
+    if witness.startswith(('header-', 'uploaded-music-')):
+        return f'{witness}.gb'
+    rom_witness = {'startup': 'viewport', 'menu': 'viewport', 'menu-port2': 'multiplayer',
+                   'palette-presets': 'viewport',
+                   'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
+                   'palette-editor': 'viewport', 'palette-code': 'viewport',
+                   'palette-chart': 'viewport', 'replay': 'audio',
+                   'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
+                   'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-capacity': 'viewport',
+                   'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
+                   'paint-eraser': 'viewport', 'paint-wram': 'wram',
+                   'attraction-idle': 'attraction'}.get(witness, witness)
+    return WITNESS_ROMS[rom_witness]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -2702,22 +2720,12 @@ def main():
     suite, output = args.suite.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     firmware = suite / f'{args.model}.sfc'
-    witness = f'header-{args.header}' if args.header else args.witness
-    rom_witness = {'startup': 'viewport', 'menu': 'viewport', 'menu-port2': 'multiplayer',
-                   'palette-presets': 'viewport',
-                   'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
-                   'palette-editor': 'viewport', 'palette-code': 'viewport',
-                   'palette-chart': 'viewport', 'replay': 'audio',
-                   'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-capacity': 'viewport',
-                   'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
-                   'paint-eraser': 'viewport', 'paint-wram': 'wram',
-                   'attraction-idle': 'attraction'}.get(witness, witness)
-    cartridge = suite / (f'{witness}.gb' if args.header else WITNESS_ROMS[rom_witness])
+    witness = args.witness
+    if args.header:
+        witness = f'header-{args.header}'
     if args.uploaded_music:
         witness = f'uploaded-music-{args.uploaded_music}'
-        filename = 'uploaded-music' if args.uploaded_music == 'split-assets' else witness
-        cartridge = suite / f'{filename}.gb'
+    cartridge = suite / witness_cartridge(witness)
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')

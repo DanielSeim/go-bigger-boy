@@ -4,15 +4,18 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import fcntl
 import hashlib
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
-from check_sgb_portable_libretro import HEADER_CASES
+from check_sgb_portable_libretro import HEADER_CASES, witness_cartridge
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
     SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES, PATTERN_LEADING_CASES, PATTERN_CARRY_CASES, VOICE_FADE_CASES,
@@ -36,6 +39,7 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--transfe
              ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--default-border',), ('--wram',),
              ('--audio',), ('--all-effects',), ('--resident-music',), ('--sound-transfers',), ('--replay',),
              ('--retail-commands',))
+CAPTURE_MARKER = '.sgb-qualification-capture'
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'calls',
          'call-replaces-return', 'call-recursive-invalid', 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',
@@ -126,13 +130,50 @@ def run_case(core, suite, output, model, options, keep_captures):
             return name, False
         report = (case / 'report.json').read_text()
         if not keep_captures:
-            (output / f'{name}.json').write_text(report)
-        return name, json.loads(report)['cold_boot'] == 'pass'
+            write_complete(output / f'{name}.json', report)
+        passed = json.loads(report)['cold_boot'] == 'pass'
+        if passed:
+            (output / f'{name}.log').unlink(missing_ok=True)
+        return name, passed
 
     if keep_captures:
         return run(output / name)
     with TemporaryDirectory(prefix='gbb-sgb-suite-', dir=output) as scratch:
+        (Path(scratch) / CAPTURE_MARKER).touch()
         return run(Path(scratch) / name)
+
+
+def write_complete(path, contents):
+    pending = path.with_suffix('.tmp')
+    pending.write_text(contents)
+    pending.replace(path)
+
+
+def saved_pass(output, name, model, core_hash, manifest):
+    try:
+        result = json.loads((output / f'{name}.json').read_text())
+        hashes = result['sha256']
+        witness = name.removeprefix(f'{model}-')
+        expected = {f'{model}.sfc', core_hash[0], witness_cartridge(witness)}
+        return (result['model'] == model
+                and result['region'] == manifest['region']
+                and result['witness'] == witness
+                and result['cold_boot'] == 'pass'
+                and len(expected) == 3 and expected == hashes.keys()
+                and hashes[core_hash[0]] == core_hash[1]
+                and all(manifest['files'][filename]['sha256'] == digest
+                        for filename, digest in hashes.items() if filename != core_hash[0]))
+    except (OSError, KeyError, AttributeError, TypeError, ValueError):
+        return False
+
+
+def clear_interrupted_captures(output):
+    scratch = [path for path in output.glob('gbb-sgb-suite-*')
+               if path.is_dir() and not path.is_symlink()
+               and re.fullmatch(r'gbb-sgb-suite-[a-z0-9_]{8}', path.name)
+               and (path / CAPTURE_MARKER).is_file()]
+    for path in scratch:
+        shutil.rmtree(path)
 
 
 def main():
@@ -143,11 +184,15 @@ def main():
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--keep-captures', action='store_true',
                         help='retain the per-case screen and PCM captures alongside the reports')
+    parser.add_argument('--resume', action='store_true',
+                        help='reuse completed reports only for the same core, suite, checker and shard')
     parser.add_argument('--shard', type=parse_shard, default=(1, 1),
                         help='run one numbered share of the inventory, such as 1/8')
     args = parser.parse_args()
     if not 1 <= args.jobs <= 16:
         parser.error('--jobs must be between 1 and 16')
+    if args.resume and args.keep_captures:
+        parser.error('--resume requires a reports-only run')
     suite, core, output = (path.resolve() for path in (args.suite, args.core, args.output))
     options = WITNESSES + tuple(('--header', case) for case in HEADER_CASES)
     options += tuple(('--uploaded-music', case) for case in MUSIC)
@@ -158,12 +203,48 @@ def main():
         parser.error('shard count exceeds the number of cases')
     cases = inventory[index - 1::count]
     verify_inventory(suite)
-    output.mkdir(parents=True, exist_ok=False)
+    manifest_path = suite / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text())
+    manifest.setdefault('region', 'ntsc')
+    core_hash = (core.name, hashlib.sha256(core.read_bytes()).hexdigest())
+    identity = {'core_sha256': core_hash[1], 'core_filename': core_hash[0],
+                'manifest_sha256': hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+                'scripts': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                            for path in sorted(CHECKER.parent.glob('*.py'))},
+                'shard': {'index': index, 'count': count, 'inventory_cases': len(inventory)},
+                'cases': [case_name(model, case) for model, case in cases],
+                'keep_captures': args.keep_captures}
+    checkpoint = output / 'qualification.json'
     results = {}
+    if args.resume:
+        try:
+            session = checkpoint.open()
+            fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            previous = json.load(session)
+        except BlockingIOError:
+            parser.error('qualification is already running in this output directory')
+        except (OSError, ValueError):
+            parser.error('saved qualification inputs are missing or unreadable')
+        if previous != identity:
+            parser.error('saved qualification inputs differ from this run')
+        clear_interrupted_captures(output)
+        (output / 'report.json').unlink(missing_ok=True)
+        for model, case in cases:
+            name = case_name(model, case)
+            if saved_pass(output, name, model, core_hash, manifest):
+                results[name] = True
+        print(f'Resuming with {len(results)} of {len(cases)} previously passed cases', flush=True)
+    else:
+        output.mkdir(parents=True, exist_ok=False)
+        session = checkpoint.open('x+')
+        fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        json.dump(identity, session, indent=2)
+        session.write('\n')
+        session.flush()
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
         jobs = {executor.submit(run_case, core, suite, output, model, case,
-                                args.keep_captures): (model, case)
-                for model, case in cases}
+                                args.keep_captures): (model, case) for model, case in cases
+                if case_name(model, case) not in results}
         for job in as_completed(jobs):
             try:
                 name, passed = job.result()
@@ -174,11 +255,11 @@ def main():
                 passed = False
             results[name] = passed
             print(f'{"PASS" if passed else "FAIL"} {name}', flush=True)
-    report = {'core_sha256': hashlib.sha256(core.read_bytes()).hexdigest(),
-              'manifest_sha256': hashlib.sha256((suite / 'manifest.json').read_bytes()).hexdigest(),
-              'shard': {'index': index, 'count': count, 'inventory_cases': len(inventory)},
+    report = {'core_sha256': identity['core_sha256'], 'manifest_sha256': identity['manifest_sha256'],
+              'shard': identity['shard'],
               'passed': sum(results.values()), 'total': len(results), 'cases': results}
-    (output / 'report.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+    write_complete(output / 'report.json', json.dumps(report, indent=2, sort_keys=True) + '\n')
+    session.close()
     return 0 if all(results.values()) else 1
 
 

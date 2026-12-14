@@ -20,7 +20,7 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) covers NTSC. Individual emulator paths differ in which boot images they load. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [21 automatic title matches](#additional-automatic-startup-palettes). The title matcher uses independently authored color presets. Full retail palette coverage remains open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [21 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
@@ -69,10 +69,10 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The last firmware-only bundles that passed the eight-voice timing
-contract are in `build-sgb-portable/pan-assign-v2-archives/`. Each region archive contains
+The latest verified firmware-only bundles are in
+`build-sgb-portable/pan-order-fast-v2-archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. See
-[the image hashes and audio checks](#assign-pan-while-a-fade-is-running).
+[the image hashes and audio checks](#start-a-positive-fade-before-assigning-pan).
 Use the emulator-specific load instructions below.
 
 ```sh
@@ -382,6 +382,13 @@ For an execution environment with short jobs, run numbered shards. Each
 validates the full input inventory, selects a disjoint share of its cases,
 and records the firmware manifest hash, core hash and shard number.
 Qualification requires complete coverage with the same hashes.
+Use `--resume` with the same output directory to reuse passing reports.
+This requires identical core and manifest hashes, Python checker sources
+and case selection. The runner verifies the saved witness and all three
+input hashes per case. Failed or incomplete cases run again. On Linux
+the checkpoint file is locked while the runner is active. Marked
+temporary capture directories from an interrupted run are cleared on
+resume. Parallel shards use distinct output directories.
 
 The `sample-order-v2` bsnes v115 run passed 361 of 362 cases. Its
 SGB1 effect sweep reached the 600-second runner limit and passed on a
@@ -3208,9 +3215,8 @@ observations from the exact authored cartridge images, recorded in
 
 The paired parser now retains the origin of the final `E2` separately
 from the final position and applies the events when the note is due.
-Both mixers retain the running position but limit the audible index
-to the defined 0–20 range. A fresh fade when the previous pan is beyond
-that range starts at the audible edge. The earlier portable program
+Both mixers limit the pan position to the defined 0–20 range at every
+fade update. A fresh fade starts from the audible position. The earlier portable program
 indexed outside the table and emitted incorrect gains in all four
 endpoint-assignment controls. The replacement intentionally gives a
 bounded stereo result for that sequence. Exact gain and timer
@@ -3233,6 +3239,15 @@ The `pan-order-v2` archives below reproduce the regression.
 
 The revised `pan-order-fast-v2` run also passes all 28 ordered-pan cases
 and replays the same 15 timed effect writes on all four Mesen profiles.
+The exact NTSC images pass 94 other GBB checks, covering pan cancellation,
+stereo phase, mixer fades, polyphony, carried notes and boundary controls.
+The exact regional binaries pass all 92 targeted all-open bsnes runs.
+These cover the ordered scores, six-frame valid and truncated uploads,
+rapid score and sample transfers, cartridge WRAM, mouse, display
+commands, borders and replay. The full inventories have a wider scope.
+An earlier full NTSC run of `opening-tie-v2` was interrupted after 466
+passing cases, and its PAL run did not start. The partial logs are kept
+separately from complete qualification reports.
 Two independent regional exports match their full suites and the
 extracted archive contents.
 
