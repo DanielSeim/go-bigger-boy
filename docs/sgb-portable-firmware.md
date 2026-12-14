@@ -6836,6 +6836,31 @@ python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
   --fade song --held-peer --tempo 96 --duration 1 --duration 2 --verify-short-gain-onset
 ```
 
+#### Solo gain while the gate is closed
+
+The solo mixer already publishes the first gain at a rest boundary.
+Its live path previously suppressed later DSP writes from song and
+voice gain ramps until the next note. A two-tick fade to gain 16 therefore
+left the first step `0 / 51` in the DSP throughout the rest.
+The one-tick control already published `0 / 6`. The current mixer
+publishes the later step on the note clock while the gate stays
+closed and keeps the existing protection for effect-owned channels.
+
+All sixteen one- and two-tick tie and rest cases pass on the
+`solo-gain-continuation-v2` NTSC images. The preceding build fails
+the four two-tick rest cases. The traces and original comparisons
+are in `build-sgb-portable/solo-gain-continuation-v{1,2}/`.
+These checks qualify when the gain is written. They still show
+differences in the gain curve.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/solo-gain-continuation-v2/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-solo-voice-rest.json --model sgb2 --tracks solo --event rest \
+  --fade voice --tempo 96 --duration 1 --duration 2 --verify-short-gain-onset
+```
+
 ### Startup and unclassified score commands
 
 The latest SGB2 startup change initializes the full word read for the

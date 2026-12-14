@@ -69,15 +69,7 @@ local_mix_mark_change:
     ret
 
 vendor_publish_mix_step:
-    ; Pan updates the gains on rests too. Preserve the existing rest
-    ; silence for changes to song or voice level alone.
-    mov a, $42
-    cmp a, #$C9
-    bne local_mix_check_owner
-    mov a, $BE
-    and a, #$02
-    beq local_mix_publish_done
-local_mix_check_owner:
+    ; Pan and gain ramps continue writing while the gate is closed.
     mov a, $9E
     and a, $9F
     bne local_mix_publish_done
