@@ -86,6 +86,10 @@ open IPL in all four Mesen profiles. Save and restore reproduce all
 updates in NTSC and 161/159 in PAL over 179 intervals, in board order.
 Every sampled frame contains one consistent set of row counters.
 Reports are in `build-sgb-portable/paint-sixteen-v1-integrated/`.
+All 24 exact bsnes menu, drawing, game-border and cartridge WRAM checks
+pass. The seven targeted native GBB boot, ICD, CPU, SPC700, APU and DSP
+contracts also pass. The SPC700 CPU contract passes under ASan/UBSan
+with leak detection enabled.
 
 Use the emulator-specific load instructions below.
 
