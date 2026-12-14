@@ -609,6 +609,13 @@ frames per profile, with 109/107 distinct NTSC updates and 158/162 in
 PAL. That build changes only the SPC player. The cause of the Mesen
 cadence difference is unverified.
 
+The `paint-pixel-v4` images keep all 18 rows coherent through 180
+consecutive fields in each bsnes run. After the same 250-field settle,
+the distinct-update counts are 140/155 in NTSC and 166/160 in PAL, in
+SGB1/SGB2 order. The results are in
+`build-sgb-portable/paint-pixel-v4-settled-*.json`. The update counts
+continue to vary with the build and region.
+
 bsnes samples after 250 fields. Mesen samples from SNES field 280 through
 459. The witness SHA-256 is
 `098156a86a8f8793b2ad7c29b5eb8f41376c8c89a8044da5441445c0249d3254`.
@@ -3269,6 +3276,10 @@ commands, borders and replay. The full inventories have a wider scope.
 An earlier full NTSC run of `opening-tie-v2` was interrupted after 466
 passing cases, and its PAL run did not start. The partial logs are kept
 separately from complete qualification reports.
+The first four qualification shards on `pan-order-fast-v2` pass all
+168 selected cases in NTSC and all 168 in PAL. Each region has 662
+cases in its full inventory. The reports are
+`build-sgb-portable/pan-order-fast-v2-qualification-{ntsc,pal}-{1,2,3,4}/report.json`.
 Two independent regional exports match their full suites and the
 extracted archive contents.
 
@@ -5656,6 +5667,11 @@ Independent Mesen 2.1.1 runs on the same four images pass cold boot
 and live-effect replay with the open IPL. All 15 timed DSP writes
 agree after save/load. Those runs cover gameplay, input and sound.
 The drawing assertions use bsnes.
+The exact regional images pass 44 targeted all-open bsnes runs. On each
+profile those cover the pixel pen, detail pen, coarse and quadrant brushes,
+96 mixed drawing tiles, rainbow eraser, mouse input and strokes, cartridge
+WRAM, borders, a rapid uploaded score and framebuffer replay.
+The reports are in `build-sgb-portable/paint-pixel-v4-bsnes/`.
 
 The renderer shares static characters among single-color tiles and
 generates a 4bpp character for each mixed tile. The first implementation
