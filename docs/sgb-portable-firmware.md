@@ -26,7 +26,7 @@ behavior.
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and the capacity for dense one-pixel drawings remain open. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
-| Reset and save states | Verified in selected emulator paths | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). Standalone reset and replay coverage varies by emulator and region. |
+| Reset and save states | Verified in bsnes and Mesen | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). In ares v147 the restored picture is correct, but input to the Game Boy fails after load in the tested setup. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
 
 ## Build and load
@@ -87,6 +87,11 @@ That build passes the same four-profile live-effect replay and all 64
 bsnes automatic-palette checks. Reports are in
 `build-sgb-portable/border-theme-word-v1/`, `build-sgb-portable/title-policy-v5-mesen/` and
 `build-sgb-portable/title-policy-v5-qualification/`.
+
+The exact SGB2 archive images also pass ten targeted all-open bsnes
+checks, five per region. These cover the default border, game border
+banks, pixel drawing and Undo, automatic palette selection with the
+alternate Kirby Pinball licensee, and cartridge WRAM.
 
 The preceding `paint-sixteen-v1` bsnes all-row witness observes 142/154
 coherent updates in NTSC and 161/159 in PAL over 179 intervals, in board order.
@@ -5757,6 +5762,24 @@ hash. The 1,150,000-instruction runs produced 48,517 stereo frames on SGB1 and
 runner exercises the real firmware and ICD transport. It has no SNES video
 renderer.
 
+The ares v147 `--replay` witness saves after verifying all eight buttons.
+It switches to a distinctly colored user palette, loads the state, and
+checks the neutral picture and a fresh A press. Both boards in both
+region configurations recover the full neutral picture. All four fail
+the new A press, which should darken viewport pixel `(32,8)` and instead
+leaves it white. The result identifies a difference in the tested ares
+save/load path. Its cause is still open. These launches use the 256-byte
+boot trailer and the intended region preference. The reports in
+`build-sgb-portable/border-theme-word-v1/ares-replay-final-*/` record the
+exact binaries. All four exit normally with the mapped Quit hotkey.
+[ares hotkey settings](https://raw.githubusercontent.com/ares-emulator/ares/v147/desktop-ui/settings/settings.cpp).
+
+```sh
+xvfb-run -a python3 scripts/check_sgb_portable_ares.py /path/to/ares \
+  /path/to/Database build-sgb-portable/border-theme-word-v1/ntsc \
+  sgb2 build-sgb-portable/ares-sgb2-replay --replay --boot-timeout 35
+```
+
 ## Mouse in the settings panel
 
 The firmware detects a SNES Mouse on port 2 from the automatic controller
@@ -6277,6 +6300,46 @@ bounded DSP reports, candidate patch and manifests are in
 `build-sgb-portable/score-gain-square-v1/`. The next comparison needs
 to qualify ramp interpolation and its clock against the reference
 observations while preserving ordered, cancelled and overlapping fades.
+
+#### Pan duration at three tempos
+
+The authored pan-clock probe uses a 24-tick fade between the two stereo
+endpoints on voice 2. A steady voice 3 distinguishes a single score track
+from the multitrack scheduler. The same six cartridges run on both
+privately supplied boards and both portable programs. It records only
+DSP writes and the hashes of the images and cartridge.
+
+| Model and track mode | Last DSP pan write at tempos 48 / 96 / 192, original | Last write, portable |
+| --- | --- | --- |
+| SGB1 solo | 248,553 / 124,085 / 61,713 | 96,729 / 96,761 / 96,715 |
+| SGB1 paired | 247,478 / 122,082 / 60,897 | 95,224 / 95,214 / 95,210 |
+| SGB2 solo | 250,598 / 124,032 / 61,766 | 96,729 / 96,761 / 96,715 |
+| SGB2 paired | 249,522 / 122,132 / 60,942 | 95,224 / 95,150 / 95,274 |
+
+Times are SPC700 clocks relative to the second key-on. The original
+24-tick fade yields 31–123 DSP writes depending on tempo, and reaches
+the audible endpoint before its final write. The portable fade yields
+20 writes in all twelve cases. Doubling the tempo approximately halves
+the original schedule while the portable schedule stays almost fixed.
+The portable pan also has fewer gain steps at the same tempo.
+
+The isolated `pan-score-clock-v1` trial advances paired pan on the
+existing score clock. It moves the three SGB1 paired last writes to
+259,104 / 127,944 / 62,504 clocks and still writes 20 gains per case.
+This confirms duration and interpolation need separate treatment.
+The clock-only trial fails both existing paired mixer timing cases.
+Those cases use the previous 4,096-clock estimate, and the trial
+still lacks the original gain trajectory. The firmware and the
+existing assertions remain in place. Reports and trial patch are in
+`build-sgb-portable/pan-clock-v1/` and `build-sgb-portable/pan-score-clock-v1/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
+  sgb1-paired-original.json --model sgb1 --tracks paired --original
+python3 scripts/probe_sgb_pan_clock.py "$trace" build-sgb-portable/border-theme-word-v1/ntsc \
+  sgb1-paired-portable.json --model sgb1 --tracks paired
+```
 
 ### Startup and unclassified score commands
 

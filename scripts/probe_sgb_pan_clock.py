@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compare DSP pan writes with the note clock on authored solo and paired scores."""
+
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+
+from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_vendor_music_fixture import bank, payload
+
+
+def build(tempo, paired):
+    score = bytearray(bank(echo=False))
+    if paired:
+        struct.pack_into('<H', score, 0x26, 0x2B90)
+    for i in range(2 if paired else 1):
+        controls = (0xE2, 24, 20) if i == 0 else ()
+        events = bytes((0xE0, 2, 0xE1, 0 if i == 0 else 10, 0xE5, 224,
+                        0xED, 224, 0xE7, tempo, 16, 127, 0x98 + i,
+                        *controls, 64, 127, 0x99 + i, 16, 127, 0x9A + i, 0))
+        offset = 0x60 + i * 0x30
+        score[offset:offset + 0x30] = events.ljust(0x30, b'\0')
+    return build_cartridge((payload(((0x2B00, score),)),),
+                           ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+
+
+def observe(trace, paired):
+    writes, keyons = [], []
+    levels = {}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            cycle, address, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
+            if 0x20 <= address <= 0x23:
+                levels[address] = value
+            if address == 0x21:
+                writes.append((cycle, levels.get(0x20, 0), value))
+            if address == 0x4C and value:
+                keyons.append((cycle, value, levels.get(0x22, 0) | levels.get(0x23, 0) << 8,
+                               levels.get(0x20, 0), levels.get(0x21, 0)))
+
+    mask = 12 if paired else 4
+    expected_pitches = (1068, 1132, 1200)
+    notes = keyons[-3:]
+    if (len(notes) != 3 or any(event[1] != mask or abs(event[2] - pitch) > 5
+                               for event, pitch in zip(notes, expected_pitches))):
+        raise ValueError(f'wrong final three key-ons for pan clock witness: {notes}')
+    first, onset, final = (event[0] for event in notes)
+    left, right = notes[1][3:]
+    if left != 0 or right <= 0:
+        raise ValueError(f'pan witness started at the wrong endpoint: {notes[1]}')
+
+    ramp = [(cycle - onset, a, b) for cycle, a, b in writes if onset < cycle < final - 3000]
+    changed = []
+    previous = left, right
+    for cycle, a, b in ramp:
+        if (a, b) != previous:
+            changed.append((cycle, a, b))
+            previous = a, b
+    endpoint = next((cycle for cycle, a, b in changed if (a, b) == (right, left)), None)
+    return {'note_intervals_spc_clocks': [onset - first, final - onset],
+            'initial_gain': [left, right], 'last_write_spc_clocks': ramp[-1][0] if ramp else None,
+            'endpoint_spc_clocks': endpoint, 'write_count': len(ramp), 'changed_gain': changed}
+
+
+def run(trace, images, model, tempo, paired, *, original):
+    image = build(tempo, paired)
+    program = images / f'{model}.program.rom'
+    boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
+    boot, ipl = images / boot_name, images / 'spc700.rom'
+    with TemporaryDirectory(prefix='gbb-sgb-pan-clock-') as name:
+        work = Path(name)
+        game, inputs, events = (work / filename for filename in ('score.gb', 'input.txt', 'dsp.csv'))
+        game.write_bytes(image)
+        inputs.write_text('GBB SGB input v1\n0 none\n')
+        command = [trace, program, ipl, f'--sync-gb-{model}', game, boot,
+                   '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                   '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
+                   '10500000' if original else '2300000', '--sound-event-trace-output', events]
+        if original and model == 'sgb1':
+            command.extend(('--apu-clock-hz', '1025280'))
+        result = subprocess.run(command, capture_output=True, timeout=360)
+        if result.returncode != 4 or b'reached instruction bound' not in result.stderr + result.stdout:
+            raise ValueError(f'{model}, tempo {tempo}: trace did not reach its instruction bound')
+        report = observe(events, paired)
+    return {'model': model, 'tempo': tempo, 'tracks': 'paired' if paired else 'solo',
+            'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+            'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                              for path in (program, boot, ipl)}, **report}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('trace', type=Path)
+    parser.add_argument('images', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
+    parser.add_argument('--tempo', choices=(48, 96, 192), type=int, action='append')
+    parser.add_argument('--tracks', choices=('solo', 'paired'), required=True)
+    parser.add_argument('--original', action='store_true', help='use local original firmware images')
+    args = parser.parse_args()
+    try:
+        reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
+                       args.tracks == 'paired', original=args.original)
+                   for tempo in args.tempo or (48, 96, 192)]
+        with args.output.open('x') as output:
+            json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},
+                      output, indent=2)
+            output.write('\n')
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        parser.exit(1, f'SGB pan-clock observation failed: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

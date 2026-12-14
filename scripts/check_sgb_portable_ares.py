@@ -21,8 +21,9 @@ from check_sgb_portable_libretro import (
 # ares v147 Xlib keyboard group, with A through H at input IDs 35..42.
 # Bind each key to a separate position on the emulated SNES controller.
 ARES_BINDINGS = ('Pad.Right', 'Pad.Left', 'Pad.Up', 'Pad.Down',
-                 'B..East', 'A..South', 'Select', 'Start')
+                 'B..East', 'A..South', 'Select', 'Start', 'Y..North')
 REGION_PREFERENCES = {'ntsc': 'NTSC-J, NTSC-U, NTSC, PAL', 'pal': 'PAL, NTSC-J, NTSC-U, NTSC'}
+HOTKEYS = {'SaveState': 5, 'LoadState': 8, 'QuitEmulator': 12}
 
 
 def viewport_origin(screen, color=(255, 255, 255)):
@@ -55,7 +56,7 @@ def monochrome_origin(screen):
 
 
 def check(app, display, output, boot_model, name, button=None, *, origin=None,
-          witness='viewport', step=None, timeout=10):
+          witness='viewport', step=None, timeout=10, verify=None):
     deadline = time.monotonic() + timeout
     error = 'no frame captured'
     while time.monotonic() < deadline:
@@ -72,7 +73,10 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
                 x, y = monochrome_origin(screen)
             frame = screen.crop((x, y, x + 2 * WIDTH, y + 2 * HEIGHT))
             frame = frame.resize((WIDTH, HEIGHT), Image.Resampling.NEAREST)
-            verify_picture(frame.tobytes(), boot_model, button, witness=witness, step=step)
+            if verify:
+                verify(frame.tobytes())
+            else:
+                verify_picture(frame.tobytes(), boot_model, button, witness=witness, step=step)
             frame.save(output / f'{name}.png')
             return x, y
         except ValueError as exc:
@@ -82,12 +86,64 @@ def check(app, display, output, boot_model, name, button=None, *, origin=None,
     raise RuntimeError(f'{name}: {error}; see ares.log and failure screenshot')
 
 
+def press(key):
+    subprocess.run(['xdotool', 'key', '--delay', '250', key], check=True, timeout=5)
+
+
+def verify_replay(args, app, display, output, boot_model, origin):
+    if not args.replay:
+        return {}
+    with Image.open(output / 'cold.png') as image:
+        cold = image.tobytes()
+
+    def verify_changed_palette(pixels):
+        shades = {pixels[(y * WIDTH + x) * 3:(y * WIDTH + x) * 3 + 3]
+                  for y in range(44, 184, 8) for x in range(52, 208, 8)}
+        if len(shades) != 4 or all(max(shade) == min(shade) for shade in shades):
+            raise ValueError('the gameplay palette has not changed')
+
+    press('F5')
+    press('i')
+    results = {}
+    try:
+        # A persistent color change distinguishes a successful load from
+        # simply replaying input on the current state.
+        check(app, display, output, boot_model, 'changed-palette', origin=origin,
+              verify=verify_changed_palette)
+        results['changed-palette'] = 'pass'
+        press('F8')
+        check(app, display, output, boot_model, 'replay-cold', origin=origin)
+        with Image.open(output / 'replay-cold.png') as restored:
+            if restored.tobytes() != cold:
+                raise ValueError('restored cold SNES picture differs')
+        results['replay-cold'] = 'pass'
+        subprocess.run(['xdotool', 'keydown', 'f'], check=True, timeout=5)
+        try:
+            check(app, display, output, boot_model, 'replay-a', 'a', origin=origin)
+        finally:
+            subprocess.run(['xdotool', 'keyup', 'f'], check=True, timeout=5)
+        results['replay-a'] = 'pass'
+        check(app, display, output, boot_model, 'replay-released', origin=origin)
+        results['replay-released'] = 'pass'
+        for expected, observed in (('a', 'replay-a'), ('a-released', 'replay-released')):
+            with Image.open(output / f'{expected}.png') as before, Image.open(output / f'{observed}.png') as after:
+                if before.tobytes() != after.tobytes():
+                    raise ValueError(f'{observed}: replayed SNES picture differs')
+    except (RuntimeError, ValueError) as error:
+        results['error'] = str(error)
+    return results
+
+
 def exercise_ares(args, output, workspace):
     data = workspace / 'data/ares'
     data.mkdir(parents=True)
+    saves = workspace / 'saves'
+    saves.mkdir()
     (data / 'Database').symlink_to(args.database.resolve(), target_is_directory=True)
     settings = 'VirtualPad1\n' + ''.join(f'  {name}: 0x1/0/{35 + i};;\n'
                                          for i, name in enumerate(ARES_BINDINGS))
+    settings += 'Hotkey\n' + ''.join(f'  {name}: 0x1/0/{index};;\n'
+                                    for name, index in HOTKEYS.items())
     (data / 'settings.bml').write_text(settings)
     env = dict(os.environ, XDG_DATA_HOME=str(data.parent), XDG_CONFIG_HOME=str(workspace / 'config'),
                SDL_AUDIODRIVER='dummy')
@@ -108,12 +164,14 @@ def exercise_ares(args, output, workspace):
                '--setting', f'Boot/Prefer={preference}',
                '--setting', 'Video/Multiplier=2', '--setting', 'Video/AspectCorrectionMode=None',
                '--setting', 'Video/ColorEmulation=false', '--setting',
-               f'Paths/Saves={workspace}', str(firmware), str(cart)]
+               f'Paths/Saves={saves}', str(firmware), str(cart)]
     boot_model = int(args.model[-1])
     display = env['DISPLAY']
     shutdown = 'exited'
+    replay = {}
     with (output / 'ares.log').open('w') as log:
         app = subprocess.Popen(command, env=env, cwd=workspace, stdout=log, stderr=subprocess.STDOUT)
+        succeeded = False
         try:
             origin = check(app, display, output, boot_model, 'cold', witness=witness,
                            timeout=args.boot_timeout)
@@ -135,7 +193,15 @@ def exercise_ares(args, output, workspace):
                 finally:
                     subprocess.run(['xdotool', 'keyup', key], check=True, timeout=5)
                 check(app, display, output, boot_model, f'{button}-released', **options)
+            replay = verify_replay(args, app, display, output, boot_model, origin)
+            succeeded = True
         finally:
+            if succeeded and app.poll() is None:
+                try:
+                    press('F12')
+                    shutdown = 'quit hotkey' if app.wait(timeout=5) == 0 else 'quit error'
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                    pass
             if app.poll() is None:
                 shutdown = 'terminated'
                 app.terminate()
@@ -157,6 +223,7 @@ def exercise_ares(args, output, workspace):
         'boot_overlay_source': '256-byte SFC trailer', 'cold_boot': 'pass',
         'native_snes_viewport': 'pixel-exact shade pattern',
         'shutdown': shutdown,
+        'replay': replay,
         'buttons_pressed_and_released': list(BUTTONS) if witness == 'viewport' else [],
         'display_command_steps': [step for _, step in witness_steps(args.witness) if step],
         'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
@@ -164,8 +231,8 @@ def exercise_ares(args, output, workspace):
     }
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
-    if shutdown == 'timed out':
-        raise SystemExit('ares teardown timed out after completing the witness')
+    if 'error' in replay or shutdown in ('timed out', 'quit error'):
+        raise SystemExit('ares replay or teardown failed, see report.json')
 
 
 def main():
@@ -177,10 +244,13 @@ def main():
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
     parser.add_argument('--boot-timeout', type=int, default=10,
                         help='seconds to wait for the full initial viewport on this host')
+    parser.add_argument('--replay', action='store_true', help='save and restore the viewport with ares hotkeys')
     add_witness_options(parser)
     args = parser.parse_args()
     if not 1 <= args.boot_timeout <= 120:
         parser.error('--boot-timeout must be between 1 and 120 seconds')
+    if args.replay and (args.header or args.witness != 'viewport'):
+        parser.error('--replay requires the viewport witness')
     if not os.environ.get('DISPLAY'):
         parser.error('run in an isolated X11 display, for example xvfb-run -a')
     for name in ('Super Famicom.bml', 'Super Famicom Boards.bml'):
