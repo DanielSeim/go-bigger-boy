@@ -26,7 +26,7 @@ behavior.
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and the capacity for dense one-pixel drawings remain open. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
-| Reset and save states | Verified in bsnes and Mesen | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). In ares v147 the restored picture is correct, but input to the Game Boy fails after load in the tested setup. |
+| Reset and save states | Verified in bsnes and Mesen | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). In the tested ares setup the restored picture is correct, but input to the Game Boy fails after load. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
 
@@ -5776,6 +5776,13 @@ boot trailer and the intended region preference. The reports in
 exact binaries. All four exit normally with the mapped Quit hotkey.
 [ares hotkey settings](https://raw.githubusercontent.com/ares-emulator/ares/v147/desktop-ui/settings/settings.cpp).
 
+The same input failure reproduces on ares v148. Use `--ares-version 148`
+for its window and integer scaling settings. The held palette
+toggle establishes the visible state change before loading even
+when the emulator runs below real time. The later results are in
+`build-sgb-portable/ares-v148-qualification/replay-held-*/`.
+[ares v148 desktop video settings](https://github.com/ares-emulator/ares/blob/v148/desktop-ui/settings/settings.cpp).
+
 ```sh
 xvfb-run -a python3 scripts/check_sgb_portable_ares.py /path/to/ares \
   /path/to/Database build-sgb-portable/border-theme-word-v1/ntsc \
@@ -6365,6 +6372,24 @@ Those cases use the previous 4,096-clock estimate, and the trial
 still lacks the original gain trajectory. The firmware and the
 existing assertions remain in place. Reports and trial patch are in
 `build-sgb-portable/pan-clock-v1/` and `build-sgb-portable/pan-score-clock-v1/`.
+
+The isolated fractional trial integrates the signed pan position on
+every raw pulse and interpolates between adjacent gains. At tempos
+48, 96 and 192 it makes 128, 64 and 32 writes in the paired SGB1 probe.
+The same original program makes 122, 60 and 31. The trial's final
+writes are at 259,084, 127,988 and 62,484 clocks, roughly 2.6–4.9%
+later than the corresponding original. It still uses the portable
+linear gain curve. Both boards pass the eight-voice and pan-cancel
+checks. The paired E1/E2 assignment ordering fails the test that
+requires the two complete mid-ramp ranges to be disjoint.
+In the original programs those ranges also overlap. At equal
+elapsed time the E1-first fade still has higher left gain in both
+originals and in the trial. A comparison at matched clock offsets
+can protect that ordering without using the earlier mixer curve
+as the reference for how quickly each gain changes.
+The trial and reports are in `build-sgb-portable/pan-fraction-clock-v3/`.
+The original opaque E1/E2 reports retain the exact cartridge hashes
+in `build-sgb-portable/pan-order-baseline.json`.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace

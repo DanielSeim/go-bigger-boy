@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Verify portable SGB cold boot and controller input in ares v147 on X11."""
+"""Verify portable SGB cold boot and controller input in ares on X11."""
 
 import argparse
 import hashlib
@@ -103,13 +103,16 @@ def verify_replay(args, app, display, output, boot_model, origin):
             raise ValueError('the gameplay palette has not changed')
 
     press('F5')
-    press('i')
     results = {}
     try:
         # A persistent color change distinguishes a successful load from
         # simply replaying input on the current state.
-        check(app, display, output, boot_model, 'changed-palette', origin=origin,
-              verify=verify_changed_palette)
+        subprocess.run(['xdotool', 'keydown', 'i'], check=True, timeout=5)
+        try:
+            check(app, display, output, boot_model, 'changed-palette', origin=origin,
+                  verify=verify_changed_palette)
+        finally:
+            subprocess.run(['xdotool', 'keyup', 'i'], check=True, timeout=5)
         results['changed-palette'] = 'pass'
         press('F8')
         check(app, display, output, boot_model, 'replay-cold', origin=origin)
@@ -234,18 +237,22 @@ def exercise_ares(args, output, workspace):
         raise ValueError(f'unknown portable firmware region byte ${region_code:02X}')
     region = regions[region_code]
     preference = REGION_PREFERENCES[region]
-    command = [str(args.ares.resolve()), '--system', 'Super Famicom', '--no-file-prompt',
-               '--setting', f'Boot/Prefer={preference}',
-               '--setting', 'Video/Multiplier=2', '--setting', 'Video/AspectCorrectionMode=None',
-               '--setting', 'Video/ColorEmulation=false', '--setting',
-               f'Paths/Saves={saves}/', str(firmware), str(cart)]
+    window_options = (['Video/WindowWidth=768', 'Video/WindowHeight=672',
+                       'Video/Output=IntegerFixed', 'Video/FixedScale=2'] if args.ares_version == 148
+                      else ['Video/Multiplier=2'])
+    settings = [f'Boot/Prefer={preference}', 'Video/AspectCorrectionMode=None',
+                'Video/ColorEmulation=false', f'Paths/Saves={saves}/', *window_options]
+    command = [str(args.ares.resolve()), '--system', 'Super Famicom', '--no-file-prompt']
+    for setting in settings:
+        command.extend(('--setting', setting))
+    command.extend((str(firmware), str(cart)))
     boot_model = int(args.model[-1])
     display = env['DISPLAY']
     shutdown = 'exited'
     replay = {}
     if args.battery:
         results = run_battery(args, command, env, workspace, output, boot_model)
-        report = {'core': 'ares', 'model': args.model, 'firmware_region': region,
+        report = {'core': 'ares', 'ares_version': args.ares_version, 'model': args.model, 'firmware_region': region,
                   'region_preference': preference, 'battery_checks': results,
                   'save_files': {str(path.relative_to(saves)): path.stat().st_size
                                  for path in saves.rglob('*') if path.is_file()},
@@ -283,7 +290,7 @@ def exercise_ares(args, output, workspace):
         finally:
             shutdown = shutdown_ares(app, graceful=succeeded)
     report = {
-        'core': 'ares', 'model': args.model, 'expected_boot_marker': boot_model,
+        'core': 'ares', 'ares_version': args.ares_version, 'model': args.model, 'expected_boot_marker': boot_model,
         'firmware_region': region, 'region_preference': preference,
         'witness': witness,
         'boot_overlay_source': '256-byte SFC trailer', 'cold_boot': 'pass',
@@ -310,6 +317,8 @@ def main():
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
     parser.add_argument('--boot-timeout', type=int, default=10,
                         help='seconds to wait for the full initial viewport on this host')
+    parser.add_argument('--ares-version', type=int, choices=(147, 148), default=147,
+                        help='ares desktop settings schema')
     parser.add_argument('--replay', action='store_true', help='save and restore the viewport with ares hotkeys')
     parser.add_argument('--battery', action='store_true', help='test cartridge battery RAM across four fresh launches')
     add_witness_options(parser)
