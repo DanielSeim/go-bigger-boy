@@ -783,6 +783,12 @@ outside the firmware. The patch and reports are in
 | Mesen 2.1.1 | NTSC | 279 | 110 → 129 | 144 → 138 |
 | Mesen 2.1.1 | PAL | 279 | 152 → 162 | 130 → 139 |
 
+The `paired-gain-continuation-v5` archive images yield 142/149 NTSC
+updates and 166/162 PAL updates in all-open bsnes after 250 settling
+fields, in SGB1/SGB2 order. All 180 samples per profile have coherent
+18-row counters and the expected non-counter tiles. The captured
+counter series and binary hashes are in that build's `scanout/`.
+
 The `viewport-late-publish-v1` trial drains available ICD rows until
 SNES scanline 226 before starting the prepared full upload. The
 matched NTSC bsnes control and trial each produce 180 coherent
@@ -6432,6 +6438,28 @@ bounded DSP reports, candidate patch and manifests are in
 `build-sgb-portable/score-gain-square-v1/`. The next comparison needs
 to qualify ramp interpolation and its clock against the reference
 observations while preserving ordered, cancelled and overlapping fades.
+
+The later `score-gain-square-v3` trial reruns the same 114 notes with the
+updated score clocks. Both boards reproduce the 1,960 to 105 error
+reduction and four-unit maximum trial error. The original software
+also confirms that a low, nonzero logical gain can quantize to zero.
+For example, the running solo voice fade produces key-on gains
+`22, 21, 11, 0` on SGB1. The preceding linear player produces
+`54, 53, 39, 13`, and the square trial produces `23, 21, 11, 0`.
+The original ED reassignment lowers the third value from 11 to 9.
+The trial produces 11 for both at that key-on, so those notes still
+need separate timing and gain measurements.
+
+In the staggered paired pan fixture, the original second voice first
+reaches its endpoint about 100,245 clocks after key-on. The trial
+reaches it at 101,865, and the preceding portable mixer reaches it at
+118,244. The original keeps writing the endpoint through about 123,700
+clocks. The trial ends its writes at about 118,250. The distinction
+between a gain becoming audible and the logical ramp ending matters
+for an assertion about the clock. The waveform and intermediate
+changes still differ. The measurements are in `steady/`,
+`solo-blackbox/`, `ramps-current/` and `ramps-trial/` in the trial
+directory.
 
 #### Pan duration at three tempos
 
