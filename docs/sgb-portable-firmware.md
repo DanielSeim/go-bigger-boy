@@ -72,23 +72,30 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/pan-score-clock-v2/archives/`. Each region archive contains
+`build-sgb-portable/solo-mixer-score-clock-v1/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `66972d4a6628d524bb15a101f0b136195ce397997d9c43756015ee2390c9c115` |
-| `sgb-firmware-pal.tar.gz` | `3a023a3238ae6502664469b9e03108f2e15b86ff0b4eef07b95d45c91d6754c4` |
+| `sgb-firmware-ntsc.tar.gz` | `f1098801ed0d84df5c211d16f1bf73b6fef9f5cdb90f47a9797171e93021b3e1` |
+| `sgb-firmware-pal.tar.gz` | `d02eab0e7d86860e7a6385ef1938a27461c1ce4e21101e089f6e7f3f02da1826` |
 
-The latest builds use the score clock for pan fades after their first
+The latest builds use the score clock for solo song-volume and
+voice-volume fades. Both models and regions pass cold boot, input
+and live-effect replay with the open IPL in Mesen. All eight targeted
+all-open bsnes runs for solo song and voice fades pass on the same
+four profiles. Reports are in `mesen/` and `bsnes/` alongside
+the regional suites.
+
+The preceding builds use the score clock for pan fades after their first
 step. They pass cold boot, input and live-effect replay with the open
 IPL in Mesen on both models and regions, reproducing 15 timed DSP
 writes per profile. All eight targeted all-open bsnes runs pass across
 the same four profiles, covering solo and staggered mixer slides.
-Reports are in the `mesen/` and `bsnes/` directories alongside the
-regional suites.
+Reports are in `build-sgb-portable/pan-score-clock-v2/`. The first
+90-case NTSC qualification shard passes in full on those images.
 
 The preceding `pan-onset-first-step-v2` builds pass the four Mesen
 live-effect replays and eight all-open bsnes staggered fade and reverse
@@ -6669,6 +6676,52 @@ python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images 
 python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
   sgb1-short-fade-assignment.json --model sgb1 --tracks solo --original \
   --tempo 96 --duration 1 --duration 2 --assign-after 10
+```
+
+#### Solo song and voice fades on the score clock
+
+The same authored tempo probe can substitute `E6` for song volume or
+`EE` for voice volume. The original traces show the first gain step
+at note setup. For an SGB1 solo song fade from 224 to 16, the original
+prefix is `0 / 70` and the 24-tick fade begins at `0 / 64`. A one-tick
+fade begins at `0 / 0` and has no later gain write. With two ticks
+the original begins at `0 / 19` and reaches `0 / 0` during the note.
+The tested voice-volume fades yield the same onset ordering.
+
+The solo mixer now consumes one pending step for each of pan, song
+volume and voice volume at their owning event. It then steps all three
+records on the note clock carry. Each record retains its own countdown,
+direction and fractional remainder. A zero-duration command still
+stops its fade without advancing a step. The song and voice writes on
+sounding notes use the same DSP ownership check as pan.
+
+The 24-tick replica of the SGB1 solo song fade now ends at
+247,918 / 122,967 / 59,519 SPC clocks after key-on at tempos
+48 / 96 / 192. The originals end at 248,572 / 124,101 / 61,735 on
+SGB1 and 250,616 / 124,056 / 61,788 on SGB2. The preceding
+portable player finishes around 96,000 clocks at all three tempos.
+The portable one-tick fade now reaches its endpoint before key-on.
+Its endpoint is `0 / 6`. The two-tick portable onset is `0 / 51`.
+The original's different gain law remains visible even when the
+scheduler follows the same event ordering. The multitrack song and
+voice gain paths still need separate onset qualification.
+
+Both original board programs continue DSP writes for the lower-volume
+24-tick native fixture until about 124,000 clocks after key-on.
+Their first zero gains occur at about 86,800 clocks for song volume
+and 90,850 for voice volume. The revised duration check retains the
+minimum step count, monotonicity and endpoint range while taking those
+observations into account. Original and preceding portable traces are
+in `build-sgb-portable/mixer-gain-clock-v1/`. The regional builds and
+checks are in `build-sgb-portable/solo-mixer-score-clock-v1/`.
+The exact NTSC images pass 10 mixer-slide, 12 solo-gain, 28 pan
+assignment and 8 polyphony checks in GBB.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/solo-mixer-score-clock-v1/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-solo-song-clock.json --model sgb2 --tracks solo --fade song --verify-score-clock
 ```
 
 ### Startup and unclassified score commands

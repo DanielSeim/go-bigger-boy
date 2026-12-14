@@ -798,10 +798,10 @@ def verify_mix_slide(events, trace, *, case):
             raise ValueError('zero-duration pan fade moved the voice')
         return {'initial_volume': initial, 'changed_writes': 0}
     pairs = [initial, *(pair for _, pair in changes)]
-    # Pan lasts 23 more score ticks after the event's first step. The
-    # original continues writing at its final register values, so the
-    # first audible arrival may precede the last DSP write by several ticks.
-    earliest, latest = (92000, 126000) if case == 'pan' else (75000, 110000)
+    # All three fades run for 23 more score ticks after their first step.
+    # The original reaches its last distinct gain earlier when the low
+    # register magnitude rounds several successive steps to the same value.
+    earliest, latest = (92000, 126000) if case == 'pan' else (84000, 126000)
     if len(changes) < 8 or not earliest <= changes[-1][0] <= latest:
         raise ValueError(f'wrong volume ramp duration or number of steps: {changes}')
     if any(left1 < left0 or right1 > right0

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compare DSP pan writes with the note clock on authored solo and paired scores."""
+"""Compare DSP mixer writes with the note clock on authored solo and paired scores."""
 
 import argparse
 import csv
@@ -15,12 +15,16 @@ from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import bank, payload
 
 
-def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20):
+FADE_COMMANDS = {'pan': 0xE2, 'song': 0xE6, 'voice': 0xEE}
+
+
+def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
+          fade='pan'):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
     for i in range(2 if paired else 1):
-        controls = (0xE2, duration, target) if i == 0 else ()
+        controls = (FADE_COMMANDS[fade], duration, target) if i == 0 else ()
         if i == 0 and assign_after is not None:
             controls += (0xE1, assign_after)
         if event == 'note':
@@ -41,7 +45,7 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
                            ((35, bytes((0x41, 0, 0, 0, 1)), None),))
 
 
-def observe(trace, paired, origin):
+def observe(trace, paired, origin, *, fade='pan'):
     writes, keyons = [], []
     levels = {}
     with trace.open() as stream:
@@ -69,7 +73,7 @@ def observe(trace, paired, origin):
             or (origin == 0 and prefix_left) or (origin == 20 and prefix_right)):
         raise ValueError(f'pan witness has invalid prefix gains: {notes[0]}')
     left, right = notes[1][3:]
-    if not (0 <= left < 128 and 0 <= right < 128 and (left or right)):
+    if not (0 <= left < 128 and 0 <= right < 128) or (fade == 'pan' and not (left or right)):
         raise ValueError(f'pan witness has invalid gains at the second note: {notes[1]}')
 
     ramp = [(cycle - onset, a, b) for cycle, a, b in writes if onset < cycle < final - 3000]
@@ -93,9 +97,9 @@ def observe(trace, paired, origin):
 
 
 def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
-        origin=0, target=20):
+        origin=0, target=20, fade='pan'):
     image = build(tempo, paired, duration, assign_after=assign_after, event=event,
-                  origin=origin, target=target)
+                  origin=origin, target=target, fade=fade)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -113,8 +117,8 @@ def run(trace, images, model, tempo, paired, duration, *, original, assign_after
         result = subprocess.run(command, capture_output=True, timeout=360)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr + result.stdout:
             raise ValueError(f'{model}, tempo {tempo}: trace did not reach its instruction bound')
-        report = observe(events, paired, origin)
-    return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration,
+        report = observe(events, paired, origin, fade=fade)
+    return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration, 'fade': fade,
             'tracks': 'paired' if paired else 'solo', 'assigned_after_fade': assign_after, 'event': event,
             'origin': origin, 'target': target,
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
@@ -162,13 +166,13 @@ def verify_two_tick_center(report):
         raise ValueError('two-tick pan did not reach the endpoint after its first step')
 
 
-def verify_pan_clock(reports):
+def verify_score_clock(reports):
     """Keep 24-tick fade writes close to the observed 23 remaining score ticks."""
     for report in reports:
         tempo = report['tempo']
         remaining_clocks = 23 * 256 * 2048 / tempo
         last_write = report['last_write_spc_clocks']
-        if (report['endpoint_spc_clocks'] is None or last_write is None
+        if (last_write is None or (report['fade'] == 'pan' and report['endpoint_spc_clocks'] is None)
                 or not 0.92 * remaining_clocks <= last_write <= 1.05 * remaining_clocks):
             raise ValueError(f'24-tick fade at tempo {tempo} ended at {last_write}, '
                              f'expected near {remaining_clocks:.0f} SPC clocks')
@@ -184,12 +188,14 @@ def main():
     parser.add_argument('--duration', choices=range(1, 49), metavar='1..48', type=int,
                         action='append', help='fade durations in score ticks, default 24')
     parser.add_argument('--tracks', choices=('solo', 'paired'), required=True)
+    parser.add_argument('--fade', choices=FADE_COMMANDS, default='pan',
+                        help='fade panning, song gain or one voice gain')
     parser.add_argument('--assign-after', type=int, choices=range(21), metavar='0..20',
                         help='assign a new pan position after E2 and before the next note')
     parser.add_argument('--origin', type=int, choices=range(21), metavar='0..20', default=0,
                         help='pan position of the first note')
-    parser.add_argument('--target', type=int, choices=range(21), metavar='0..20', default=20,
-                        help='destination of E2')
+    parser.add_argument('--target', type=int, metavar='VALUE',
+                        help='destination of the fade, pan 0..20 or gain 0..255')
     parser.add_argument('--event', choices=('note', 'tie', 'rest'), default='note',
                         help='timed event that owns the fade')
     assertions = parser.add_mutually_exclusive_group()
@@ -198,23 +204,30 @@ def main():
     assertions.add_argument('--verify-two-tick-center', action='store_true',
                             help='require equal gains at the event and the endpoint soon afterward')
     assertions.add_argument('--verify-score-clock', action='store_true',
-                            help='require a 24-tick crossfade to follow the selected tempos')
+                            help='require a 24-tick fade to follow the selected tempos')
     parser.add_argument('--original', action='store_true', help='use local original firmware images')
     args = parser.parse_args()
+    if args.target is None:
+        args.target = 20 if args.fade == 'pan' else 16
+    max_target = 20 if args.fade == 'pan' else 255
+    if not 0 <= args.target <= max_target:
+        parser.error(f'--target must be between 0 and {max_target} for a {args.fade} fade')
+    if (args.verify_one_tick or args.verify_two_tick_center) and args.fade != 'pan':
+        parser.error('the pan timing assertions require --fade pan')
     if args.verify_one_tick and (args.duration, args.origin, args.target) != ([1], 0, 20):
         parser.error('--verify-one-tick requires --duration 1 with the default endpoints')
     if args.verify_two_tick_center and (args.duration != [2] or {args.origin, args.target} != {0, 20}
                                        or args.assign_after is not None):
         parser.error('--verify-two-tick-center requires --duration 2 between opposite endpoints')
     if args.verify_score_clock and (args.duration not in (None, [24]) or args.event != 'note'
-                                    or (args.origin, args.target) != (0, 20)
+                                    or args.origin or args.target != (20 if args.fade == 'pan' else 16)
                                     or args.assign_after is not None):
-        parser.error('--verify-score-clock requires the default 24-tick note crossfade')
+        parser.error('--verify-score-clock requires the default 24-tick note fade')
     try:
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
                        args.tracks == 'paired', duration, original=args.original,
                        assign_after=args.assign_after, event=args.event,
-                       origin=args.origin, target=args.target)
+                       origin=args.origin, target=args.target, fade=args.fade)
                    for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},
@@ -227,7 +240,7 @@ def main():
             for report in reports:
                 verify_two_tick_center(report)
         if args.verify_score_clock:
-            verify_pan_clock(reports)
+            verify_score_clock(reports)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB pan-clock observation failed: {error}\n')
 

@@ -11,13 +11,14 @@ vendor_solo_pan_slide:
     jmp vendor_begin_solo_pan
 vendor_solo_song_volume_slide:
     .byte $cd,$06
-    jmp vendor_begin_mix_slide
+    jmp vendor_queue_solo_mix
 vendor_voice_volume_slide:
     mov a, $96
     beq local_solo_voice_fade
     jmp vendor_queue_voice_fade
 local_solo_voice_fade:
     .byte $cd,$0C
+    jmp vendor_queue_solo_mix
 vendor_begin_mix_slide:
     .byte $d8,$BE             ; MOV $BE,X
     call vendor_read
@@ -65,33 +66,26 @@ vendor_cancel_mix_slide:
     ret
 
 vendor_reset_mix_slides:
-    mov $BB, #$00
     mov $5C, #$00
     mov $BA, #$00
     mov a, #$00
     .byte $c5,$21,$26,$c5,$27,$26,$c5,$2d,$26
-    .byte $c5,$80,$5d         ; No unconsumed solo pan command.
+    .byte $c5,$80,$5d,$c5,$86,$5d,$c5,$8c,$5d
     ret
 
 vendor_mix_slide_pulse:
-    ; Pan uses the same phase carry as the note clock. Song and voice
-    ; level still use their earlier two-pulse clock.
+    ; Reuse the note clock's carry before the scheduler consumes it.
+    mov a, $41
+    clrc
+    adc a, $32
+    bcc vendor_mix_tick_done
     mov a, $2621
     .byte $05,$27,$26         ; OR A,!$2627
     .byte $05,$2D,$26
     beq vendor_mix_tick_done
     mov $BE, #$00             ; Any level changed.
-    call vendor_tick_solo_pan
-    mov a, $2627
-    .byte $05,$2D,$26
-    beq vendor_publish_mix_changes
-    inc $BB
-    mov a, $BB
-    cmp a, #$02
-    bcc vendor_publish_mix_changes
-    mov $BB, #$00
-    .byte $cd,$06
-    mov $BC, #$06
+    .byte $cd,$00
+    mov $BC, #$00
 vendor_mix_tick_record:
     call vendor_mix_step_record
     bra vendor_mix_tick_next
@@ -155,7 +149,6 @@ vendor_mix_tick_next:
     .byte $5d,$d8,$bc
     cmp x, #$12
     bne vendor_mix_tick_record
-vendor_publish_mix_changes:
     mov a, $BE
     beq vendor_mix_tick_done
     jmp vendor_publish_mix_step

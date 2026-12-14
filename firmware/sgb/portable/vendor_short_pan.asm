@@ -3,10 +3,14 @@
 
 vendor_begin_solo_pan:
     .byte $cd,$00             ; X selects the solo pan record.
+vendor_queue_solo_mix:
     mov a, $49
-    .byte $c5,$80,$5d         ; Timed solo command, past the 128-entry tie history.
+    .byte $d5,$80,$5d         ; Timed command, past the 128-entry tie history.
+    cmp x, #$00
+    bne local_solo_mix_initialize
     cmp a, #$01
     beq local_solo_pan_single_tick
+local_solo_mix_initialize:
     jmp vendor_begin_mix_slide
 local_solo_pan_single_tick:
     call vendor_read
@@ -20,14 +24,23 @@ local_solo_pan_valid_target:
     jmp vendor_track
 
 vendor_setup_solo_modulation:
-    mov a, $5D80
-    beq local_solo_onset_done
+    mov $BE, #$00
+    mov $BC, #$00
+    .byte $cd,$00
+local_solo_mix_onset:
+    mov a, $5D80+x
+    beq local_solo_next_mixer
     mov a, #$00
-    .byte $c5,$80,$5d
-    mov $BE, a
-    mov $BC, a
-    mov x, $BC
+    .byte $d5,$80,$5d
     call vendor_mix_step_record
+local_solo_next_mixer:
+    mov a, x
+    clrc
+    adc a, #$06
+    mov x, a
+    mov $BC, a
+    cmp x, #$12
+    bne local_solo_mix_onset
     mov a, $BE
     beq local_solo_onset_done
     mov a, $42
@@ -43,19 +56,6 @@ local_solo_continuation_pan:
     call vendor_publish_volume
 local_solo_onset_done:
     jmp vendor_begin_tremolo_note
-
-vendor_tick_solo_pan:
-    mov a, $2621
-    beq local_solo_pan_pulse_done
-    mov a, $41
-    clrc
-    adc a, $32
-    bcc local_solo_pan_pulse_done
-    mov $BC, #$00
-    mov x, $BC
-    jmp vendor_mix_step_record
-local_solo_pan_pulse_done:
-    ret
 
 vendor_mark_mix_change:
     mov x, $BC
