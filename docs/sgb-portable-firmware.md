@@ -4017,6 +4017,8 @@ and 91,835 clocks. The before/after reports
 retain the same five cartridge hashes and record all three note groups.
 The focused checks improve from 2/10 to 10/10. All 36 adjacent
 pattern-order, handoff, final-gate and polyphony checks also pass.
+All 32 all-open bsnes PCM checks pass across SGB1 and SGB2 in NTSC and
+PAL, including the five new cartridges and three boundary controls.
 Exact gate timing and
 gain still differ. The measurements are from emulator DSP traces on
 owned fixtures, including caller-supplied original programs. See the
