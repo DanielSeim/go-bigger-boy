@@ -1938,6 +1938,32 @@ void test_or_direct_direct() {
           "OR dp,dp encodes source first and writes destination");
 }
 
+void test_and_direct_direct() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{};
+    ipl[0] = 0x40; // SETP
+    ipl[1] = 0x80; // SETC
+    ipl[2] = 0x29; ipl[3] = 0x20; ipl[4] = 0x21; // AND $21,$20
+    bus.install_ipl(ipl);
+    bus.spc_write(0x20, 0xFF);
+    bus.spc_write(0x21, 0xFD);
+    bus.spc_write(0x120, 0xCF);
+    bus.spc_write(0x121, 0x30);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported, "AND dp,dp sets up page one and carry");
+    for (unsigned clock = 0; clock < 5; ++clock) {
+        const auto step = cpu.clock();
+        check(step.instruction.supported && !step.completed && bus.spc_read(0x121) == 0x30,
+              "AND dp,dp keeps its destination unchanged before the sixth clock");
+    }
+    const auto step = cpu.clock();
+    check(step.instruction.supported && step.completed && step.instruction.cycles == 6 &&
+              bus.spc_read(0x121) == 0 && bus.spc_read(0x120) == 0xCF &&
+              bus.spc_read(0x21) == 0xFD && (cpu.registers().psw & 0xA3U) == 0x23U,
+          "AND dp,dp selects page one, sets zero, and leaves source and carry intact");
+}
+
 void test_div_ya_x() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2447,6 +2473,7 @@ int main() {
     test_sbc_a_direct_indexed_x();
     test_or_a_direct();
     test_and_direct_immediate();
+    test_and_direct_direct();
     test_branch_if_negative();
     test_inc_direct_indexed_x();
     test_load_a_indirect_indexed_x();
