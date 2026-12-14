@@ -287,6 +287,8 @@ def build(tools, *, firmware_only=False, custom_palette=None):
                 ('solarstriker', b'SOLARSTRIKER', 1),
                 ('x', b'X', 1), ('x-prefix', b'XENON', 1),
                 ('yakuman', b'YAKUMAN', 1), ('yoshi-cookie', b"YOSHI'S COOKIE", 1),
+                ('kaeru', b'KAERUNOTAMENI', 1), ('kaeru-other-license', b'KAERUNOTAMENI', 2),
+                ('kaeru-prefix', b'KAERUNOTAMENIX', 1), ('balloon-kid', b'BALLOON KID', 1),
                 ('zelda', b'ZELDA', 1), ('zelda-other-license', b'ZELDA', 2),
                 ('kid-icarus', b'KID ICARUS', 1), ('kirby', b'KIRBY DREAM LAND', 1),
                 ('kirby-pinball', b"KIRBY'S PINBALL", 1),

@@ -20,7 +20,7 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) checks both builds with matching region preferences. Individual emulator paths differ in which boot images they load. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [25 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
@@ -72,17 +72,22 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/border-theme-word-v1/archives/`. Each region archive contains
+`build-sgb-portable/startup-kaeru-v1/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `1425ad37bf0ad0db775dda9a3049b2d9d17424871a7d5e317d8fc48855ce4d93` |
-| `sgb-firmware-pal.tar.gz` | `191db026a038b5fe3ed56a0d8fade5da9a9a4abca14a58127997fac14560f2d8` |
+| `sgb-firmware-ntsc.tar.gz` | `430947e3bd6fad9795c5e9f94ffd192dd07f076181c131350480cf573208a090` |
+| `sgb-firmware-pal.tar.gz` | `4188e4d0cda440e8ea5509f762d4501c05bd89189470cb61a717ddf135979d76` |
 
-The SGB2 builds pass cold boot, input, reset and live-effect replay with
+The latest builds pass cold boot, input and live-effect replay with
+the open IPL in Mesen on both models and regions. Save and restore
+reproduce all 15 timed DSP writes per profile. Reports are in
+`build-sgb-portable/startup-kaeru-v1/mesen-sound-replay/`.
+
+The preceding SGB2 builds pass cold boot, input, reset and live-effect replay with
 the open IPL in Mesen for both regions. Save and restore reproduce all
 15 timed DSP writes. SGB1 is byte-identical to the preceding build.
 That build passes the same four-profile live-effect replay and all 64
@@ -5362,6 +5367,32 @@ suite=build-sgb-portable/title-policy-v5-ntsc
 python3 scripts/build_sgb_portable.py "$suite"
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-sgb2-pinball" --header kirby-pinball-other-license
+```
+
+The current matcher also recognizes `KAERUNOTAMENI`, recorded in the
+cartridge metadata for The Frog For Whom the Bell Tolls. The privately
+supplied original programs both select a nondefault palette with old
+licensee `01` or `02`. Extending the title by one character restores the
+default palette. The `BALLOON KID` control also keeps the default. The
+portable program uses its own preset 22. Its tests compare every viewport
+pixel through startup, a cartridge palette request and console reset.
+[Game Boy cartridge header metadata](https://github.com/iimarckus/gameboy-headers/blob/master/gameboy-headers.json).
+
+The four positive NTSC cases fail on the preceding programs with the
+same owned cartridge bytes. The new firmware passes both licensee cases
+on all four model and region combinations, along with the negative
+controls and neighboring title checks, for 36/36 all-open bsnes runs.
+The same binaries preserve coherence across 180 all-row frames per
+profile. Distinct updates are 142/153 in NTSC and 161/164 in PAL after
+a 250-field settle, in board order. The original observations record only selection decisions and
+owned cartridge hashes in `build-sgb-portable/startup-palette-leads-v1.json`.
+The portable reports are in `build-sgb-portable/startup-kaeru-v1/checks/`.
+
+```sh
+suite=build-sgb-portable/kaeru-ntsc-reproduction
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-kaeru" --header kaeru-other-license
 ```
 
 ## Custom palette editing

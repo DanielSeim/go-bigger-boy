@@ -240,6 +240,7 @@ monochrome_titles:
     monochrome_title "GBWARS", 28, 1
     monochrome_title "GOLF", 16, 1
     monochrome_title "HOSHINOKA-BI", 10, 1
+    monochrome_title "KAERUNOTAMENI", 22, 0
     monochrome_title "KID ICARUS", 24, 1
     monochrome_title "KIRBY DREAM LAND", 10, 1
     monochrome_title "KIRBY'S PINBALL", 10, 0

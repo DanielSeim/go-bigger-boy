@@ -41,7 +41,8 @@ RETAIL_COMMAND_STEPS = tuple(zip(tuple(BUTTONS)[:6], (
     'control-yellow', 'test-enable', 'obj-enable', 'test-disable', 'obj-disable', 'control-cyan')))
 MONOCHROME_WITNESSES = tuple(f'header-{case}' for case in (
     'dmg', 'old-license', 'marioland', 'marioland2', 'same-prefix', 'same-title',
-    'alleyway', 'baseball', 'cookie-japan', 'dr-mario', 'f1race', 'gbwars', 'golf', 'hoshinoka-bi', 'kid-icarus', 'kirby',
+    'alleyway', 'balloon-kid', 'baseball', 'cookie-japan', 'dr-mario', 'f1race', 'gbwars', 'golf', 'hoshinoka-bi',
+    'kaeru', 'kaeru-other-license', 'kaeru-prefix', 'kid-icarus', 'kirby',
     'kirby-pinball', 'kirby-pinball-other-license',
     'mario-yoshi', 'metroid2', 'qix', 'qix-other-license', 'solarstriker', 'tennis', 'tetris', 'tetris-2',
     'wario', 'world-cup', 'x', 'x-prefix', 'yakuman', 'yoshi-cookie', 'yoshi-japan', 'zelda', 'zelda-other-license'))
@@ -429,6 +430,8 @@ def verify_monochrome_picture(rgb, boot_model, button, witness):
         'header-gbwars': (0x7FBC, 0x7A52, 0x6570, 0x3865),
         'header-golf': (0x7BFE, 0x6FF0, 0x2A4B, 0x090B),
         'header-hoshinoka-bi': (0x77FF, 0x5EFF, 0x7CB3, 0x3C0C),
+        'header-kaeru': (0x7FFB, 0x6FB0, 0x56C9, 0x29C6),
+        'header-kaeru-other-license': (0x7FFB, 0x6FB0, 0x56C9, 0x29C6),
         'header-kid-icarus': (0x73FF, 0x575D, 0x1514, 0x0829),
         'header-kirby': (0x77FF, 0x5EFF, 0x7CB3, 0x3C0C),
         'header-kirby-pinball': (0x77FF, 0x5EFF, 0x7CB3, 0x3C0C),
