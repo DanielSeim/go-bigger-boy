@@ -6427,12 +6427,48 @@ The trial and reports are in `build-sgb-portable/pan-fraction-clock-v3/`.
 The original opaque E1/E2 reports retain the exact cartridge hashes
 in `build-sgb-portable/pan-order-baseline.json`.
 
+The order checker now compares the held stereo gains at 40,000, 43,008,
+45,056, 47,104, 49,152 and 50,999 SPC clocks after the third key-on.
+Both original board programs show higher left gain when E1 precedes E2
+at all six offsets, in solo and paired playback. At 45,056 clocks the
+paired left gains are 19 and 18 on SGB1 and 20 and 18 on SGB2. The read
+at each offset uses the most recent preceding DSP write. The original
+window observations remain in the report, along with checks for the
+other voice, assignments, cancellation and completion.
+
+The duration sweep also finds that the fade can advance ahead of its
+note's key-on. At tempo 96, both original programs produce these gains
+at the second key-on with the same authored scores. Last writes below
+are for SGB1 in SPC clocks relative to that key-on. The original one-tick
+case completes by the key-on and has no subsequent pan writes.
+
+| Duration | Original gain at key-on, both track modes | Original last write, solo / paired | Portable last write, solo / paired |
+| ---: | --- | --- | --- |
+| 1 | 70 / 0 | -390 / -819 | 2,529 / 2,964 |
+| 2 | 44 / 44 | 5,301 / 1,361 | 6,631 / 5,104 |
+| 3 | 20 / 61 | 8,935 / 7,394 | 10,733 / 9,187 |
+| 8 | 2 / 68 | 37,605 / 34,483 | 31,230 / 29,630 |
+| 16 | 0 / 69 | 80,613 / 79,079 | 63,998 / 62,402 |
+| 32 | 0 / 69 | 168,679 / 165,557 | 129,516 / 127,930 |
+
+The portable gain at all twelve second key-ons remains `0 / 96`.
+The original two-tick fade has reached the center by that point, and
+the original 32-tick fade continues about 38,000 clocks longer than
+the portable one. The score pulse, the first update at note setup and
+the gain curve therefore require separate observations.
+The early and later DSP writes and exact cartridge hashes are recorded
+in `build-sgb-portable/pan-clock-duration-v{2,3}/` and
+`build-sgb-portable/pan-clock-duration-portable-v1/`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
   sgb1-paired-original.json --model sgb1 --tracks paired --original
 python3 scripts/probe_sgb_pan_clock.py "$trace" build-sgb-portable/border-theme-word-v1/ntsc \
   sgb1-paired-portable.json --model sgb1 --tracks paired
+python3 scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
+  sgb1-short-fades-original.json --model sgb1 --tracks paired --original \
+  --tempo 96 --duration 1 --duration 2 --duration 3
 ```
 
 ### Startup and unclassified score commands

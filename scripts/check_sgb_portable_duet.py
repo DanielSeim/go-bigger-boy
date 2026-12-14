@@ -853,6 +853,12 @@ def verify_paired_pan_slide(events, trace):
     return {'voice_pan_changes': changes}
 
 
+# Sample the held gains at identical elapsed clocks on both scores. The
+# original E1-first and E2-first ranges overlap when sampled at different
+# clocks, even though their relative order holds at each of these offsets.
+PAN_ORDER_OFFSETS = (40000, 43008, 45056, 47104, 49152, 50999)
+
+
 def verify_pan_changes(events, trace, case):
     paired = '-paired-' in case
     expected = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
@@ -861,6 +867,7 @@ def verify_pan_changes(events, trace, case):
         raise ValueError(f'wrong notes while changing a pan fade: {events}')
     volumes = {}
     onsets, changes, after_assignment, reversing = [], [], [], []
+    timed_changes = []
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
@@ -870,6 +877,7 @@ def verify_pan_changes(events, trace, case):
                 volumes[address] = value
             if address == 0x21 and events[2][0] < time < events[3][0]:
                 changes.append((volumes[0x20], value))
+                timed_changes.append((time - events[2][0], changes[-1]))
                 if 40000 <= time - events[2][0] < 51000:
                     after_assignment.append((volumes[0x20], value))
             if address == 0x21 and events[3][0] < time < events[3][0] + 24000:
@@ -878,6 +886,8 @@ def verify_pan_changes(events, trace, case):
                 onsets.append((volumes[0x20], volumes[0x21],
                                volumes.get(0x30, 0), volumes.get(0x31, 0)))
     first, second, third, fourth = (entry[:2] for entry in onsets)
+    held_gains = [next((gains for offset, gains in reversed(timed_changes) if offset <= limit), third)
+                  for limit in PAN_ORDER_OFFSETS]
     if '-assign-' in case:
         control = case.split('-', 3)[-1]
         if first[0] or first != second or not first[1]:
@@ -895,7 +905,8 @@ def verify_pan_changes(events, trace, case):
                     or not any(left > right and left <= first[1] * 4 // 5
                                for left, right in after_assignment)):
                 raise ValueError(f'E1 after E2 lost the pre-assignment slope: {onsets}, {after_assignment}')
-            return {'volumes_at_keyon': onsets, 'mid_ramp_volumes': after_assignment}
+            return {'volumes_at_keyon': onsets, 'mid_ramp_volumes': after_assignment,
+                    'matched_clock_volumes': held_gains}
         if control == 'fade-same':
             # The original keeps running past the stereo pan-table edge.
             # The portable mixer retains the trajectory but saturates the
@@ -914,7 +925,7 @@ def verify_pan_changes(events, trace, case):
         elif not 0 < third[0] < third[1] < first[1] or fourth != third or any(level != third for level in changes):
             raise ValueError(f'E1 with zero-length E2 did not hold the assigned position: {onsets}')
         return {'volumes_at_keyon': onsets, 'post_boundary_volume_writes': len(changes),
-                'mid_ramp_volumes': after_assignment}
+                'mid_ramp_volumes': after_assignment, 'matched_clock_volumes': held_gains}
     if first[0] or first != second or not all(0 < level < first[1] for level in third):
         raise ValueError(f'pan fade never reached an intermediate balance: {onsets}')
     if paired and (not all(onsets[0][2:]) or any(entry[2:] != onsets[0][2:] for entry in onsets)):
@@ -2056,11 +2067,15 @@ def main():
         for model in ('sgb1', 'sgb2'):
             for channels in ('solo', 'paired'):
                 start = f'{model}-pan-assign-{channels}-'
-                set_first = report.get(start + 'set-fade', {}).get('mid_ramp_volumes')
-                fade_first = report.get(start + 'fade-set', {}).get('mid_ramp_volumes')
-                if set_first and fade_first and min(left for left, _ in set_first) <= max(
-                        left for left, _ in fade_first):
-                    failures.append(f'{start}fade-set: mid-ramp levels overlap the faster E1-first fade')
+                set_first = report.get(start + 'set-fade', {}).get('matched_clock_volumes')
+                fade_first = report.get(start + 'fade-set', {}).get('matched_clock_volumes')
+                if set_first and fade_first:
+                    for offset, set_gain, fade_gain in zip(
+                            PAN_ORDER_OFFSETS, set_first, fade_first, strict=True):
+                        if set_gain[0] <= fade_gain[0]:
+                            failures.append(f'{start}fade-set: wrong relative left gain at {offset} clocks '
+                                            f'after key-on: {set_gain[0]} <= {fade_gain[0]}')
+                            break
     result = {'runs': report, 'failures': failures}
     if args.voice_fades:
         for model in ('sgb1', 'sgb2'):

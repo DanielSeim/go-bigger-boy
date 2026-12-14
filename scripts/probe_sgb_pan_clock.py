@@ -15,12 +15,12 @@ from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import bank, payload
 
 
-def build(tempo, paired):
+def build(tempo, paired, duration):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
     for i in range(2 if paired else 1):
-        controls = (0xE2, 24, 20) if i == 0 else ()
+        controls = (0xE2, duration, 20) if i == 0 else ()
         events = bytes((0xE0, 2, 0xE1, 0 if i == 0 else 10, 0xE5, 224,
                         0xED, 224, 0xE7, tempo, 16, 127, 0x98 + i,
                         *controls, 64, 127, 0x99 + i, 16, 127, 0x9A + i, 0))
@@ -53,9 +53,11 @@ def observe(trace, paired):
                                for event, pitch in zip(notes, expected_pitches))):
         raise ValueError(f'wrong final three key-ons for pan clock witness: {notes}')
     first, onset, final = (event[0] for event in notes)
+    if notes[0][3] != 0 or notes[0][4] <= 0:
+        raise ValueError(f'pan witness prefix started at the wrong endpoint: {notes[0]}')
     left, right = notes[1][3:]
-    if left != 0 or right <= 0:
-        raise ValueError(f'pan witness started at the wrong endpoint: {notes[1]}')
+    if not (0 <= left < 128 and 0 <= right < 128 and (left or right)):
+        raise ValueError(f'pan witness has invalid gains at the second note: {notes[1]}')
 
     ramp = [(cycle - onset, a, b) for cycle, a, b in writes if onset < cycle < final - 3000]
     changed = []
@@ -64,14 +66,18 @@ def observe(trace, paired):
         if (a, b) != previous:
             changed.append((cycle, a, b))
             previous = a, b
-    endpoint = next((cycle for cycle, a, b in changed if (a, b) == (right, left)), None)
+    # Short fades may advance, or finish, before the next KON write.
+    # Keep gain writes around that boundary separate from the later ramp.
+    approaching = [(cycle - onset, a, b) for cycle, a, b in writes if onset - 2048 <= cycle <= onset]
+    endpoint = next((cycle for cycle, a, b in approaching + changed if a > 0 and b == 0), None)
     return {'note_intervals_spc_clocks': [onset - first, final - onset],
-            'initial_gain': [left, right], 'last_write_spc_clocks': ramp[-1][0] if ramp else None,
+            'initial_gain': [left, right], 'writes_at_or_before_onset': approaching,
+            'last_write_spc_clocks': ramp[-1][0] if ramp else None,
             'endpoint_spc_clocks': endpoint, 'write_count': len(ramp), 'changed_gain': changed}
 
 
-def run(trace, images, model, tempo, paired, *, original):
-    image = build(tempo, paired)
+def run(trace, images, model, tempo, paired, duration, *, original):
+    image = build(tempo, paired, duration)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -90,7 +96,8 @@ def run(trace, images, model, tempo, paired, *, original):
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr + result.stdout:
             raise ValueError(f'{model}, tempo {tempo}: trace did not reach its instruction bound')
         report = observe(events, paired)
-    return {'model': model, 'tempo': tempo, 'tracks': 'paired' if paired else 'solo',
+    return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration,
+            'tracks': 'paired' if paired else 'solo',
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                               for path in (program, boot, ipl)}, **report}
@@ -103,13 +110,15 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     parser.add_argument('--tempo', choices=(48, 96, 192), type=int, action='append')
+    parser.add_argument('--duration', choices=range(1, 49), metavar='1..48', type=int,
+                        action='append', help='fade durations in score ticks, default 24')
     parser.add_argument('--tracks', choices=('solo', 'paired'), required=True)
     parser.add_argument('--original', action='store_true', help='use local original firmware images')
     args = parser.parse_args()
     try:
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
-                       args.tracks == 'paired', original=args.original)
-                   for tempo in args.tempo or (48, 96, 192)]
+                       args.tracks == 'paired', duration, original=args.original)
+                   for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},
                       output, indent=2)
