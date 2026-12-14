@@ -203,9 +203,9 @@ images. All seven member checksums validate after each archive is extracted.
 The `voice-fade-qualified-archives/` exports add
 [ordered tempo commands](#consecutive-tempo-commands) and
 [independent voice volume fades](#independent-voice-volume-fades).
-The latest local builds add [ordered song gain](#ordered-song-gain) and
-[ordered voice gain](#ordered-voice-gain). They are available in
-`build-sgb-portable/voice-gain-order-v1-archives/`.
+The `voice-gain-order-v1-archives/` exports add
+[ordered song gain](#ordered-song-gain) and
+[ordered voice gain](#ordered-voice-gain).
 
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
@@ -6224,6 +6224,61 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Menu | Direct retail-password entry, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
+
+### Uploaded-score gain and pan trial
+
+Eight authored score sweeps run the same cartridges with both original
+programs, the current portable player and a trial mixer. The original boards
+agree on 114 steady key-on pairs each. Sweeps vary song volume, voice volume,
+velocity and pan separately. Additional notes vary all four together.
+The [public format description](https://sneslab.net/wiki/N-SPC_Engine#Song_Volume_.28VCMD_.24E5.29)
+describes the squared voice level. The trial uses an independently calculated
+fixed-point square, interpolated velocity control points and a bounded pan
+curve. It uses no original program data.
+
+| Steady DSP comparison per board | Current absolute error sum | Trial absolute error sum |
+| --- | ---: | ---: |
+| Song volume | 190 | 0 |
+| Voice volume | 202 | 0 |
+| Velocity | 216 | 8 |
+| Pan | 388 | 4 |
+| Joint song and voice volume | 124 | 2 |
+| Full-volume pan | 448 | 68 |
+| Full-volume velocity | 108 | 14 |
+| Combined holdout | 284 | 9 |
+
+Error is the sum of absolute DSP register differences across the two
+channels and all notes in a sweep. The largest trial error is four DSP
+units at high-volume pan. The trial passes all eight polyphony cases,
+including the unchanged 92,000-clock bound, and the six shared gain and
+four signed pan cases. All twelve paired voice-fade cases pass.
+
+The trial also fails six of ten mixer-slide cases, four of twelve solo
+gain cases and two of 28 pan-assignment cases. The tests remain enabled
+with their existing assertions. The solo voice-fade ramp shows a real
+remaining timing difference. Both original boards' last change to
+zero occurs about 90,850 SPC clocks after the second key-on. The trial
+reaches the same zero at 72,171 clocks. Measuring to the final write
+instead gives about 124,000 clocks on the originals, because they
+continue writing zero through the scheduled end. A linear amplitude
+assertion alone cannot establish when the score's ramp ends.
+
+Feeding the trial's solo mixer from the score clock makes the same
+SGB1 voice fade first reach zero at 96,823 clocks. The unmodified
+original reaches zero at 90,856 clocks. The same trial global fade
+reaches zero at 96,823 clocks against 86,777 on the original. These
+isolated traces show why switching the clock alone is insufficient.
+The portable pan also repaints only when the integer position changes.
+The original emits more intermediate gain updates. The reports in
+`build-sgb-portable/score-gain-square-clock-v2/` retain this clock trial.
+
+The mixer trial remains outside the firmware. The probe sources,
+bounded DSP reports, candidate patch and manifests are in
+`build-sgb-portable/score-gain-square-v1/`. The next comparison needs
+to qualify ramp interpolation and its clock against the reference
+observations while preserving ordered, cancelled and overlapping fades.
+
+### Startup and unclassified score commands
 
 The latest SGB2 startup change initializes the full word read for the
 default border theme index at `$7E:05FE`. The loader already masked off
