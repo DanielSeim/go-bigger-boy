@@ -15,7 +15,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
-    VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    SONG_GAIN_ORDER_CASES, VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -547,15 +547,15 @@ def verify_poly_gain(events, trace, *, case):
     return result
 
 
-def verify_voice_fades(events, trace, case):
+def observe_paired_gain(events, trace, case):
     pitches = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: left, 3: right}) for left, right in pitches]:
-        raise ValueError(f'wrong paired voice-fade notes in {case}: {events}')
+        raise ValueError(f'wrong paired notes in {case}: {events}')
     onsets = [time for time, _, _ in events]
     if any(not low <= after - before <= high for (low, high), before, after in zip(
             ((88000, 95000), (42000, 45000), (127000, 135000)), onsets, onsets[1:])):
-        raise ValueError(f'voice fade changed note timing in {case}: {onsets}')
+        raise ValueError(f'wrong paired note timing in {case}: {onsets}')
     registers = {0x20: 0, 0x21: 0, 0x30: 0, 0x31: 0}
     changes = {0x21: [], 0x30: []}
     snapshots = []
@@ -574,6 +574,33 @@ def verify_voice_fades(events, trace, case):
                     raise ValueError('voice fade routed a voice to the wrong stereo channel')
     if len(snapshots) != len(onsets):
         raise ValueError(f'missing gains at paired key-ons: {snapshots}')
+    return snapshots, changes
+
+
+def verify_song_gain_order(events, trace, case):
+    snapshots, changes = observe_paired_gain(events, trace, case)
+    if any(left != right for left, right in snapshots):
+        raise ValueError(f'song fade changed voices unevenly: {snapshots}')
+    initial, second, third, final = (left for left, _ in snapshots)
+    if not 0 < third < second <= initial:
+        raise ValueError(f'wrong song gain before the third note: {snapshots}')
+    if case == 'song-zero':
+        after = events[2][0] - events[0][0]
+        if final != third or any(time >= after for time, _ in changes[0x21]):
+            raise ValueError(f'zero-length song fade did not hold the current level: {snapshots}')
+    elif case in ('song-set-fade', 'song-fade-set'):
+        # Both commands apply at the third note. An earlier assignment
+        # changes the fade's slope, even though its final target is shared.
+        if not initial * 3 // 5 <= third <= initial * 7 // 10 or final != initial:
+            raise ValueError(f'wrong start or endpoint for ordered song commands: {snapshots}')
+    elif not 0 < final < third:
+        raise ValueError(f'song fade stopped before its endpoint: {snapshots}')
+    return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
+
+
+def verify_voice_fades(events, trace, case):
+    snapshots, changes = observe_paired_gain(events, trace, case)
+    onsets = [time for time, _, _ in events]
     left, right = zip(*snapshots)
     if left[0] <= right[0] or right[0] == 0:
         raise ValueError(f'missing opposed initial levels: {snapshots}')
@@ -1447,6 +1474,7 @@ def main():
     selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
     selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
     selection.add_argument('--voice-fades', action='store_true', help='check independent voice-volume fades')
+    selection.add_argument('--song-gain-order', action='store_true', help='check ordered song-volume changes')
     selection.add_argument('--vibrato', action='store_true', help='check modulation without retriggering')
     selection.add_argument('--vibrato-fade', action='store_true', help='check note vibrato fade and zero duration')
     selection.add_argument('--tremolo', action='store_true', help='check in-note volume modulation and disable')
@@ -1568,6 +1596,8 @@ def main():
                      for case in ('volume-paired', 'volume-paired-fade', 'volume-paired-steady')]
     elif args.voice_fades:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_FADE_CASES]
+    elif args.song_gain_order:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SONG_GAIN_ORDER_CASES]
     elif args.pitch_controls:
         witnesses = [(f'uploaded-music-{case}.gb',
                       lambda events, case=case: verify_pitch_controls(events, case))
@@ -1675,6 +1705,8 @@ def main():
                     report[name].update(verify_poly_gain(events, output, case=rom.stem.removeprefix('uploaded-music-')))
                 elif args.voice_fades:
                     report[name].update(verify_voice_fades(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.song_gain_order:
+                    report[name].update(verify_song_gain_order(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.vibrato_fade:
                     if cartridge.endswith('-paired.gb'):
                         report[name].update(verify_poly_vibrato_fade(events, output))
@@ -1754,6 +1786,21 @@ def main():
                     verify(events)
             except ValueError as error:
                 failures.append(f'{name}: {error}')
+    if args.song_gain_order:
+        for model in ('sgb1', 'sgb2'):
+            set_first = report.get(f'{model}-song-set-fade', {})
+            fade_first = report.get(f'{model}-song-fade-set', {})
+            if not all('voice_gain_changes' in run for run in (set_first, fade_first)):
+                continue  # The per-case checks already reported the failure.
+            levels = []
+            for run in (set_first, fade_first):
+                third, fourth = (run['keyons'][i][0] - run['keyons'][0][0] for i in (2, 3))
+                midway = third + (fourth - third) // 3
+                levels.append(next((gain for time, gain in reversed(run['voice_gain_changes'][0x21])
+                                    if time <= midway), 0))
+            if not levels[0] > levels[1]:
+                failures.append(f'{model}-song-fade-set: wrong relative fade slopes: {levels}')
+
     result = {'runs': report, 'failures': failures}
     if args.voice_fades:
         for model in ('sgb1', 'sgb2'):

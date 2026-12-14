@@ -15,6 +15,20 @@ The source lives in
 GBB audio prototype and frontend firmware selection retain their established
 behavior.
 
+## Compatibility status
+
+| Function | Status | Evidence or open work |
+| --- | --- | --- |
+| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [ares](#implementation-and-external-validation), and [Mesen](#mesen-211-viewport-and-input). Individual emulator paths differ in which boot images they load. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [stored palettes](#stored-palette-transfers), and [game borders](#game-supplied-borders). Automatic retail palette matching remains open. |
+| Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
+| Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and finer freehand drawing remain open. |
+| Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
+| Reset and save states | Verified in selected emulator paths | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). Standalone reset and replay coverage varies by emulator and region. |
+| Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
+
 ## Build and load
 
 Install Python 3, cc65 (`ca65`, `ld65`), and RGBDS (`rgbasm`, `rgblink`). The
@@ -156,10 +170,11 @@ images. All seven member checksums validate after each archive is extracted.
 | `sgb-firmware-ntsc.tar.gz` | `e2d4e32d8dc2b432c2873080e04d52e6f8282d184516f6e150816f5da4233347` |
 | `sgb-firmware-pal.tar.gz` | `588ee4cd00ff8e8b47e7814de86627151800991dc9ea6b30907a9262cf816ec3` |
 
-The latest local firmware exports add
+The `voice-fade-qualified-archives/` exports add
 [ordered tempo commands](#consecutive-tempo-commands) and
 [independent voice volume fades](#independent-voice-volume-fades).
-They are available in `build-sgb-portable/voice-fade-qualified-archives/`.
+The latest local builds add [ordered song gain](#ordered-song-gain) and
+are available in `build-sgb-portable/song-gain-order-v1-archives/`.
 
 The program headers carry the SGB cartridge type, separate board identifiers,
 reset vectors and checksum/complement. The `042J` SGB2 serial and short title
@@ -2705,13 +2720,15 @@ A concurrent `E6` queues a duration and target with the upcoming event.
 The score clock interpolates the shared gain between its start and target.
 Each step republishes the open gates' volume registers using their own
 pan, voice volume and phase. A voice owned by an effect keeps its own
-settings. `E5` replaces an active fade. In the 24-tick fixture both tracks
+settings. In the 24-tick fixture both tracks
 start their second note at the previous level, then increase attenuation
 together on opposite sides. The previous firmware rejects the fade but
 passes the other four cases. Both original programs reach zero at the
 tested target of 48. The portable gain curve settles at 10 and takes
 about 6,000 more SPC cycles in the paired fixture. Gain quantization and
-the ordering of several shared changes before one due event remain open.
+the ordering of several shared changes before one due event were open
+in this build. The [ordered song gain](#ordered-song-gain) witness below
+qualifies the shared volume commands.
 The unchanged GBB contracts pass 8/8 for polyphony, 6/6 each for solo
 tempo, concurrent tempo and vibrato fade, and 10/10 for mixer slides.
 The three gain cases pass on both board profiles in GBB and bsnes v115.
@@ -2722,6 +2739,77 @@ python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-gain-fade-v5 \
   build-sgb-portable/poly-gain-observations --poly-gain
 ```
+
+#### Ordered song gain
+
+The multitrack player applies `E5` and `E6` in order when their voice's
+event comes due. `E5` changes the current gain. A running fade retains
+its slope and deadline, then reaches its original target. A zero-length
+`E6` cancels the fade and holds the level reached at that point. With
+multiple commands before one event, the last fade keeps the last gain
+assignment before and after it. Commands on different voices continue
+to apply in voice order.
+
+Five authored scores start a shared fade before the second paired note.
+The third note then either keeps it running or issues new commands.
+The table gives each active stereo channel's DSP gain at the third and
+fourth key-ons. Both original programs agree, as do the replacement
+programs. Absolute gain values still reflect the portable mixer curve.
+
+| Commands at the third note | Original programs | Previous portable | Corrected portable |
+| --- | --- | --- | --- |
+| Keep running | 13 → 3 | 43 → 22 | 43 → 22 |
+| Set 144 | 8 → 3 | 34 → 34 | 34 → 22 |
+| Cancel with zero duration | 14 → 14 | 43 → 22 | 43 → 43 |
+| Set 144, fade to 224 | 9 → 22 | 43 → 54 | 34 → 54 |
+| Fade to 224, set 144 | 9 → 22 | 34 → 34 | 34 → 54 |
+
+During the last two cases the gain rises sooner when the assignment
+comes first. This distinguishes their order even though their key-on
+snapshots agree. The focused GBB check improves from 2/10 to 10/10
+on identical cartridge bytes. The mixer keeps the previous interpolated
+sample and applies its difference to the current gain. The deadline
+publishes the fade target. Wide reassignment limits and precise DSP
+quantization still need separate evidence.
+
+The final NTSC firmware passes 154 focused GBB score checks, including
+30 repeat/branch cases, 54 boundary-control cases, and the previous tempo,
+voice fade, and eight-voice pattern contracts.
+Across NTSC and PAL the open-boot bsnes build passes 32 focused
+playback checks, including all five new scores on both models and the
+combined voice fade, repeating phrase and full sample upload controls.
+Mesen 2.1.1 also passes startup, full viewport, A input, release and
+the replacement IPL execution proof on both NTSC images.
+
+GBB's bounded host previously stopped on the newly used SPC700 `A5`
+instruction. Commit `3030adc` implements `SBC A,!abs` with an absolute
+operand read on the fourth clock. The direct instruction contract
+reproduces the failure before the opcode implementation and passes
+afterward in the native and ASan/UBSan builds, including leak detection.
+[SPC700 subtraction timing](https://www.sneslab.net/wiki/SBC_%28SPC700%29).
+
+The second SPC upload still fits below `$5900`. The two phrase-pointer
+history bytes now use `$5B40+X` and `$5B80+X` respectively. The validated
+phrase number is 1–64, so these slots and the original countdown slots
+do not overlap.
+
+```sh
+suite=build-sgb-portable/song-gain-order-v1-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" "$suite-gbb" --song-gain-order
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-gain" --uploaded-music song-fade-set
+```
+
+The two firmware-only builds for each region match byte for byte and
+match the seven emulator images in their respective full suite. All
+member checksums validate after extraction.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d9220898991d3a0a98beb3c89916d08f6e810886e2f0864f034448dd08717c97` |
+| `sgb-firmware-pal.tar.gz` | `bd5a12b6b4e982b1dacb3c1a10b43b933aa9bfcfd204a6bdb30ce95797d9b55d` |
 
 #### Independent voice volume fades
 

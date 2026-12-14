@@ -83,7 +83,7 @@ vendor_record_phrase:
     .byte $D5,$80,$5B         ; MOV !$5B80+X,A
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
-    .byte $D5,$80,$58         ; MOV !$5880+X,A
+    .byte $D5,$40,$5B         ; MOV !$5B40+X,A
     mov a, $AE
     .byte $D5,$00,$59         ; MOV !$5900+X,A
     mov a, $46
@@ -161,7 +161,7 @@ vendor_find_loop_target:
     mov a, $5B00+x
     cmp a, $B4
     bne vendor_previous_loop_entry
-    mov a, $5880+x
+    mov a, $5B40+x
     cmp a, $44
     bne vendor_previous_loop_entry
     mov a, $5B80+x

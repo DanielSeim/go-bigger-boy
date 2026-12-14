@@ -1,17 +1,28 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Song-wide E5 applies before the next notes' DSP gains are published.
+; E5 and E6 apply before the next notes' DSP gains are published.
+; With no score tick between commands, keep the last fade and the last
+; assignment on either side of it. $4E90+x stores the three presence bits.
 .org $22B0
 vendor_queue_song_gain:
-    mov x, $9A
+    call vendor_begin_song_gain_queue
     mov a, $49
-    .byte $d5,$8a,$05
-    mov a, #$00
-    .byte $d5,$8b,$05
-local_mark_song_gain:
+    .byte $d5,$8f,$05
+    mov a, $4E90+x
+    or a, #$04
+    .byte $d5,$90,$4e
+    jmp vendor_track
+vendor_begin_song_gain_queue:
+    mov x, $9A
+    mov a, $A2
+    and a, $9E
+    bne local_song_gain_queued
     mov a, $A2
     or a, $9E
     mov $A2, a
-    jmp vendor_track
+    mov a, #$00
+    .byte $d5,$90,$4e
+local_song_gain_queued:
+    ret
 vendor_prepare_gain_and_rewind:
     mov a, $A2
     and a, $A9
@@ -38,34 +49,30 @@ vendor_song_volume_slide:
     mov a, $96
     bne local_queue_song_fade
     jmp vendor_solo_song_volume_slide
-vendor_apply_song_gain:
-    mov a, $058B+x
-    bne local_start_poly_gain
-    mov $A3, #$00
-    mov a, $058A+x
-    mov $35, a
-    ret
 local_queue_song_fade:
     call vendor_read
     mov $4A, a
+    call vendor_begin_song_gain_queue
     mov a, $49
-    beq local_skip_song_fade
-    mov x, $9A
     .byte $d5,$8b,$05
     mov a, $4A
     .byte $d5,$8a,$05
-    jmp local_mark_song_gain
-local_skip_song_fade:
+    mov a, $4E90+x
+    and a, #$04
+    beq local_keep_pre_fade_gain
+    mov a, $058F+x
+    .byte $d5,$8e,$05
+    mov a, #$01
+    bra local_queue_song_fade_flag
+local_keep_pre_fade_gain:
+    mov a, $4E90+x
+local_queue_song_fade_flag:
+    or a, #$02
+    .byte $d5,$90,$4e
     jmp vendor_track
-local_start_poly_gain:
-    mov a, $058B+x
-    mov $A3, a
-    mov $A4, a
-    mov a, $058A+x
-    .byte $c5,$00,$4e         ; Target gain, outside score and instrument data.
-    mov a, $35
-    .byte $c5,$01,$4e         ; Gain at the beginning of the fade.
-    ret
+
+vendor_apply_song_gain:
+    jmp vendor_apply_queued_song_gain
 
 .org $0350
 vendor_tick_song_fade:
@@ -90,7 +97,7 @@ vendor_tick_song_fade:
     .byte $fd,$ae             ; MOV Y,A / POP A
     mov x, $A4
     .byte $9e                 ; DIV YA,X
-    bra local_song_fade_update
+    jmp vendor_advance_song_gain
 local_song_fade_target:
     mov a, $4E00
 local_song_fade_update:
@@ -129,3 +136,58 @@ vendor_publish_sounding_gain:
     mov a, $270C+x
     mov $B7, a
     jmp vendor_publish_volume
+
+vendor_apply_queued_song_gain:
+    mov a, $4E90+x
+    and a, #$01
+    beq local_apply_song_fade
+    mov a, $058E+x
+    mov $35, a
+local_apply_song_fade:
+    mov a, $4E90+x
+    and a, #$02
+    beq local_apply_song_gain_after
+    mov a, $058B+x
+    mov $A3, a                ; Zero length stops a running fade.
+    beq local_apply_song_gain_after
+    call local_start_poly_gain
+local_apply_song_gain_after:
+    mov a, $4E90+x
+    and a, #$04
+    beq local_queued_song_gain_done
+    mov a, $058F+x
+    mov $35, a
+local_queued_song_gain_done:
+    ret
+
+local_start_poly_gain:
+    mov $A4, a
+    mov a, $058A+x
+    .byte $c5,$00,$4e         ; Target gain, outside score and instrument data.
+    mov a, $35
+    .byte $c5,$01,$4e         ; Gain at the beginning of the fade.
+    .byte $c5,$02,$4e         ; Previous interpolated level.
+    ret
+
+vendor_advance_song_gain:
+    ; Apply each change along the original interpolation to the live
+    ; level. Mid-fade E5 changes the live level without changing that
+    ; step or the final target.
+    mov $BE, a
+    .byte $80,$a5,$02,$4e     ; SETC / SBC A,!$4E02
+    bcc local_song_gain_decrease
+    clrc
+    adc a, $35
+    bcc local_song_gain_step_done
+    mov a, #$FF
+    bra local_song_gain_step_done
+local_song_gain_decrease:
+    clrc
+    adc a, $35
+    bcs local_song_gain_step_done
+    mov a, #$00
+local_song_gain_step_done:
+    .byte $2d                 ; PUSH A
+    mov a, $BE
+    .byte $c5,$02,$4e,$ae     ; MOV !$4E02,A / POP A
+    jmp local_song_fade_update

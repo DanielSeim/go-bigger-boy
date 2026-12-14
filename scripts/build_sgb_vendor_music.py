@@ -135,6 +135,7 @@ def build_payload(*, selection_wait=False, portable=False):
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         gain = (effects / 'vendor_poly_gain.asm').read_text()
+        gain, gain_extension = gain.split('vendor_apply_queued_song_gain:\n', 1)
         gain_queues, gain_live = gain.split('.org $0350\n', 1)
         gain_step, gain_sustain = gain_live.split('.org $06A0\n', 1)
         gain_queue, gain_fade = gain_queues.split('.org $2632\n', 1)
@@ -508,7 +509,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5880  # Phrase history starts here.
+        extension_end = 0x5900  # Phrase history starts here.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
@@ -518,7 +519,8 @@ local_pitch_slide_tick_done:
                                           + (effects / 'vendor_amplifier.asm').read_text()
                                           + '\nvendor_locate_sample:\n' + asset_lookup
                                           + '\nvendor_check_counted_target:\n' + counted_target
-                                          + '\n' + voice_gain),
+                                          + '\n' + voice_gain + '\nvendor_apply_queued_song_gain:\n'
+                                          + gain_extension),
                             'spc', 0x0200)
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')

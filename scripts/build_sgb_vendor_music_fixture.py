@@ -75,6 +75,8 @@ TEMPO_ORDER_CASES = ('tempo-order-set-fade', 'tempo-order-fade-set',
                      'tempo-order-set-cancel', 'tempo-order-peer')
 VOICE_FADE_CASES = tuple(f'voice-fade-{case}' for case in (
     'independent', 'song-fade', 'set-during', 'zero-during', 'set-before', 'steady'))
+SONG_GAIN_ORDER_CASES = tuple(f'song-{case}' for case in (
+    'running', 'set', 'zero', 'set-fade', 'fade-set'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -430,6 +432,29 @@ def build(case='complete', fault=None):
                             16, 127, pitch + 1, 0xF3, 16, 127, pitch + 2, 0))
             start = 0x60 + 48 * voice
             owned[start:start + 48] = events.ljust(48, b'\0')
+        return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
+                               ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in SONG_GAIN_ORDER_CASES:
+        owned = bytearray(bank(echo=False))
+        struct.pack_into('<H', owned, 0x26, 0x2B90)
+        change = {
+            'song-running': (),
+            'song-set': (0xE5, 144),
+            'song-zero': (0xE6, 0, 180),
+            'song-set-fade': (0xE5, 144, 0xE6, 16, 224),
+            'song-fade-set': (0xE6, 16, 224, 0xE5, 144),
+        }[case]
+        for voice in range(2):
+            settings = (0xE0, 2, 0xE1, 20 * voice, 0xED, 127)
+            if not voice:
+                settings += (0xE5, 224, 0xE7, 96)
+            first = (0xE6, 24, 96) if not voice else ()
+            later = change if not voice else ()
+            pitch = 0x98 + 8 * voice
+            track = bytes((*settings, 16, 127, pitch, *first, 8, 127, pitch + 1,
+                           *later, 24, 127, pitch + 2, 16, 127, pitch + 3, 0))
+            start = 0x60 + 48 * voice
+            owned[start:start + 48] = track.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in VOICE_FADE_CASES:
