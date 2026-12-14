@@ -38,7 +38,6 @@ sample_menu_mouse:
     lda paint_active
     beq mouse_full_cell
     jsr paint_brush_step
-    asl a
     bra mouse_set_step
 mouse_full_cell:
     lda #8
@@ -200,6 +199,8 @@ mouse_split_cells:
     and paint_mouse_delta
     sta paint_mouse_delta
     lda mouse_step_size
+    cmp #1
+    beq mouse_stroke_units_ready
     cmp #2
     beq mouse_split_detail
     cmp #4
@@ -217,6 +218,7 @@ mouse_split_detail:
 mouse_split_tail:
     lsr a
     tay
+mouse_stroke_units_ready:
     rts
 
 merge_mouse_menu_input:

@@ -3,8 +3,8 @@
 """Verify the checksum inventory and run the complete portable SGB Libretro suite."""
 
 import argparse
+import ast
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import fcntl
 import hashlib
 import json
 from pathlib import Path
@@ -13,6 +13,11 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+
+if sys.platform == 'win32':
+    import msvcrt
+else:
+    import fcntl
 
 from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 from check_sgb_portable_libretro import HEADER_CASES, witness_cartridge
@@ -32,7 +37,7 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--transfe
              ('--menu',), ('--menu-commands',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
              ('--palette-chart',), ('--palette-presets',),
              ('--palette-still',), ('--mouse',),
-             ('--paint',), ('--paint-brush',), ('--paint-detail',), ('--paint-capacity',),
+             ('--paint',), ('--paint-brush',), ('--paint-detail',), ('--paint-pixel',), ('--paint-capacity',),
              ('--paint-recovery',), ('--paint-sharing',),
              ('--mouse-stroke',),
              ('--paint-eraser',), ('--paint-wram',),
@@ -176,6 +181,42 @@ def clear_interrupted_captures(output):
         shutil.rmtree(path)
 
 
+def checker_sources():
+    # Hash the local dependency closure. Editing a separate diagnostic
+    # script should not invalidate completed qualification cases.
+    directory = CHECKER.resolve().parent
+    pending = [Path(__file__).resolve(), CHECKER.resolve()]
+    sources = {}
+    while pending:
+        path = pending.pop()
+        if path.name in sources:
+            continue
+        data = path.read_bytes()
+        sources[path.name] = hashlib.sha256(data).hexdigest()
+        for node in ast.walk(ast.parse(data, filename=str(path))):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                modules = [node.module]
+            else:
+                continue
+            for name in modules:
+                dependency = directory / f'{name.split(".", 1)[0]}.py'
+                if dependency.is_file():
+                    pending.append(dependency)
+    return dict(sorted(sources.items()))
+
+
+def lock_checkpoint(session):
+    if sys.platform != 'win32':
+        fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return
+    try:
+        msvcrt.locking(session.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError as error:
+        raise BlockingIOError('could not lock qualification checkpoint') from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -209,8 +250,7 @@ def main():
     core_hash = (core.name, hashlib.sha256(core.read_bytes()).hexdigest())
     identity = {'core_sha256': core_hash[1], 'core_filename': core_hash[0],
                 'manifest_sha256': hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
-                'scripts': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                            for path in sorted(CHECKER.parent.glob('*.py'))},
+                'scripts': checker_sources(),
                 'shard': {'index': index, 'count': count, 'inventory_cases': len(inventory)},
                 'cases': [case_name(model, case) for model, case in cases],
                 'keep_captures': args.keep_captures}
@@ -219,7 +259,7 @@ def main():
     if args.resume:
         try:
             session = checkpoint.open()
-            fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_checkpoint(session)
             previous = json.load(session)
         except BlockingIOError:
             parser.error('qualification is already running in this output directory')
@@ -237,7 +277,7 @@ def main():
     else:
         output.mkdir(parents=True, exist_ok=False)
         session = checkpoint.open('x+')
-        fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_checkpoint(session)
         json.dump(identity, session, indent=2)
         session.write('\n')
         session.flush()

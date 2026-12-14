@@ -597,6 +597,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='measure the coarse and quadrant brushes pixel by pixel')
         selection.add_argument('--paint-detail', action='store_const', const='paint-detail',
                                dest='witness', help='check independent two-pixel marks and drawing replay')
+        selection.add_argument('--paint-pixel', action='store_const', const='paint-pixel',
+                               dest='witness', help='check one-pixel pen and mouse strokes, erasure and Undo')
         selection.add_argument('--paint-capacity', action='store_const', const='paint-capacity',
                                dest='witness', help='check the colors in 96 mixed drawing tiles')
         selection.add_argument('--paint-recovery', action='store_const', const='paint-recovery',
@@ -1754,6 +1756,146 @@ def exercise_paint_detail(harness, output, boot_model):
     return completed
 
 
+def exercise_paint_pixel(harness, output, boot_model):
+    observed = []
+    bounds = (24, 16, 120, 32)
+
+    def run(name, *buttons, frames=8, mouse=None, verify=lambda _: None):
+        harness.mouse = mouse or (0, 0, 0, 0)
+        harness.exercise(output, boot_model, name, frames, pads=(buttons,), verifier=verify)
+
+    def key(name, *buttons):
+        run(f'{name}-pressed', *buttons)
+        run(name)
+
+    def open_paint(name):
+        key(f'{name}-menu', 'l', 'r')
+        key(f'{name}-canvas', 'y')
+
+    def expect(name, pixels):
+        def verify(screen):
+            left, top, right, bottom = bounds
+            for y in range(top, bottom):
+                for x in range(left, right):
+                    offset = (y * WIDTH + x) * 3
+                    wanted = pixels.get((x, y), baseline[offset:offset+3])
+                    if screen[offset:offset+3] != wanted:
+                        raise ValueError(f'{name}: incorrect drawing pixel at ({x},{y})')
+        run(name, verify=verify)
+        observed.append(name)
+
+    run('cold', frames=150, verify=lambda picture: verify_picture(picture, boot_model))
+    baseline = (output / 'cold.ppm').read_bytes().split(b'\n', 3)[3]
+    key('menu', 'l', 'r')
+    key('border', 'down')
+    key('canvas', 'y')
+    key('pixel-pen', 'r', 'x')
+    key('red', 'a')
+    key('one-right', 'right')
+    key('one-up', 'up')
+    key('green-ink', 'y')
+    key('green', 'a')
+    key('close-two-colors', 'b')
+    marks = {(32, 24): RGB['r'], (33, 23): RGB['g']}
+    expect('isolated-one-pixel-marks', marks)
+
+    open_paint('undo')
+    saved = harness.snapshot()
+    for label in ('first', 'replay'):
+        if label == 'replay':
+            harness.restore(saved)
+        key(f'{label}-undo', 'x')
+        key(f'{label}-close', 'b')
+        expect(f'{label}-undo-color', {(32, 24): RGB['r']})
+
+    open_paint('mouse')
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    run('mouse-neutral')
+    run('mouse-diagonal', frames=1, mouse=(5, 5, 1, 0))
+    run('mouse-release', frames=20)
+    key('close-diagonal', 'b')
+    stroke = {(33 + step, 23 + step): RGB['g'] for step in range(6)}
+    drawing = {(32, 24): RGB['r']} | stroke
+    expect('mouse-paints-each-pixel', drawing)
+
+    open_paint('erase')
+    run('mouse-erase-endpoint', frames=3, mouse=(0, 0, 0, 1))
+    run('mouse-release-erase')
+    key('close-erased', 'b')
+    drawing.pop((38, 28))
+    expect('right-click-erases-one-pixel', drawing)
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    open_paint('clear')
+    key('clear-pixels', 'select')
+    key('close-clear', 'b')
+    expect('cleared', {})
+    open_paint('recover')
+    key('undo-clear', 'x')
+    run('recover-settle', frames=64)
+    key('close-recovered', 'b')
+    expect('clear-undo-restores-pixels', drawing)
+
+    open_paint('preview')
+    key('quadrant-preview', 'r')
+    key('start-preview', 'l')
+    key('mark-quadrant', 'a')
+    key('confirm-quadrant-erase', 'select')
+    run('erase-settle', frames=16)
+    key('close-preview', 'b')
+    expect('quadrant-erase-keeps-surrounding-pixels',
+           {point: color for point, color in drawing.items()
+            if not (36 <= point[0] < 40 and 28 <= point[1] < 32)})
+    open_paint('undo-preview')
+    key('undo-quadrant-erase', 'x')
+    key('close-undo-preview', 'b')
+    expect('undo-quadrant-erase-restores-pixels', drawing)
+
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    run('mouse-attached')
+    run('mouse-opens-menu', frames=3, mouse=(0, 0, 1, 1))
+    run('release-open')
+    # The settings cursor is still on Border. Open the pixel pen using
+    # only the mouse, then move exactly one pixel and place a mark.
+    run('mouse-opens-pixel-pen', frames=1, mouse=(0, -8, 0, 1))
+    run('release-entry')
+    run('mouse-moves-one-pixel', frames=1, mouse=(1, 0, 0, 0))
+    run('settle-move')
+    run('mouse-draws-one-pixel', frames=3, mouse=(0, 0, 1, 0))
+    run('release-draw')
+    run('mouse-closes-canvas', frames=3, mouse=(0, 0, 1, 1))
+    drawing[(37, 28)] = RGB['g']
+    expect('mouse-only-pixel-pen', drawing)
+
+    # Two distinct cells are already marked. Add seven more, one at
+    # a time, and ensure the ninth never overwrites an occupied slot.
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    open_paint('capacity')
+    harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
+    run('capacity-mouse-neutral')
+    for advance in range(1, 8):
+        run(f'capacity-move-{advance}', frames=1, mouse=(8, 0, 0, 0))
+        run(f'capacity-ink-{advance}', frames=3, mouse=(0, 0, 1, 0))
+        run(f'capacity-release-{advance}')
+        if advance < 7:
+            drawing[(37 + 8 * advance, 28)] = RGB['g']
+    key('capacity-close', 'b')
+    expect('pixel-pool-full-preserves-art', drawing)
+    open_paint('reuse')
+    run('reuse-move-left', frames=1, mouse=(-8, 0, 0, 0))
+    run('reuse-erase-last', frames=3, mouse=(0, 0, 0, 1))
+    run('reuse-release-erase')
+    run('reuse-move-right', frames=1, mouse=(8, 0, 0, 0))
+    run('reuse-ink', frames=3, mouse=(0, 0, 1, 0))
+    run('reuse-release-ink')
+    key('reuse-close', 'b')
+    drawing.pop((85, 28))
+    drawing[(93, 28)] = RGB['g']
+    expect('erasure-releases-a-pixel-character', drawing)
+    harness.core.retro_reset()
+    run('reset', frames=150, verify=lambda picture: verify_picture(picture, boot_model))
+    return observed
+
+
 def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=False):
     def run(frames, keys=(), motion=(0, 0), drawing=False, erasing=False):
         harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
@@ -2702,7 +2844,8 @@ def witness_cartridge(witness):
                    'palette-editor': 'viewport', 'palette-code': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'paint': 'viewport',
-                   'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-capacity': 'viewport',
+                   'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-pixel': 'viewport',
+                   'paint-capacity': 'viewport',
                    'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
@@ -2828,6 +2971,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_detail(harness, output, boot_model)
+            elif args.witness == 'paint-pixel':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_paint_pixel(harness, output, boot_model)
             elif args.witness in ('paint-capacity', 'paint-recovery', 'paint-sharing'):
                 multiplayer_steps = []
                 audio_results = {}

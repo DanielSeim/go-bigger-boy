@@ -24,7 +24,7 @@ behavior.
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
-| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and finer freehand drawing remain open. |
+| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Direct decimal passwords and the capacity for dense one-pixel drawings remain open. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in selected emulator paths | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery). Standalone reset and replay coverage varies by emulator and region. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
@@ -70,9 +70,16 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/pan-order-fast-v2-archives/`. Each region archive contains
-both board programs, Game Boy bootstraps and the open SPC700 IPL. See
-[the image hashes and audio checks](#start-a-positive-fade-before-assigning-pan).
+`build-sgb-portable/paint-pixel-v4-archives/`. Each region archive contains
+both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
+per region produce identical archives, and the extracted firmware matches
+the images in the regional test suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `df71211103c499a9be52efb76e8fdaac5bdd5ad26b2352848b094bf33bc631e9` |
+| `sgb-firmware-pal.tar.gz` | `c15effb80006c3db0a067eb10d142a14d72b4ccbd648af96cdb902a1f6ca1815` |
+
 Use the emulator-specific load instructions below.
 
 ```sh
@@ -5615,8 +5622,40 @@ follow the current brush size. Each 4×4 quadrant retains its own color.
 The larger brush fills all four quadrants, and the eraser can remove
 one quadrant without changing its neighbors. Press R and Y together to
 toggle the 2×2 detail brush, or R alone to return to the larger brushes.
-The detail brush moves in two-pixel steps and supports pad and mouse
-strokes. Per-pixel motion and brush coverage remain open.
+Press R and X together to toggle the one-pixel pen. With the mouse as
+the settings owner, select Border, then move up while pressing the
+right button to open the one-pixel pen. Left clicks draw and right
+clicks erase one pixel in that mode.
+
+The one-pixel pen stores eight 8×8 tiles, in addition to the existing
+two-pixel and larger-brush capacity. A stroke can continue editing
+already allocated tiles when the pool is full, and new tiles at the limit
+leave earlier art intact. Erasing a tile entirely releases its slot.
+Clear and Undo retain the full color planes. The rainbow eraser still marks
+whole tiles or quadrants. Its preview leaves transparent pixels visible
+through to the underlying picture.
+
+The `--paint-pixel` witness checks individual pixels, a mouse diagonal,
+single-pixel right-click erasure, clear and undo, rainbow quadrant
+erasure, mouse-only entry, the full pool and reuse of a freed slot.
+It also replays Undo from a save state and checks the cold and reset
+viewport. The preceding image fails the first one-pixel measurement.
+The `paint-pixel-v4` images pass on SGB1 and SGB2 in NTSC and PAL using
+all-open bsnes v115. The test operates on the same `viewport.gb` in
+all four runs. Its SHA-256 is
+`6308294368d7eebdd535a7a80a36563fec9874fb927e747cd321523663287597`.
+
+```sh
+suite=build-sgb-portable/paint-pixel-v4-ntsc
+python3 scripts/build_sgb_portable.py "$suite"
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2-one-pixel" --paint-pixel
+```
+
+Independent Mesen 2.1.1 runs on the same four images pass cold boot
+and live-effect replay with the open IPL. All 15 timed DSP writes
+agree after save/load. Those runs cover gameplay, input and sound.
+The drawing assertions use bsnes.
 
 The renderer shares static characters among single-color tiles and
 generates a 4bpp character for each mixed tile. The first implementation
@@ -5924,7 +5963,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Area | Remaining work |
 | --- | --- |
 | Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, and next-pattern timing. The resident music slots use replacement compositions. |
-| Menu | Direct retail-password entry, per-pixel freehand drawing, more distinct mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
+| Menu | Direct retail-password entry, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. A local converter can migrate individual passwords. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 

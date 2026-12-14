@@ -4,10 +4,15 @@
 .segment "CODE"
 
 paint_brush_step:
-    lda paint_detail
+    lda paint_pixel
     bne paint_step_one
-    lda paint_fine
+    lda paint_detail
     bne paint_step_two
+    lda paint_fine
+    bne paint_step_four
+    lda #8
+    rts
+paint_step_four:
     lda #4
     rts
 paint_step_two:
@@ -18,9 +23,12 @@ paint_step_one:
     rts
 
 align_paint_cursor:
-    ; A quadrant must start on a four-pixel boundary. Keep the low
-    ; quadrant bit in coarse mode, including when wrapping the cursor.
+    ; Coarse mode keeps the quadrant within the cell, as before.
     lda #1
+    ldy paint_detail
+    bne :+
+    lda #3
+:
     trb paint_x
     trb paint_y
     rts
@@ -112,11 +120,11 @@ detail_repeat_color:
 
 paint_detail_position:
     lda paint_y
-    and #3
-    asl a
+    and #6
     sta paint_detail_offset
     lda paint_x
-    and #2
+    and #4
+    lsr a
     lsr a
     ora paint_detail_offset
     rep #$20
@@ -126,7 +134,7 @@ paint_detail_position:
     sep #$20
     .a8
     lda paint_x
-    and #1
+    and #2
     rts
 
 edit_paint_detail_pixel:
@@ -288,6 +296,9 @@ paint_bitmap_position_from_slot:
 release_paint_detail_cell:
     jsr is_paint_detail_cell
     bcc release_detail_done
+    beq :+
+    jmp release_paint_pixel_slot
+:
     phx
     lda paint_cell_pixels
     jsr paint_bitmap_position_from_slot
@@ -302,6 +313,7 @@ release_detail_done:
 save_paint_detail_undo:
     ; One bounded copy journals all 32 slots. Both buffers are in the
     ; same WRAM bank and MVN briefly changes DBR to that bank.
+    jsr save_paint_pixel_undo
     lda paint_detail_used
     ora paint_detail_used+1
     ora paint_detail_used+2
@@ -333,6 +345,9 @@ restore_paint_detail_tile:
     lda paint_cell_value+1
     cmp #>PAINT_DETAIL_MARKER
     bcc restore_detail_done
+    beq :+
+    jmp restore_paint_pixel_tile
+:
     phx
     phy
     lda paint_cell_value
@@ -360,9 +375,12 @@ restore_paint_detail_bitmap:
     sta paint_detail_used+2
     sep #$20
     .a8
+    lda paint_pixel_saved
+    sta paint_pixel_used
     rts
 
 publish_paint_detail_tile:
+    bne publish_pixel_tile_from_detail
     jsr release_mixed_tile
     jsr copy_paint_detail_pixels
     jsr read_paint_marks
@@ -394,6 +412,9 @@ publish_detail_pixels:
     lda #1
     sta paint_cell_uniform
     rts
+
+publish_pixel_tile_from_detail:
+    jmp publish_paint_pixel_tile
 
 detail_preview_color:
     sta paint_render_color
@@ -443,22 +464,7 @@ publish_detail_character:
     clc
     adc #PAINT_DETAIL_BASE
     sta VMADD
-    .repeat 4, row
-        lda paint_detail_pixels + 2 * row
-        and #$00FF
-        asl a
-        tax
-        lda paint_detail_pixels + 2 * row + 1
-        and #$00FF
-        asl a
-        tay
-        lda f:$028000 + (paint_detail_left_low - $8000),x
-        ora paint_detail_right_low,y
-        sta paint_detail_low + 2 * row
-        lda f:$028000 + (paint_detail_left_high - $8000),x
-        ora paint_detail_right_high,y
-        sta paint_detail_high + 2 * row
-    .endrepeat
+    jsr encode_paint_detail_planes
     .repeat 4, row
         lda paint_detail_low + 2 * row
         sta VMDATA
@@ -480,6 +486,29 @@ publish_detail_character:
     ldy paint_tile_entry
     sty VMDATA
     rts
+
+.segment "PAINT_CODE"
+encode_paint_detail_planes:
+    rep #$20
+    .a16
+    .repeat 4, row
+        lda paint_detail_pixels + 2 * row
+        and #$00FF
+        asl a
+        tax
+        lda paint_detail_pixels + 2 * row + 1
+        and #$00FF
+        asl a
+        tay
+        lda f:$028000 + (paint_detail_left_low - $8000),x
+        ora paint_detail_right_low,y
+        sta paint_detail_low + 2 * row
+        lda f:$028000 + (paint_detail_left_high - $8000),x
+        ora paint_detail_right_high,y
+        sta paint_detail_high + 2 * row
+    .endrepeat
+    rts
+    .a8
 
 .segment "CHART_DATA"
 .macro detail_plane_word colors, plane, first, second

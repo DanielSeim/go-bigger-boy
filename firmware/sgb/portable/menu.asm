@@ -209,7 +209,22 @@ check_palette_input:
 read_settings_input:
     lda menu_pad_edges+1
     and #$80                  ; B closes the panel.
-    bne close_menu
+    beq :+
+    jmp close_menu
+:
+    lda menu_open
+    cmp #MENU_MOUSE
+    bne settings_direction
+    lda menu_row
+    cmp #1
+    bne settings_direction
+    lda mouse_edges
+    bpl settings_direction
+    lda mouse_motion
+    bit #$08
+    beq settings_direction
+    jmp open_pixel_paint
+settings_direction:
     lda menu_pad_edges+1
     and #$0C
     beq menu_select_input

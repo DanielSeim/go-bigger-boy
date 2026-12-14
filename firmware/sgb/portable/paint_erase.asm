@@ -6,6 +6,11 @@
 mark_paint_erase:
     jsr is_paint_detail_cell
     bcc paint_larger_erase_mask
+    beq :+
+    jsr read_pixel_planes
+    jsr paint_pixel_occupancy
+    bra paint_filter_erase_mask
+:
     jsr copy_paint_detail_pixels
     jsr paint_detail_occupancy
     bra paint_filter_erase_mask
@@ -147,6 +152,10 @@ paint_erase_next:
     jsr read_paint_cell
     jsr is_paint_detail_cell
     bcc erase_larger_paint_cell
+    beq :+
+    jsr erase_pixel_quadrants
+    bra paint_erase_show_canvas
+:
     lda #0
     sta paint_target_color
     lda paint_quadrant

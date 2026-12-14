@@ -13,12 +13,13 @@ reset_paint:
     stz paint_whole_screen
     stz paint_fine
     stz paint_detail
+    stz paint_pixel
     stz paint_direction
     stz paint_repeat
     stz paint_erase_phase
-    lda #16
+    lda #32
     sta paint_x
-    lda #12
+    lda #24
     sta paint_y
     ldx #$FFFF
     stx paint_cursor_cell
@@ -27,6 +28,7 @@ reset_paint:
     stz paint_detail_saved+1
     stz paint_detail_saved+2
     stz paint_detail_saved+3
+    stz paint_pixel_saved
     ldx #FINE_PAINT_TILES
     stx VMADD
     ldx #fine_paint_tiles
@@ -45,6 +47,12 @@ open_paint:
     sta paint_visible
     rts
 
+open_pixel_paint:
+    lda #1
+    sta paint_pixel
+    jsr clear_paint_mouse_motion
+    bra open_paint
+
 close_paint:
     jsr cancel_paint_erase
     stz paint_undo_stroke
@@ -52,6 +60,7 @@ close_paint:
     stz menu_open
     rts
 
+.segment "PAINT_CODE"
 read_paint:
     lda menu_pad_edges+1
     bpl paint_stay_open
@@ -74,6 +83,7 @@ paint_erase_action:
 begin_paint_erase:
     stz paint_undo_stroke
     stz paint_detail
+    stz paint_pixel
     jsr align_paint_cursor
     jsr clear_paint_mouse_motion
     inc paint_erase_mode
@@ -100,8 +110,19 @@ paint_check_undo:
     and #$40
     beq paint_check_color
     lda paint_erase_mode
-    beq paint_undo_draw
+    bne paint_cancel_preview
+    lda menu_pad_edges
+    bit #$10
+    bne paint_toggle_pixel
+    bra paint_undo_draw
+paint_cancel_preview:
     jmp cancel_paint_erase
+paint_toggle_pixel:
+    lda paint_pixel
+    eor #1
+    sta paint_pixel
+    bne reset_paint_mouse_fraction
+    bra align_paint_brush
 paint_undo_draw:
     lda paint_cleared
     beq check_stroke_undo
@@ -124,6 +145,7 @@ paint_check_color:
     lda menu_pad_edges+1
     bit #$40
     beq paint_check_quadrant_brush
+    stz paint_pixel
     lda paint_detail
     eor #1
     sta paint_detail
@@ -137,6 +159,7 @@ paint_check_quadrant_brush:
     eor #1
     sta paint_fine
     stz paint_detail
+    stz paint_pixel
 align_paint_brush:
     jsr align_paint_cursor
 reset_paint_mouse_fraction:
@@ -209,6 +232,7 @@ paint_pad_step:
     jsr paint_move_cursor
     jmp paint_apply_input
 
+.segment "CODE"
 paint_move_cursor:
     jsr paint_brush_step
     sta paint_render_mask
@@ -234,6 +258,10 @@ paint_check_down:
     lda paint_y
     clc
     adc paint_render_mask
+    cmp #224
+    bcc :+
+    sbc #224
+:
     sta paint_y
 paint_check_up:
     lda paint_motion
@@ -242,23 +270,12 @@ paint_check_up:
     lda paint_y
     sec
     sbc paint_render_mask
-    sta paint_y
-paint_finish_move:
-    lda paint_x
-    and #127
-    sta paint_x
-    lda paint_y
-    bmi paint_bottom_row
-    cmp #112
-    bcc paint_store_row
-    sec
-    sbc #112
-    bra paint_store_row
-paint_bottom_row:
+    bcs paint_store_row
     clc
-    adc #112
+    adc #224
 paint_store_row:
     sta paint_y
+paint_finish_move:
     rts
 
 paint_apply_input:
@@ -288,14 +305,14 @@ store_paint_color:
     lda paint_whole_screen
     bne paint_target_ready
     lda paint_x
-    cmp #24
+    cmp #48
     bcc paint_target_ready
-    cmp #104
+    cmp #208
     bcs paint_target_ready
     lda paint_y
-    cmp #20
+    cmp #40
     bcc paint_target_ready
-    cmp #92
+    cmp #184
     bcs paint_target_ready
     rts
 paint_target_ready:
@@ -305,6 +322,15 @@ paint_target_ready:
     beq paint_apply_to_canvas
     jmp mark_paint_erase
 paint_apply_to_canvas:
+    lda paint_pixel
+    beq :+
+    jmp edit_paint_pixel
+:
+    lda paint_cell_pixels+1
+    cmp #>PAINT_PIXEL_MARKER
+    bne :+
+    jmp edit_pixel_cell_with_larger_brush
+:
     lda paint_detail
     beq paint_apply_larger_brush
     jmp edit_paint_detail_pixel
@@ -668,6 +694,7 @@ clear_paint_detail_slots:
     stz paint_detail_used+1
     stz paint_detail_used+2
     stz paint_detail_used+3
+    stz paint_pixel_used
     rts
 
 calculate_paint_position:
@@ -675,6 +702,7 @@ calculate_paint_position:
     .a16
     lda paint_y
     and #$00FF
+    lsr a
     lsr a
     lsr a
     .repeat 5
@@ -685,6 +713,7 @@ calculate_paint_position:
     and #$00FF
     lsr a
     lsr a
+    lsr a
     ora paint_position
     tax
     sep #$20
@@ -693,9 +722,11 @@ calculate_paint_position:
 
 calculate_paint_quadrant:
     lda paint_y
-    and #2
+    and #4
+    lsr a
     sta paint_quadrant
     lda paint_x
+    lsr a
     lsr a
     and #1
     ora paint_quadrant
@@ -777,6 +808,10 @@ draw_paint_cursor:
     jsr calculate_paint_position
     stx paint_cursor_cell
     jsr address_paint_cell
+    lda paint_pixel
+    beq :+
+    jmp draw_pixel_cell_cursor
+:
     lda paint_detail
     beq draw_larger_paint_cursor
     jmp draw_paint_detail_cursor
