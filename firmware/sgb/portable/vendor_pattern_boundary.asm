@@ -116,9 +116,9 @@ vendor_save_pending_pan:
     and a, $9E
     beq local_keep_pan
     mov a, $5D
-    ; A positive E2 has no event to start it. E1 state, if present,
-    ; is already in the parser and the boundary owns its commit.
-    and a, #$80
+    ; A positive E2 has no event to start it. The boundary only applies
+    ; records with bit 7 set, and bit 0 retains E1 when cancelling.
+    and a, #$81
     bra local_store_pan
 local_keep_pan:
     mov a, $5D

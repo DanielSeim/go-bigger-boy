@@ -90,7 +90,8 @@ PATTERN_LEADING_CASES = tuple(f'pattern-leading-{tracks}-{event}' for tracks in 
 PATTERN_CARRY_CASES = tuple(f'pattern-carry-{event}' for event in ('rest', 'tie', 'note', 'absent', 'closed'))
 PATTERN_TAIL_PAN_CASES = tuple(f'tail-pan-{order}-{event}'
                                for order in ('ends-first', 'peer-ends-first')
-                               for event in ('none', 'set', 'fade', 'cancel'))
+                               for event in ('none', 'set', 'fade', 'cancel',
+                                             'set-fade', 'fade-set', 'set-zero', 'zero-set'))
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -475,10 +476,12 @@ def build(case='complete', fault=None):
             requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),), requests)
     if case in PATTERN_TAIL_PAN_CASES:
-        order, control = case.removeprefix('tail-pan-').rsplit('-', 1)
-        owner = 2 if order == 'ends-first' else 3
+        order, control = case.removeprefix('tail-pan-').split('-first-', 1)
+        owner = 2 if order == 'ends' else 3
         tail = {'none': (), 'set': (0xE1, 20), 'fade': (0xE2, 12, 20),
-                'cancel': (0xE2, 0, 20)}[control]
+                'cancel': (0xE2, 0, 20),
+                'set-fade': (0xE1, 4, 0xE2, 12, 20), 'fade-set': (0xE2, 12, 20, 0xE1, 4),
+                'set-zero': (0xE1, 4, 0xE2, 0, 20), 'zero-set': (0xE2, 0, 20, 0xE1, 4)}[control]
         owned = bytearray(bank(echo=False))
         owned[0x60:0x100] = bytes(0xA0)
         struct.pack_into('<3H', owned, 0x10, 0x2B20, 0x2B30, 0)
@@ -491,7 +494,8 @@ def build(case='complete', fault=None):
             if voice == 2:
                 settings += (0xE5, 224, 0xE7, 96)
             pitch = 4 * (voice - 2)
-            live_fade = (0xE2, 24, 20) if voice == owner and control == 'cancel' else ()
+            live_fade = (0xE2, 24, 20) if voice == owner and control in (
+                'cancel', 'set-zero', 'zero-set') else ()
             track = bytes((*settings, 16, 0x7F, 0x98 + pitch, *live_fade,
                            16, 0x7F, 0x99 + pitch, *(tail if voice == owner else ()), 0))
             next_track = bytes((8, 0x7F, 0xA0 + pitch, 0xA1 + pitch, 16, 0x7F, 0xA2 + pitch, 0))

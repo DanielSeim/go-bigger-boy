@@ -3379,6 +3379,26 @@ and viewport pixels for both exact NTSC images. Both runs time out
 during Xvfb teardown after completing the checks. The reports are
 `build-sgb-portable/tail-pan-v9-ares-{sgb1,sgb2}.json`.
 
+The compound follow-up pairs an `E1` assignment with positive or
+zero-duration `E2` in both orders. Both original boards use the
+assignment when its voice terminates first. On the later peer,
+both clip a new fade and hold the current balance when a live fade
+is cancelled. Both boards produce a constant `2/21` on all three
+returning notes after a first terminator assigns position 4.
+The portable mix at that position is `10/43`.
+
+The earlier implementation kept the first terminator's cancellation
+but lost the bit that distinguishes a cancellation with an
+assignment. It held the old `46/8` ramp position. Retaining both
+bits while clipping positive fades gives 32/32 GBB cases, up from
+28/32 on the same ROMs. The eight new scores also pass PCM
+qualification on all four all-open bsnes profiles. The private
+reference observations, GBB before/after runs and bsnes reports are
+`terminator-pan-compound-before.json`,
+`compound-tail-pan-v1-gbb-before.json`,
+`compound-tail-pan-v1-pattern-tail-pan.json` and
+`compound-tail-pan-v1-bsnes/` under `build-sgb-portable/`.
+
 #### Vibrato
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay

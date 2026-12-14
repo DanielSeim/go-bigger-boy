@@ -932,8 +932,8 @@ def verify_pattern_tail_pan(events, trace, case):
     expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong notes across the pan boundary: {events}')
-    order, control = case.removeprefix('tail-pan-').rsplit('-', 1)
-    owner = 2 if order == 'ends-first' else 3
+    order, control = case.removeprefix('tail-pan-').split('-first-', 1)
+    owner = 2 if order == 'ends' else 3
     gains = {}
     onsets = []
     with trace.open() as stream:
@@ -952,9 +952,13 @@ def verify_pattern_tail_pan(events, trace, case):
     peer = 5 - owner
     if not all(onsets[0][peer]) or any(sample[peer] != onsets[0][peer] for sample in onsets):
         raise ValueError(f'the boundary pan changed the other voice: {onsets}')
-    if control == 'cancel':
-        left, right = returned[0]
-        if not 0 < right < left < first[1] or any(sample != returned[0] for sample in returned):
+    left, right = returned[0]
+    steady = all(sample == returned[0] for sample in returned)
+    if owner == 2 and control in ('set-fade', 'fade-set', 'set-zero', 'zero-set'):
+        if not steady or not 0 < left < right < first[1]:
+            raise ValueError(f'the first terminator lost its pan assignment or kept its slide: {onsets}')
+    elif control in ('cancel', 'set-zero', 'zero-set'):
+        if not steady or not 0 < right < left < first[1]:
             raise ValueError(f'the live slide did not hold across the boundary: {onsets}')
     else:
         expected = first[::-1] if control == 'set' and owner == 2 else first
