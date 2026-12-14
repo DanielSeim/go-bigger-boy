@@ -4,11 +4,12 @@
 
 import argparse
 from collections import Counter
+import ctypes as C
 import hashlib
 import json
 from pathlib import Path
 
-from check_sgb_portable_libretro import Harness, WIDTH
+from check_sgb_portable_libretro import Harness, SystemAvInfo, WIDTH
 
 
 def decode_frame(screen, *, model, all_rows=False):
@@ -41,14 +42,31 @@ def decode_frame(screen, *, model, all_rows=False):
     return counts[0]
 
 
-def sample_frames(args, program, rom, directory):
+def image_region(program):
+    with program.open('rb') as image:
+        image.seek(0x7FD9)
+        code = image.read(1)
+    if not code:
+        raise ValueError('program is too short to contain the LoROM video region byte')
+    regions = {0: ('ntsc', 0, 60), 2: ('pal', 1, 50)}
+    if code[0] not in regions:
+        raise ValueError(f'unknown video region byte ${code[0]:02X}')
+    return regions[code[0]]
+
+
+def sample_frames(args, program, rom, directory, video_region):
     model = int(args.model[-1])
+    region, expected_region, expected_fps = video_region
     harness = Harness(args.core.resolve(), directory)
     frames = []
     harness.core.retro_init()
     try:
         harness.load(program, rom)
         try:
+            av = SystemAvInfo()
+            harness.core.retro_get_system_av_info(C.byref(av))
+            if harness.core.retro_get_region() != expected_region or not expected_fps - 1 < av.fps < expected_fps + 1:
+                raise ValueError(f'core did not select {region} timing for the cadence sample')
             harness.exercise(directory, model, 'cold', args.settle_frames,
                              verifier=lambda _: None, capture=args.keep_captures)
             for index in range(180):
@@ -63,7 +81,7 @@ def sample_frames(args, program, rom, directory):
             harness.core.retro_unload_game()
     finally:
         harness.core.retro_deinit()
-    return frames
+    return region, av.fps, frames
 
 
 def main():
@@ -78,13 +96,20 @@ def main():
     parser.add_argument('--all-rows', action='store_true', help='check a counter in every tile row')
     parser.add_argument('--keep-captures', action='store_true', help='retain the sampled PPM frames')
     args = parser.parse_args()
-    output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
+    if not 0 <= args.min_updates <= 179 or args.settle_frames < 1:
+        parser.error('expected 0–179 minimum updates and at least one settling frame')
     rom = args.suite.resolve() / ('video-rate-all-rows.gb' if args.all_rows else 'video-rate.gb')
     program = (args.firmware or args.suite).resolve() / f'{args.model}.sfc'
-    frames = sample_frames(args, program, rom, output)
+    try:
+        video_region = image_region(program)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    region, fps, frames = sample_frames(args, program, rom, output, video_region)
     advances = Counter((after - before) % 256 for before, after in zip(frames, frames[1:]))
-    report = {'model': args.model, 'new_frames': sum(count for delta, count in advances.items() if delta),
+    report = {'model': args.model, 'region': region, 'fps': fps, 'settle_frames': args.settle_frames,
+              'new_frames': sum(count for delta, count in advances.items() if delta),
               'counter_rows': 18 if args.all_rows else 2,
               'frame_advances': dict(advances), 'counters': frames,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()

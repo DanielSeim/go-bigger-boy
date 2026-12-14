@@ -1,7 +1,11 @@
 #include "gameboy/sgb_host.hpp"
 #include <algorithm>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
+#include <stdexcept>
+#include <string_view>
 
 namespace {
 using Host=gameboy::SgbHost;
@@ -126,31 +130,46 @@ void board_serial_link() {
               "only the SGB2 clocks the peer through both launches");
     }
 }
-void serial_irq_link_between_consoles() {
-    const auto install_exchange = [](std::vector<std::uint8_t>& rom,
-                                     std::uint8_t send, bool internal) {
-        const std::uint8_t game[]{
-            // DI; establish a stack and clear the completion marker and IF.
-            0xf3, 0x31, 0xff, 0xdf, 0xaf, 0xea, 0x00, 0xc0, 0xe0, 0x0f,
-            // Enable only the serial interrupt; write SB and arm SC.
-            0x3e, 0x08, 0xea, 0xff, 0xff, 0x3e, send, 0xe0, 0x01,
-            0x3e, static_cast<std::uint8_t>(internal ? 0x81 : 0x80), 0xe0, 0x02,
-            // EI; HALT; remain at the successor after the interrupt.
-            0xfb, 0x76, 0x18, 0xfe,
+void install_serial_exchange(std::vector<std::uint8_t>& rom,
+                             std::uint8_t send, bool internal, bool wait_for_a = false) {
+    std::size_t entry = 0x150;
+    if (wait_for_a) {
+        const std::uint8_t wait[]{
+            // Select the button row of JOYP. Poll A until the host is ready.
+            0x3e, 0x10, 0xe0, 0x00, 0xf0, 0x00, 0xcb, 0x47, 0x20, 0xfa,
         };
-        const std::uint8_t handler[]{
-            // Read SB into WRAM, then mark the serial vector as reached.
-            0xf0, 0x01, 0xea, 0x01, 0xc0, 0x3e, 0x7e, 0xea, 0x00, 0xc0, 0xd9,
-        };
-        std::copy(std::begin(game), std::end(game), rom.begin() + 0x150);
-        std::copy(std::begin(handler), std::end(handler), rom.begin() + 0x58);
+        std::copy(std::begin(wait), std::end(wait), rom.begin() + entry);
+        entry += sizeof(wait);
+    }
+    const std::uint8_t game[]{
+        // DI; establish a stack and clear the completion marker and IF.
+        0xf3, 0x31, 0xff, 0xdf, 0xaf, 0xea, 0x00, 0xc0, 0xe0, 0x0f,
+        // Enable only the serial interrupt; write SB and arm SC.
+        0x3e, 0x08, 0xea, 0xff, 0xff, 0x3e, send, 0xe0, 0x01,
+        0x3e, static_cast<std::uint8_t>(internal ? 0x81 : 0x80), 0xe0, 0x02,
+        // EI; HALT; remain at the successor after the interrupt.
+        0xfb, 0x76, 0x18, 0xfe,
     };
+    const std::uint8_t handler[]{
+        // Read SB into WRAM, then mark the serial vector as reached.
+        0xf0, 0x01, 0xea, 0x01, 0xc0, 0x3e, 0x7e, 0xea, 0x00, 0xc0, 0xd9,
+    };
+    std::copy(std::begin(game), std::end(game), rom.begin() + entry);
+    std::copy(std::begin(handler), std::end(handler), rom.begin() + 0x58);
+    // Code changes leave the cartridge header intact. Update its global sum.
+    rom[0x14e] = rom[0x14f] = 0;
+    std::uint16_t sum = 0;
+    for (auto byte : rom) sum = static_cast<std::uint16_t>(sum + byte);
+    rom[0x14e] = static_cast<std::uint8_t>(sum >> 8);
+    rom[0x14f] = static_cast<std::uint8_t>(sum);
+}
 
+void serial_irq_link_between_consoles() {
     for (bool sgb2_supplies_clock : {false, true}) {
         auto cfg = config();
         auto peer_rom = cfg.game_rom;
-        install_exchange(cfg.game_rom, 0xa6, sgb2_supplies_clock);
-        install_exchange(peer_rom, 0x39, !sgb2_supplies_clock);
+        install_serial_exchange(cfg.game_rom, 0xa6, sgb2_supplies_clock);
+        install_serial_exchange(peer_rom, 0x39, !sgb2_supplies_clock);
         // The small host fixture normally keeps the boot map enabled. This
         // cartridge needs its own serial interrupt vector at $0058.
         const auto boot_jump = cfg.gb_boot_rom.begin() + 32;
@@ -260,6 +279,136 @@ void serial_irq_link_between_consoles() {
     gameboy::SerialPort peer;
     check(!sgb1.connect_serial_link(peer) && !peer.has_endpoint(), "full SGB1 host has no connector");
 }
+
+std::vector<std::uint8_t> link_image(const std::filesystem::path& path, std::size_t size) {
+    std::ifstream input(path, std::ios::binary);
+    std::vector<std::uint8_t> bytes(size);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size)) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad())
+        throw std::runtime_error("missing or wrong-sized image " + path.string());
+    return bytes;
+}
+
+void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareModel model,
+                          bool guest_clocks) {
+    const bool connected = model == gameboy::HardwareModel::sgb2;
+    const std::string name = connected ? "sgb2" : "sgb1";
+    gameboy::SgbHostConfig cfg;
+    cfg.model = model;
+    cfg.program_rom = link_image(suite / (name + ".program.rom"), connected ? 0x80000 : 0x40000);
+    const auto region_code = cfg.program_rom[0x7fd9];
+    if (region_code != 0 && region_code != 2)
+        throw std::runtime_error("expected NTSC or PAL portable program image");
+    const auto region = gameboy::sgb_program_region(region_code);
+    cfg.region = region;
+    const auto boot = link_image(suite / (name + ".boot.rom"), cfg.gb_boot_rom.size());
+    const auto ipl = link_image(suite / "spc700.rom", cfg.spc_ipl.size());
+    std::copy(boot.begin(), boot.end(), cfg.gb_boot_rom.begin());
+    std::copy(ipl.begin(), ipl.end(), cfg.spc_ipl.begin());
+    cfg.game_rom = link_image(suite / "viewport.gb", 0x8000);
+    auto peer_rom = cfg.game_rom;
+    install_serial_exchange(cfg.game_rom, 0xa6, guest_clocks, true);
+    install_serial_exchange(peer_rom, 0x39, !guest_clocks);
+    gameboy::Emulator peer(gameboy::Cartridge(std::move(peer_rom)), gameboy::HardwareModel::dmg);
+    // The test observes serial and SNES PCM. Leave the unrelated DMG
+    // presentation resampler out of the byte-exact peer snapshot.
+    peer.set_audio_enabled(false);
+    Host host(std::move(cfg));
+    if (host.connect_serial_link(peer.bus().serial_port()) != connected)
+        throw std::runtime_error("wrong board connector");
+
+    const auto clock = [&] { return host.cpu().timing().clocks(); };
+    const auto guest_bus = [&]() -> const gameboy::MemoryBus& { return host.icd().emulator().bus(); };
+    const auto guest_port = [&]() -> const gameboy::SerialPort& { return guest_bus().serial_port(); };
+    const auto& peer_port = peer.bus().serial_port();
+    const auto tick = [&]() {
+        if (!host.step())
+            throw std::runtime_error("host stopped before the cable checkpoint");
+        const auto target = gameboy::sgb_icd_target_gb_cycles(
+            clock(), 5, gameboy::HardwareModel::sgb2, region);
+        while (peer.cpu().total_cycles() < target)
+            (void)peer.step();
+        Host::StereoSample sample;
+        while (host.pop_sample(sample)) {}
+    };
+    const auto same_snapshot = [](const auto& live, const auto& expected, const char* label) {
+        const auto [left, right] = std::mismatch(live.begin(), live.end(), expected.begin(), expected.end());
+        if (left == live.end() && right == expected.end()) return true;
+        std::cerr << label << " differs at byte " << std::distance(live.begin(), left)
+                  << " (sizes " << live.size() << '/' << expected.size() << ")\n";
+        return false;
+    };
+    const auto boot_bound = 2ULL * gameboy::snes_master_hz(region);
+    // Let firmware setup and its large initial DMA finish before arming
+    // the guest. The bounded host observes snapshots at instruction edges.
+    while (clock() < boot_bound && (guest_bus().boot_rom_enabled() ||
+           host.icd().packets_delivered() < 6))
+        tick();
+    if (guest_bus().boot_rom_enabled() || host.icd().packets_delivered() != 6) {
+        std::cerr << name << " clock=" << clock() << " guest_cycles=" << host.icd().gb_cycles()
+                  << " boot_mapped=" << guest_bus().boot_rom_enabled()
+                  << " packets=" << host.icd().packets_completed()
+                  << " serial_bits=" << unsigned(guest_port().bits_shifted()) << '\n';
+        throw std::runtime_error("firmware did not finish its six-packet cartridge boot");
+    }
+    // Wait a further 12 host fields for the startup card and first VRAM
+    // publication. Stop updating peer time only at snapshot boundaries.
+    const auto ready = clock() + gameboy::snes_field_lines(region) * 1364ULL * 12;
+    while (clock() < ready) tick();
+    host.set_button(gameboy::Button::a, true);
+    const auto serial_bound = clock() + gameboy::snes_field_lines(region) * 1364ULL * 3;
+    while (clock() < serial_bound && guest_port().bits_shifted() < (connected ? 3 : 8))
+        tick();
+    if (!connected) {
+        while (clock() < serial_bound && guest_bus().debug_cpu_read8(0xc000) != 0x7e) tick();
+        check(guest_bus().debug_cpu_read8(0xc000) == 0x7e &&
+              guest_bus().debug_cpu_read8(0xc001) == 0xff && guest_port().transfers_completed() == 1 &&
+              !peer_port.has_endpoint() && peer_port.transfer_active() &&
+              peer_port.transfers_completed() == 0 && peer.bus().debug_cpu_read8(0xc000) == 0,
+              "portable SGB1 IRQ reads pull-ups and leaves the peer waiting");
+    } else {
+        const auto bits = guest_port().bits_shifted();
+        if (!guest_port().transfer_active() || !peer_port.transfer_active() ||
+            bits < 3 || bits >= 8 || peer_port.bits_shifted() != bits ||
+            guest_port().internal_clock() != guest_clocks || peer_port.internal_clock() == guest_clocks ||
+            guest_bus().debug_cpu_read8(0xc000) || peer.bus().debug_cpu_read8(0xc000)) {
+            std::cerr << name << ' ' << (guest_clocks ? "guest-clock" : "peer-clock")
+                      << " guest_bits=" << unsigned(bits)
+                      << " peer_bits=" << unsigned(peer_port.bits_shifted())
+                      << " guest_done=" << unsigned(guest_bus().debug_cpu_read8(0xc000))
+                      << " peer_done=" << unsigned(peer.bus().debug_cpu_read8(0xc000)) << '\n';
+            throw std::runtime_error("both ports must be partway through the same byte before either IRQ");
+        }
+        const auto first_host = host.save_state(), first_peer = peer.save_state();
+        const auto end = clock() + 60'000;
+        while (clock() < end) tick();
+        check(guest_bus().debug_cpu_read8(0xc000) == 0x7e &&
+              guest_bus().debug_cpu_read8(0xc001) == 0x39 && guest_port().transfers_completed() == 1 &&
+              peer.bus().debug_cpu_read8(0xc000) == 0x7e &&
+              peer.bus().debug_cpu_read8(0xc001) == 0xa6 && peer_port.transfers_completed() == 1,
+              "portable SGB2 and DMG handlers receive one cable byte in each direction");
+        const auto final_host = host.save_state(), final_peer = peer.save_state();
+        peer.load_state(first_peer);
+        if (!host.load_state(first_host))
+            throw std::runtime_error("could not restore the exported firmware checkpoint");
+        const auto host_roundtrip = same_snapshot(host.save_state(), first_host, "host immediately after restore");
+        const auto peer_roundtrip = same_snapshot(peer.save_state(), first_peer, "peer immediately after restore");
+        check(host_roundtrip && peer_roundtrip,
+              "both serialized checkpoints round trip");
+        while (clock() < end) tick();
+        const auto host_replayed = same_snapshot(host.save_state(), final_host, "host after serial replay");
+        const auto peer_replayed = same_snapshot(peer.save_state(), final_peer, "peer after serial replay");
+        check(host_replayed && peer_replayed, "exported SGB2 replays the exchange from the mid-byte checkpoint");
+        std::cout << "replayed at " << unsigned(bits) << " shifted bits. ";
+    }
+
+    std::cout << name << ' ' << (region_code == 0 ? "NTSC" : "PAL")
+              << (guest_clocks ? " guest-clock" : " peer-clock")
+              << " packets=" << host.icd().packets_delivered()
+              << " guest_rx=" << unsigned(guest_port().last_received())
+              << " peer_rx=" << unsigned(peer_port.last_received()) << '\n';
+}
+
 void clocked_lcd_rows() {
     struct Event {
         std::uint64_t clock; unsigned x,y; std::uint8_t pixel;
@@ -1070,7 +1219,22 @@ void batch_fault_phase_oracle() {
     }
 }
 }
-int main() {
+int main(int argc, char** argv) {
+    if (argc != 1) {
+        if (argc != 3 || std::string_view(argv[1]) != "--portable-link") {
+            std::cerr << "usage: gameboy_sgb_host_tests [--portable-link SUITE]\n";
+            return 2;
+        }
+        try {
+            exported_serial_link(argv[2], gameboy::HardwareModel::sgb, true);
+            exported_serial_link(argv[2], gameboy::HardwareModel::sgb2, true);
+            exported_serial_link(argv[2], gameboy::HardwareModel::sgb2, false);
+        } catch (const std::exception& error) {
+            std::cerr << "FAIL: " << error.what() << '\n';
+            return 1;
+        }
+        return failures ? 1 : 0;
+    }
     pal_clock_domains();
     board_serial_link();
     serial_irq_link_between_consoles();

@@ -919,6 +919,25 @@ The matched control uses `tempo-freeze-v2/pal`. The trial's
 `experiment.patch`, full-suite manifest and six pairs of reports
 remain in `build-sgb-portable/viewport-pal-window-v1/`.
 
+The `viewport-inactive-half-v1` experiment uploads the first nine
+rows from an incomplete WRAM stage into inactive VRAM during an
+otherwise unused VBlank. It drops the partial upload on capture
+restart and switches the visible tile set only after both halves.
+The trial produces 180 coherent samples in each all-open bsnes
+run at both 250 and 650 settling fields. NTSC SGB1 changes from
+141 to 138 updates at 250 and from 141 to 140 at 650. NTSC SGB2
+changes from 150 to 152 and from 153 to 154. PAL SGB1 changes from
+157 to 165 and from 161 to 158. The firmware retains its earlier
+schedule. The patch and matched reports remain under
+`build-sgb-portable/viewport-inactive-half-v1/`.
+
+The cadence checker now verifies the library's reported video
+region and field rate against the program's header, then records
+both in each report. The control core reports about 60.099 fields
+per second for NTSC and 50.007 for PAL. Cases with invalid region
+bytes or impossible minimum update counts fail before creating a
+capture directory.
+
 ```sh
 for region in ntsc pal; do
   for model in sgb1 sgb2; do
@@ -6752,6 +6771,25 @@ driver reads one at +2,521. This trace also retains the timer
 enable/target writes and key-on landmarks. It omits reads and writes
 to the programs' working memory.
 
+Adding an unused uploaded instrument while leaving both voices on
+resident instrument 2 changes this result. The original reports
+20.71 pulses between the first two key-ons and the portable build
+reports 23.33. Both drivers select the same sample numbers as in
+their resident-only controls. This separates asset-catalog presence
+from selecting an uploaded instrument.
+
+The `asset-clock-trial/experiment-v3.patch` arms Timer 0 before
+preparing the first paired note when a catalog is present. It
+changes the spare-asset interval to 21.80 pulses and the combined
+upload interval from 23.62 to 21.79, compared with 20.94 in the
+original. The first nonzero Timer 0 read in the combined case
+increases from one count to three at the same +2,521 SPC clocks,
+compared with two at +279 in the original. The short and medium
+aligned score controls pass within two pulses, and 20 native tempo,
+voice assignment, voice-count and tuning controls pass. This remains
+a trial while coverage of starting a score after other uploads and
+the residual polling-phase difference are open.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 suite=build-sgb-portable/pixel-pair-packing-v1/checked/ntsc
@@ -6763,6 +6801,9 @@ python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-image
 python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
   "$suite" gates-combined.json --model sgb1 --case short --tracks paired \
   --combined --aligned --timers
+python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
+  "$suite" gates-spare.json --model sgb1 --case short --tracks paired \
+  --spare-asset --aligned --timers
 ```
 
 ### Uploaded-score gain and pan
@@ -7587,6 +7628,24 @@ These checks use the GBB core API. The desktop firmware adapter has
 no link controls. Link support in external cores and a physical SGB2
 cable test remain unverified.
 
+The exact NTSC and PAL exports also run this exchange in GBB.
+Both programs consume the six real bootstrap header packets before
+an A press starts the guest cartridge's exchange. SGB1's serial IRQ
+handler reads `FF` and the unconnected peer stays waiting. SGB2's
+handler reads `39`, the peer's handler reads `A6`, and both complete
+once with either side supplying the clock. All four SGB2 runs save
+both systems after three bits, then restore and reproduce both final
+snapshots byte for byte. The DMG peer runs its input and peripherals
+with its audio presentation disabled. The test samples the real
+program and boot exports but uses a synthetic cartridge and GBB's
+local cable. The logs are in `build-sgb-portable/portable-link-v1/`.
+
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
+cmake --build build --target gameboy_sgb_host_tests
+for region in ntsc pal; do
+  suite="build-sgb-portable/pixel-pair-packing-v1/checked/$region"
+  (cd "$suite" && sha256sum -c SHA256SUMS)
+  build/gameboy_sgb_host_tests --portable-link "$suite"
+done
 ```
