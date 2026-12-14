@@ -98,7 +98,7 @@ vendor_keep_live_pan:
 local_pan_done:
     ret
 vendor_start_poly_pan:
-    call vendor_poly_pan_origin
+    call vendor_start_pan_or_find_origin
     mov $BD, a
     mov a, $0481+x
     .byte $d5,$83,$04

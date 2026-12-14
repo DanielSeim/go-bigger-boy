@@ -482,7 +482,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
-                      '    mov $AD, a\n    call vendor_begin_tremolo_note\n    call vendor_play\n')
+                      '    mov $AD, a\n    call vendor_setup_solo_modulation\n    call vendor_play\n')
         tie, solo_entry = tie.split('\n.org $0E3A\n', 1)
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
         convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
@@ -524,7 +524,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5900  # Phrase history starts here.
+        extension_end = 0x59FF  # The retained phrase-loop cursor lives here.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
@@ -535,7 +535,8 @@ local_pitch_slide_tick_done:
                                           + '\nvendor_locate_sample:\n' + asset_lookup
                                           + '\nvendor_check_counted_target:\n' + counted_target
                                           + '\n' + voice_gain + '\nvendor_apply_queued_song_gain:\n'
-                                          + gain_extension),
+                                          + gain_extension + '\n'
+                                          + (effects / 'vendor_short_pan.asm').read_text()),
                             'spc', 0x0200)
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')

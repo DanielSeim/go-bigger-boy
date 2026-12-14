@@ -72,22 +72,25 @@ with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
 The latest verified firmware-only bundles are in
-`build-sgb-portable/startup-kaeru-v1/archives/`. Each region archive contains
+`build-sgb-portable/pan-unity-qualified-v2/archives/`. Each region archive contains
 both board programs, Game Boy bootstraps and the open SPC700 IPL. Two builds
 per region produce identical archives, and the extracted firmware matches
 the images in the regional test suites.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `430947e3bd6fad9795c5e9f94ffd192dd07f076181c131350480cf573208a090` |
-| `sgb-firmware-pal.tar.gz` | `4188e4d0cda440e8ea5509f762d4501c05bd89189470cb61a717ddf135979d76` |
+| `sgb-firmware-ntsc.tar.gz` | `376f20535d11d4d7395198bbfea0b2bb806749a762c811b439029c4822852e25` |
+| `sgb-firmware-pal.tar.gz` | `695049cc06ec9efc9f9bdbec3ab23bb262e3be95dfab1295f833c2983f925ba4` |
 
-The latest builds pass cold boot, input and live-effect replay with
-the open IPL in Mesen on both models and regions. Save and restore
-reproduce all 15 timed DSP writes per profile. Reports are in
-`build-sgb-portable/startup-kaeru-v1/mesen-sound-replay/`.
+The latest builds add one-tick pan event handling. They pass cold boot,
+input and live-effect replay with the open IPL in Mesen on both models
+and regions. Save and restore reproduce all 15 timed DSP writes per
+profile. All 12 targeted all-open bsnes runs pass across the same four
+profiles, covering Kaeru startup and reset, paired mixer slides and
+paired pan assignment. Reports are in the `mesen-sound-replay/` and
+`bsnes/` directories alongside the regional suites.
 
-The preceding SGB2 builds pass cold boot, input, reset and live-effect replay with
+The earlier `border-theme-word-v1` SGB2 builds pass cold boot, input, reset and live-effect replay with
 the open IPL in Mesen for both regions. Save and restore reproduce all
 15 timed DSP writes. SGB1 is byte-identical to the preceding build.
 That build passes the same four-profile live-effect replay and all 64
@@ -6490,6 +6493,34 @@ still differs and the two-tick fade still starts at the wrong gain.
 These limited trials isolate the command ordering and remain outside
 the portable player. Their patch and measurements are in
 `pan-fade-unity-v3/` and `pan-unity-note-v1/`.
+
+The portable player now commits a one-tick E2 at its owning timed
+event in both schedulers. A following E1 in the same event cannot
+delay completion. A tie or rest publishes the new stereo registers
+at that event even though it does not key on a new note. A resident
+effect retains its DSP voice ownership. The change leaves the duration
+and arithmetic of longer ramps in place. Two 64-entry phrase histories
+move to the free halves of SPC page `$5A` to fit the additional code.
+The retained loop cursor is still at `$59FF`, before those histories.
+
+The authored test checks the far endpoint at the second note and, on
+ties and rests, an earlier DSP write at the continuation boundary.
+Both original board programs satisfy it. The previous firmware passes
+4 of 16 cases, all ties. The new firmware passes all 16 cases on
+identical cartridges and 8 additional assignment checks at tempos 48
+and 192. The portable full-volume endpoint remains `96 / 0` where the
+originals produce `70 / 0` in these scores. The correction qualifies
+when the endpoint takes effect. Exact gain and two-tick fade interpolation
+remain open. Results are in `pan-unity-qualified-v2/gate/` and
+`pan-unity-qualified-original-v1/` under `build-sgb-portable/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+suite=build-sgb-portable/pan-unity-qualified-v2/ntsc
+python3 scripts/probe_sgb_pan_clock.py "$trace" "$suite" \
+  sgb2-one-tick-rest.json --model sgb2 --tracks paired --event rest \
+  --tempo 96 --duration 1 --verify-one-tick
+```
 
 The `pan-fraction-clock-v7` experiment shares the note clock's phase,
 resets the fraction on assignment and saturates both parts of the fixed

@@ -85,9 +85,9 @@ vendor_record_phrase:
     .byte $A8,$00             ; SBC A,#$00
     .byte $D5,$40,$5B         ; MOV !$5B40+X,A
     mov a, $AE
-    .byte $D5,$00,$59         ; MOV !$5900+X,A
+    .byte $D5,$40,$5A         ; MOV !$5A40+X,A
     mov a, $46
-    .byte $D5,$80,$59         ; MOV !$5980+X,A
+    .byte $D5,$C0,$5A         ; MOV !$5AC0+X,A
 vendor_record_phrase_done:
     ret
 
@@ -113,7 +113,7 @@ vendor_counted_loop:
 vendor_validate_counted_loop:
     call vendor_find_phrase_state
     bcc vendor_repeat_not_cyclic
-    mov a, $5980+x
+    mov a, $5AC0+x
     cmp a, $46
     beq vendor_bad
     mov a, $43
@@ -122,7 +122,7 @@ vendor_validate_counted_loop:
     .byte $C5,$FF,$5B         ; MOV !$5BFF,A
     mov a, $B4
     mov $B2, a
-    mov a, $5900+x
+    mov a, $5A40+x
     jmp vendor_save_loop_cursor
 vendor_repeat_not_cyclic:
     jmp vendor_branch_phrase
@@ -146,10 +146,10 @@ vendor_lookup_loop_target:
     call vendor_find_phrase_state
     bcc vendor_bad
     ; Reject loops where only the introduction contained timed events.
-    mov a, $5980+x
+    mov a, $5AC0+x
     cmp a, $46
     beq vendor_bad
-    mov a, $5900+x
+    mov a, $5A40+x
 vendor_save_loop_cursor:
     .byte $C5,$FF,$59         ; MOV !$59FF,A
     ret

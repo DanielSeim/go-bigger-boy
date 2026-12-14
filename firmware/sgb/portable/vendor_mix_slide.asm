@@ -8,8 +8,7 @@ vendor_pan_slide:
     beq vendor_solo_pan_slide
     jmp vendor_queue_poly_pan
 vendor_solo_pan_slide:
-    .byte $cd,$00
-    jmp vendor_begin_mix_slide
+    jmp vendor_begin_solo_pan
 vendor_solo_song_volume_slide:
     .byte $cd,$06
     jmp vendor_begin_mix_slide
