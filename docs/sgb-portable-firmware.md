@@ -92,20 +92,29 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `7369e9b` standalone images include the
+The standard `5f2737e` standalone images include the
+[PAL viewport DMA schedule](#coherent-frames-and-missed-updates) and
 [solo and paired voice-fade fixes](#running-voice-fades-across-paired-patterns).
 The archives are in
-`build-sgb-portable/score-tail-fades-v1/paired-live/archives-7369e9b/`.
+`build-sgb-portable/viewport-phase-comparison-v1/archives-5f2737e/`.
 Building the extracted source reproduces all seven images per region
-from the tested full suites. The staggered score starts from cold boot
-and plays through to silence in the all-open bsnes core on both boards
-in both regions.
+from the tested full suites. The NTSC archive also matches the
+`7369e9b` archive byte for byte.
 
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `413dd7ae4c141834b6182d95d72b2f910b9a235548db7d5529e48f02dc423125` |
-| `sgb-firmware-pal.tar.gz` | `25980fa22cfdeba4875c8b0a4ce305e16eb4ffb8ba05a28dd1d463599bb21cc2` |
-| `sgb-firmware-source-7369e9b.tar.gz` | `4685c0ab7f5f5c22bb4e29c6a9ce066a681b6684f5b7340973b179c3e0e8df59` |
+| `sgb-firmware-pal.tar.gz` | `2526cb6586be53e2075a8dad2ce0e0993d4874d4fca2df97d05c9866b0d1d73d` |
+| `sgb-firmware-source-5f2737e.tar.gz` | `2c0c9ca7531d66dedaf7488c04a284ac64aeb837220ea6ed55b54fbdc90abc4d` |
+
+With the earlier `7369e9b` images, the staggered score starts from cold
+boot and plays through to silence in all-open bsnes on both boards in
+both regions. Ares v147 executes the cartridge-owned SPC code and exits
+through its quit hotkey on all four profiles. The reports are under
+`build-sgb-portable/score-tail-fades-v1/paired-live/`.
+The new PAL images also execute cartridge-owned SPC code in ares v147
+and quit through the hotkey on both boards. Mesen 2.1.1 with the open
+IPL passes PAL reset and timed sound replay for both boards.
 
 The earlier `25d22d2` standalone images include
 [resident playback between sound transfers](#loading-samples-before-the-score).
@@ -7268,8 +7277,9 @@ presets. The measured values and configured images stay local.
 
 The local password checker uses the installed table hash and verifies
 the exact RGB555 export digits after each import. It exercises index
-zero, index 999 and a mixed password, and verifies Undo. The checker
-does not retain palette screens or report the measured colors.
+zero, index 999 and a mixed password, and verifies Undo. All four
+board and region runs with the SGB1 table pass 175 checkpoints each
+in all-open bsnes. The checker retains hashes and checkpoint counts.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py build-sgb-portable/my-full-index-suite \
