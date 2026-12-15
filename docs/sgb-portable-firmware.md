@@ -115,6 +115,17 @@ through its quit hotkey on all four profiles. The reports are under
 The new PAL images also execute cartridge-owned SPC code in ares v147
 and quit through the hotkey on both boards. Mesen 2.1.1 with the open
 IPL passes PAL reset and timed sound replay for both boards.
+GBB's portable palette, sound-hook and staged-asset contracts pass on
+the new sources. The native serial, SGB host, SPC700, IPL and 65C816
+contracts also pass. bsnes on the new PAL images restores five
+framebuffer checkpoints and the audible effect on each board. The
+older PAL images and new images both differ in PCM from the first
+sample after state restore with this core.
+Bounded private cartridge runs of Donkey Kong v1.1 and Kirby's Dream
+Land 2 show changing viewports and audible output after input on all
+eight board, region and cartridge combinations. The reports contain
+hashes, input checkpoints and PCM peaks under
+`build-sgb-portable/viewport-phase-comparison-v1/local-title-check/`.
 
 The earlier `25d22d2` standalone images include
 [resident playback between sound transfers](#loading-samples-before-the-score).
@@ -1321,15 +1332,38 @@ scanout throughput.
 | `fb4c8d1`, core `6e86b4` | 139 | 147 | 164 | 155 |
 | Prefer the newest full stage, core `6e86b4` | 139 | 151 | 162 | 159 |
 | Capture rows while awaiting ordinary pads, core `6e86b4` | 138 | 151 | 164 | 161 |
+| Try an interleaved upload only at the early NTSC beam position, core `6e86b4` | 142 | 151 | — | — |
+| Also check that NTSC beam position before regular polling, core `6e86b4` | 138 | 149 | — | — |
+| Borrow two bottom lines with forced blank, core `6e86b4` | 134 | 145 | — | — |
 
 Each run keeps 180 coherent scanout samples. The table counts distinct
 updates over 179 intervals. The trials remain outside the firmware.
+The bounded GBB NTSC traces for the two interleave trials contain no viewport
+tail request after line 243. Those tests therefore do not establish an
+effective NTSC interleave. The early polling trial also retains the
+previous cartridge-transfer timing concern.
 The host trace records requests even outside modeled VBlank. It
 has no SNES pixel renderer. A request at line 224 in the trace does
 not justify moving the portable VRAM transfer ahead of VBlank.
 The original-program trace and the replacement experiments are under
 `build-sgb-portable/viewport-phase-comparison-v1/`.
 [SNES VRAM access window](https://snesdev.org/wiki/Reading_and_writing_PPU_memory).
+
+The later all-mirror Mesen trace from fields 650–661 resolves the
+original SGB1's display access at that boundary. It writes `80` to
+`$01:2100` on line 223, requests the 5,760-byte VRAM and 144-byte
+OAM transfers on line 224 or 226, and restores `0F` on line 260
+or at the next field start. All twelve observed full uploads in
+that slice occur during forced blank. The replacement requests ten
+full uploads on lines 225–226 over the same numbered fields and
+makes no display-blank writes in that window. These are emulator
+bus observations. The resulting edge pixels on physical hardware
+remain unverified.
+The forced-blank trial borrowed only two bottom lines for the same
+full payload. Its coherent scanout counts fell on both boards.
+The original's wider schedule also changes when capture resumes
+and groups an OAM upload with the viewport. The trial therefore
+leaves the production NTSC schedule intact.
 
 PAL gives the plain viewport enough blanking time to run the ICD
 receiver between the two 2,880-byte writes to the hidden tile set.
