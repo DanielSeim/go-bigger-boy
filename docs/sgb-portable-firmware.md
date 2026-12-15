@@ -6790,6 +6790,15 @@ sweep through the original UI takes substantially longer than a short
 selection. Original program images and the measured table remain local.
 After building, ordinary emulator use needs only the new images.
 
+The optional `--grouped-indices` route reuses an in-memory editor
+state for indices with a common prefix. It visits each shade on its
+own, verifies all twelve rendered digits after each edit, and checks
+that the other three palette words remain stable. The ordinary
+`--indices` route remains available as an independent control.
+The grouped route gives the same four rows as the ordinary route on
+both caller-owned original programs for `001,256,704,999`. No original
+palette measurements are stored in the repository.
+
 The authored test exercises a mixed code spanning indices `001`, `256`,
 `704` and `999`, rejection after three valid lookups, Undo, and exact
 password precedence. All-open bsnes passes 206 screen checkpoints on each

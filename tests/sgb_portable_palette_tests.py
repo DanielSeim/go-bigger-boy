@@ -9,9 +9,11 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_portable import read_palette_indices, read_palette_passwords
+import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
 
 
@@ -88,6 +90,31 @@ class PalettePasswordTests(unittest.TestCase):
                 with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                     path.write_text(contents, encoding='utf-8')
                     read_passwords(path)
+
+    def test_grouped_index_sweep_shares_prefixes_without_changing_other_shades(self):
+        baseline = (0, 0, 0, 0)
+        digits = migration.INITIAL
+
+        def display(shown, shade):
+            colors = list(baseline)
+            colors[shade] = int(shown[3 * shade:3 * shade + 3])
+            return colors
+
+        def edit(harness, focus, shown, index, digit, glyphs, *, save_position):
+            self.assertEqual(focus, (shown, index))
+            updated = shown[:index] + digit + shown[index + 1:]
+            return display(updated, index // 3), updated if save_position else None
+
+        def locate(harness, position, shown, index, glyphs, button, travel_times):
+            self.assertEqual(position, shown)
+            return shown, index
+
+        with patch.object(migration, 'enter_digit', side_effect=edit) as entries:
+            with patch.object(migration, 'locate_digit', side_effect=locate):
+                result = migration.convert_indices(None, (digits, baseline, {}), [101, 102, 110, 999])
+        self.assertEqual(result, ['101 0065-0065-0065-0065', '102 0066-0066-0066-0066',
+                                  '110 006E-006E-006E-006E', '999 03E7-03E7-03E7-03E7'])
+        self.assertEqual(entries.call_count, 4 * (2 + 3 + 4))
 
     @unittest.skipUnless(all(shutil.which(tool) for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink')),
                          'requires the portable firmware build tools')

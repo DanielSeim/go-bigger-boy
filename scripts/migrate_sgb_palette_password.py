@@ -20,6 +20,10 @@ INITIAL = '704704704704'
 DIGIT_X = (96, 104, 112, 120, 136, 144, 152, 160, 176, 184, 192, 200)
 
 
+class DigitPositionError(ValueError):
+    """The cursor did not edit the requested field."""
+
+
 def password(text):
     if not re.fullmatch(r'(?:[0-9]{12}|[0-9]{4}-[0-9]{4}-[0-9]{4})', text):
         raise argparse.ArgumentTypeError('enter twelve digits as XXXX-XXXX-XXXX')
@@ -130,6 +134,95 @@ def prepare(harness):
     return top, initial, digits
 
 
+def enter_digit(harness, at_digit, shown, index, digit, glyphs, *, save_position=False):
+    harness.restore(at_digit)
+    old = shown[index]
+    distance = (int(digit) - int(old)) % 10
+    for _ in range(min(distance, 10 - distance)):
+        press_digit(harness, 'a' if distance <= 5 else 'b')
+    colors = read_colors(harness)
+    if any(word >= 0x8000 for word in colors):
+        raise ValueError('the displayed palette contains an invalid RGB555 word')
+    edited = harness.snapshot() if save_position else None
+    # Read all digits with the cursor parked away from the password.
+    move(harness, 8, 'down')
+    move(harness, 4)
+    expected = shown[:index] + digit + shown[index + 1:]
+    actual = rendered_password(harness, glyphs)
+    if actual != expected or read_colors(harness) != colors:
+        raise DigitPositionError(f'password entry could not be verified at digit {index + 1} '
+                                 f'(expected {expected}, rendered {actual})')
+    return colors, edited
+
+
+def locate_digit(harness, position, shown, index, glyphs, button, travel_times):
+    probe = str((int(shown[index]) + 1) % 10)
+    for travel in travel_times:
+        harness.restore(position)
+        move(harness, travel, button)
+        move(harness, 4)
+        focused = harness.snapshot()
+        try:
+            enter_digit(harness, focused, shown, index, probe, glyphs)
+        except DigitPositionError:
+            continue
+        return focused
+    raise DigitPositionError(f'could not locate editable password digit {index + 1}')
+
+
+def convert_index_shade(harness, prepared, shade, requested):
+    # Each shade uses the same three positioned fields. Save intermediate
+    # states once and reuse them for all requested suffixes.
+    top, initial, glyphs = prepared
+    first = shade * 3
+    values = {}
+
+    def next_digit(edited, shown, index):
+        try:
+            return locate_digit(harness, edited, shown, index, glyphs,
+                                'right', (4, 5, 3, 6, 2, 7, 1))
+        except DigitPositionError:
+            # The cursor can be on the edge of a cell. Go around via the
+            # editor's top and right stops, then qualify the new position.
+            harness.restore(edited)
+            move(harness, 100, 'right', 'up')
+            move(harness, 4)
+            return from_right(harness.snapshot(), shown, index)
+
+    def from_right(position, shown, index):
+        travel = 14 + (DIGIT_X[-1] - DIGIT_X[index]) // 2
+        return locate_digit(harness, position, shown, index, glyphs, 'left',
+                            (travel + offset for offset in (0, -1, 1, -2, 2, -3, 3, -4, 4)))
+
+    def sweep(depth, prefix, shown, at_digit, requests):
+        index = first + depth
+        groups = {}
+        for text in requests:
+            groups.setdefault(text[depth], []).append(text)
+        for digit, group in groups.items():
+            measured, edited = enter_digit(harness, at_digit, shown, index, digit, glyphs,
+                                           save_position=depth < 2)
+            if any(word != initial[col] for col, word in enumerate(measured) if col != shade):
+                raise ValueError('editing a password index altered an unrelated shade')
+            key = prefix + digit
+            updated = shown[:index] + digit + shown[index + 1:]
+            if depth == 2:
+                values[key] = measured[shade]
+            else:
+                focused = next_digit(edited, updated, index + 1)
+                sweep(depth + 1, key, updated, focused, group)
+
+    focused = from_right(top, INITIAL, first)
+    sweep(0, '', INITIAL, focused, requested)
+    return values
+
+
+def convert_indices(harness, prepared, requested):
+    indices = [f'{index:03}' for index in requested]
+    columns = [convert_index_shade(harness, prepared, shade, indices) for shade in range(4)]
+    return [f'{index} ' + '-'.join(f'{column[index]:04X}' for column in columns) for index in indices]
+
+
 def convert(harness, prepared, requested):
     top, initial, digits = prepared
     harness.restore(top)
@@ -193,6 +286,8 @@ def main():
     parser.add_argument('--password-file', type=Path, help='convert up to 256 passwords into builder mapping lines')
     parser.add_argument('--indices', type=index_selection, metavar='0-999',
                         help='measure each selected index at all four shade positions')
+    parser.add_argument('--grouped-indices', action='store_true',
+                        help='share verified editor states across indices with common prefixes')
     parser.add_argument('--mapping-line', action='store_true',
                         help='print a line for the portable builder’s --palette-passwords file')
     args = parser.parse_args()
@@ -200,6 +295,8 @@ def main():
         parser.error('supply a password, --password-file or --indices')
     if args.indices is not None and args.mapping_line:
         parser.error('--indices already uses the decimal index table format')
+    if args.grouped_indices and args.indices is None:
+        parser.error('--grouped-indices requires --indices')
     try:
         if args.indices is not None:
             requested = [f'{index:03}' * 4 for index in args.indices]
@@ -216,15 +313,18 @@ def main():
                 harness.load(args.original.resolve(), args.viewport.resolve())
                 try:
                     prepared = prepare(harness)
-                    lines = []
-                    for key in requested:
-                        code = convert(harness, prepared, key)
-                        if args.indices is not None:
-                            code = f'{key[:3]} {code}'
-                        elif args.password_file or args.mapping_line:
-                            legacy = '-'.join(key[index:index + 4] for index in (0, 4, 8))
-                            code = f'{legacy} {code}'
-                        lines.append(code)
+                    if args.grouped_indices:
+                        lines = convert_indices(harness, prepared, args.indices)
+                    else:
+                        lines = []
+                        for key in requested:
+                            code = convert(harness, prepared, key)
+                            if args.indices is not None:
+                                code = f'{key[:3]} {code}'
+                            elif args.password_file or args.mapping_line:
+                                legacy = '-'.join(key[index:index + 4] for index in (0, 4, 8))
+                                code = f'{legacy} {code}'
+                            lines.append(code)
                 finally:
                     harness.core.retro_unload_game()
             finally:
