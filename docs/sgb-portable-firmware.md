@@ -97,6 +97,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The current `cbc66ab` standard archives apply the
+[right-before-left echo return order](#stereo-return-order-during-a-resize).
+Builds from the extracted source match all seven verified images for
+each region. The archives and checksum list are in
+`build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/due-filter/right-return-first/archives-cbc66ab/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ab2418615543a5d8347444cca2b63d9cfb6c30f4a69fe3183d2035d48ad9937b` |
+| `sgb-firmware-pal.tar.gz` | `a17eb5887ca318072d56126a442ead52a9cd569759d8e7713370b14e673590cb` |
+| `sgb-firmware-source-cbc66ab.tar.gz` | `dc1351b069654b4a06ca86fa0788943789dda4cc1eb762417034f42c5f3a1126` |
+
 Source archive `sgb-firmware-source-1b43c8b.tar.gz` includes the
 [override-aware decimal export](#local-decimal-palette-passwords).
 It is stored under
@@ -6289,6 +6301,42 @@ for phase in guard mixer; do
     python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
     "$suite" sgb2 "echo-replay-$phase" --open-ipl --echo-replay "$phase"
 done
+```
+
+#### Stereo return order during a resize
+
+The original SGB1 and SGB2 traces restore send (`$4D`), feedback
+(`$0D`), right return (`$3C`), then left return (`$2C`). The
+preceding portable driver writes the left return before the right.
+The portable mixer now publishes the right return first and uses
+the same stereo ordering when muting the old ring. Delay counters,
+filter coefficients and return values follow their existing rules.
+
+An F8 during the 3 → 4 resize checks that the return ramp advances
+with its writes suppressed. Both original boards resume at right/left
+`57/3B` when the fade begins in the old-buffer guard and `3D/35`
+when it begins in the new-buffer mixer wait. The authored witness
+requires those first values, right before left, then advancing levels.
+The earlier portable images produce those values in reverse register
+order. Exact fade timestamps and analog playback remain outside the
+claim.
+
+The four original board observations pass the new resize-fade check.
+The four matching baseline observations fail on register order,
+and all eight updated cases pass across NTSC and PAL. Mesen 2.1.1
+replays the timed writes across both resize checkpoints on both boards
+and regions. All-open bsnes v115 passes eight paired PCM checks with
+echo enabled and with the follow-up inhibit. Reports are in
+`due-filter/right-return-first/` and the private black-box hashes and
+scalar observations are in `due-filter/echo-range-qualification/`.
+The four registered resize-fade CTests and the configured palette
+build contract also pass.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-return-order --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-return-order +  resize-fade.json --model sgb2 --group resize-fade --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_resize-fade$' --output-on-failure
 ```
 
 ```sh
