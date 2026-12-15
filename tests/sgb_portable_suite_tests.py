@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Verify the SGB standalone qualification runner's report identity checks."""
+"""Verify standalone SGB qualification reports and scanout checks."""
 
 import hashlib
 import json
@@ -13,6 +13,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
+from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
+from check_sgb_portable_video_rate import decode_frame
 import prepare_sgb_portable_ares as ares
 
 
@@ -31,6 +33,33 @@ class AresIplResourceTests(unittest.TestCase):
                     ares.patch_ipl(image, bytes(64))
             with self.assertRaisesRegex(ValueError, 'original IPL'):
                 ares.patch_ipl(image, replacement)
+
+
+class CadenceScanoutTests(unittest.TestCase):
+    def test_detects_partial_overwrite_away_from_tile_center(self):
+        shades = [bytes((value,) * 3) for value in (255, 176, 88, 0)]
+        counter, model = 0xA6, 2
+        for all_rows in (False, True):
+            with self.subTest(all_rows=all_rows):
+                screen = bytearray(WIDTH * HEIGHT * 3)
+                for y in range(144):
+                    for x in range(160):
+                        row, column = y // 8, x // 8
+                        shade = (row + column * 3) & 3
+                        if all_rows and 8 <= column <= 11:
+                            shade = (counter >> (2 * (column - 8))) & 3
+                        elif not all_rows and row in (1, 16) and column < 8:
+                            shade = 3 * ((counter >> column) & 1)
+                        elif row == column == 0:
+                            shade = model
+                        offset = 3 * ((TOP + y) * WIDTH + LEFT + x)
+                        screen[offset:offset + 3] = shades[shade]
+                self.assertEqual(decode_frame(screen, model=model, all_rows=all_rows), counter)
+                x, y = (72, 143) if all_rows else (0, 8)
+                offset = 3 * ((TOP + y) * WIDTH + LEFT + x)
+                screen[offset:offset + 3] = bytes(value ^ 255 for value in screen[offset:offset + 3])
+                with self.assertRaisesRegex(ValueError, rf'pixel \({x}, {y}\)'):
+                    decode_frame(screen, model=model, all_rows=all_rows)
 
 
 class QualificationResumeTests(unittest.TestCase):

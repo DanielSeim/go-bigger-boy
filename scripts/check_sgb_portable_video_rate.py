@@ -9,13 +9,13 @@ import hashlib
 import json
 from pathlib import Path
 
-from check_sgb_portable_libretro import Harness, SystemAvInfo, WIDTH
+from check_sgb_portable_libretro import Harness, LEFT, SystemAvInfo, TOP, WIDTH
 
 
 def decode_frame(screen, *, model, all_rows=False):
     def level(x, y):
-        index = ((40 + y) * WIDTH + 48 + x) * 3
-        return tuple(screen[index:index + 3])
+        index = ((TOP + y) * WIDTH + LEFT + x) * 3
+        return bytes(screen[index:index + 3])
 
     levels = (level(36, 4), level(28, 4), level(20, 4), level(12, 4))
     if len(set(levels)) != 4 or level(4, 4) != levels[model]:
@@ -33,13 +33,23 @@ def decode_frame(screen, *, model, all_rows=False):
                           for digit, channel in enumerate(shades)))
     if len(set(counts)) != 1:
         raise ValueError(f'rows came from different guest frames: {counts}')
+    count = counts[0]
+    stamp = [palette[count // len(palette) ** digit % len(palette)] for digit in range(digits)]
     for row in range(18):
-        for column in range(20):
-            if (row in rows and start <= column < start + digits) or (row == column == 0):
-                continue
-            if level(8 * column + 4, 8 * row + 4) != levels[(row + column * 3) & 3]:
-                raise ValueError(f'wrong viewport shade at tile ({column}, {row})')
-    return counts[0]
+        tile_shades = [levels[(row + column * 3) & 3] for column in range(20)]
+        if row == 0:
+            tile_shades[0] = levels[model]
+        if row in rows:
+            tile_shades[start:start + digits] = stamp
+        expected = b''.join(color * 8 for color in tile_shades)
+        for y in range(8 * row, 8 * row + 8):
+            offset = ((TOP + y) * WIDTH + LEFT) * 3
+            actual = screen[offset:offset + len(expected)]
+            if actual != expected:
+                for x in range(160):
+                    if actual[3 * x:3 * x + 3] != expected[3 * x:3 * x + 3]:
+                        raise ValueError(f'wrong viewport shade at pixel ({x}, {y})')
+    return count
 
 
 def image_region(program):

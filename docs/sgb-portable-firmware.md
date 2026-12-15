@@ -1135,6 +1135,10 @@ SNES frames after startup, checks that the two counters agree, and verifies
 the static pattern in every other tile. Repeated counters denote a held image.
 The checker keeps the decoded counters in `report.json`. Pass
 `--keep-captures` when the individual frame images are needed.
+After decoding the counter at each tile's center, the checker now
+verifies all 23,040 viewport pixels. A tail DMA that leaves part
+of a tile stale can therefore fail even when the tile-center
+sample and the decoded count agree.
 
 The separate `video-rate-all-rows.gb` witness puts the counter in all 18
 tile rows. Four base-4 digits per row keep the cartridge's writes inside
