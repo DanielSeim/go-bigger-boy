@@ -1,6 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Promote the boot-time audio program while the IPL is inactive. The
 ; executing routine is outside the source and destination ranges.
+; The old cache can become DSP echo RAM. Clear each copied byte so
+; the first large echo ring cannot play earlier program bytes.
 promote_vendor:
     mov $00, #$00             ; Source pointer
     mov $01, #$A0
@@ -17,6 +19,8 @@ promote_vendor:
     beq promote_done
 promote_partial:
     .byte $f7,$00,$d7,$02     ; MOV A,[$00]+Y / MOV [$02]+Y,A
+    mov a, #$00
+    .byte $d7,$00             ; MOV [$00]+Y,A
     .byte $fc                 ; INC Y
     .byte $ad,extension_size_lo ; CMP Y,#byte count
     bne promote_partial
@@ -27,10 +31,10 @@ promote_pages:
     beq promote_pages_done
     .byte $8d,$00
 promote_four:
-    .byte $f7,$00,$d7,$02,$fc
-    .byte $f7,$00,$d7,$02,$fc
-    .byte $f7,$00,$d7,$02,$fc
-    .byte $f7,$00,$d7,$02,$fc
+    .byte $f7,$00,$d7,$02,$e8,$00,$d7,$00,$fc
+    .byte $f7,$00,$d7,$02,$e8,$00,$d7,$00,$fc
+    .byte $f7,$00,$d7,$02,$e8,$00,$d7,$00,$fc
+    .byte $f7,$00,$d7,$02,$e8,$00,$d7,$00,$fc
     bne promote_four
     inc $01
     inc $03

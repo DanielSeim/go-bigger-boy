@@ -352,7 +352,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
                         'pitch-slide-up', 'pitch-slide-down', 'pitch-slide-asset', 'pitch-slide-invalid',
                         'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                         'echo-paired', 'echo-paired-zero', 'echo-paired-off', 'echo-paired-send',
-                        'echo-paired-setup',
+                        'echo-paired-setup', 'echo-restart',
                         'percussion', 'percussion-paired', 'percussion-invalid',
                         'percussion-late-owner', 'percussion-late-peer',
                         'pitch-envelope-to', 'pitch-envelope-from',

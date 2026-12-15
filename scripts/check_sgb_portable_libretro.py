@@ -541,7 +541,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'pitch-slide-asset', 'pitch-slide-invalid',
                                                           'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                                                           'echo-paired', 'echo-paired-zero', 'echo-paired-off',
-                                                          'echo-paired-send', 'echo-paired-setup',
+                                                          'echo-paired-send', 'echo-paired-setup', 'echo-restart',
                                                           'percussion', 'percussion-paired', 'percussion-invalid',
                                                           'percussion-late-owner', 'percussion-late-peer',
                                                           'pitch-envelope-to', 'pitch-envelope-from',
@@ -3008,6 +3008,24 @@ def uploaded_music_boot_pcm(harness, output, firmware, cartridge):
     return samples
 
 
+def verify_echo_restart_pcm(intervals):
+    passages = []
+    for frame, peak in intervals:
+        if peak < 32:
+            continue
+        if passages and frame - passages[-1]['last'] < 8192:
+            passages[-1]['last'] = frame
+            passages[-1]['peak'] = max(passages[-1]['peak'], peak)
+        else:
+            passages.append({'first': frame, 'last': frame, 'peak': peak})
+    if len(passages) != 2 or any(passage['last'] - passage['first'] < 8192 for passage in passages):
+        raise ValueError(f'echo restart must produce two sustained audible passages, observed {passages}')
+    peaks = [passage['peak'] for passage in passages]
+    if max(peaks) > 2 * min(peaks):
+        raise ValueError(f'replaying the same score produced inconsistent peak levels: {peaks}')
+    return passages
+
+
 def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     samples = array('h')
     harness.samples = samples
@@ -3103,10 +3121,13 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
             raise ValueError(f'wrong terminal PCM duration: {terminal_span} frames')
     if max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
-    return {'variant': variant, 'stereo_frames': len(samples) // 2,
-            'first_score_sample': first_score_sample,
-            'peak': max(map(abs, samples)), 'terminal_span': terminal_span,
-            'active_loud_frames': [active[0], active[-1]] if active else []}
+    report = {'variant': variant, 'stereo_frames': len(samples) // 2,
+              'first_score_sample': first_score_sample,
+              'peak': max(map(abs, samples)), 'terminal_span': terminal_span,
+              'active_loud_frames': [active[0], active[-1]] if active else []}
+    if variant == 'echo-restart':
+        report['passages'] = verify_echo_restart_pcm(intervals)
+    return report
 
 
 def witness_cartridge(witness):

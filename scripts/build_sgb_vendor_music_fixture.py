@@ -899,6 +899,8 @@ def build(case='complete', fault=None):
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),
                                 payload(((0x4B10, directory), (0x4C5A, patch), (0x3B00, sample)))),
                                ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
+    if case == 'echo-restart':
+        return compound_echo_score('resize-send', old_delay=1, new_delay=8, replay_after=64)
     if case in ('echo-paired-send', 'echo-paired-setup'):
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)

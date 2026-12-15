@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
-from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
+from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm
 from check_sgb_portable_video_rate import decode_frame
 from check_sgb_portable_vblank_path import verify_trace
 from check_sgb_portable_mesen import verify_counters, verify_echo_replay, verify_row_recovery
@@ -98,6 +98,16 @@ class CadenceScanoutTests(unittest.TestCase):
 
 
 class EchoRingTraceTests(unittest.TestCase):
+    def test_requires_two_sustained_passages_without_a_loud_transient(self):
+        first = [(frame, 259) for frame in range(0, 10240, 1024)]
+        second = [(frame, 235) for frame in range(44032, 54272, 1024)]
+        self.assertEqual([passage['peak'] for passage in verify_echo_restart_pcm(first + second)],
+                         [259, 235])
+        with self.assertRaisesRegex(ValueError, 'inconsistent peak levels'):
+            verify_echo_restart_pcm(first + [(10240, 14085)] + second)
+        with self.assertRaisesRegex(ValueError, 'two sustained audible passages'):
+            verify_echo_restart_pcm(first + second[:1])
+
     def test_requires_complete_latches_in_write_order(self):
         rows = ['G,0,66,2,108,32', 'G,0,66,2,0,4', 'G,0,66,2,1,16384', 'G,0,66,2,2,191']
         with tempfile.TemporaryDirectory() as name:

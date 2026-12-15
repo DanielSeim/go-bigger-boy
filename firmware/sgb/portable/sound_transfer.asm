@@ -180,7 +180,7 @@ promote_vendor_cache:
     sta APU0
     jsr wait_audio_echo
     bcc lose_sound_driver
-    lda #24                    ; Eight fields beyond the bounded SPC page copy.
+    lda #24                    ; Bound the SPC page copy, source clear and IPL return.
     sta vendor_promoting
     rts
 finish_installed_vendor_list:
