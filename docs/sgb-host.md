@@ -188,10 +188,16 @@ or performance claims.
 Pause/resume, cold reset, and model/firmware-bound manual snapshots work through
 the generic core interface. A terminal host/APU/ICD fault stops playback with
 diagnostic status/address context rather than switching engines or lowering
-quality. Link, debugger, cheats, camera, RTC, rumble and background rewind are
-not enabled for this path. Unsupported cartridge peripherals and CGB-only
-software are rejected. Desktop voxel presentation is not integrated with the
-firmware adapter; use the existing 2D presentation for this experiment.
+quality. Link, debugger, cheats, camera, RTC and background rewind remain
+unavailable through this adapter. It rejects camera, RTC and CGB-only
+cartridges. Use the existing 2D presentation for firmware playback.
+
+GBB's firmware adapter exposes the MBC5 rumble bit to its existing gamepad
+feedback path. The native contract executes an authored dual-mode cartridge
+on SGB1 and SGB2 in NTSC and PAL. A toggles the cartridge's mapper bit,
+the on state survives snapshot restore, and a cold reset clears it.
+This verifies the controller-facing state in GBB. Physical motor output
+and configurations in external cores remain unverified.
 
 Battery RAM uses separate `.sgb-firmware.sav` / `.sgb2-firmware.sav` files; it
 does not automatically read or overwrite the ordinary `.sav`. Quick states also

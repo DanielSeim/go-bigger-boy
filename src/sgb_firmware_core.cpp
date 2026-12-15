@@ -89,9 +89,8 @@ public:
         descriptor_.clock_rate = double(master_hz);
         descriptor_.nominal_cycles_per_frame = frame_clocks_;
         const auto& gb=host_.icd().emulator();
-        // These cartridge peripherals have not been integrated into this path.
-        if (gb.has_rtc() || gb.has_camera() || gb.has_rumble() || gb.bus().cartridge().requires_cgb())
-            throw std::invalid_argument("Experimental SGB firmware playback does not support RTC, camera, rumble or CGB-only cartridges");
+        if (gb.has_rtc() || gb.has_camera() || gb.bus().cartridge().requires_cgb())
+            throw std::invalid_argument("Experimental SGB firmware playback does not support RTC, camera or CGB-only cartridges");
         title_=gb.bus().cartridge().title();
         descriptor_.software_title=title_;
         descriptor_.rom_size=gb.bus().cartridge().rom_size();
@@ -99,6 +98,7 @@ public:
         descriptor_.has_battery=gb.has_battery();
         descriptor_.supports_color=gb.bus().cartridge().supports_cgb();
         if (gb.has_battery()) descriptor_.capabilities=descriptor_.capabilities | CoreCapability::persistent_memory;
+        if (gb.has_rumble()) descriptor_.capabilities=descriptor_.capabilities | CoreCapability::rumble;
         if (gb.has_battery() && !save_path_.empty() && std::filesystem::exists(save_path_))
             import_persistent_data(PersistentDataKind::battery_ram,
                                    read_image(save_path_, descriptor_.save_ram_size));
@@ -157,6 +157,7 @@ public:
         for (unsigned n=0;n<inputs.size();++n)
             if (inputs[n].id==input) host_.set_button(static_cast<gameboy::Button>(n),pressed);
     }
+    bool rumble_active() const noexcept override { return host_.icd().emulator().rumble_active(); }
     std::vector<std::uint8_t> save_state() const override {
         auto state=host_.save_state();
         std::vector<std::uint8_t> result{'G','B','B','F','W','0','0','1'};

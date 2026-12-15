@@ -7,6 +7,7 @@
 #include "desktop_firmware_settings.hpp"
 #include "sgb_input_script.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -50,6 +51,41 @@ std::vector<std::uint8_t> read(const std::filesystem::path& path) {
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
     file.seekg(0); file.read(reinterpret_cast<char*>(bytes.data()),bytes.size());
     check(bool(file),"private input read complete"); return bytes;
+}
+void check_rumble(const gameboy::SgbHostConfig& config, gbb::CoreLoadOptions options) {
+    auto cartridge = config.game_rom;
+    cartridge[0x143] = 0x80; // Supports CGB and the monochrome hardware path.
+    cartridge[0x147] = 0x1e;
+    cartridge[0x149] = 2;
+    // Select the button row, mirror A onto the MBC5 rumble bit, and loop.
+    constexpr std::array<std::uint8_t, 19> program{
+        0x3e,0x10,0xe0,0x00,0xf0,0x00,0xe6,0x01,0xee,0x01,0x87,
+        0x87,0x87,0xea,0x00,0x40,0xc3,0x54,0x01};
+    std::copy(program.begin(), program.end(), cartridge.begin() + 0x150);
+    auto core = gbb::create_core(cartridge, options);
+    check(gbb::has_capability(core->descriptor().capabilities, gbb::CoreCapability::rumble),
+          "SGB adapter advertises the cartridge rumble bit");
+    const auto frame = [&] {
+        check(gbb::advance_to_frame(*core, core->descriptor().nominal_cycles_per_frame).frame_ready,
+              "rumble cartridge advances a firmware frame");
+        core->consume_frame();
+        (void)core->take_audio_samples();
+    };
+    frame();
+    check(!core->rumble_active(), "rumble starts off with A released");
+    core->set_input(gbb::InputId::a, true);
+    frame();
+    check(core->rumble_active(), "guest A input activates the cartridge rumble bit");
+    const auto active = core->save_state();
+    core->set_input(gbb::InputId::a, false);
+    frame();
+    check(!core->rumble_active(), "guest A release clears the cartridge rumble bit");
+    core->load_state(active);
+    check(core->rumble_active() && core->save_state() == active, "snapshot restores active rumble");
+    core->reset();
+    check(!core->rumble_active(), "cold reset clears active rumble");
+    frame();
+    check(!core->rumble_active(), "reset leaves cartridge rumble off");
 }
 void hash_word(std::uint64_t& hash,std::uint64_t value,unsigned bytes) {
     for(unsigned n=0;n<bytes;++n) { hash^=static_cast<std::uint8_t>(value>>(8*n)); hash*=1099511628211ULL; }
@@ -173,6 +209,8 @@ int main(int argc,char** argv) {
         auto core=gbb::create_core(cfg.game_rom,options);
         check(gbb::gameboy_emulator(core.get())==nullptr,"host GB never escapes through mutable legacy adapter");
         check(!gbb::has_capability(core->descriptor().capabilities,gbb::CoreCapability::link_cable),"link disabled");
+        check(!gbb::has_capability(core->descriptor().capabilities, gbb::CoreCapability::rumble) &&
+              !core->rumble_active(), "ordinary cartridges advertise no rumble");
         std::string error;
         check(gbb::validate_core_contract(*core,error),error.c_str());
         auto default_core=gbb::create_core(cfg.game_rom);
@@ -257,7 +295,9 @@ int main(int argc,char** argv) {
             pal->consume_frame();
             pal->load_state(snapshot);
             check(pal->frame_ready() && pal->save_state() == snapshot, "desktop PAL frame and audio restore");
+            check_rumble(pal_config, options);
             write(path, cfg.program_rom);
+            check_rumble(cfg, options);
         }
         options.hardware_model = "sgb";
         auto faulty=cfg.program_rom; faulty[0x104]=0xff;
