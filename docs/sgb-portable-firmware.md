@@ -104,6 +104,11 @@ and `e70422a49f1cea3d3b290a23c1320ecad4d249deba20c4b495a270e8034afd3f`.
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `5875094eada2d966223faa8077c374f701e176bf01635c66c926930cdfb94f95` |
 | `sgb-firmware-pal.tar.gz` | `f3bd9d0ec055a1838afab5dd6701970c57e97ca5a4fe6f09c38e1877a72c6667` |
+| `sgb-firmware-source-1f66005.tar.gz` | `cc4cc22acd405321282303863bf58473e5be7087762fe89b8338113b275d2efd` |
+
+The extracted source archive for `1f66005` reproduces both updated
+firmware archives byte for byte. It adds the palette build contract and
+qualification-runner unit tests to the source export procedure below.
 
 The preceding standard images and matching source archive
 `sgb-firmware-source-7bd8285.tar.gz` remain in
@@ -6628,6 +6633,16 @@ preceding commit for both regions and passes with this change.
 The controller and mouse decimal entry witnesses pass on the
 optional images in both regions, alongside the standard drawing
 witness. Compare `pixel-pool-24-v2/checks/` and `option-capacity/`.
+The exact regional images also pass the native GBB cartridge-owned
+SPC upload, measured tremolo timing and cartridge WRAM checks on
+both model profiles. Reports are in `pixel-pool-24-v2/native/`.
+The 180-field all-row cadence sequence is identical to v1 in each
+profile. The four fresh-process battery stages again pass on both
+boards and regions. Their exact-image reports are in `cadence/` and
+`battery/` under the v2 build.
+Stock bsnes passes boot, all eight forwarded inputs and reset on all
+four v2 profiles using its embedded boot images. These reports are in
+`stock/`.
 
 ```sh
 suite=build-sgb-portable/pixel-pool-24-v2
