@@ -38,6 +38,10 @@ clear_vendor_catalog:
     stz vendor_descriptor+6,x
     dex
     bpl clear_vendor_catalog
+    jsr check_bound_sample_writes
+    bcc inspect_fresh_vendor_blocks
+    jmp load_prior_vendor_bank
+inspect_fresh_vendor_blocks:
     ldx #0
 vendor_inspect_block:
     jsr read_sound_header
@@ -770,6 +774,81 @@ vendor_sound_offline:
     jmp audio_offline
 
 .segment "LATE_CODE"
+; A list containing only writes within already bound packed sample runs
+; keeps the same directory and map. Check the entire list before using
+; those ranges. Other lists follow the ordinary staging path.
+check_bound_sample_writes:
+    lda f:$7E0000+SOUND_DATA+3
+    cmp #>VENDOR_SAMPLE_DOCUMENTED
+    bcc bound_sample_list_miss
+    lda vendor_deferred_install
+    bne check_bound_sample_catalog
+    lda audio_version
+    cmp #$DB
+    bne bound_sample_list_miss
+check_bound_sample_catalog:
+    lda vendor_sample_staged
+    bne bound_sample_list_miss
+    lda vendor_staged_catalog
+    cmp #VENDOR_ASSET_CATALOG
+    bne bound_sample_list_miss
+    ldx vendor_bank_end
+    cpx #VENDOR_SCORE_BASE + 6
+    bcc bound_sample_list_miss
+    lda vendor_sample_regions
+    beq bound_sample_list_miss
+    ldx #0
+check_bound_sample_block:
+    jsr read_sound_header
+    ldy sound_block_length
+    beq bound_sample_list_hit
+    rep #$20
+    .a16
+    lda sound_block_target
+    clc
+    adc sound_block_length
+    bcs bound_sample_block_miss
+    sta vendor_block_end
+    lda vendor_sample_regions
+    phx
+    jsr vendor_region_index
+    txy
+    plx
+    bra check_bound_sample_region
+compare_bound_sample_region:
+    lda sound_block_target
+    cmp vendor_saved_regions,y
+    bcc check_bound_sample_region
+    lda vendor_block_end
+    cmp vendor_saved_regions+2,y
+    bcc bound_sample_block_hit
+    beq bound_sample_block_hit
+check_bound_sample_region:
+    tya
+    sec
+    sbc #VENDOR_REGION_SIZE
+    tay
+    bcs compare_bound_sample_region
+    ; A block outside all retained runs goes to the ordinary parser.
+bound_sample_block_miss:
+    sep #$20
+    .a8
+bound_sample_list_miss:
+    clc
+    rts
+    .a16
+bound_sample_block_hit:
+    txa
+    clc
+    adc sound_block_length
+    tax
+    sep #$20
+    .a8
+    bra check_bound_sample_block
+bound_sample_list_hit:
+    sec
+    rts
+
 vendor_catalog_flags:
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, build
+from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, build
 from check_sgb_portable_duet import observe, verify_asset_redirect
 
 
@@ -43,6 +43,7 @@ def main():
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
+    witness.add_argument('--bound-samples', action='store_true', help='check writes to samples already in the catalog')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
@@ -67,12 +68,16 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
-                    if args.active_catalog or args.bound_catalog:
-                        catalog_cases = ACTIVE_CATALOG_ORDERS if args.active_catalog else BOUND_CATALOG_UPDATES
+                    if args.active_catalog or args.bound_catalog or args.bound_samples:
+                        asset_cases = BOUND_SAMPLE_UPDATES
+                        if args.active_catalog:
+                            asset_cases = ACTIVE_CATALOG_ORDERS
+                        elif args.bound_catalog:
+                            asset_cases = BOUND_CATALOG_UPDATES
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
                                         suite, work / f'{region}-{model}-catalog.json',
                                         '--trace', args.trace.resolve(), '--model', model,
-                                        *(arg for case in catalog_cases for arg in ('--order', case)),
+                                        *(arg for case in asset_cases for arg in ('--order', case)),
                                         '--require-match'],
                                        check=True, timeout=360)
                         continue

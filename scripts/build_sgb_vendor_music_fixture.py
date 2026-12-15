@@ -220,6 +220,9 @@ ACTIVE_CATALOG_ORDERS = {
 BOUND_CATALOG_UPDATES = {'catalog-update-instrument': 'instrument',
                          'catalog-update-directory': 'directory',
                          'catalog-update-directory-invalid': 'directory-invalid'}
+BOUND_SAMPLE_UPDATES = {'sample-update-complete': 0, 'sample-update-data-only': 1}
+INITIAL_BRR = bytes.fromhex('a311335577eeccaaff')
+REPLACEMENT_BRR = bytes.fromhex('a35533ccff11ee77aa')
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
@@ -316,19 +319,26 @@ def active_catalog_fixture(order):
     return build_cartridge(chunks, commands, lead_frames=4, io_writes=markers)
 
 
-def bound_catalog_fixture(table):
+def bound_asset_fixture(case):
     score = bytearray(bank(echo=False))
     notes = (0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 16, 127, 0x98, 0)
     score[0x60:0x90] = bytes(notes).ljust(48, b'\0')
     source, other = 0x7200, 0x7209
-    waveforms = bytes.fromhex('a311335577eeccaaffa35533ccff11ee77aa')
     directory = (0x4B10, struct.pack('<4H', source, source, other, other))
     instrument = (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 6, 0)))
-    updates = {'instrument': (0x4C5A, bytes((5, 0x8E, 0xAF, 0x60, 6, 0))),
-               'directory': (0x4B10, struct.pack('<HH', other, other)),
-               'directory-invalid': (0x4B10, struct.pack('<HH', source + len(waveforms), other))}
+    if case in BOUND_SAMPLE_UPDATES:
+        offset = BOUND_SAMPLE_UPDATES[case]
+        directory = (0x4B10, struct.pack('<2H', source, source))
+        waveforms = INITIAL_BRR
+        update = (source + offset, REPLACEMENT_BRR[offset:])
+    else:
+        waveforms = INITIAL_BRR + REPLACEMENT_BRR
+        updates = {'instrument': (0x4C5A, bytes((5, 0x8E, 0xAF, 0x60, 6, 0))),
+                   'directory': (0x4B10, struct.pack('<HH', other, other)),
+                   'directory-invalid': (0x4B10, struct.pack('<HH', source + len(waveforms), other))}
+        update = updates[BOUND_CATALOG_UPDATES[case]]
     chunks = (payload(((0x2B00, score), directory, instrument, (source, waveforms))),
-              payload((updates[table],)))
+              payload((update,)))
     play = b'\x41\x00\x00\x00\x01'
     return build_cartridge(chunks, ((96, play, None), (42, b'\x49', 1), (35, play, None)),
                            lead_frames=4, io_writes=[((0x80, 0x57),), (), ((0x80, 0x57),)])
@@ -337,8 +347,8 @@ def bound_catalog_fixture(table):
 def build(case='complete', fault=None):
     if case in ACTIVE_CATALOG_ORDERS:
         return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[case])
-    if case in BOUND_CATALOG_UPDATES:
-        return bound_catalog_fixture(BOUND_CATALOG_UPDATES[case])
+    if case in BOUND_CATALOG_UPDATES or case in BOUND_SAMPLE_UPDATES:
+        return bound_asset_fixture(case)
     if case in TRANSPOSE_OWNER_CASES:
         _, _, owner, phase = case.split('-')
         owner_voice = int(owner)

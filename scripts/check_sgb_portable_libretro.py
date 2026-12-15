@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES,
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES)
@@ -573,7 +573,7 @@ def add_witness_options(parser, *, libretro=False):
                                + VOICE_FADE_CASES
                                + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
-                               + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES)
+                               + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES) + tuple(BOUND_SAMPLE_UPDATES)
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
                                + tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
@@ -3081,7 +3081,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
     waveform_ratios = None
-    if variant in ACTIVE_CATALOG_ORDERS or variant in BOUND_CATALOG_UPDATES:
+    if variant in ACTIVE_CATALOG_ORDERS or variant in BOUND_CATALOG_UPDATES or variant in BOUND_SAMPLE_UPDATES:
         passages = [[active[0]]]
         for sample in active[1:]:
             if sample - passages[-1][-1] > 8192:

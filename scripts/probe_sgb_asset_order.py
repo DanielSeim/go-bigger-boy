@@ -16,8 +16,8 @@ from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import (
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, active_catalog_fixture, bank,
-    bound_catalog_fixture, payload,
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, REPLACEMENT_BRR,
+    active_catalog_fixture, bank, bound_asset_fixture, payload,
 )
 
 
@@ -38,10 +38,12 @@ ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
 ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
 SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE, **ACTIVE_CATALOG_ORDERS,
-             **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()}}
-TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_CATALOG_UPDATES)
+             **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
+             **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
+BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
+TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES)
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '9600000', ECHO_ASSET_ORDER: '8600000',
-                **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_CATALOG_UPDATES), '5200000')}
+                **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES), '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
@@ -52,8 +54,8 @@ def fixture(order):
         return echo_overlap_fixture()
     if order in ACTIVE_CATALOG_ORDERS:
         return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[order])
-    if order in BOUND_CATALOG_UPDATES:
-        return bound_catalog_fixture(BOUND_CATALOG_UPDATES[order])
+    if order in BOUND_ASSET_UPDATES:
+        return bound_asset_fixture(order)
     authored = bytearray(bank(echo=False))
     notes = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
                    0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
@@ -194,9 +196,11 @@ def run(args, order, work):
         ram_start, ram_size = ECHO_SAMPLE_ADDRESS, len(ECHO_SAMPLE)
     elif order in ('catalog-update-directory', 'catalog-update-directory-invalid'):
         ram_start, ram_size = (0x4B10 if args.original else 0x0610), 4
+    elif order in BOUND_SAMPLE_UPDATES:
+        ram_start, ram_size = (0x7200 if args.original else 0x5DB0), len(REPLACEMENT_BRR)
     if args.mesen:
         fields = OBSERVATION_FIELDS
-        if not args.original and (order in ACTIVE_CATALOG_ORDERS or order in BOUND_CATALOG_UPDATES):
+        if not args.original and (order in ACTIVE_CATALOG_ORDERS or order in BOUND_ASSET_UPDATES):
             fields = 400
         trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl,
                                                                fields, ram_start, ram_size)
@@ -212,7 +216,7 @@ def run(args, order, work):
         if ram_size:
             ram = work / f'{order}-aram.bin'
             command.extend(('--apu-ram-output', ram))
-        if order == ECHO_ASSET_ORDER or order in ACTIVE_CATALOG_ORDERS or order in BOUND_CATALOG_UPDATES:
+        if order == ECHO_ASSET_ORDER or order in ACTIVE_CATALOG_ORDERS or order in BOUND_ASSET_UPDATES:
             command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -270,7 +274,7 @@ def run(args, order, work):
                         for note in notes if replace <= note['time']]
         expected = [(pitch, 4, [0x8F, 0x6F, 0x40]) for pitch in expected_pitches]
         matched = score_requested and opening == [1068] and uploaded == expected
-    elif order in BOUND_CATALOG_UPDATES:
+    elif order in BOUND_ASSET_UPDATES:
         opening, replayed = [], []
         if len(requests) == 2:
             start, replay = requests
@@ -287,10 +291,14 @@ def run(args, order, work):
             matched = (score_requested and opening == initial and replayed == initial
                        and sample_bytes == struct.pack('<HH', pointer, pointer))
             extra = {'directory_address': ram_start, 'directory_bytes': sample_bytes.hex()}
-        else:
+        elif order == 'catalog-update-directory-invalid':
             matched = (score_requested and opening == initial and not replayed
                        and sample_bytes == bytes.fromhex('b05db05d'))
             extra = {'directory_address': ram_start, 'directory_bytes': sample_bytes.hex()}
+        else:
+            matched = (score_requested and opening == initial and replayed == initial
+                       and sample_bytes == REPLACEMENT_BRR)
+            extra = {'sample_address': ram_start, 'sample_bytes': sample_bytes.hex()}
     elif order == ECHO_ASSET_ORDER:
         observed_notes = [(note['pitch'], note['sample']) for note in notes]
         replacement_observed = observed_notes == ECHO_SCORE_NOTES
