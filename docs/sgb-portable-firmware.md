@@ -6803,6 +6803,14 @@ diverge to 13,986 and 485. The control demonstrates that shortening
 the copy alone does not repair all first-play cases. Its patch and
 reports are under `resident-brr-trial/promotion-budget/`.
 
+An idle-promotion trial starts the copy after the existing
+eight-field screen-capture budget has elapsed with no transfer in
+progress. It restores the repeat 1/1 check but leaves the short stop
+case silent and loses the short rapid sample stream. A fixed quiet
+period therefore does not reliably separate a completed upload
+sequence from one with more data coming. The isolated patch and
+results are under `promotion-budget/idle-window/`.
+
 ```sh
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
 suite=rapid-upload-firmware-ntsc
