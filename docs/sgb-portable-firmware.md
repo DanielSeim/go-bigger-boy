@@ -120,6 +120,10 @@ pass cold start, eight controller inputs and save-state replay. The
 matching four Mesen runs reproduce the viewport and fifteen timed DSP
 writes after restore. Native GBB verifies its six serial cases, including
 the disconnected SGB1 line and SGB2 transfers under either clock source.
+All four bsnes battery checks pass across fresh processes. With the local
+palette options enabled, all four profiles pass 257 exact password checks
+and reproduce all 32 user presets and the automatic Super Mario Land
+palette.
 Report and image hashes are indexed in
 `build-sgb-portable/viewport-row-deadlines-v1/milestone-d1a319c-validation.json`.
 
@@ -5219,7 +5223,7 @@ current probe calls the identical 256-note ROM `notes-256`.
 
 #### Wide event counts and loop replay
 
-The portable player now tracks up to 1,024 timed events in one validated
+The first wide-counter build tracks up to 1,024 timed events in one validated
 traversal. The solo player's packed gate history occupies `$5D00–5D7F`.
 A separate cursor tracks solo notes across polyphonic passages. The
 phrase history stores the high bits of both counters in `$4F90–4FDF`
@@ -5264,12 +5268,69 @@ Reports are in `build-sgb-portable/score-width-v1/`.
 root=build-sgb-portable/score-width-v1
 region=pal
 model=sgb2
+# Use the source and fixture names from the original wide-counter milestone.
 python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
 for case in notes-256 notes-page-tie notes-page-loop notes-1024 notes-1025-invalid; do
   python3 -B scripts/probe_sgb_score_limits.py ./build/gameboy_snes_65c816_apu_trace \
     "$root/repro-$region" "$root/repro-$region-$model-$case.json" \
     --model "$model" --case "$case" --verify
 done
+```
+
+#### Extended timed-event history
+
+Both locally supplied original programs play an authored sequence of
+1,280 timed events with six ties in Mesen 2.1.1. Each produces all 1,274
+expected voice-2 key-ons in pitch order. The SGB1 observation runs from
+field 504 to 708 and SGB2 from 424 to 628. The observer sees ordered DSP
+writes and field positions. Subfield timing is measured separately in
+GBB. The preceding replacement rejects the same input before its first
+note, with 7,135 checked score reads remaining and its event counter at
+1,024. The first longer native reference attempts reached their trace or
+wall-clock limits. Their partial output is retained separately.
+
+The player now uses `$5D00–5D9F` for packed solo ties and allows 1,280
+timed events per traversal. Pending mixer and loop values move to
+`$4FE0–4FF4`, immediately after the phrase histories. The score span,
+8,192 checked-read limit, 80-entry phrase history, sample capacity and
+echo layout stay in place. The authored 1,281-event control reaches the
+portable bound and stays silent. The behavior of that longer score on
+the original programs remains unverified.
+
+The four board and region profiles play all 1,274 key-ons in order in
+GBB. Each two-tie interval spans 8,154–8,221 SPC clocks across the four
+profiles, including the first tie after event 1,024. All-open bsnes
+plays about 163,840 stereo frames of the authored passage and confirms
+silence for the over-budget control. The corpus contains the same
+1,025-event cartridge under `notes-1025`, now treated as playable.
+All four profiles pass the page-crossing loop check, including the
+absence of a premature key-off after each loop restart. The two selected
+Mesen runs, NTSC SGB2 and PAL SGB1, still replay the same fifteen timed
+resident DSP writes after restore.
+The long tied cartridge SHA-256 is
+`dc3d17ff85575aed960a2927e897da5d98f83ecc939fdbb0abc1e12b3766f188`.
+The full suite manifests hash to
+`2fe0d5f6286d88fa1eff703becb1d733204c4dee943d680fe32163a0d158b66d`
+for NTSC and `8ec933e2c8826f9ce589c808d55c8dfdedc1c32c8b03d2f6f50f54dea8cbcbd2`
+for PAL. Before/after traces and reports are under
+`build-sgb-portable/score-extension-v1/`.
+
+```sh
+root=build-sgb-portable/score-extension-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="$root/repro-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  for board in sgb1 sgb2; do
+    for case in notes-1280-tie notes-1281-limit; do
+      python3 -B scripts/probe_sgb_score_limits.py "$trace" "$suite" \
+        "$root/repro-$region-$board-$case.json" --model "$board" --case "$case" --verify
+    done
+  done
+done
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
+  /path/to/local/reference-images "$root/repro-reference" --long-score
+ctest --test-dir build -R '^gameboy_sgb_portable_score_limits$' --output-on-failure
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch

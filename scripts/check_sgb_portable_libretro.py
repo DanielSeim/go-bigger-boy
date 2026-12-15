@@ -3016,7 +3016,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         # transfers and SOUND requests. The cartridge APU remains silent.
         frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
-                  'notes-page-loop': 750, 'notes-1024': 1400}.get(variant, 340)
+                  'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,
+                  'notes-1280-tie': 550}.get(variant, 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -3044,7 +3045,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     with (output / 'uploaded-music.pcm').open('wb') as stream:
         samples.tofile(stream)
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'call-recursive-invalid',
-                   'long-form-invalid', 'notes-1025-invalid', 'poly-tie-invalid', 'repeat-invalid',
+                   'long-form-invalid', 'notes-1281-limit', 'poly-tie-invalid', 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'loop-offset-empty-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
@@ -3059,6 +3060,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
+    if variant == 'notes-1280-tie' and not 155000 <= active[-1] - active[0] <= 172000:
+        raise ValueError(f'{variant}: PCM does not span the complete long score')
     if variant == 'effects' and (not active or active[-1] - active[0] < 14000):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:

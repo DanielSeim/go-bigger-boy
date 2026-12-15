@@ -64,9 +64,12 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
                     'notes-256': (1, 256), 'notes-upper-tie': (1, 147),
                     'notes-page-tie': (1, 270), 'notes-1024': (1, 1024),
-                    'notes-1025-invalid': (1, 1025), 'notes-page-loop': (2, 256)}
+                    'notes-1025': (1, 1025), 'notes-1280-tie': (1, 1280),
+                    'notes-1281-limit': (1, 1281), 'notes-page-loop': (2, 256)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
-                   'notes-page-tie': (255, 256, 257, 263, 264)}
+                   'notes-page-tie': (255, 256, 257, 263, 264),
+                   'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276)}
+FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit')
 
 
 def long_score(case):
@@ -78,7 +81,8 @@ def long_score(case):
     for index in range(patterns):
         struct.pack_into('<H', score, 0x20 + index * 2, 0x2C40)
     struct.pack_into('<H', score, 0x144, 0x2C60)
-    events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 0x7F))
+    tempo, duration = (192, 1) if case in FAST_LONG_SCORE_CASES else (96, 3)
+    events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, tempo, duration, 0x7F))
     timed = bytearray(0x98 + index % 12 for index in range(notes))
     if case == 'notes-upper-tie':
         timed[127] = 0x98          # Tie into the first packed flag.

@@ -2,7 +2,7 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; Packed masks at $5D00–$5D7F cover 1024 solo events without taking space
+; Packed masks at $5D00–$5D9F cover 1280 solo events without taking space
 ; from the uploaded samples or the pending mixer actions. $72:$73 is the
 ; next solo event, $AE its current high byte. $46/$71 counts all events.
 .org $0DF8
@@ -81,7 +81,7 @@ vendor_reset_event_cursors:
     ret
 vendor_count_timed_event:
     mov a, $71
-    cmp a, #$04               ; Allow exactly 1024 events in each traversal.
+    cmp a, #$05               ; Allow exactly 1280 events in each traversal.
     bcs vendor_bad
     inc $46
     bne local_count_accepted

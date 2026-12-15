@@ -3,6 +3,8 @@ local frame = 0
 local pitch = {}
 local register = 0
 local count = 0
+local maximum = tonumber(os.getenv("GBB_SGB_MAX_KEYONS")) or 256
+local lastFrame = tonumber(os.getenv("GBB_SGB_LAST_FIELD")) or 840
 local output = assert(io.open(assert(os.getenv("GBB_SGB_KEYONS")), "w"))
 
 emu.addMemoryCallback(function(address, value)
@@ -15,7 +17,7 @@ emu.addMemoryCallback(function(address, value)
     if component == 2 or component == 3 then
         pitch[register] = value
     elseif register == 0x4C and value ~= 0 and frame >= 400 then
-        if count == 256 then
+        if count == maximum then
             output:close()
             emu.stop(1)
             return
@@ -36,7 +38,7 @@ end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
 emu.addEventCallback(function(cpu)
     if cpu ~= emu.cpuType.snes then return end
     frame = frame + 1
-    if frame == 840 then
+    if frame == lastFrame then
         output:close()
         emu.stop(0)
     end

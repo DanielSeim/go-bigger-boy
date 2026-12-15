@@ -10,11 +10,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import LONG_SCORE_CASES, LONG_SCORE_TIES, long_score
+from build_sgb_vendor_music_fixture import FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_TIES, long_score
 from check_sgb_portable_duet import observe
 
 
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
+LIMIT_CASES = ('notes-1281-limit',)
 
 
 def run(args):
@@ -27,10 +28,13 @@ def run(args):
         game, inputs, trace = work / 'score.gb', work / 'input.txt', work / 'events.csv'
         game.write_bytes(long_score(args.case))
         inputs.write_text('GBB SGB input v1\n0 none\n')
-        maximum = LONG_SCORE_CASES[args.case][1]
         instruction_limit = (12_500_000 if args.original else 7_100_000)
-        if maximum >= 1024 and not args.case.endswith('-invalid'):
-            instruction_limit = 34_000_000 if args.original else 26_000_000
+        if args.case in ('notes-1024', 'notes-1025'):
+            instruction_limit = 104_000_000 if args.original else 26_000_000
+        elif args.case == 'notes-1280-tie':
+            instruction_limit = 34_000_000 if args.original else 12_500_000
+        elif args.case in LIMIT_CASES and args.original:
+            instruction_limit = 34_000_000
         elif args.case == 'notes-page-loop':
             instruction_limit = 18_000_000 if args.original else 12_500_000
         command = [args.trace, firmware, ipl, f'--sync-gb-{args.model}', game, boot,
@@ -43,11 +47,12 @@ def run(args):
         if not args.original:
             ram = work / 'spc.ram'
             command.extend(('--apu-ram-output', ram))
-        result = subprocess.run(command, capture_output=True, timeout=420)
+        result = subprocess.run(command, capture_output=True, timeout=args.timeout)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
             raise ValueError(f'GBB trace exited with {result.returncode} before the observation bound')
         events = observe(trace)
         report = {'case': args.case, 'model': args.model, 'original': args.original,
+                  'instruction_limit': instruction_limit, 'timeout_seconds': args.timeout,
                   'keyons': events, 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                              for image in (game, firmware, boot, ipl)}}
         if args.case == 'notes-page-loop':
@@ -66,7 +71,7 @@ def run(args):
     return report
 
 
-def verify(report):
+def verify(report, *, check_timing=True):
     patterns, notes = LONG_SCORE_CASES[report['case']]
     keyons = report['keyons']
     expected = [PITCHES[index % len(PITCHES)] for index in range(notes)] * patterns
@@ -82,7 +87,7 @@ def verify(report):
             if not 127_000 <= length <= 135_000 or any(
                     tied[0] < off < tied[0] + length // 2 for off in report['voice2_keyoffs']):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
-    if report['case'].endswith('-invalid') and not report['original']:
+    if report['case'] in LIMIT_CASES and not report['original']:
         expected = []
     ties = LONG_SCORE_TIES.get(report['case'], ())
     if report['case'] == 'notes-upper-tie':
@@ -97,10 +102,11 @@ def verify(report):
         if mask != 4 or len(pitches) != 1 or voice_pitch is None or abs(voice_pitch - pitch) > 5:
             raise ValueError(f'key-on {index + 1} has voice mask {mask:#x} and pitches {pitches}')
     for index, ((before, _), (after, _)) in enumerate(zip(expected, expected[1:])):
-        if after - before > 1:
+        if check_timing and after - before > 1:
             interval = keyons[index + 1][0] - keyons[index][0]
             steps = after - before
-            if not 16_225 * steps <= interval <= 16_500 * steps:
+            low, high = (2450, 2900) if report['case'] in FAST_LONG_SCORE_CASES else (16_225, 16_500)
+            if not low * steps <= interval <= high * steps:
                 raise ValueError(f'{after - before - 1} ties after key-on {index + 1} lasted {interval} clocks')
 
 
@@ -113,7 +119,10 @@ def main():
     parser.add_argument('--case', choices=LONG_SCORE_CASES, required=True)
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify', action='store_true', help='require all notes, in pitch order')
+    parser.add_argument('--timeout', type=int, default=420, help='trace wall-clock limit (seconds)')
     args = parser.parse_args()
+    if not 1 <= args.timeout <= 1800:
+        parser.error('--timeout must be between 1 and 1800 seconds')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')

@@ -70,7 +70,7 @@ vendor_reset_mix_slides:
     mov $BA, #$00
     mov a, #$00
     .byte $c5,$21,$26,$c5,$27,$26,$c5,$2d,$26
-    .byte $c5,$80,$5d,$c5,$86,$5d,$c5,$8c,$5d
+    .byte $c5,$e0,$4f,$c5,$e6,$4f,$c5,$ec,$4f
     jmp vendor_clear_solo_voice_fade
 
 vendor_mix_slide_pulse:

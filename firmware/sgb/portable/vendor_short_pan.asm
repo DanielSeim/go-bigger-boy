@@ -5,7 +5,7 @@ vendor_begin_solo_pan:
     .byte $cd,$00             ; X selects the solo pan record.
 vendor_queue_solo_mix:
     mov a, $49
-    .byte $d5,$80,$5d         ; Timed command, past the 128-entry tie history.
+    .byte $d5,$e0,$4f         ; Timed command, after the phrase histories.
     cmp x, #$00
     bne local_solo_mix_initialize
     cmp a, #$01
@@ -29,10 +29,10 @@ vendor_setup_solo_modulation:
     mov $BC, #$00
     .byte $cd,$00
 local_solo_mix_onset:
-    mov a, $5D80+x
+    mov a, $4FE0+x
     beq local_solo_next_mixer
     mov a, #$00
-    .byte $d5,$80,$5d
+    .byte $d5,$e0,$4f
     call vendor_mix_step_record
 local_solo_next_mixer:
     mov a, x

@@ -104,10 +104,10 @@ vendor_counted_loop:
     beq vendor_repeat_not_cyclic
     cmp a, $B4
     bne vendor_repeat_not_cyclic
-    mov a, $5D8E
+    mov a, $4FEE
     cmp a, $43
     bne vendor_repeat_not_cyclic
-    mov a, $5D8F
+    mov a, $4FEF
     cmp a, $44
     bne vendor_repeat_not_cyclic
     ; Only the second and later arrivals renew the loop budget.
@@ -120,9 +120,9 @@ vendor_validate_counted_loop:
     bcc vendor_repeat_not_cyclic
     call vendor_require_loop_progress
     mov a, $43
-    .byte $C5,$8E,$5D
+    .byte $C5,$ee,$4f
     mov a, $44
-    .byte $C5,$8F,$5D
+    .byte $C5,$ef,$4f
     mov a, $B4
     mov $B2, a
     bra vendor_save_loop_cursor
@@ -144,7 +144,7 @@ vendor_terminal_loop:
     cmp a, $B6
     bne vendor_lookup_loop_target
     mov a, #$00               ; The root can begin with a branch command.
-    .byte $C5,$90,$5D         ; Loop cursor high byte.
+    .byte $C5,$f0,$4f         ; Loop cursor high byte.
     bra vendor_save_loop_low
 vendor_lookup_loop_target:
     call vendor_find_phrase_state
@@ -153,7 +153,7 @@ vendor_lookup_loop_target:
     call vendor_require_loop_progress
     bra vendor_save_loop_cursor
 vendor_save_loop_low:
-    .byte $C5,$8D,$5D         ; Retained solo loop cursor, after the pending fades.
+    .byte $C5,$ed,$4f         ; Retained solo loop cursor, after the pending fades.
     ret
 vendor_save_loop_cursor:
     jmp vendor_save_wide_loop_cursor
@@ -199,7 +199,7 @@ vendor_save_wide_loop_cursor:
     mov a, $4F8F+x
     xcn a
     and a, #$0F
-    .byte $C5,$90,$5D
+    .byte $C5,$f0,$4f
     mov a, $5ABF+x
     jmp vendor_save_loop_low
 
@@ -212,8 +212,8 @@ vendor_reset_loop_budget:
     mov $71, a
     mov $29, #$20             ; Same 8 KiB read budget as a fresh score.
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
-    mov a, $5D8D
+    mov a, $4FED
     mov $72, a                ; Reuse only the loop's solo gate masks.
-    mov a, $5D90
+    mov a, $4FF0
     mov $73, a
     ret

@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
-    parser.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
+    witness = parser.add_mutually_exclusive_group()
+    witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
+    witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
@@ -30,6 +32,13 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in ('sgb1', 'sgb2'):
+                    if args.score_limits:
+                        for case in ('notes-1280-tie', 'notes-1281-limit'):
+                            print(f'{region} {model} {case}', flush=True)
+                            subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
+                                            args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',
+                                            '--model', model, '--case', case, '--verify'], check=True, timeout=180)
+                        continue
                     if args.asset_order:
                         print(f'{region} {model} uploads before the first score', flush=True)
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
