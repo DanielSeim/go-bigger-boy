@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from build_sgb_portable import read_palette_indices, read_palette_passwords, read_palette_presets
+from build_sgb_portable import palette_index_aliases, read_palette_indices, read_palette_passwords, read_palette_presets
 from check_sgb_portable_local_passwords import canonical_password, expected_export
 import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
@@ -214,6 +214,16 @@ class PaletteExportTests(unittest.TestCase):
         table[32:34] = b'\x01\0'
         self.assertEqual(canonical_password(table, '0001-0002-0003-0004'), '0012-5670-4999')
         self.assertIsNone(canonical_password(table, '0001-0002-0003-0005'))
+
+    def test_links_exact_aliases_in_shade_order_without_crossing_shades(self):
+        table = bytearray(b'\xFF\xFF' * 4000)
+        for index in (0, 257, 999, 1000, 1650, 3999):
+            table[2 * index:2 * index + 2] = b'\x42\x08'
+        aliases = palette_index_aliases(table)
+        expected = bytearray(b'\xFF\xFF' * 4000)
+        for index, next_index in ((0, 257), (257, 999), (1000, 1650)):
+            expected[2 * index:2 * index + 2] = (2 * next_index).to_bytes(2, 'little')
+        self.assertEqual(aliases, expected)
 
 
 if __name__ == '__main__':

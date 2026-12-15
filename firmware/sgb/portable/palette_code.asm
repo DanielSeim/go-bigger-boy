@@ -241,11 +241,11 @@ read_decimal_palette_code:
     bpl decimal_code_check_apply
     jmp cancel_palette_code
 decimal_code_check_apply:
-.if .defined(LOCAL_PALETTE_INDICES) .and (.not .defined(LOCAL_PALETTE_PASSWORD_OVERRIDES))
+.if .defined(LOCAL_PALETTE_INDICES) .or .defined(LOCAL_PALETTE_PASSWORD_OVERRIDES)
     lda menu_pad_edges
     and #$40                    ; X describes the current custom palette.
     beq :+
-    jmp export_local_palette_indices
+    jmp export_decimal_palette_code
 :
 .endif
     lda menu_pad_edges
@@ -307,16 +307,8 @@ apply_decimal_palette_code:
     ldx #0
     rep #$20
     .a16
-find_local_palette_password:
-    lda f:$020000 + palette_passwords,x
-    cmp palette_code_words
-    bne next_local_palette_password
-    lda f:$020000 + palette_passwords+2,x
-    cmp palette_code_words+2
-    bne next_local_palette_password
-    lda f:$020000 + palette_passwords+4,x
-    cmp palette_code_words+4
-    bne next_local_palette_password
+    jsr find_local_palette_password
+    bcc no_local_palette_password
     .repeat 4, color
         lda f:$020000 + palette_passwords+6+color*2,x
         sta palette_code_words+color*2
@@ -324,14 +316,8 @@ find_local_palette_password:
     sep #$20
     .a8
     jmp apply_palette_code
+no_local_palette_password:
     .a16
-next_local_palette_password:
-    txa
-    clc
-    adc #14
-    tax
-    cpx #palette_passwords_end - palette_passwords
-    bcc find_local_palette_password
     sep #$20
     .a8
 .endif
@@ -428,32 +414,177 @@ palette_index_stack_ready:
     .a8
     jmp decimal_palette_missing
 
-.ifndef LOCAL_PALETTE_PASSWORD_OVERRIDES
-export_local_palette_indices:
-    ; Find the lowest exact index for each shade. Keep the candidate
-    ; indices on the stack, so a missing color cannot change the digits.
+.endif
+
+.segment "LATE_CODE"
+export_decimal_palette_code:
     rep #$20
     .a16
-    ldy #0
-export_index_shade:
-    lda palette_index_offsets,y
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
+    ; Explicit passwords are sorted by digits. Prefer the first mapping
+    ; for these exact colors, even if an index is missing.
+    ldx #0
+export_exact_password:
+    .repeat 4, shade
+        lda f:$020000 + palette_passwords+6+shade*2,x
+        cmp CUSTOM_PALETTE+shade*2
+        bne export_next_password
+    .endrepeat
+    .repeat 3, word
+        lda f:$020000 + palette_passwords+word*2,x
+        sta palette_code_words+word*2
+    .endrepeat
+    jmp finish_palette_export
+export_next_password:
+    txa
+    clc
+    adc #14
     tax
+    cpx #palette_passwords_end - palette_passwords
+    bcc export_exact_password
+.endif
+.ifdef LOCAL_PALETTE_INDICES
+    jmp export_local_palette_indices
+.else
+    sep #$20
+    .a8
+    jmp decimal_palette_missing
+.endif
+
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
+; The three packed BCD words compare in the same order as the digits.
+; A is 16-bit. From X, return carry set at the matching row, or carry
+; clear at the first greater row (possibly the table end).
+find_local_palette_password:
+    .a16
+compare_local_palette_password:
+    cpx #palette_passwords_end - palette_passwords
+    bcs local_palette_password_missing
+    .repeat 3, word
+        lda f:$020000 + palette_passwords+word*2,x
+        cmp palette_code_words+word*2
+        bcc advance_local_palette_password
+        bne local_palette_password_missing
+    .endrepeat
+    rts
+advance_local_palette_password:
+    txa
+    clc
+    adc #14
+    tax
+    bra compare_local_palette_password
+local_palette_password_missing:
+    clc
+    rts
+.endif
+
+.ifdef LOCAL_PALETTE_INDICES
+export_local_palette_indices:
+    .a16
+    ldy #0
+export_first_index:
+    ldx palette_index_offsets,y
+    jsr find_export_palette_shade
+    bcs export_found_first_index
+    sep #$20
+    .a8
+    jmp decimal_palette_missing
+export_found_first_index:
+    .a16
+    txa
+    sta a:palette_export_positions,y
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
+    sta a:palette_export_first,y
+.endif
+    iny
+    iny
+    cpy #8
+    bcc export_first_index
+
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
+    ; The first available combination may be shadowed by an override.
+    ; Keep the old digits until we have a code that preserves the colors.
+    .repeat 3, word
+        lda palette_code_words+word*2
+        sta palette_export_previous+word*2
+    .endrepeat
+    stz palette_export_override
+next_export_candidate:
+    jsr encode_exported_palette_indices
+    ldx palette_export_override
+    jsr find_local_palette_password
+    bcc finish_palette_export
+    ; Advance to the next lexicographic combination. Each retry consumes
+    ; a different exact override, so at most 256 candidates are rejected.
+    txa
+    clc
+    adc #14
+    sta palette_export_override
+    ldy #6
+advance_export_candidate:
+    ldx palette_export_positions,y
+    lda f:$020000 + palette_index_aliases,x
+    bpl export_advanced_index
+    lda a:palette_export_first,y
+    sta a:palette_export_positions,y
+    dey
+    dey
+    bpl advance_export_candidate
+    .repeat 3, word
+        lda palette_export_previous+word*2
+        sta palette_code_words+word*2
+    .endrepeat
+    sep #$20
+    .a8
+    jmp decimal_palette_missing
+export_advanced_index:
+    .a16
+    sta a:palette_export_positions,y
+    bra next_export_candidate
+.else
+    jsr encode_exported_palette_indices
+    bra finish_palette_export
+.endif
+.endif
+
+finish_palette_export:
+    .a16
+    sep #$20
+    .a8
+    stz palette_code_words+6
+    stz palette_code_digit
+    inc palette_code_dirty
+    rts
+
+.ifdef LOCAL_PALETTE_INDICES
+; A is 16-bit. Y selects a shade and X is the first table byte to try.
+; Carry set returns its next exact match. An absent row contains $FFFF.
+find_export_palette_shade:
+    .a16
+    lda palette_index_offsets,y
     clc
     adc #2000
     sta palette_code_index
     lda a:CUSTOM_PALETTE,y
     sta palette_code_cursor_byte
-export_index_search:
+search_export_palette_shade:
+    cpx palette_code_index
+    bcs export_shade_missing
     lda f:$020000 + palette_index_colors,x
     cmp palette_code_cursor_byte
-    beq export_index_found
+    beq export_shade_found
     inx
     inx
-    cpx palette_code_index
-    bcc export_index_search
-    jmp missing_palette_index
-export_index_found:
-    txa
+    bra search_export_palette_shade
+export_shade_missing:
+    clc
+export_shade_found:
+    rts
+
+encode_exported_palette_indices:
+    ldy #0
+:
+    lda a:palette_export_positions,y
     sec
     sbc palette_index_offsets,y
     lsr a
@@ -461,14 +592,12 @@ export_index_found:
     iny
     iny
     cpy #8
-    bcc export_index_shade
+    bcc :-
 
-    ; Convert the stacked indices to packed decimal in reverse order.
-    ; Within each three-digit index write units, tens and hundreds.
+    ; In reverse shade order, write units, tens and hundreds.
     stz palette_code_words
     stz palette_code_words+2
     stz palette_code_words+4
-    stz palette_code_words+6
     sep #$20
     .a8
     lda #11
@@ -506,11 +635,12 @@ export_index_units:
     jsr write_exported_palette_digit
     lda palette_code_render
     bpl export_index_digits
-    stz palette_code_digit
-    inc palette_code_dirty
+    rep #$20
+    .a16
     rts
 
 write_exported_palette_digit:
+    .a8
     pha
     lda palette_code_render
     jsr palette_code_field
@@ -519,7 +649,6 @@ write_exported_palette_digit:
     jsr insert_palette_digit
     dec palette_code_render
     rts
-.endif
 .endif
 
 .segment "LATE_CODE"
@@ -638,4 +767,9 @@ palette_passwords:
     .incbin "palette-passwords.bin"
 palette_passwords_end:
     .assert (* - palette_passwords) .mod 14 = 0, error, "invalid palette mapping table"
+.ifdef LOCAL_PALETTE_INDICES
+palette_index_aliases:
+    .incbin "palette-aliases.bin"
+    .assert * - palette_index_aliases = 8000, error, "invalid decimal palette aliases"
+.endif
 .endif

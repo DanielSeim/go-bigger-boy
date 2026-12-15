@@ -1,0 +1,12 @@
+# The two first codes for the 7FFE palette are shadowed. The third is free.
+0020-0200-2002 0123-4567-0000-7FFF
+0020-0200-2003 0123-4567-0000-7FFF
+0020-0200-2005 0123-4567-0000-7FFF
+0020-0200-2006 0123-4567-0000-7FFF
+# Shadow all three index codes for this palette.
+0060-0200-2002 0123-4567-0000-7FFF
+0060-0200-2003 0123-4567-0000-7FFF
+0060-0200-2004 0123-4567-0000-7FFF
+# These exact aliases both decode to the default palette. Prefer the first.
+1234-5678-9012 7FFF-56B5-294A-0842
+9999-9999-9999 7FFF-56B5-294A-0842

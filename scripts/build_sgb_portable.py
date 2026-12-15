@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -101,6 +102,24 @@ def read_palette_indices(path):
             position = 2 * (shade * 1000 + index)
             table[position:position + 2] = words[2 * shade:2 * shade + 2]
     return bytes(table), len(entries)
+
+
+def palette_index_aliases(table):
+    """Link matching color offsets in ascending order within each shade."""
+    links = bytearray(b'\xFF\xFF' * 4000)
+    colors = struct.unpack('<4000H', table)
+    for shade in range(4):
+        next_color = {}
+        start = 1000 * shade
+        for index in range(start + 999, start - 1, -1):
+            color = colors[index]
+            if color == 0xFFFF:
+                continue
+            offset = 2 * index
+            if color in next_color:
+                struct.pack_into('<H', links, offset, next_color[color])
+            next_color[color] = offset
+    return links
 
 
 def read_palette_presets(path):
@@ -256,6 +275,8 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
             (directory / 'palette-passwords.bin').write_bytes(palette_passwords)
         if palette_indices is not None:
             (directory / 'palette-indices.bin').write_bytes(palette_indices)
+            if palette_passwords is not None:
+                (directory / 'palette-aliases.bin').write_bytes(palette_index_aliases(palette_indices))
         if palette_presets is not None:
             (directory / 'palette-presets.bin').write_bytes(palette_presets)
         for model in ('sgb1', 'sgb2'):
