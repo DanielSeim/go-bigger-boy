@@ -92,18 +92,24 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The [24-tile drawing](#larger-one-pixel-character-pool) exports are in
-`build-sgb-portable/pixel-pool-24-v1/archives/`.
+The [24-tile drawing](#larger-one-pixel-character-pool) exports with the
+compact Undo routine are in `build-sgb-portable/pixel-pool-24-v2/archives/`.
 Two firmware-only builds per region produce identical archives, and
 all seven members match the corresponding full suite.
 The NTSC and PAL full-suite manifests hash to
-`d89748c045798a6bef4869c79ec7187a16511056a79be3e80bd0004eb2fbb417`
-and `d27b58dc402c61f3cd30d075f04f7e0bf3c387b70b9422bb223fefef3a53710d`.
+`7116c7f9946b088eac94bbc09eda2e4c6cfe5dd862b5a1514a233f86af1ebc3d`
+and `e70422a49f1cea3d3b290a23c1320ecad4d249deba20c4b495a270e8034afd3f`.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `0a6199f9e3638de5fa7028f2e5704685976b4d50d1a0f0a978d92fe6bd7b9333` |
-| `sgb-firmware-pal.tar.gz` | `9d025ee64b40978853ee8a005d4a84b250fc78b9adff91f015b0596384f6b353` |
+| `sgb-firmware-ntsc.tar.gz` | `5875094eada2d966223faa8077c374f701e176bf01635c66c926930cdfb94f95` |
+| `sgb-firmware-pal.tar.gz` | `f3bd9d0ec055a1838afab5dd6701970c57e97ca5a4fe6f09c38e1877a72c6667` |
+
+The preceding standard images and matching source archive
+`sgb-firmware-source-7bd8285.tar.gz` remain in
+`build-sgb-portable/pixel-pool-24-v1/archives/`. The v1 source archive
+hashes to `4852661a4aa92388097ba87fb01b8f3fc4f937d8b0a4fe8dfdc66ea98a1e6939`
+and reproduces both v1 firmware archives exactly.
 
 The [tremolo delay](#tremolo-delay-on-note-onset) bundles are in
 `build-sgb-portable/tremolo-delay-sweep-v1/final/archives/`.
@@ -1844,6 +1850,15 @@ input hashes are in `build-sgb-portable/spc-takeover-v1/original-mesen-runtime/`
 Both replacement boards complete the end-to-end witness with the open
 IPL. The original measurements do not identify which part of the retail
 transfer or handoff differs.
+
+An SGB1 control probes three selected SPC addresses and the authored
+marker. With the same cartridge and emulator IPL, the original executes
+at `$0400` and later at the first data address `$0600` without producing
+the marker. The replacement emits the marker at `$0400` and later enters
+`$0500`. These address callbacks include execution outside the owned
+program and cannot establish the exact retail upload handshake.
+The controls and input hashes are under
+`build-sgb-portable/spc-takeover-v1/retail-upload-tokens/`.
 
 ```sh
 suite=build-sgb-portable/tremolo-delay-sweep-v1/final/pal
@@ -6581,6 +6596,13 @@ all four profiles using the open IPL. Ares v147 passes all eight
 press/release pairs and pixel-exact restore on all four, including a
 fresh NTSC SGB2 run after one load left the changed palette visible.
 The failed and successful reports are retained.
+All 180 samples per profile have coherent viewport rows after settling.
+There are 143 and 151 distinct updates over 179 intervals in all-open
+bsnes NTSC, and 158 and 159 in PAL, in board order. The region, field
+rate and full counters are in `pixel-pool-24-v1/cadence/`.
+Fresh-process write, read, erase and final empty-state checks also
+pass in all four bsnes profiles. The battery reports are in the
+`battery/` directory and record the exact program and test ROM hashes.
 The native boot, firmware, timer fixture, link and SNES execution
 selection passes all ten CTest entries. The firmware-core contract,
 including the adapter's RTC, rumble and camera fixtures, separately passes
@@ -6590,8 +6612,25 @@ four profiles. These launches exercise the fallback image and audio
 initialization at below real time. An attached webcam remains untested.
 The reports are in `build-sgb-portable/firmware-camera-v1/`.
 
+The first 24-tile build's expanded Undo routine passed the standard
+suite but overflowed the fixed `$C58D` entry point by 50 bytes when
+built with decimal palette mappings. The follow-up copies each
+16-byte plane group with an existing 65C816 block-move instruction,
+preserving the data-bank register. Both the standard and optional
+builds fit the same cartridge entry points. The `pixel-pool-24-v2`
+standard images pass the extended drawing witness in all four bsnes
+profiles. Those exact images pass all eight button press and release
+checks and save replay in ares v147. Mesen 2.1.1 uses the open IPL and
+replays the same viewport and 15 timed DSP writes on each profile.
+Both regions also build with a 256-entry decimal mapping table and
+a custom palette selected at reset. The build contract fails on the
+preceding commit for both regions and passes with this change.
+The controller and mouse decimal entry witnesses pass on the
+optional images in both regions, alongside the standard drawing
+witness. Compare `pixel-pool-24-v2/checks/` and `option-capacity/`.
+
 ```sh
-suite=build-sgb-portable/pixel-pool-24-v1
+suite=build-sgb-portable/pixel-pool-24-v2
 python3 -B scripts/build_sgb_portable.py "$suite/ntsc"
 python3 -B scripts/build_sgb_portable.py "$suite/pal" --region pal
 for region in ntsc pal; do

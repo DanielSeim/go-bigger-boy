@@ -341,24 +341,62 @@ restore_paint_pixel_tile:
     lda paint_cell_value
     jsr paint_pixel_offset
     .a16
+    ; Copy the two sets of eight plane words from the matching Undo
+    ; segments. MVN preserves the order of bytes within each plane.
+    phb
+    txy
     cpx #PAINT_PIXEL_UNDO_HEAD
-    bcc :+
-    jmp restore_tail_pixel_tile
-:
-    .repeat 8, word
-        lda f:PAINT_PIXEL_UNDO_LOW + 2 * word,x
-        sta f:PAINT_PIXEL_LOW + 2 * word,x
-        lda f:PAINT_PIXEL_UNDO_HIGH + 2 * word,x
-        sta f:PAINT_PIXEL_HIGH + 2 * word,x
+    bcc restore_pixel_head
+    .repeat 2, plane
+        .if plane = 0
+            .define undo_base PAINT_PIXEL_UNDO_LOW_TAIL - PAINT_PIXEL_UNDO_HEAD
+            .define live_base PAINT_PIXEL_LOW
+        .else
+            .define undo_base PAINT_PIXEL_UNDO_HIGH_TAIL - PAINT_PIXEL_UNDO_HEAD
+            .define live_base PAINT_PIXEL_HIGH
+        .endif
+        phy
+        tya
+        clc
+        adc #.loword(undo_base)
+        tax
+        tya
+        clc
+        adc #.loword(live_base)
+        tay
+        lda #15
+        mvn #$7E,#$7E
+        ply
+        .undefine undo_base
+        .undefine live_base
     .endrepeat
-    jmp finish_pixel_copy
-restore_tail_pixel_tile:
-    .repeat 8, word
-        lda f:PAINT_PIXEL_UNDO_LOW_TAIL - PAINT_PIXEL_UNDO_HEAD + 2 * word,x
-        sta f:PAINT_PIXEL_LOW + 2 * word,x
-        lda f:PAINT_PIXEL_UNDO_HIGH_TAIL - PAINT_PIXEL_UNDO_HEAD + 2 * word,x
-        sta f:PAINT_PIXEL_HIGH + 2 * word,x
+    bra restore_pixel_done
+restore_pixel_head:
+    .repeat 2, plane
+        .if plane = 0
+            .define undo_base PAINT_PIXEL_UNDO_LOW
+            .define live_base PAINT_PIXEL_LOW
+        .else
+            .define undo_base PAINT_PIXEL_UNDO_HIGH
+            .define live_base PAINT_PIXEL_HIGH
+        .endif
+        phy
+        tya
+        clc
+        adc #.loword(undo_base)
+        tax
+        tya
+        clc
+        adc #.loword(live_base)
+        tay
+        lda #15
+        mvn #$7E,#$7E
+        ply
+        .undefine undo_base
+        .undefine live_base
     .endrepeat
+restore_pixel_done:
+    plb
     jmp finish_pixel_copy
     .a8
 

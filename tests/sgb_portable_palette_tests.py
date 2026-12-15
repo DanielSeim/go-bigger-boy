@@ -3,6 +3,8 @@
 """Verify the caller-supplied decimal palette mapping format."""
 
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -39,6 +41,25 @@ class PalettePasswordTests(unittest.TestCase):
         self.assertEqual(len(self.parse(''.join(lines[:-1]))), 256 * 14)
         with self.assertRaisesRegex(ValueError, '1–256'):
             self.parse(''.join(lines))
+
+    @unittest.skipUnless(all(shutil.which(tool) for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink')),
+                         'requires the portable firmware build tools')
+    def test_links_full_mapping_with_custom_palette_on_both_regions(self):
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as name:
+            directory = Path(name)
+            path = directory / 'palettes.txt'
+            path.write_text(''.join(f'{index:04}-0000-0000 001F-03E0-7C00-7FFF\n'
+                                    for index in range(256)), encoding='utf-8')
+            for region in ('ntsc', 'pal'):
+                with self.subTest(region=region):
+                    result = subprocess.run(
+                        [sys.executable, '-B', root / 'scripts/build_sgb_portable.py', directory / region,
+                         '--region', region, '--firmware-only', '--palette-passwords', path,
+                         '--custom-palette', '001F-03E0-7C00-7FFF'], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    for model in ('sgb1', 'sgb2'):
+                        self.assertTrue((directory / region / f'{model}.program.rom').is_file())
 
 
 if __name__ == '__main__':
