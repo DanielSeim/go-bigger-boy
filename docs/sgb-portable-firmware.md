@@ -5872,14 +5872,19 @@ The six solo echo, ten paired echo, eight pitch-envelope, sixteen
 pitch-slide and six vibrato-fade controls pass against the same program
 bytes. Mesen also reproduces the viewport and fifteen timed DSP writes
 after restore on NTSC SGB1 and PAL SGB2 with the open IPL.
+All 54 NTSC boundary-control cases pass on the same program bytes.
+Both orders of the authored passage are audible on all four profiles in
+all-open bsnes after subtraction of the idle startup audio.
 
-The F6/F8 and F7/F5 measurements remain separate. On SGB2, F6 inhibits
-writes and the fade still advances in either order. The portable player
-currently loses one of those actions. Both orders of F7/F5 reach the
-same original endpoint, while the replacement restores audio earlier.
-The local `echo-compound-v1` reports preserve these comparisons and
-the intermediate trial that reached the F5/F8 endpoint with identical
-slopes in both orders.
+The F6/F8 and F7/F5 measurements remain separate. On both originals,
+F6 inhibits writes and the fade still advances in either order. The
+first right return after inhibit is `06` when F6 precedes F8 and `FC`
+when F8 precedes F6. Both sequences reach `48/90`. In the portable
+images, F6 then F8 loses the inhibit and F8 then F6 loses the fade.
+Both orders of F7/F5 reach the same original endpoint. The replacement
+restores audio earlier. The local `echo-compound-v1` reports preserve
+these comparisons and the intermediate trial that reached the F5/F8
+endpoint with identical slopes in both orders.
 
 ```sh
 root=build-sgb-portable/echo-compound-v1
