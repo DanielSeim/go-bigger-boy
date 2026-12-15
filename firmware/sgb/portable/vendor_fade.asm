@@ -12,13 +12,14 @@ vendor_gain_ready:
 vendor_echo_volume:
     mov a, $3d
     beq vendor_echo_volume_done
-    mov $f2, #$2c
-    .byte $fa,$38,$8c        ; MOV $8C,$38
+    ; Publish the right return first, as observed on both boards.
+    mov $f2, #$3c
+    .byte $fa,$39,$8c        ; MOV $8C,$39
     mov a, $DF
     call vendor_scale_echo
     mov $f3, a
-    mov $f2, #$3c
-    .byte $fa,$39,$8c        ; MOV $8C,$39
+    mov $f2, #$2c
+    .byte $fa,$38,$8c        ; MOV $8C,$38
     mov a, $DF
     call vendor_scale_echo
     mov $f3, a

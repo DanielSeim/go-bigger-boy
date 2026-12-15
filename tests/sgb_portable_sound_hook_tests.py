@@ -20,7 +20,7 @@ def main():
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-order',
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
-                                  'resize', 'resize-delays', 'resize-follow', 'resize-inhibit'),
+                                  'resize', 'resize-delays', 'resize-follow', 'resize-inhibit', 'resize-fade'),
                          help='check observed order of echo commands')
     parser.add_argument('--region', choices=('ntsc', 'pal'))
     parser.add_argument('--model', choices=('sgb1', 'sgb2'))

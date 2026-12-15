@@ -2803,7 +2803,7 @@ if(GAMEBOY_BUILD_TESTS)
                                 --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                     set_tests_properties(${score_test} PROPERTIES TIMEOUT 420 LABELS "sgb")
                     foreach(echo_group IN ITEMS pairs send-first fade-first inhibit-first reassign feedback filter
-                                                resize resize-delays resize-follow resize-inhibit)
+                                                resize resize-delays resize-follow resize-inhibit resize-fade)
                         set(echo_test gameboy_sgb_portable_echo_order_${region}_${model}_${echo_group})
                         add_test(NAME ${echo_test}
                             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py

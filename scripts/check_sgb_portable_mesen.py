@@ -152,7 +152,7 @@ def verify_echo_replay(output, phase):
             writes.append((cycle, register, value))
         traces.append(writes)
     writes = traces[0]
-    mixer = ((0x4D, 4), (0x0D, 0x40), (0x2C, 0x30), (0x3C, 0x28))
+    mixer = ((0x4D, 4), (0x0D, 0x40), (0x3C, 0x28), (0x2C, 0x30))
     # Mesen's SNES master clock can group multiple SPC writes at one
     # timestamp. Use trace order within the group.
     expected = ((ECHO_MIX_TIMER, 23), *mixer) if phase == 'guard' else mixer

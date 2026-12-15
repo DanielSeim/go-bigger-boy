@@ -192,9 +192,9 @@ vendor_configure_echo_ring:
     mov $f3, #$00
     mov $f2, #$0D
     mov $f3, #$00
-    mov $f2, #$2C
-    mov $f3, #$00
     mov $f2, #$3C
+    mov $f3, #$00
+    mov $f2, #$2C
     mov $f3, #$00
     mov $f2, #$6C
     mov a, #$20
@@ -308,9 +308,9 @@ vendor_mute_boundary_echo:
     mov $f2, #$4D
     mov a, $37
     mov $f3, a
-    mov $f2, #$2C
-    mov $f3, #$00
     mov $f2, #$3C
+    mov $f3, #$00
+    mov $f2, #$2C
     mov $f3, #$00
     mov a, #$01
     .byte $c5,$84,$4f

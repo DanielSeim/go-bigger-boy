@@ -32,6 +32,7 @@ RESIZE_CASES = (('resize-send', 3, 0), ('send-resize', 0, 3), ('resize-send', 3,
 RESIZE_FOLLOW_GROUPS = {
     'resize-follow': (('resize', 4), ('resize', 7), ('resize', 13), ('send', 7), ('feedback', 7)),
     'resize-inhibit': (('inhibit', 7), ('inhibit', 13)),
+    'resize-fade': (('fade', 7), ('fade', 13)),
 }
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
@@ -40,6 +41,12 @@ STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'assign-fade-send': (0x28, 0x29), 'send-fade-assign': (0x68, 0x6C)}
 ECHO_REGISTERS = {0x4D, 0x2C, 0x3C, 0x6C, 0x7D, 0x6D, 0x0D}
 FILTER_REGISTERS = frozenset(range(0x0F, 0x80, 16))
+MIXER_ORDER = (0x4D, 0x0D, 0x3C, 0x2C)
+
+
+def ordered_mixer(writes):
+    return (tuple(register for _, register, _ in writes) == MIXER_ORDER
+            and all(before[0] < after[0] for before, after in zip(writes, writes[1:])))
 
 
 def reduce_writes(trace, onset, *, observe_filter=False):
@@ -115,10 +122,9 @@ def verify_resize(report):
                 if time >= inhibited and register in mixer]
     if len(restored) != len(mixer) or {reg: value for _, reg, value in restored} != mixer:
         raise ValueError(f'mixer was not restored once with the due levels: {restored}')
-    send, feedback, *returns = restored
-    if send[1] != 0x4D or feedback[1] != 0x0D or not enabled < send[0] < feedback[0] < returns[0][0]:
+    if not ordered_mixer(restored) or not enabled < restored[0][0]:
         raise ValueError(f'expected write enable, send, feedback, then returns: {restored}')
-    wait = send[0] - enabled
+    wait = restored[0][0] - enabled
     # Clock phase varies across the two reference boards. The paired
     # sweep bounds the nonzero delay separately from the old-ring guard.
     target = 12288 * new_delay
@@ -149,7 +155,7 @@ def verify(report):
                 or any(not 0 < time < 2048 or value != expected[register]
                        for register, (time, value) in actual.items())):
             raise ValueError(f'feedback or sends were not published once after the due chord: {recent}')
-        if not actual[0x4D][0] < actual[0x0D][0] < min(actual[0x2C][0], actual[0x3C][0]):
+        if not ordered_mixer(recent):
             raise ValueError(f'feedback was published out of order: {recent}')
         return
     early = {register: value for cycle, register, value in writes if cycle < 0}
@@ -213,6 +219,9 @@ def verify_resize_follow(report):
     follow = report['follow_resize']
     writes = report['echo_writes']
     chord = report['keyons'][-1][0] - report['keyons'][1][0]
+    if follow == 'fade':
+        verify_resize_fade(writes, chord, report['hold'])
+        return
     expected = {0x4D: 4, 0x0D: 0x40, 0x2C: 0x30, 0x3C: 0x28}
     if follow == 'send':
         expected.update({0x4D: 8, 0x2C: 0x18, 0x3C: 0x38})
@@ -222,11 +231,9 @@ def verify_resize_follow(report):
                 if time > 0 and reg in (0x4D, 0x0D, 0x2C, 0x3C)]
     if len(restored) != len(expected) or {reg: value for _, reg, value in restored} != expected:
         raise ValueError(f'{follow} restored wrong mixer registers: {restored}')
-    send, feedback, *returns = restored
-    if send[1] != 0x4D or feedback[1] != 0x0D or not chord < send[0] < feedback[0]:
-        raise ValueError(f'{follow} restored the mixer before the last command took effect: {restored}')
-    if returns and feedback[0] >= returns[0][0]:
-        raise ValueError(f'{follow} restored the returns before feedback: {restored}')
+    send = restored[0]
+    if not ordered_mixer(restored) or not chord < send[0]:
+        raise ValueError(f'{follow} restored the mixer early or out of order: {restored}')
     flags = [(time, value) for time, reg, value in writes if time > 0 and reg == 0x6C]
     delays = [(time, value) for time, reg, value in writes if time > -5000 and reg == 0x7D]
     if follow == 'inhibit' and report['hold'] == 7:
@@ -252,6 +259,26 @@ def verify_resize_follow(report):
         raise ValueError(f'{follow} released the mixer outside the final delay envelope: {wait}')
 
 
+def verify_resize_fade(writes, chord, hold):
+    observed = [(time, reg, value) for time, reg, value in writes if time > 0 and reg in MIXER_ORDER]
+    # Both original boards resume the already-advanced F8 ramp at
+    # these values. The unequal returns distinguish routing and order.
+    right, left = {7: (0x57, 0x3B), 13: (0x3D, 0x35)}[hold]
+    expected = ((0x4D, 4), (0x0D, 0x40), (0x3C, right), (0x2C, left))
+    if (len(observed) < 6 or not ordered_mixer(observed[:4])
+            or tuple((reg, value) for _, reg, value in observed[:4]) != expected):
+        raise ValueError(f'fade resumed at the wrong stereo step or write order: {observed[:6]}')
+    flags = [(time, value) for time, reg, value in writes if time > -5000 and reg == 0x6C]
+    if (len(flags) != 2 or not flags[0][1] & 0x20 or flags[1][1] & 0x20
+            or not flags[0][0] < 0 < flags[1][0] < observed[0][0] or observed[0][0] <= chord):
+        raise ValueError(f'fade interrupted the guarded resize: {flags}')
+    for register, initial, target in ((0x3C, right, 0x90), (0x2C, left, 0x48)):
+        values = [value for _, reg, value in observed if reg == register]
+        if (len(values) < 2 or not initial < values[-1] <= target
+                or values != sorted(set(values))):
+            raise ValueError(f'fade did not continue from the restored level for {register:02X}: {values}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -275,6 +302,8 @@ def main():
         parser.error('echo delays must be within 0..15')
     if args.follow_resize and (args.case, args.old_delay, args.new_delay) != ('resize-send', 3, 4):
         parser.error('follow-up requires --case resize-send --old-delay 3 --new-delay 4')
+    if args.follow_resize == 'fade' and args.verify and args.hold not in (7, 13):
+        parser.error('verified resize fades use hold 7 or 13')
     if args.filter_id and ('resize' not in (args.case or '') and 'feedback' not in (args.case or '')):
         parser.error('filter changes require a single resize or feedback case')
     if args.verify and not (('resize' in (args.case or args.group))

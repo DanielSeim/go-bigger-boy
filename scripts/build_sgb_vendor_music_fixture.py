@@ -77,6 +77,7 @@ ECHO_RESIZE_FOLLOW = {
     'inhibit': (0xF6,),
     'feedback': (0xF7, 4, 16, 0),
     'resize': (0xF7, 1, 16, 0),
+    'fade': (0xF8, 24, 0x48, 0x90),
 }
 
 
