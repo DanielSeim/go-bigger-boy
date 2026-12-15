@@ -100,6 +100,23 @@ manifest and member checksums. The source export includes instructions
 for supplying local palettes. Private palette tables and original
 firmware are absent from these archives.
 
+The exact regional builds pass the 12 GBB sound-entry and port-ownership
+cases and the combined palette build contract. Mesen also observes
+exclusive cartridge port ownership on both boards in both regions.
+All-open bsnes shows 180 coherent scanout samples per profile, with
+141/148 distinct NTSC updates and 158/161 distinct PAL updates after
+250 settling fields, in SGB1/SGB2 order. The earlier `3688f80` layout
+passes all 12 bsnes resident audio, repeated sound transfer and native
+score checks. Its separate ares takeover runs show the completion
+backdrop and clean quit in all four profiles.
+The combined preset and decimal editor checks also pass in bsnes on
+the exact `4299ab1` layout. The ASan/UBSan GBB host reproduces the six
+portable serial cases, including exact replay at the third bit on SGB2.
+This run sets `halt_on_error=1` for both sanitizers and disables leak
+detection. Results are in
+`build-sgb-portable/spc-port-ownership-v1/link-reviewed/validation/`
+and `build-sgb-portable/spc-port-ownership-v1/combined-qualified/`.
+
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `62c2314b1e6440de4fcbcf895179bffaffcbbd8591f5b83299183b6b1b0648fb` |
@@ -2574,6 +2591,54 @@ against all admitted ranges before any bytes are sent to the SPC. The
 cross-screen overlap control leaves the second sample unavailable and
 the complete score stays silent. The storage and record budgets are
 unchanged. A BRR sample still has to fit in one packed contiguous run.
+
+#### Loading samples before the score
+
+The loader had required an admitted score before accepting a
+sample-only transfer. It also cleared the admitted sample extent when
+the first score arrived. A cartridge can now stage documented sample
+bytes and their directory and instrument records before the first
+score. The host retains those validated extents when the score arrives
+and still applies the existing asset invalidation rules on replacement
+of an admitted score. A pending upload with no score stays in IPL.
+A `SOUND` request in that interval returns without trying to start a
+driver with an empty score descriptor.
+
+The witness uses the same authored BRR objects at `$7200` and
+`$EE00`, the same two instruments and the same three pitches in each
+order. It compares score first, sample first, combined assets first
+and catalog first. A fifth case issues `SOUND` before the score arrives,
+then asks again afterward. The observer retains DSP pitch, source
+and envelope at the three voice-2 key-ons. The original-run observer
+allows earlier boot sounds. GBB records delivered sound packets.
+Mesen marks the guest instruction immediately preceding each packet.
+
+With the same cartridges, both caller-owned original programs in
+Mesen produce all three expected notes in each of the four upload
+orders. The preceding `4299ab1` portable loader only plays the
+score-first control. Its GBB traces deliver the score
+request for the other three orders and show zero authored key-ons.
+With the correction, the checked traces show pitches
+`1602, 1698, 1800`, sources `4, 5, 5`, and ADSR bytes
+`8F/6F, 8E/AF, 8E/AF`. The two-request control produces one
+three-note score after the real score upload.
+
+The focused CTest `gameboy_sgb_portable_asset_order` rebuilds both
+regional image pairs, tests sample-before-score, and exercises the
+two-request control on all four profiles. Those cases improve from
+0/8 to 8/8 in GBB with identical input hashes and exactly three
+key-ons per corrected trace. Reports retain the before/after executable
+and cartridge hashes under
+`build-sgb-portable/spc-asset-order-v1/verified/boundary/`.
+
+```sh
+suite=build-sgb-portable/spc-asset-order-v1/verified/pal
+python3 -B scripts/probe_sgb_asset_order.py "$suite" asset-order-gbb.json \
+  --trace build/gameboy_snes_65c816_apu_trace --model sgb2 --require-match
+LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
+  python3 -B scripts/probe_sgb_asset_order.py "$suite" asset-order-mesen.json \
+  --mesen /path/to/Mesen --model sgb2 --region pal --order sample-first --require-match
+```
 
 | Cartridge | SHA-256 |
 | --- | --- |

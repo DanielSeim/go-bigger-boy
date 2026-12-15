@@ -367,7 +367,7 @@ qualify_vendor_extents:
     bcc invalid_vendor_list
     stx vendor_new_end
     ldy #0
-    jmp qualify_vendor_assets
+    jmp check_staged_assets_for_first_score
 invalid_vendor_list:
     clc
     rts
@@ -376,11 +376,11 @@ require_prior_vendor_bank:
     bne load_prior_vendor_bank
     lda audio_version
     cmp #$DB
-    bne invalid_vendor_list
+    bne check_initial_assets
 load_prior_vendor_bank:
     ldx vendor_bank_end
     cpx #VENDOR_SCORE_BASE + 6
-    bcc invalid_vendor_list
+    bcc check_assets_before_score
     stx vendor_new_end
     ldy vendor_sample_end
     lda vendor_asset_flags
@@ -397,6 +397,12 @@ bind_staged_catalog:
     jsr restore_vendor_extent_metadata
     jsr merge_vendor_catalog
     bra vendor_extents_ready
+check_initial_assets:
+    ldy #0
+    jmp stage_assets_without_score
+check_assets_before_score:
+    ldy vendor_sample_end
+    jmp stage_assets_without_score
 restore_vendor_extent_metadata:
     ldx vendor_sample_start
     stx vendor_new_sample_start
@@ -484,12 +490,7 @@ store_vendor_extents:
     lda #0
     cpy #0
     beq store_vendor_descriptor
-    lda vendor_asset_flags
-    bit #VENDOR_ASSET_SAMPLES
-    bne check_vendor_catalog
-    ora vendor_staged_catalog
-check_vendor_catalog:
-    and #VENDOR_ASSET_CATALOG
+    jsr vendor_catalog_flags
     cmp #VENDOR_ASSET_CATALOG
     bne store_empty_vendor_catalog
     lda vendor_descriptor+6
@@ -709,17 +710,7 @@ save_region_test:
     bne save_region_word
     sep #$20
     .a8
-    lda vendor_asset_flags
-    bit #VENDOR_ASSET_SAMPLES
-    bne store_vendor_catalog_flags
-    ora vendor_staged_catalog
-store_vendor_catalog_flags:
-    and #VENDOR_ASSET_CATALOG
-    ldx vendor_sample_end
-    bne remember_vendor_catalog_flags
-    lda #0
-remember_vendor_catalog_flags:
-    sta vendor_staged_catalog
+    jsr remember_vendor_catalog_flags
     stz vendor_sample_staged
     ldx vendor_new_sample_start
     cpx #VENDOR_SAMPLE_DOCUMENTED
@@ -779,3 +770,91 @@ vendor_sound_done:
     rts
 vendor_sound_offline:
     jmp audio_offline
+
+.segment "LATE_CODE"
+vendor_catalog_flags:
+    lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
+    bne vendor_mask_catalog
+    ora vendor_staged_catalog
+vendor_mask_catalog:
+    and #VENDOR_ASSET_CATALOG
+    rts
+
+remember_vendor_catalog_flags:
+    lda vendor_bank_end
+    ora vendor_bank_end+1
+    bne remember_catalog_with_score
+    lda vendor_asset_flags
+    ora vendor_staged_catalog
+    and #VENDOR_ASSET_CATALOG
+    bra store_remembered_catalog
+remember_catalog_with_score:
+    jsr vendor_catalog_flags
+    ldx vendor_sample_end
+    bne store_remembered_catalog
+    lda #0
+store_remembered_catalog:
+    sta vendor_staged_catalog
+    rts
+
+stage_assets_without_score:
+    ; A first score may follow its own directory, instruments and
+    ; documented samples. Keep their extents while awaiting the score.
+    lda vendor_deferred_install
+    bne stage_existing_first_assets
+    ; A new series may follow an executable that returned to IPL.
+    ; Old catalog masks and sample extents cannot be used in that case.
+    ldy #0
+    sty vendor_sample_end
+    sty vendor_bank_end
+stage_existing_first_assets:
+    lda vendor_asset_flags
+    beq reject_assets_before_score
+    stz vendor_new_end
+    stz vendor_new_end+1
+    bit #VENDOR_ASSET_SAMPLES
+    beq stage_catalog_before_score
+    ldx vendor_new_sample_start
+    cpx #VENDOR_SAMPLE_DOCUMENTED
+    bcc reject_assets_before_score
+    ldy vendor_sample_cursor
+    lda vendor_deferred_install
+    beq qualify_staged_assets
+    jsr merge_vendor_catalog
+    bra qualify_staged_assets
+stage_catalog_before_score:
+    lda vendor_deferred_install
+    beq qualify_staged_assets
+    jsr restore_vendor_extent_metadata
+    jsr merge_vendor_catalog
+qualify_staged_assets:
+    jmp vendor_extents_ready
+reject_assets_before_score:
+    jmp invalid_vendor_list
+
+check_staged_assets_for_first_score:
+    ; Preserve assets that arrived before the first score. A replacement
+    ; of an already admitted score retains its existing invalidation rules.
+    lda vendor_deferred_install
+    beq qualify_first_score_assets
+    ldx vendor_bank_end
+    bne qualify_first_score_assets
+    lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
+    bne qualify_new_first_score_assets
+    ldy vendor_sample_end
+    jsr restore_vendor_extent_metadata
+    jsr merge_vendor_catalog
+    jmp vendor_extents_ready
+qualify_new_first_score_assets:
+    ; Only bind an earlier catalog when it arrived before its samples.
+    ; A second asset set keeps the standard replacement behavior.
+    ldx vendor_sample_end
+    bne qualify_first_score_assets
+    jsr merge_vendor_catalog
+    lda vendor_staged_catalog
+    ora vendor_asset_flags
+    sta vendor_asset_flags
+qualify_first_score_assets:
+    jmp qualify_vendor_assets

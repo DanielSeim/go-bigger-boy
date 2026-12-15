@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compare equivalent SGB sound uploads in different asset/score orders."""
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+
+from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_vendor_music_fixture import bank, payload
+
+
+ORDERS = {
+    'score-first': ('score', 'sample', 'catalog'),
+    'sample-first': ('sample', 'score', 'catalog'),
+    'assets-first': ('assets', 'score'),
+    'catalog-first': ('catalog', 'sample', 'score'),
+    'early-sound': ('assets', 'score'),
+}
+OBSERVATION_FIELDS = 720
+FIRST = 0x7200
+SECOND = 0xEE00
+
+
+def fixture(order):
+    authored = bytearray(bank(echo=False))
+    notes = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                   0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
+    authored[0x60:0x90] = notes.ljust(48, b'\0')
+    sample = ((FIRST, bytes((0xA3,)) + b'\x11' * 8),
+              (SECOND, bytes((0xA3,)) + bytes((0x55, 0xFF)) * 4))
+    catalog = ((0x4B10, struct.pack('<4H', FIRST, FIRST, SECOND, SECOND)),
+               (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 6, 0, 5, 0x8E, 0xAF, 0x60, 6, 0))))
+    lists = {'score': ((0x2B00, authored),), 'sample': sample,
+             'catalog': catalog, 'assets': catalog + sample}
+    schedule = ORDERS[order]
+    blocks = tuple(payload(lists[name]) for name in schedule)
+    commands = [(35, b'\x49', index) for index in range(1, len(blocks))]
+    play = bytes((0x41, 0, 0, 0, 1))
+    if order == 'early-sound':
+        commands.insert(0, (25, play, None))
+    commands.append((35, play, None))
+    markers = [((0x80, 0x57),) if packet == play else () for _, packet, _ in commands]
+    return build_cartridge(blocks, commands, lead_frames=4,
+                           io_writes=markers)
+
+
+def observations(path, *, clock_field):
+    registers = {}
+    notes = []
+    with path.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if 0x20 <= address <= 0x27:
+                registers[address] = value
+            if address == 0x4C and value & 4:
+                notes.append({
+                    'time': int(row[clock_field]),
+                    'pitch': registers.get(0x22, 0) | registers.get(0x23, 0) << 8,
+                    'sample': registers.get(0x24),
+                    'envelope': [registers.get(address) for address in (0x25, 0x26, 0x27)],
+                })
+    return notes
+
+
+def observe_mesen(args, order, work, game, program, boot, ipl):
+    executable = work / 'Mesen'
+    source_script = Path(__file__).with_suffix('.lua').resolve()
+    script = work / source_script.name
+    if not executable.exists():
+        shutil.copy2(args.mesen, executable)
+        shutil.copyfile(source_script, script)
+        firmware = work / 'Firmware'
+        firmware.mkdir()
+        model = int(args.model[-1])
+        shutil.copyfile(program, firmware / f'SGB{model}.sfc')
+        shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
+        (work / 'settings.json').write_text('{}\n')
+    trace = work / f'{order}.csv'
+    env = dict(os.environ, GBB_ORDER_TRACE=str(trace),
+               GBB_ORDER_IPL='' if args.original else str(ipl.resolve()),
+               GBB_ORDER_FIELDS=str(OBSERVATION_FIELDS))
+    env.setdefault('SDL_AUDIODRIVER', 'dummy')
+    expected_end = f'complete,{OBSERVATION_FIELDS},0,0\n'
+    command = [executable, '--testRunner', '--timeout=120', f'--snes.region={args.region.capitalize()}',
+               '--gameBoy.model=SuperGameboy', f'--gameBoy.useSgb2={str(args.model == "sgb2").lower()}',
+               '--snes.ramPowerOnState=AllZeros', '--gameBoy.ramPowerOnState=AllZeros',
+               '--debug.scriptWindow.allowIoOsAccess=true', game, script]
+    result = subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=135)
+    log = trace.read_text() if trace.is_file() else ''
+    if result.returncode or not log.endswith(expected_end):
+        diagnostics = (result.stdout + result.stderr).decode(errors='replace').strip()
+        raise ValueError(f'{order}: Mesen exit {result.returncode} did not complete; '
+                         f'last probe line {log.splitlines()[-1:]}, diagnostic {diagnostics[-350:]}')
+    if not args.original and '\nopen-ipl-reset,0,65472,0\n' not in log:
+        raise ValueError(f'{order}: Mesen did not execute the open IPL reset vector')
+    requested = 2 if order == 'early-sound' else 1
+    score_requested = sum(line.startswith('play,') for line in log.splitlines()) == requested
+    return trace, (args.mesen, script), score_requested
+
+
+def run(args, order, work):
+    game = work / f'{order}.gb'
+    schedule = work / 'input.txt'
+    trace = work / f'{order}.csv'
+    program = args.images / f'{args.model}.program.rom'
+    boot_name = 'sgb.boot.rom' if args.original and args.model == 'sgb1' else f'{args.model}.boot.rom'
+    boot = args.images / boot_name
+    ipl = args.images / 'spc700.rom'
+    image = fixture(order)
+    game.write_bytes(image)
+    if args.mesen:
+        trace, tools, score_requested = observe_mesen(args, order, work, game, program, boot, ipl)
+    else:
+        schedule.write_text('GBB SGB input v1\n0 none\n')
+        command = [args.trace.resolve(), program.resolve(), ipl.resolve(), f'--sync-gb-{args.model}',
+                   game, boot.resolve(), '--native-gb-input', '--input-script', schedule,
+                   '--ppu-dma-timing', '--fractional-apu-sync', '--host-bus-timing',
+                   '--instruction-limit', '11500000' if args.original else '4000000',
+                   '--sound-event-trace-output', trace]
+        if args.original and args.model == 'sgb1':
+            command.extend(('--apu-clock-hz', '1025280'))
+        result = subprocess.run(command, capture_output=True, timeout=360)
+        if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+            raise ValueError(f'{order}: trace failed with status {result.returncode}: '
+                             f'{result.stderr.decode(errors="replace")[-350:]}')
+        delivered = re.findall(rb'\bSOUND_delivered=(\d+)\b', result.stderr)
+        requests = 2 if order == 'early-sound' else 1
+        score_requested = bool(delivered and int(delivered[-1]) == requests)
+        tools = (args.trace,)
+    notes = observations(trace, clock_field='field' if args.mesen else 'spc_cycle')
+    expected_pitches = (1602, 1698, 1800)
+    expected_sources = (4, 5, 5)
+    expected_adsr = ([0x8F, 0x6F], [0x8E, 0xAF], [0x8E, 0xAF])
+    requested_notes = notes[-3:] if args.original else notes
+    matched = (score_requested and len(requested_notes) == 3 and all(
+        note['pitch'] == pitch and note['sample'] == sample and note['envelope'][:2] == adsr
+        for note, pitch, sample, adsr in zip(requested_notes, expected_pitches, expected_sources, expected_adsr)))
+    images = (program, boot, *tools)
+    if not args.mesen or not args.original:
+        images += (ipl,)
+    return {'order': list(ORDERS[order]), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+            'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images},
+            'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('images', type=Path)
+    parser.add_argument('output', type=Path)
+    engine = parser.add_mutually_exclusive_group(required=True)
+    engine.add_argument('--trace', type=Path, help='GBB bounded APU trace executable')
+    engine.add_argument('--mesen', type=Path, help='Mesen standalone executable')
+    parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
+    parser.add_argument('--region', choices=('ntsc', 'pal'), default='ntsc',
+                        help='Mesen video region; GBB instead follows the image region byte')
+    parser.add_argument('--original', action='store_true', help='use caller-owned original images and clock profile')
+    parser.add_argument('--order', choices=ORDERS, action='append')
+    parser.add_argument('--require-match', action='store_true', help='fail if any order misses the expected notes')
+    args = parser.parse_args()
+    try:
+        if args.output.exists() or args.output.is_symlink():
+            raise ValueError('report already exists')
+        program = args.images / f'{args.model}.program.rom'
+        header_region = program.read_bytes()[0x7FD9:0x7FDA]
+        region = args.region if args.mesen else {b'\0': 'ntsc', b'\x02': 'pal'}.get(header_region)
+        if region is None:
+            raise ValueError('unrecognized program video region')
+        with TemporaryDirectory(prefix='gbb-sgb-asset-order-') as name:
+            results = {order: run(args, order, Path(name)) for order in dict.fromkeys(args.order or ORDERS)}
+        with args.output.open('x') as stream:
+            json.dump({'model': args.model, 'region': region, 'original': args.original,
+                       'engine': 'Mesen' if args.mesen else 'GBB',
+                       'time_unit': 'SNES fields' if args.mesen else 'SPC700 clocks',
+                       'cases': results}, stream, indent=2)
+            stream.write('\n')
+        if args.require_match and not all(case['matched'] for case in results.values()):
+            raise ValueError(f'uploaded assets did not play in every order; see {args.output}')
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        parser.exit(1, f'SGB asset order probe failed: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

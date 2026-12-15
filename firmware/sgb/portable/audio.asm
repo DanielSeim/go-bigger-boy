@@ -169,8 +169,11 @@ check_sound_attributes:
     cmp #1
     beq sound_attributes_valid
     lda vendor_install_phase
-    ora vendor_deferred_install
     bne queue_sound_command
+    lda vendor_deferred_install
+    beq check_driver_starting
+    jmp check_staged_score
+check_driver_starting:
     lda audio_state
     cmp #2                    ; A known upload may still be starting.
     bne invalid_sound_command
@@ -180,6 +183,16 @@ queue_sound_command:
     inc pending_sound
 invalid_sound_command:
     rts
+.segment "LATE_CODE"
+check_staged_score:
+    ; Asset-only preloads can wait in IPL with no playable score.
+    ; Do not arm the player using an absent score descriptor.
+    ldy vendor_bank_end
+    bne staged_score_ready
+    rts
+staged_score_ready:
+    jmp queue_sound_command
+.segment "CODE"
 sound_attributes_valid:
     lda audio_version
     cmp #$DB

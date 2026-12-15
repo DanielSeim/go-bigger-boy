@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check portable SGB legacy sound entries and SPC port ownership in GBB."""
+"""Exercise standalone SGB sound uploads in GBB."""
 
 import argparse
 from pathlib import Path
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
+    parser.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
@@ -29,6 +30,14 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in ('sgb1', 'sgb2'):
+                    if args.asset_order:
+                        print(f'{region} {model} uploads before the first score', flush=True)
+                        subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
+                                        suite, work / f'{region}-{model}-asset-order.json',
+                                        '--trace', args.trace.resolve(), '--model', model,
+                                        '--order', 'sample-first', '--order', 'early-sound',
+                                        '--require-match'], check=True, timeout=180)
+                        continue
                     for scenario, options in (('c573', ('--hook', 'c573')), ('c576', ('--hook', 'c576')),
                                               ('ownership', ('--port-ownership',))):
                         print(f'{region} {model} {scenario}', flush=True)
@@ -36,7 +45,7 @@ def main():
                                         args.trace.resolve(), suite, work / f'{region}-{model}-{scenario}.json',
                                         '--model', model, *options], check=True, timeout=90)
     except (OSError, subprocess.SubprocessError) as error:
-        parser.exit(1, f'portable SGB sound-hook contract failed: {error}\n')
+        parser.exit(1, f'portable SGB sound upload contract failed: {error}\n')
 
 
 if __name__ == '__main__':
