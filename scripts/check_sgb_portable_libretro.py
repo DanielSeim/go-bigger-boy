@@ -596,6 +596,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='export, cancel and apply a custom palette code')
         selection.add_argument('--palette-code-decimal', action='store_const', const='palette-code-decimal',
                                dest='witness', help='validate decimal mode using the authored local mappings')
+        selection.add_argument('--palette-code-indices', action='store_const', const='palette-code-indices',
+                               dest='witness', help='verify per-shade imports and whole-password overrides')
         selection.add_argument('--palette-chart', action='store_const', const='palette-chart',
                                dest='witness', help='check the two color chart pages and shade editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
@@ -1228,7 +1230,8 @@ def exercise_palette_chart(harness, output, boot_model):
     return {'distinct_swatches': 52, 'applied_color': picked_color, 'shade': 1}
 
 
-def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, decimal=False):
+def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, decimal=False,
+                          indices=False):
     results = []
     glyphs = {
         '0': (56, 68, 76, 84, 100, 68, 56), '1': (16, 48, 16, 16, 16, 16, 56),
@@ -1290,6 +1293,51 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, 
 
     capture('cold', frames=150)
     action('settings', 'l', 'r')
+    if indices:
+        action('index-editor', 'y', colors=swatches)
+        action('index-open-code', 'l', code=original)
+        zero = '0000-0000-0000'
+        action('index-open', 'r', code=zero, alternate=True, unknown=False)
+
+        def enter(password):
+            digits = list('0' * 12)
+
+            def show():
+                return '-'.join(''.join(digits[start:start + 4]) for start in (0, 4, 8))
+
+            for position, digit in enumerate(password.replace('-', '')):
+                value = int(digit)
+                step = 1 if value <= 5 else -1
+                for press in range(min(value, 10 - value)):
+                    digits[position] = str((int(digits[position]) + step) % 10)
+                    action(f'index-{password}-{position}-{press}', 'up' if step == 1 else 'down',
+                           code=show(), cursor=position, alternate=True)
+                if position < 11:
+                    action(f'index-{password}-advance-{position}', 'right', code=show(),
+                           cursor=position+1, alternate=True)
+
+        # The final index is deliberately absent. Earlier colors must not
+        # be applied or destroy the entered code.
+        missing = '0012-5670-4000'
+        enter(missing)
+        action('partial-index-rejected', 'a', code=missing, cursor=11, alternate=True, unknown=True)
+        action('partial-index-cancel', 'b', colors=swatches)
+        action('index-reopen-code', 'l', code=original)
+        action('index-reopen', 'r', code=zero, alternate=True)
+        mixed = '0012-5670-4999'
+        enter(mixed)
+        action('import-index-shades', 'a', colors=[RGB['r'], RGB['b'], bytes(3), RGB['b']])
+        action('export-index-color', 'l', code='001F-7C00-0000-7C00')
+        action('close-index-color', 'b')
+        action('undo-index-color', 'select', colors=swatches)
+        action('index-override-code', 'l', code=original)
+        action('index-override-open', 'r', code=zero, alternate=True)
+        enter('9999-9999-9999')
+        action('index-whole-password-override', 'a', colors=[RGB['b'], RGB['r'], RGB['g'], bytes(3)])
+        action('export-index-override', 'l', code='7C00-001F-03E0-0000')
+        harness.core.retro_reset()
+        capture('reset', frames=150)
+        return results
     if decimal:
         action('decimal-editor', 'y', colors=swatches)
         action('decimal-open-code', 'l', code=original)
@@ -3038,6 +3086,7 @@ def witness_cartridge(witness):
                    'palette-presets': 'viewport',
                    'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'palette-code-decimal': 'viewport',
+                   'palette-code-indices': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'mouse-decimal': 'viewport',
                    'paint': 'viewport',
@@ -3140,13 +3189,14 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_editor(harness, output, boot_model)
-            elif args.witness in ('palette-code', 'palette-code-decimal'):
+            elif args.witness in ('palette-code', 'palette-code-decimal', 'palette-code-indices'):
                 multiplayer_steps = []
                 audio_results = {}
                 manifest = json.loads((suite / 'manifest.json').read_text())
                 menu_steps = exercise_palette_code(harness, output, boot_model,
                                                    manifest.get('custom_palette'),
-                                                   decimal=args.witness == 'palette-code-decimal')
+                                                   decimal=args.witness == 'palette-code-decimal',
+                                                   indices=args.witness == 'palette-code-indices')
             elif args.witness == 'palette-chart':
                 multiplayer_steps = []
                 audio_results = {}

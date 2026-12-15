@@ -47,6 +47,19 @@ def read_passwords(path):
     return list(requested)
 
 
+def index_selection(text):
+    requested = set()
+    for field in text.split(','):
+        if not re.fullmatch(r'[0-9]{1,3}(?:-[0-9]{1,3})?', field):
+            raise argparse.ArgumentTypeError('use decimal indices 0–999 or inclusive ranges')
+        start, _, end = field.partition('-')
+        start, end = int(start), int(end or start)
+        if end < start or requested.intersection(range(start, end + 1)):
+            raise argparse.ArgumentTypeError('index ranges must be increasing and disjoint')
+        requested.update(range(start, end + 1))
+    return sorted(requested)
+
+
 def move(harness, frames, *keys):
     harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
     for _ in range(frames):
@@ -178,13 +191,20 @@ def main():
     parser.add_argument('viewport', type=Path, help='the authored portable suite viewport.gb')
     parser.add_argument('password', type=password, nargs='?')
     parser.add_argument('--password-file', type=Path, help='convert up to 256 passwords into builder mapping lines')
+    parser.add_argument('--indices', type=index_selection, metavar='0-999',
+                        help='measure each selected index at all four shade positions')
     parser.add_argument('--mapping-line', action='store_true',
                         help='print a line for the portable builder’s --palette-passwords file')
     args = parser.parse_args()
-    if (args.password is None) == (args.password_file is None):
-        parser.error('supply one password or --password-file')
+    if sum(value is not None for value in (args.password, args.password_file, args.indices)) != 1:
+        parser.error('supply a password, --password-file or --indices')
+    if args.indices is not None and args.mapping_line:
+        parser.error('--indices already uses the decimal index table format')
     try:
-        requested = read_passwords(args.password_file) if args.password_file else [args.password]
+        if args.indices is not None:
+            requested = [f'{index:03}' * 4 for index in args.indices]
+        else:
+            requested = read_passwords(args.password_file) if args.password_file else [args.password]
         if hashlib.sha256(args.core.read_bytes()).hexdigest() != CORE_SHA256:
             raise ValueError('this reader requires the documented bsnes state layout')
         if hashlib.sha256(args.viewport.read_bytes()).hexdigest() != VIEWPORT_SHA256:
@@ -199,7 +219,9 @@ def main():
                     lines = []
                     for key in requested:
                         code = convert(harness, prepared, key)
-                        if args.password_file or args.mapping_line:
+                        if args.indices is not None:
+                            code = f'{key[:3]} {code}'
+                        elif args.password_file or args.mapping_line:
                             legacy = '-'.join(key[index:index + 4] for index in (0, 4, 8))
                             code = f'{legacy} {code}'
                         lines.append(code)

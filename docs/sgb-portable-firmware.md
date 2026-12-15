@@ -6559,8 +6559,7 @@ after a successful import. For a PAL export, add `--region pal`.
 
 The installed images can look up those passwords without the original
 firmware or a separate table file. The ordinary firmware export uses
-the four-word RGB555 panel. Arbitrary retail passwords still require
-their color mappings. The firmware ships with no retail color table.
+the four-word RGB555 panel. The firmware ships with no retail color table.
 With a port-2 mouse, right-click while moving down in the RGB editor
 to open the code panel. Repeat the gesture in the panel to switch
 formats. Horizontal motion selects the digit, vertical motion changes
@@ -6599,6 +6598,44 @@ It passes on both boards in NTSC and PAL. The controller-only image
 fails at the format switch. Both firmware-only rebuilds reproduce all
 seven final image hashes with the mapping file in reverse order.
 Reports are in `build-sgb-portable/local-decimal-palette-v1/mouse/checks/`.
+
+#### Decimal shade tables
+
+The builder also accepts `--palette-indices`. A line contains one index
+from `000` through `999` and four RGB555 words in shade order. The editor
+divides the entered code into four groups of three digits. For each group
+it uses the corresponding shade column from the supplied table. This
+lets the same measured index be reused in many passwords. A full table
+covers every twelve-digit input. A partial table rejects a code if any
+index is missing, preserves the entered digits and leaves the palette
+intact. Whole-password mappings can be supplied alongside the index table
+and take precedence. [Published password structure](https://gamefaqs.gamespot.com/snes/588731-super-game-boy/faqs/58647).
+
+```sh
+python3 -B scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
+  /path/to/your/sgb1.program.rom /path/to/viewport.gb \
+  --indices 1,256,704,999 > my-indices.txt
+python3 -B scripts/build_sgb_portable.py build-sgb-portable/my-indices \
+  --firmware-only --palette-indices my-indices.txt
+```
+
+The migration tool enters each requested index in all four positions of
+the original palette editor and reads the resulting colors. It accepts
+comma-separated indices and inclusive ranges such as `0-999`. A full
+sweep through the original UI takes substantially longer than a short
+selection. Original program images and the measured table remain local.
+After building, ordinary emulator use needs only the new images.
+
+The authored test exercises a mixed code spanning indices `001`, `256`,
+`704` and `999`, rejection after three valid lookups, Undo, and exact
+password precedence. All-open bsnes passes 206 screen checkpoints on each
+board and region. Both board and region builds accept a synthetic
+1,000-row table, 256 exact overrides and a preloaded custom palette in
+the same build. All fourteen standard firmware images across both regions
+rebuild byte for byte with the options omitted. The migration tool gives
+identical output from both original programs for these four indices. The
+full 1,000-index retail UI sweep remains unverified. Local results and
+the authored test reports are in `build-sgb-portable/decimal-index-v1/`.
 
 ## User borders and attraction mode
 
@@ -7486,7 +7523,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Area | Remaining work |
 | --- | --- |
 | Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, and next-pattern timing. The resident music slots use replacement compositions. |
-| Menu | Full retail password and preset coverage, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. Local decimal mappings support selected passwords. |
+| Menu | Full retail preset coverage, a full retail password-index measurement, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. Local shade tables and exact password overrides work with caller-supplied values. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 

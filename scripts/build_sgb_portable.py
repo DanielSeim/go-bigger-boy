@@ -73,6 +73,28 @@ def word_bytes(code):
     return b''.join(int(word, 16).to_bytes(2, 'little') for word in code.split('-'))
 
 
+def read_palette_indices(path):
+    """Compile caller-supplied index observations into four shade tables."""
+    table = [0xFFFF] * 4000
+    entries = set()
+    for line_number, line in enumerate(path.read_text().splitlines(), 1):
+        fields = line.split('#', 1)[0].split()
+        if not fields:
+            continue
+        if (len(fields) != 2 or not re.fullmatch(r'[0-9]{3}', fields[0])
+                or not re.fullmatch(r'(?:[0-7][0-9a-fA-F]{3})(?:-[0-7][0-9a-fA-F]{3}){3}', fields[1])):
+            raise ValueError(f'{path}:{line_number}: expected DDD and four RGB555 words')
+        index = int(fields[0])
+        if index in entries:
+            raise ValueError(f'{path}:{line_number}: duplicate decimal palette index')
+        entries.add(index)
+        for shade, word in enumerate(fields[1].split('-')):
+            table[shade * 1000 + index] = int(word, 16)
+    if not entries:
+        raise ValueError(f'{path}: expected at least one decimal palette index')
+    return b''.join(word.to_bytes(2, 'little') for word in table), len(entries)
+
+
 def validate_program(rom, model, region='ntsc'):
     mapping = (0x30, 0xE3, 9, 0) if model == 'sgb2' else (0x20, 0xE3, 8, 0)
     if len(rom) != ROM_SIZES[model] or rom[0x7FD5:0x7FD9] != bytes(mapping):
@@ -91,14 +113,19 @@ def validate_program(rom, model, region='ntsc'):
         raise ValueError(f'{model}: invalid LoROM checksum')
 
 
-def build_program(directory, model, tools, region, *, custom_palette=False, palette_passwords=False):
+def build_program(directory, model, tools, region, *, custom_palette=False, palette_passwords=False,
+                  palette_indices=False):
     obj = directory / 'host.o'
     linked = directory / 'host.bin'
     defines = ['-D', f'SGB2={int(model == "sgb2")}', '-D', f'REGION={REGION_CODES[region]}']
     if custom_palette:
         defines += ['-D', 'CUSTOM_INITIAL_PALETTE=1']
-    if palette_passwords:
+    if palette_passwords or palette_indices:
         defines += ['-D', 'LOCAL_PALETTE_PASSWORDS=1']
+    if palette_passwords:
+        defines += ['-D', 'LOCAL_PALETTE_PASSWORD_OVERRIDES=1']
+    if palette_indices:
+        defines += ['-D', 'LOCAL_PALETTE_INDICES=1']
     run(tools.ca65, '--bin-include-dir', directory, *defines, '-o', obj, FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
@@ -180,7 +207,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
     return checksums(rom)
 
 
-def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=None):
+def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=None, palette_indices=None):
     files = {}
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
@@ -207,10 +234,13 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
             (directory / 'custom-palette.bin').write_bytes(word_bytes(code))
         if palette_passwords is not None:
             (directory / 'palette-passwords.bin').write_bytes(palette_passwords)
+        if palette_indices is not None:
+            (directory / 'palette-indices.bin').write_bytes(palette_indices)
         for model in ('sgb1', 'sgb2'):
             program = build_program(directory, model, tools, tools.region,
                                     custom_palette=custom_palette is not None,
-                                    palette_passwords=palette_passwords is not None)
+                                    palette_passwords=palette_passwords is not None,
+                                    palette_indices=palette_indices is not None)
             boot = directory / f'{model}.boot.rom'
             run(sys.executable, ROOT / 'scripts/build_dmg_boot_rom.py', '--model',
                 'sgb' if model == 'sgb1' else 'sgb2', '--check', '--output', boot,
@@ -360,6 +390,8 @@ def main():
                         help='seed the Custom slot on reset with four RGB555 words in shade order')
     parser.add_argument('--palette-passwords', type=Path,
                         help='enable local decimal palette codes using a caller-supplied mapping file')
+    parser.add_argument('--palette-indices', type=Path,
+                        help='compose decimal palette codes from caller-supplied per-shade RGB555 values')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
@@ -367,10 +399,11 @@ def main():
         parser.error('output directory already exists')
     try:
         passwords = read_palette_passwords(args.palette_passwords) if args.palette_passwords else None
+        indices, index_count = read_palette_indices(args.palette_indices) if args.palette_indices else (None, 0)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     files = build(args, firmware_only=args.firmware_only, custom_palette=args.custom_palette,
-                  palette_passwords=passwords)
+                  palette_passwords=passwords, palette_indices=indices)
     manifest = {
         'scope': ('portable SGB1 and SGB2 firmware' if args.firmware_only
                   else 'portable SGB1 and SGB2 firmware with independent test cartridges'),
@@ -383,6 +416,8 @@ def main():
     if passwords is not None:
         manifest['palette_passwords'] = {'entries': len(passwords) // 14,
                                          'sha256': hashlib.sha256(passwords).hexdigest()}
+    if indices is not None:
+        manifest['palette_indices'] = {'entries': index_count, 'sha256': hashlib.sha256(indices).hexdigest()}
     args.output.mkdir(parents=True, exist_ok=False)
     for name, image in files.items():
         (args.output / name).write_bytes(image)

@@ -296,6 +296,7 @@ decimal_code_done:
     rts
 
 apply_decimal_palette_code:
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
     ldx #0
     rep #$20
     .a16
@@ -326,10 +327,100 @@ next_local_palette_password:
     bcc find_local_palette_password
     sep #$20
     .a8
+.endif
+.ifdef LOCAL_PALETTE_INDICES
+    jmp apply_local_palette_indices
+.endif
+decimal_palette_missing:
     lda #1
     sta palette_code_words+6
     inc palette_code_dirty
     rts
+
+.ifdef LOCAL_PALETTE_INDICES
+; Nibble lookup does not use this scratch mask word. Decoded colors live
+; on the stack until all four indices resolve, preserving rejected input.
+.segment "CODE"
+palette_code_index = palette_code_mask
+apply_local_palette_indices:
+    ; Decode three digits per shade, regardless of the displayed dash
+    ; positions. Keep the entered digits until all four indices resolve.
+    stz palette_code_render
+    ldy #0
+next_palette_index_shade:
+    phy
+    lda palette_code_render
+    jsr palette_code_nibble
+    sta $4202                  ; SNES multiplier input A.
+    lda #100
+    sta $4203                  ; SNES multiplier input B.
+    inc palette_code_render
+    lda palette_code_render
+    jsr palette_code_nibble
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tax
+    asl a
+    asl a
+    stx palette_code_index
+    clc
+    adc palette_code_index
+    clc
+    adc $4216
+    sta palette_code_index
+    sep #$20
+    .a8
+    inc palette_code_render
+    lda palette_code_render
+    jsr palette_code_nibble
+    rep #$20
+    .a16
+    and #$00FF
+    clc
+    adc palette_code_index
+    asl a
+    ply
+    clc
+    adc palette_index_offsets,y
+    tax
+    lda f:$020000 + palette_index_colors,x
+    bmi missing_palette_index
+    pha
+    iny
+    iny
+    sep #$20
+    .a8
+    inc palette_code_render
+    cpy #8
+    bne next_palette_index_shade
+    rep #$20
+    .a16
+    ldx #6
+:
+    pla
+    sta palette_code_words,x
+    dex
+    dex
+    bpl :-
+    sep #$20
+    .a8
+    jmp apply_palette_code
+.a16
+missing_palette_index:
+    cpy #0
+    beq palette_index_stack_ready
+:
+    pla
+    dey
+    dey
+    bne :-
+palette_index_stack_ready:
+    sep #$20
+    .a8
+    jmp decimal_palette_missing
+.endif
 
 .segment "CODE"
 draw_decimal_palette_code:
@@ -431,6 +522,16 @@ decimal_code_label:
     .byte 6,7,5,$1B,9,3,8,1,5,11,6,7,1 ; DECIMAL CODE
 decimal_code_invalid:
     .byte 5,11,6,7,1,10,11,15,1,14,7,15,1 ; CODE NOT SET
+.ifdef LOCAL_PALETTE_INDICES
+palette_index_offsets:
+    .word 0,2000,4000,6000
+.segment "CHART_DATA"
+palette_index_colors:
+    .incbin "palette-indices.bin"
+    .assert * - palette_index_colors = 8000, error, "invalid decimal palette index table"
+.endif
+.endif
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
 .segment "CHART_DATA"
 palette_passwords:
     .incbin "palette-passwords.bin"
