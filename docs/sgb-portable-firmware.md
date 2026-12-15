@@ -6796,8 +6796,10 @@ The shorter `stop` cartridge also reproduces on `3a3fb21`. In GBB
 PCM frame 51,362, and consumes stop at guest frame 52. The deferred
 build consumes play at guest frame 40 and stop at frame 60 while
 producing zero score key-ons. The two traces retain the same
-cartridge hash. A local control removes the retired-cache clear from
-promotion. It restores the repeat 1/1 PCM span and keeps the rapid
+cartridge hash `5cc4d1c1abd671dc71981077f89a82991a18d248f980eee0539b49fdd48e66d2`.
+Both original board programs in NTSC Mesen produce the two requested
+pitches 1068 and 1132 on that cartridge. A local control removes the
+retired-cache clear from promotion. It restores the repeat 1/1 PCM span and keeps the rapid
 stream audible, but `stop` still fails and the echo restart peaks
 diverge to 13,986 and 485. The control demonstrates that shortening
 the copy alone does not repair all first-play cases. Its patch and
