@@ -6215,6 +6215,18 @@ This is a bounded approximation of the observed mixer delay. For example,
 the 0 → 3 guard is 2,657 clocks in the replacement and 11,494–12,525 in the
 original traces. The old-guard phase and exact delay timing remain open.
 
+A separate delay sweep finds the guard gap changes direction as the old
+delay grows. On the 1 → 0 witness, the original guards for 21,729 and
+24,807 SPC clocks in board order. The preceding portable SGB1 guards
+for 18,387. On 8 → 1, the originals guard for 105,104 and 109,374
+clocks and portable SGB1 for 133,057. The 1 → 8 mixer delay after write
+enable is 95,708 and 94,862 clocks on the originals, and 98,296 on
+portable SGB1. This sweep separates the old-ring guard discrepancy
+from the later unmute. The instantaneous ring cursor and phase still
+need evidence before reducing the safety guard. The trace reports
+record the counter cartridge and firmware hashes in
+`due-filter/echo-range-qualification/`.
+
 A short third note tests a second command during the wait. In both
 original programs, a send changes the mask and levels eventually
 restored, and a feedback change with the same delay keeps the existing
@@ -6330,7 +6342,11 @@ echo enabled and with the follow-up inhibit. Reports are in
 `due-filter/right-return-first/` and the private black-box hashes and
 scalar observations are in `due-filter/echo-range-qualification/`.
 The four registered resize-fade CTests and the configured palette
-build contract also pass.
+build contract also pass. The exact archive images pass 32 DSP cases
+covering both unchanged-delay orders, both resize orders, inhibit
+and fade during the resize waits. All four 180-field all-row cadence
+sequences match the preceding images. The input and report hashes
+are indexed in `right-return-first/qualification-evidence.json`.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
