@@ -1157,7 +1157,18 @@ row_copy_verified:
     bne transfer_row_done
     lda next_row
     cmp #ROWS
+    beq viewport_rows_complete
+    ; A successful recovery uses the zero alias only while finishing
+    ; the previous frame. Keep the row cursor through the alias.
+    lda new_status
+    and #$F8
     bne row_advance
+    ; In the recovery loop a zero status can reach DMA only through
+    ; the qualified same-bank alias path. Leave the cursor there.
+    lda new_status
+    sta old_status
+    rts
+viewport_rows_complete:
     lda frame_ready
     beq first_capture_ready
     inc capture_complete
@@ -1185,13 +1196,20 @@ row_return:
 row_status_changed:
     ; A host may expose the scanout sentinel as row 18 before resetting
     ; the row number to zero for VBlank. Both statuses name the same
-    ; write bank. Permit only that transition while copying row 17.
+    ; write bank. A retained viewport row stays safe across the alias.
+    ; Screen transfers retain the existing row-17-only exception.
     cmp #(ROWS << 3)
     bne row_advance
     lda new_status
     and #$F8
     cmp #(ROWS << 3)
     bne row_advance
+    cpy #0
+    bne check_transfer_final_row
+    lda new_status
+    sta recover_origin
+    bra select_completed_row
+check_transfer_final_row:
     lda next_row
     cmp #ROWS - 1
     bne row_advance
@@ -1219,23 +1237,58 @@ recover_viewport_next:
     jmp recover_last_visible_row
 recover_visible_row:
     cmp next_row
-    bcs recover_row_distance
+    bcc :+
+    jmp recover_row_distance
+:
     cmp #4
-    bcs invalidate_capture_position
+    bcc :+
+    jmp invalidate_capture_position
+:
     ; A wrap can be inferred only from the last visible tile rows.
     ; The invalidated $FF status does not establish a frame boundary.
     pha
-    lda old_status
+    lda recover_origin
     cmp #$FF
-    beq invalidate_wrapped_capture
+    bne :+
+    jmp invalidate_wrapped_capture
+:
     cmp #(15 << 3)
-    bcc invalidate_wrapped_capture
+    bcs :+
+    jmp invalidate_wrapped_capture
+:
+    ; A zero row with the same write bank as explicit row 18 still
+    ; names that completed guest image. A later write bank starts
+    ; the next image and uses the ordinary wrap path.
+    lda new_status
+    and #$F8
+    bne recover_start_at_zero
+    lda recover_origin
+    and #$F8
+    cmp #(ROWS << 3)
+    bne recover_start_at_zero
+    lda recover_origin
+    eor new_status
+    and #3
+    bne recover_start_at_zero
+    pla
+    lda #ROWS
+    bra recover_row_distance
+recover_start_at_zero:
     ; A completed row 17 leaves next_row at 18. An unfinished old
     ; frame is discarded here before any rows from the new frame copy.
     stz next_row
     pla
     bra recover_row_distance
 recover_last_visible_row:
+    ; Some ICD hosts explicitly report row 18 before the VBlank alias.
+    ; Its bank can equal that of the recovery origin four rows earlier.
+    cmp #ROWS
+    bne :+
+    lda new_status
+    sta recover_origin
+    lda #ROWS
+    bra recover_row_distance
+:
     ; The high row bits are saturated through GB VBlank. In the final
     ; visible rows, use the write-bank progression from the last
     ; unsaturated row to distinguish row 17 from the end of that row.
@@ -1261,7 +1314,9 @@ recover_last_visible_row:
     cmp #17
     bcc invalidate_capture_position
     cmp #19
-    bcs invalidate_capture_position
+    bcc :+
+    jmp invalidate_capture_position
+:
     bra recover_row_distance
 recover_last_row_ordinary:
     jmp compare_row_status
@@ -1270,7 +1325,9 @@ recover_row_distance:
     sbc next_row
     beq recover_position
     cmp #4
-    bcs invalidate_capture_position
+    bcc :+
+    jmp invalidate_capture_position
+:
     sta old_status
     lda new_status
     sec
@@ -1286,11 +1343,13 @@ recover_row_distance:
     ; A late write-head change blocks this read, but the wanted bank may
     ; still be complete. Recompute its distance before abandoning it.
     dec recover_retries
-    bne recover_viewport_next
-    bra invalidate_capture_position
+    beq invalidate_capture_position
+    jmp recover_viewport_next
 recover_row_copied:
     lda capture_complete
-    beq recover_viewport_next
+    bne recover_row_return
+    jmp recover_viewport_next
+recover_row_return:
     rts
 recover_position:
     jmp row_advance

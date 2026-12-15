@@ -522,7 +522,7 @@ write_exported_palette_digit:
 .endif
 .endif
 
-.segment "CODE"
+.segment "LATE_CODE"
 draw_decimal_palette_code:
     stz palette_code_dirty
     stz palette_code_render

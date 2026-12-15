@@ -2,12 +2,13 @@
 local frame = 0
 local witness = os.getenv("GBB_MESEN_WITNESS")
 local allRows = witness == "all-rows"
+local rowRecovery = witness == "row-recovery"
 local soundReplay = witness == "sound-replay"
 local apuTakeover = witness == "apu-takeover"
 local replay = witness == "replay" or soundReplay
 local reset = witness == "reset"
 local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] = "released"}
-local finalFrame = allRows and 459 or 260
+local finalFrame = rowRecovery and 698 or allRows and 459 or 260
 local outputDirectory = assert(os.getenv("GBB_MESEN_CAPTURE"))
 local iplPath = os.getenv("GBB_MESEN_OPEN_IPL")
 local timingStart
@@ -19,6 +20,7 @@ local soundOutput
 local soundClock
 local soundRegister
 local liveSoundProof = false
+local rowOutput
 
 if iplPath then
     local file = assert(io.open(iplPath, "rb"))
@@ -127,7 +129,29 @@ local function beginSoundCapture(label)
     soundOutput = assert(io.open(outputDirectory .. "/sound-" .. label .. ".csv", "w"))
 end
 
-if not allRows and not apuTakeover then
+if rowRecovery then
+    rowOutput = assert(io.open(outputDirectory .. "/row-recovery.csv", "w"))
+    local mem = emu.memType.snesMemory
+    local wram = emu.memType.snesWorkRam
+    local count = 0
+    local function recordRowDma(_, value)
+        if frame < 650 or frame >= finalFrame or value ~= 1 then return end
+        if emu.read(0x4305, mem) ~= 0x40 or emu.read(0x4306, mem) ~= 1 then return end
+        count = count + 1
+        assert(count <= 1024, "row recovery trace exceeded its bound")
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        rowOutput:write(string.format("row,%d,%d,%d,%02X,%d\n", frame, clock,
+            emu.read(2, wram), emu.read(1, wram) & 0xFB, emu.read(0, wram) & 3))
+    end
+    for bank = 0, 0xBF do
+        if bank < 0x40 or bank >= 0x80 then
+            local dma = (bank << 16) | 0x420B
+            emu.addMemoryCallback(recordRowDma, emu.callbackType.write, dma, dma, emu.cpuType.snes, mem)
+        end
+    end
+end
+
+if not allRows and not apuTakeover and not rowRecovery then
     emu.addEventCallback(function()
         if soundReplay then
             emu.setInput({right = frame >= 120 and frame < 130,
@@ -150,7 +174,7 @@ emu.addEventCallback(function(cpu)
         if frame >= 280 then
             saveFrame(string.format("frame-%03d", frame))
         end
-    elseif not apuTakeover and checkpoints[frame] then
+    elseif not apuTakeover and not rowRecovery and checkpoints[frame] then
         local prefix = replaying and "replay-" or resetObserved and "reset/" or ""
         saveFrame(prefix .. checkpoints[frame])
     end
@@ -161,6 +185,10 @@ emu.addEventCallback(function(cpu)
         end)
     end
     if frame == finalFrame then
+        if rowOutput then
+            rowOutput:write("complete,", frame, "\n")
+            rowOutput:close()
+        end
         if soundOutput then
             soundOutput:close()
             soundOutput = nil

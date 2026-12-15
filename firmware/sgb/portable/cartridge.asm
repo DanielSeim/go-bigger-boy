@@ -1,11 +1,16 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-.segment "CODE"
-
 STARTUP_PROGRESS_MAP = STARTUP_MAP + 15 * 32 + 13
 startup_progress = $05D8      ; Number of validated header chunks drawn.
 .assert border_pattern < startup_progress, error, "startup progress overlaps border state"
 .assert startup_progress < LEGACY_PACKET, error, "startup progress overlaps packet storage"
 
+; Larger optional palette builds need more room before the fixed ROM
+; entry points. Keep startup code in the later bank-zero segment there.
+.ifdef LOCAL_PALETTE_PASSWORDS
+.segment "LATE_CODE"
+.else
+.segment "CODE"
+.endif
 prepare_cartridge_startup:
     ldx #STARTUP_MAP
     stx VMADD
@@ -51,6 +56,7 @@ draw_startup_progress:
 startup_progress_done:
     rts
 
+.segment "CODE"
 receive_cartridge_header:
     lda cartridge_mode
     bne header_packet_done

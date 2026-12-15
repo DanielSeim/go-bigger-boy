@@ -61,6 +61,28 @@ def verify_counters(output, model, minimum):
             'counters': counters}, updates >= minimum
 
 
+def verify_row_recovery(output):
+    rows = (output / 'row-recovery.csv').read_text().splitlines()
+    if not 1 <= len(rows) <= 1025 or rows.pop() != 'complete,698':
+        raise ValueError('incomplete viewport recovery trace')
+    writes = []
+    for row in rows:
+        kind, field, clock, index, head, bank = row.split(',')
+        field, clock, index, bank = map(int, (field, clock, index, bank))
+        head = int(head, 16)
+        if (kind != 'row' or not 650 <= field < 698 or clock < 0 or not 0 <= head <= 255
+                or not 0 <= index < 18 or not 0 <= bank < 4
+                or writes and clock <= writes[-1]['clock']):
+            raise ValueError('invalid viewport recovery record')
+        writes.append({'field': field, 'clock': clock, 'row': index, 'head': head, 'bank': bank})
+    for first, last in zip(writes, writes[1:]):
+        if (first['row'] == 16 and first['head'] >> 3 == 18 and last['row'] == 17
+                and last['field'] == first['field'] and last['head'] == first['head'] & 3
+                and (first['bank'], last['bank']) == ((last['head'] - 2) & 3, (last['head'] - 1) & 3)):
+            return {'row_recovery': [first, last]}, True
+    return {'row_recovery': [], 'dma_row_writes': len(writes)}, False
+
+
 def verify_replay(output, model, *, button='a', witness='viewport'):
     evidence, passed = verify_viewport(output, model, button=button, witness=witness)
     checks = {}
@@ -119,6 +141,8 @@ def main():
     parser.add_argument('output', type=Path, help='fresh directory for captures and the report')
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
+    witness.add_argument('--row-recovery', action='store_true',
+                         help='observe the NTSC SGB1 row 18 to zero viewport recovery')
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
@@ -139,6 +163,8 @@ def main():
     mesen, suite, output = (path.resolve() for path in (args.mesen, args.suite, args.output))
     verify_inventory(suite)
     region = json.loads((suite / 'manifest.json').read_text()).get('region', 'ntsc')
+    if args.row_recovery and (region != 'ntsc' or args.model != 'sgb1' or not args.open_ipl):
+        parser.error('--row-recovery requires NTSC SGB1 with --open-ipl')
 
     model = int(args.model[-1])
     program = suite / f'{args.model}.program.rom'
@@ -148,13 +174,14 @@ def main():
         image = ipl.read_bytes()
         if len(image) != 64 or image[-2:] != b'\xc0\xff':
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
-    cart = suite / ('video-rate-all-rows.gb' if args.all_rows else
+    cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
                     'audio-commands.gb' if args.sound_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     if args.reset:
         (output / 'reset').mkdir()
     script = Path(__file__).with_suffix('.lua').resolve()
-    witness_mode = ('all-rows' if args.all_rows else 'replay' if args.replay else
+    witness_mode = ('all-rows' if args.all_rows else 'row-recovery' if args.row_recovery else
+                    'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
@@ -164,7 +191,8 @@ def main():
         env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
-                         if (args.all_rows or args.apu_takeover) and not args.keep_captures else nullcontext(output))
+                         if (args.all_rows or args.apu_takeover or args.row_recovery)
+                         and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
         env['GBB_MESEN_CAPTURE'] = str(captures)
@@ -191,6 +219,11 @@ def main():
                                     timeout=args.timeout + 15, check=False)
         if args.all_rows:
             evidence, passed = verify_counters(Path(captures), model, args.min_updates)
+        elif args.row_recovery:
+            try:
+                evidence, passed = verify_row_recovery(Path(captures))
+            except (OSError, ValueError) as error:
+                evidence, passed = {'row_recovery_error': str(error)}, False
         elif args.replay:
             evidence, passed = verify_replay(Path(captures), model)
         elif args.reset:
@@ -232,6 +265,8 @@ def main():
         raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')
     if args.all_rows:
         print(f'{args.model}: {evidence["new_frames"]}/179 complete display updates')
+    elif args.row_recovery:
+        print(f'{args.model}: both retained viewport rows transferred across the VBlank alias')
     elif args.replay:
         print(f'{args.model}: identical viewport and input after state restore')
     elif args.reset:

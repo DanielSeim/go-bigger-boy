@@ -15,6 +15,7 @@ import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
 from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
 from check_sgb_portable_video_rate import decode_frame
+from check_sgb_portable_mesen import verify_row_recovery
 import prepare_sgb_portable_ares as ares
 
 
@@ -60,6 +61,23 @@ class CadenceScanoutTests(unittest.TestCase):
                 screen[offset:offset + 3] = bytes(value ^ 255 for value in screen[offset:offset + 3])
                 with self.assertRaisesRegex(ValueError, rf'pixel \({x}, {y}\)'):
                     decode_frame(screen, model=model, all_rows=all_rows)
+
+
+class ViewportRowRecoveryTests(unittest.TestCase):
+    def test_requires_both_retained_rows_without_a_write_bank_advance(self):
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            trace = output / 'row-recovery.csv'
+            row16 = 'row,678,242306198,16,92,0\n'
+            row17 = 'row,678,242310908,17,02,1\n'
+            for second, expected in ((row17, True), ('', False), (row17.replace(',02,1', ',03,1'), False),
+                                     (row17.replace(',02,1', ',02,2'), False)):
+                with self.subTest(second=second):
+                    trace.write_text(row16 + second + 'complete,698\n')
+                    self.assertEqual(verify_row_recovery(output)[1], expected)
+            trace.write_text(row16 + row17)
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                verify_row_recovery(output)
 
 
 class QualificationResumeTests(unittest.TestCase):

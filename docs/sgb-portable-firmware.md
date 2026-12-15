@@ -1417,6 +1417,73 @@ complete outputs on both boards. The original's wider schedule
 also changes when capture resumes and groups an OAM upload with
 the viewport. The production NTSC schedule remains in use.
 
+#### Retained rows across the ICD VBlank alias
+
+The all-row witness also exposes a separate receiver failure after the
+viewport DMA. In Mesen 2.1.1 at observed NTSC SGB1 field 678, the
+first two recovery reads copy rows 14 and 15. The next status changes
+from `89` to `92`, then to `02`. The latter two values share write
+bank 2. The preceding receiver abandons rows 16 and 17 even though their
+banks are still available. The final candidate observes `92` at master
+clock 242,304,398 and `02` at 242,305,886. It requests row 16 from
+bank 0 at 242,306,198 and row 17 from bank 1 at 242,310,908. These are
+emulator observations using the open IPL and the authored counter
+cartridge. The public ICD description documents a saturated row 17
+during VBlank. [ICD2 status and readout](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
+
+The receiver uses the explicit row 18 as the recovery head when it sees
+that value. If only the row bits change while the write bank stays the
+same, it can finish the two retained rows before returning to row zero.
+Bank reuse during DMA still rejects a copy. The staged frame becomes
+ready only after all 18 rows complete. Screen transfers keep their
+existing last-row rule. The optional decimal builds move two routines
+later in the same bank to keep the cartridge-facing addresses fixed.
+The full configuration contract exercises both regions with a full
+local shade table, 256 overrides, presets and a custom palette.
+
+| NTSC all-row capture | SGB1 control → updated | SGB2 control → updated |
+| --- | ---: | ---: |
+| All-open bsnes v115, settle 250 | 142 → 146 | 155 → 159 |
+| All-open bsnes v115, settle 650 | 135 → 140 | 154 → 157 |
+| Mesen 2.1.1 with the open IPL, settle 279 | 126 → 129 | 134 → 142 |
+
+The PAL counterparts present 174/178 distinct updates in bsnes at
+settle 250, 174/176 at settle 650 and 174/175 in Mesen at settle 279,
+in SGB1/SGB2 order. The preceding PAL counts at settle 250 in bsnes
+are 174/177. In Mesen they are 177/173. The capture phase shifts
+between builds. The PAL results establish full pixel coherence
+throughout the sample. Both PAL and NTSC boards reproduce 15 timed
+DSP writes after in-memory state restore in Mesen with the open IPL.
+
+Each run compares all 180 scanout samples pixel for pixel. It measures
+complete visible updates even when a repeated field retains a coherent
+picture. The private SGB1 comparison requests 48 full uploads in the
+same 48-field trace window. Its field-678 sequence selects the first
+retained bank after lifting forced blank at line 260 and requests its
+final row at 242,304,056. The remaining throughput gap includes a
+separate write-bank deadline. For example, on the old portable image
+in field 650, row 4 becomes the active write bank during its read and
+the receiver rightly discards it. Resolving the alias leaves that
+deadline and the blanking schedule in place.
+
+The bounded Mesen regression checks the consecutive 320-byte DMA
+requests for rows 16 and 17 on either side of the alias, using the
+unchanged counter cartridge. It also checks the selected banks.
+Use the full-pixel cadence checker to qualify the rendered viewport.
+The before/after traces, trial patches and exact-image reports are in
+`build-sgb-portable/viewport-row-deadlines-v1/`.
+
+```sh
+suite=build-sgb-portable/viewport-row-recovery
+python3 -B scripts/build_sgb_portable.py "$suite"
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  "$suite" sgb1 "$suite-row-recovery" --row-recovery --open-ipl --timeout 420
+for board in sgb1 sgb2; do
+  python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+    "$suite" "$board" "$suite-$board-cadence" --all-rows --settle-frames 650
+done
+```
+
 PAL gives the plain viewport enough blanking time to run the ICD
 receiver between the two 2,880-byte writes to the hidden tile set.
 The early prepared path checks the live PPU region, copies the
