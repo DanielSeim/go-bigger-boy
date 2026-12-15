@@ -97,7 +97,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The current `cbc66ab` standard archives apply the
+The current `d759486` standard archives protect the
+[echo ring when restarting a score](#restarting-a-score-while-its-previous-echo-ring-is-still-latched).
+Both region archives reproduce all seven tested images when rebuilt
+from the extracted source. The archives and checksum list are in
+`build-sgb-portable/echo-compound-v1/score-restart-v2/archives-d759486/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `18a7e2bf9ba59416ad70ce51d76753b114be5a01484a5ff720fbae6450d02784` |
+| `sgb-firmware-pal.tar.gz` | `1f57ec6f37026ce18dc3d9728b8c52bbbf6a0fb4a160b07553e2cb72c297e119` |
+| `sgb-firmware-source-d759486.tar.gz` | `d0935d1dc16780b2ef08aa4282c2d14818d94112b6f7c35f20cdad639c1b2f5a` |
+
+The previous `cbc66ab` standard archives apply the
 [right-before-left echo return order](#stereo-return-order-during-a-resize).
 Builds from the extracted source match all seven verified images for
 each region. The archives and checksum list are in
@@ -6227,6 +6239,18 @@ need evidence before reducing the safety guard. The trace reports
 record the counter cartridge and firmware hashes in
 `due-filter/echo-range-qualification/`.
 
+The later ring trace samples the renderer before each changed
+FLG, ESA or EDL write. In the 4 → 2 SGB1 original-program run,
+the write-enable edge still has the old 8,192-byte length and
+offset 8,168. This is only six sample advances from wrap.
+The SGB2 original has already latched 4,096 bytes at its edge.
+In the 8 → 1 run both original programs have latched 2,048
+bytes by write enable. A shorter guard copied from one timing
+window would depend on the ring phase. The trace measures GBB
+renderer latches, so it does not establish a physical writeback
+address. The eight black-box reports are in
+`due-filter/echo-ring-latches/reference-*.json`.
+
 A short third note tests a second command during the wait. In both
 original programs, a send changes the mask and levels eventually
 restored, and a feedback change with the same delay keeps the existing
@@ -6241,6 +6265,55 @@ a second resize during the old guard. The original SGB2 release clocks
 are about +105,534 and +105,543 relative to the first resize's chord.
 The replacement uses the later of the outstanding guard and the new
 protection interval. Its exact timing still differs from the original.
+
+
+##### Restarting a score while its previous echo ring is still latched
+
+The authored restart cartridge plays a three-chord score that changes
+the delay from 1 to 8. It requests the same score again 64 Game Boy
+fields later without another upload. Starting the second score used to
+clear the old guard and write EDL zero. The startup F7 then calculated
+the guard from zero while the DSP still held the earlier 16 KiB length.
+On the preceding NTSC SGB2 image, the trace finds writeback enabled with
+length 16,384, base page `$F7`, and offset 9,020. The resulting address
+wraps into low audio RAM. GBB stops after the fourth chord when the SPC
+fetches `$54` from `$1B74`, where the assembled program has `$3F`.
+EDL takes effect on ring wrap and ESA can change sooner.
+[S-DSP echo registers](https://snes.nesdev.org/wiki/S-DSP_registers).
+
+Before resetting EDL, the driver now protects the previously programmed
+length and retains any longer guard from an unfinished resize. The
+guard byte is initialized by the driver image and survives a restart
+of the same driver. Mixer requests still reset with the score. The
+timed echo probe verifies that the old ring really is latched during
+restart and checks that every subsequent write-enable edge uses the
+requested length and base. The firmware still uses its existing
+Timer 2 safety interval.
+
+All four GBB profiles produce six correct chord key-ons with a
+consistent echo ring at write enable. A separate Mesen 2.1.1 observation
+with the open IPL records six paired key-ons on the updated images.
+Its preceding SGB2 images produce four in both regions. Its preceding
+SGB1 images already reach six at their different DSP phase. The GBB
+latches are emulator internals and the Mesen observation counts DSP
+commands. In all-open bsnes v115, the restarted score reaches a
+peak of 236–258 per profile in the updated playback run. The older
+images show much larger restart transients. Those PCM results do
+not establish correct restart loudness or timbre. The 18 selected
+GBB CTests pass, covering the restart, feedback, resize delays,
+resize fades, the DSP renderer and configured palettes.
+
+Reproduction and scalar reports are under
+`build-sgb-portable/echo-compound-v1/score-restart-v2/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-restart --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-restart echo-restart.json \
+  --model sgb2 --case resize-send --old-delay 1 --new-delay 8 \
+  --ring-state --replay-after 64 --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_restart_' --output-on-failure
+```
 
 The DSP checks cover both same-note F5/F7 orders at 1 → 2 and a delay sweep
 including zero on either side of the change. All sixteen original-board
