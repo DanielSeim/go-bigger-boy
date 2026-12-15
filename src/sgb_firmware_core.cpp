@@ -77,6 +77,35 @@ std::uint64_t read64(const std::vector<std::uint8_t>& bytes,std::size_t offset) 
     return result;
 }
 
+void write_persistent_file(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
+    // Keep the previous file intact until a complete staged write is ready.
+    auto staging = path;
+    staging += ".pending";
+    if (!std::filesystem::create_directory(staging))
+        throw std::runtime_error("SGB save staging directory already exists: " + staging.string());
+    const auto temporary = staging / "data";
+    try {
+        {
+            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+            file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            file.close();
+            if (!file) throw std::runtime_error("Could not write SGB persistent data: " + path.string());
+        }
+#ifdef _WIN32
+        if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Could not replace SGB persistent data: " + path.string());
+#else
+        std::filesystem::rename(temporary, path);
+#endif
+        std::filesystem::remove(staging);
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        std::filesystem::remove(staging, ignored);
+        throw;
+    }
+}
+
 class FirmwareCore final : public EmulatorCore {
 public:
     FirmwareCore(gameboy::SgbHostConfig config, std::filesystem::path save)
@@ -89,19 +118,31 @@ public:
         descriptor_.clock_rate = double(master_hz);
         descriptor_.nominal_cycles_per_frame = frame_clocks_;
         const auto& gb=host_.icd().emulator();
-        if (gb.has_rtc() || gb.has_camera() || gb.bus().cartridge().requires_cgb())
-            throw std::invalid_argument("Experimental SGB firmware playback does not support RTC, camera or CGB-only cartridges");
+        if (gb.has_camera() || gb.bus().cartridge().requires_cgb())
+            throw std::invalid_argument("Experimental SGB firmware playback does not support camera or CGB-only cartridges");
         title_=gb.bus().cartridge().title();
         descriptor_.software_title=title_;
         descriptor_.rom_size=gb.bus().cartridge().rom_size();
         descriptor_.save_ram_size=gb.bus().cartridge().ram_size();
         descriptor_.has_battery=gb.has_battery();
         descriptor_.supports_color=gb.bus().cartridge().supports_cgb();
-        if (gb.has_battery()) descriptor_.capabilities=descriptor_.capabilities | CoreCapability::persistent_memory;
+        if (gb.has_battery() && descriptor_.save_ram_size != 0)
+            descriptor_.capabilities = descriptor_.capabilities | CoreCapability::persistent_memory;
         if (gb.has_rumble()) descriptor_.capabilities=descriptor_.capabilities | CoreCapability::rumble;
-        if (gb.has_battery() && !save_path_.empty() && std::filesystem::exists(save_path_))
-            import_persistent_data(PersistentDataKind::battery_ram,
-                                   read_image(save_path_, descriptor_.save_ram_size));
+        if (gb.has_rtc()) {
+            descriptor_.capabilities = descriptor_.capabilities | CoreCapability::rtc;
+            if (!save_path_.empty()) {
+                rtc_path_ = save_path_;
+                rtc_path_.replace_extension(".rtc");
+                if (std::filesystem::exists(rtc_path_)) {
+                    last_saved_rtc_ = read_image(rtc_path_, 1024);
+                    import_persistent_data(PersistentDataKind::rtc, last_saved_rtc_);
+                }
+            }
+        }
+        if (has_persistent_data(PersistentDataKind::battery_ram) && !save_path_.empty() &&
+            std::filesystem::exists(save_path_))
+            import_persistent_data(PersistentDataKind::battery_ram, read_image(save_path_, descriptor_.save_ram_size));
         last_saved_ram_=gb.export_battery_ram();
     }
     ~FirmwareCore() override {
@@ -117,8 +158,10 @@ public:
     void reset() noexcept override {
         try {
             const auto ram=host_.icd().emulator().export_battery_ram();
+            const auto rtc=host_.icd().emulator().export_rtc_data();
             host_.reset();
             if (descriptor_.has_battery && !ram.empty()) host_.import_battery_ram(ram);
+            if (!rtc.empty()) host_.import_rtc_data(rtc);
             next_frame_=frame_clocks_; reset_failed_=false;
         } catch (...) { reset_failed_=true; }
     }
@@ -186,52 +229,41 @@ public:
     }
     std::uint64_t rom_fingerprint() const noexcept override { return host_.icd().emulator().rom_fingerprint(); }
     bool has_persistent_data(PersistentDataKind kind) const noexcept override {
-        return kind!=PersistentDataKind::rtc && descriptor_.has_battery;
+        if (kind == PersistentDataKind::rtc) return host_.icd().emulator().has_rtc();
+        return descriptor_.has_battery && descriptor_.save_ram_size != 0;
     }
     std::vector<std::uint8_t> export_persistent_data(PersistentDataKind kind) const override {
-        return has_persistent_data(kind) ? host_.icd().emulator().export_battery_ram() : std::vector<std::uint8_t>{};
+        if (kind == PersistentDataKind::rtc) return host_.icd().emulator().export_rtc_data();
+        return host_.icd().emulator().export_battery_ram();
     }
     void import_persistent_data(PersistentDataKind kind,const std::vector<std::uint8_t>& bytes) override {
+        if (kind == PersistentDataKind::rtc) {
+            host_.import_rtc_data(bytes);
+            return;
+        }
         if(!has_persistent_data(kind) || bytes.size()!=descriptor_.save_ram_size)
             throw std::invalid_argument("Invalid SGB firmware battery RAM");
         host_.import_battery_ram(bytes);
     }
     void flush_persistent_data() override {
         if (!descriptor_.has_battery || save_path_.empty()) return;
-        const auto bytes=host_.icd().emulator().export_battery_ram();
-        if(bytes==last_saved_ram_) return;
-        // Create an exclusive sibling staging directory. A failed write or
-        // replacement must never truncate the last good experimental save.
-        auto staging=save_path_; staging += ".pending";
-        if(!std::filesystem::create_directory(staging))
-            throw std::runtime_error("SGB save staging directory already exists: " + staging.string());
-        const auto temporary=staging/"ram";
-        try {
-            {
-                std::ofstream file(temporary,std::ios::binary|std::ios::trunc);
-                file.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
-                file.flush();
-                if(!file) throw std::runtime_error("Could not write experimental SGB battery RAM");
-            }
-#ifdef _WIN32
-            if(!MoveFileExW(temporary.c_str(),save_path_.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
-                throw std::runtime_error("Could not replace experimental SGB battery RAM");
-#else
-            std::filesystem::rename(temporary,save_path_);
-#endif
-            std::filesystem::remove(staging);
-        } catch(...) {
-            std::error_code ignored;
-            std::filesystem::remove(temporary,ignored);
-            std::filesystem::remove(staging,ignored);
-            throw;
+        const auto ram = host_.icd().emulator().export_battery_ram();
+        if (ram != last_saved_ram_) {
+            write_persistent_file(save_path_, ram);
+            last_saved_ram_ = ram;
         }
-        last_saved_ram_=bytes;
+        if (!rtc_path_.empty()) {
+            const auto rtc = host_.icd().emulator().export_rtc_data();
+            if (rtc != last_saved_rtc_) {
+                write_persistent_file(rtc_path_, rtc);
+                last_saved_rtc_ = rtc;
+            }
+        }
     }
 private:
     gameboy::SgbHost host_;
-    std::filesystem::path save_path_;
-    std::vector<std::uint8_t> last_saved_ram_;
+    std::filesystem::path save_path_, rtc_path_;
+    std::vector<std::uint8_t> last_saved_ram_, last_saved_rtc_;
     std::string title_;
     mutable SceneSnapshot scene_;
     unsigned frame_clocks_{};

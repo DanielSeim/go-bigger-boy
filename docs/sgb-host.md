@@ -188,9 +188,9 @@ or performance claims.
 Pause/resume, cold reset, and model/firmware-bound manual snapshots work through
 the generic core interface. A terminal host/APU/ICD fault stops playback with
 diagnostic status/address context rather than switching engines or lowering
-quality. Link, debugger, cheats, camera, RTC and background rewind remain
-unavailable through this adapter. It rejects camera, RTC and CGB-only
-cartridges. Use the existing 2D presentation for firmware playback.
+quality. Link, debugger, cheats, camera and background rewind remain
+unavailable through this adapter. It rejects camera and CGB-only cartridges.
+Use the existing 2D presentation for firmware playback.
 
 GBB's firmware adapter exposes the MBC5 rumble bit to its existing gamepad
 feedback path. The native contract executes an authored dual-mode cartridge
@@ -198,6 +198,16 @@ on SGB1 and SGB2 in NTSC and PAL. A toggles the cartridge's mapper bit,
 the on state survives snapshot restore, and a cold reset clears it.
 This verifies the controller-facing state in GBB. Physical motor output
 and configurations in external cores remain unverified.
+
+RTC-enabled cartridges use the existing mapper clock and host wall time.
+GBB saves it in a separate `.sgb-firmware.rtc` or `.sgb2-firmware.rtc`
+file and retains the live clock on reset. The MBC3 contract covers an
+RTC-only cartridge and one with SRAM in NTSC and PAL. It latches the
+stored seconds from executing guest code, writes minutes, restores and
+replays the write, resets and starts a fresh core from disk. A failed
+RTC file replacement preserves the previous clock file. The firmware
+snapshot format stays the same. Physical cartridge clocks and RTC
+behavior in external SNES cores remain unverified by this contract.
 
 Battery RAM uses separate `.sgb-firmware.sav` / `.sgb2-firmware.sav` files; it
 does not automatically read or overwrite the ordinary `.sav`. Quick states also

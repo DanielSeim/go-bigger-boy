@@ -331,6 +331,9 @@ void SgbHost::set_button(Button button, bool pressed) noexcept {
 void SgbHost::import_battery_ram(const std::vector<std::uint8_t>& bytes) {
     impl_->icd.import_battery_ram(bytes);
 }
+void SgbHost::import_rtc_data(const std::vector<std::uint8_t>& bytes) {
+    impl_->icd.import_rtc_data(bytes);
+}
 std::uint64_t SgbHost::apu_half_clocks() const noexcept { return impl_->apu.cpu().half_cycles(); }
 std::uint64_t SgbHost::samples_produced() const noexcept {
     return impl_->combined ? impl_->mixer->samples_produced() : impl_->produced;

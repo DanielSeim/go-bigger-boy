@@ -99,6 +99,7 @@ public:
                              gameboy::HardwareModel model,
                              SnesVideoRegion region = SnesVideoRegion::ntsc);
     void import_battery_ram(const std::vector<std::uint8_t>& bytes) { gb_->import_battery_ram(bytes); }
+    void import_rtc_data(const std::vector<std::uint8_t>& bytes) { gb_->import_rtc_data(bytes); }
     [[nodiscard]] const Emulator& emulator() const noexcept { return *gb_; }
     void set_live_button(Button button, bool pressed) noexcept;
     // The local cable connects directly to the SGB2's SM83. Keep the

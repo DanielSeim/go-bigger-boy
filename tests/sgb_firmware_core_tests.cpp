@@ -87,6 +87,75 @@ void check_rumble(const gameboy::SgbHostConfig& config, gbb::CoreLoadOptions opt
     frame();
     check(!core->rumble_active(), "reset leaves cartridge rumble off");
 }
+void check_rtc(const gameboy::SgbHostConfig& config, gbb::CoreLoadOptions options,
+               const std::filesystem::path& directory) {
+    auto cartridge = config.game_rom;
+    const bool rtc_only = options.hardware_model == "sgb";
+    cartridge[0x147] = rtc_only ? 0x0f : 0x10;
+    cartridge[0x149] = rtc_only ? 0 : 2;
+    // Enable RTC, select the seconds register, latch the clock, then
+    // compare the latched seconds against the persisted fixture value.
+    // A successful comparison writes 0x6a to battery RAM if present.
+    constexpr std::array<std::uint8_t, 46> program{
+        0x3e,0x0a,0xea,0x00,0x00,0x3e,0x08,0xea,0x00,0x40,
+        0xaf,0xea,0x00,0x60,0x3c,0xea,0x00,0x60,0xfa,0x00,0xa0,
+        0xfe,0x2a,0x20,0x13,0xaf,0xea,0x00,0x40,0x3e,0x6a,0xea,0x00,0xa0,
+        0x3e,0x09,0xea,0x00,0x40,0x3e,0x17,0xea,0x00,0xa0,0x18,0xfe};
+    std::copy(program.begin(), program.end(), cartridge.begin() + 0x150);
+    // Seed a halted MBC3 clock through the normal mapper and persistence API.
+    gameboy::Cartridge seed(cartridge);
+    seed.write(0x0000, 0x0a);
+    seed.write(0x4000, 0x0c);
+    seed.write(0xa000, 0x40);
+    seed.write(0x4000, 0x08);
+    seed.write(0xa000, 0x2a);
+    using Kind = gbb::PersistentDataKind;
+    const auto clock = seed.export_rtc_data();
+    const auto name = rtc_only ? "clock-only" : "clock-ram";
+    options.source_path = directory / (std::string(name) + ".gb");
+    const auto base = directory / (std::string(name) + (rtc_only ? ".sgb-firmware" : ".sgb2-firmware"));
+    auto rtc_path = base; rtc_path += ".rtc";
+    auto ram_path = base; ram_path += ".sav";
+    write(rtc_path, clock);
+    auto core = gbb::create_core(cartridge, options);
+    const auto initial = core->export_persistent_data(Kind::rtc);
+    check(gbb::has_capability(core->descriptor().capabilities, gbb::CoreCapability::rtc) &&
+          core->has_persistent_data(Kind::rtc), "SGB adapter advertises RTC persistence");
+    check(core->has_persistent_data(Kind::battery_ram) != rtc_only,
+          "RTC-only mapper exposes no battery RAM");
+    rejects([&]{core->import_persistent_data(Kind::rtc, {1, 2, 3});}, "malformed RTC is rejected");
+    check(initial.size() == 21 && initial[8] == 0x2a && initial[9] == 0,
+          "previously persisted halted clock loaded");
+    const auto before = core->save_state();
+    const auto run = [&] {
+        check(gbb::advance_to_frame(*core, core->descriptor().nominal_cycles_per_frame).frame_ready,
+              "RTC cartridge reaches a frame");
+        core->consume_frame();
+        (void)core->take_audio_samples();
+    };
+    run();
+    const auto measured = core->export_persistent_data(Kind::rtc);
+    check(measured[8] == 0x2a && measured[9] == 0x17, "guest reads saved seconds and writes RTC minutes");
+    if (!rtc_only) check(core->export_persistent_data(Kind::battery_ram)[0] == 0x6a,
+                        "guest writes battery RAM alongside RTC");
+    core->load_state(before);
+    check(core->export_persistent_data(Kind::rtc)[9] == 0, "snapshot restores earlier clock registers");
+    run();
+    check(core->export_persistent_data(Kind::rtc)[9] == 0x17, "snapshot replay repeats the guest RTC write");
+    core->reset();
+    check(core->export_persistent_data(Kind::rtc)[9] == 0x17, "cold reset preserves the live clock");
+    auto staging = rtc_path; staging += ".pending";
+    std::filesystem::create_directory(staging);
+    rejects([&]{core->flush_persistent_data();}, "occupied RTC staging directory is rejected");
+    check(read(rtc_path) == clock, "failed RTC flush preserves the previous clock file");
+    std::filesystem::remove(staging);
+    core->flush_persistent_data();
+    core.reset();
+    auto reloaded = gbb::create_core(cartridge, options);
+    check(reloaded->export_persistent_data(Kind::rtc)[9] == 0x17, "fresh core loads changed clock registers");
+    check(std::filesystem::exists(ram_path) != rtc_only, "only the RAM mapper writes a model-specific save");
+    check(!std::filesystem::exists(directory / (std::string(name) + ".rtc")), "ordinary RTC path is untouched");
+}
 void hash_word(std::uint64_t& hash,std::uint64_t value,unsigned bytes) {
     for(unsigned n=0;n<bytes;++n) { hash^=static_cast<std::uint8_t>(value>>(8*n)); hash*=1099511628211ULL; }
 }
@@ -277,6 +346,8 @@ int main(int argc,char** argv) {
         check(std::vector<std::uint8_t>(sgb1_snapshot.begin()+16,sgb1_snapshot.end()-8)==sgb1_oracle.save_state(),"SGB1 adapter exactly matches host");
         rejects([&]{sgb1->load_state(held);},"cross-model snapshot rejected");
         check(sgb1->save_state()==sgb1_snapshot,"cross-model failure transactional");
+        std::filesystem::create_directory(root / "pal-saves");
+        std::filesystem::create_directory(root / "ntsc-saves");
         for (const auto* model : {"sgb", "sgb2"}) {
             options.hardware_model = model;
             auto pal_config = cfg;
@@ -296,8 +367,10 @@ int main(int argc,char** argv) {
             pal->load_state(snapshot);
             check(pal->frame_ready() && pal->save_state() == snapshot, "desktop PAL frame and audio restore");
             check_rumble(pal_config, options);
+            check_rtc(pal_config, options, root / "pal-saves");
             write(path, cfg.program_rom);
             check_rumble(cfg, options);
+            check_rtc(cfg, options, root / "ntsc-saves");
         }
         options.hardware_model = "sgb";
         auto faulty=cfg.program_rom; faulty[0x104]=0xff;
