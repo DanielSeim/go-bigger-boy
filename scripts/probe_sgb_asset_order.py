@@ -15,7 +15,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
-from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, active_catalog_fixture, bank, payload
+from build_sgb_vendor_music_fixture import (
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, active_catalog_fixture, bank,
+    bound_catalog_fixture, payload,
+)
 
 
 ORDERS = {
@@ -34,10 +37,11 @@ ECHO_SAMPLE_ADDRESS = 0x88A0
 ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
 ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
 SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
-             ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE, **ACTIVE_CATALOG_ORDERS}
-TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS)
+             ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE, **ACTIVE_CATALOG_ORDERS,
+             **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()}}
+TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_CATALOG_UPDATES)
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '9600000', ECHO_ASSET_ORDER: '8600000',
-                **dict.fromkeys(ACTIVE_CATALOG_ORDERS, '5200000')}
+                **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_CATALOG_UPDATES), '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
@@ -48,6 +52,8 @@ def fixture(order):
         return echo_overlap_fixture()
     if order in ACTIVE_CATALOG_ORDERS:
         return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[order])
+    if order in BOUND_CATALOG_UPDATES:
+        return bound_catalog_fixture(BOUND_CATALOG_UPDATES[order])
     authored = bytearray(bank(echo=False))
     notes = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
                    0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
@@ -123,17 +129,17 @@ def observations(path, *, clock_field):
     return notes
 
 
-def mesen_sample_bytes(trace):
+def mesen_sample_bytes(trace, field, start, size):
     with trace.open() as stream:
         observations = [(int(row['address']), int(row['value'])) for row in csv.DictReader(stream)
-                        if row['kind'] == 'S' and int(row['field']) == OBSERVATION_FIELDS]
-    expected_addresses = range(ECHO_SAMPLE_ADDRESS, ECHO_SAMPLE_ADDRESS + len(ECHO_SAMPLE))
+                        if row['kind'] == 'S' and int(row['field']) == field]
+    expected_addresses = range(start, start + size)
     if [address for address, _ in observations] != list(expected_addresses):
         raise ValueError('incomplete Mesen audio RAM observation')
     return bytes(value for _, value in observations)
 
 
-def observe_mesen(args, order, work, game, program, boot, ipl):
+def observe_mesen(args, order, work, game, program, boot, ipl, fields, ram_start, ram_size):
     executable = work / 'Mesen'
     source_script = Path(__file__).with_suffix('.lua').resolve()
     script = work / source_script.name
@@ -149,12 +155,12 @@ def observe_mesen(args, order, work, game, program, boot, ipl):
     trace = work / f'{order}.csv'
     env = dict(os.environ, GBB_ORDER_TRACE=str(trace),
                GBB_ORDER_IPL='' if args.original else str(ipl.resolve()),
-               GBB_ORDER_FIELDS=str(OBSERVATION_FIELDS),
+               GBB_ORDER_FIELDS=str(fields),
                GBB_ORDER_SAMPLE_START='', GBB_ORDER_SAMPLE_SIZE='')
-    if order == ECHO_ASSET_ORDER:
-        env.update(GBB_ORDER_SAMPLE_START=str(ECHO_SAMPLE_ADDRESS), GBB_ORDER_SAMPLE_SIZE=str(len(ECHO_SAMPLE)))
+    if ram_size:
+        env.update(GBB_ORDER_SAMPLE_START=str(ram_start), GBB_ORDER_SAMPLE_SIZE=str(ram_size))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
-    expected_end = f'complete,{OBSERVATION_FIELDS},0,0\n'
+    expected_end = f'complete,{fields},0,0\n'
     command = [executable, '--testRunner', '--timeout=120', f'--snes.region={args.region.capitalize()}',
                '--gameBoy.model=SuperGameboy', f'--gameBoy.useSgb2={str(args.model == "sgb2").lower()}',
                '--snes.ramPowerOnState=AllZeros', '--gameBoy.ramPowerOnState=AllZeros',
@@ -183,10 +189,19 @@ def run(args, order, work):
     image = fixture(order)
     game.write_bytes(image)
     sample_bytes = None
+    ram_start, ram_size = 0, 0
+    if order == ECHO_ASSET_ORDER:
+        ram_start, ram_size = ECHO_SAMPLE_ADDRESS, len(ECHO_SAMPLE)
+    elif order in ('catalog-update-directory', 'catalog-update-directory-invalid'):
+        ram_start, ram_size = (0x4B10 if args.original else 0x0610), 4
     if args.mesen:
-        trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl)
-        if order == ECHO_ASSET_ORDER:
-            sample_bytes = mesen_sample_bytes(trace)
+        fields = OBSERVATION_FIELDS
+        if not args.original and (order in ACTIVE_CATALOG_ORDERS or order in BOUND_CATALOG_UPDATES):
+            fields = 400
+        trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl,
+                                                               fields, ram_start, ram_size)
+        if ram_size:
+            sample_bytes = mesen_sample_bytes(trace, fields, ram_start, ram_size)
     else:
         schedule.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program.resolve(), ipl.resolve(), f'--sync-gb-{args.model}',
@@ -194,10 +209,10 @@ def run(args, order, work):
                    '--ppu-dma-timing', '--fractional-apu-sync', '--host-bus-timing',
                    '--instruction-limit', '11500000' if args.original else TRACE_LIMITS.get(order, '4000000'),
                    '--sound-event-trace-output', trace]
-        if order == ECHO_ASSET_ORDER:
-            ram = work / 'echo-overlap-aram.bin'
+        if ram_size:
+            ram = work / f'{order}-aram.bin'
             command.extend(('--apu-ram-output', ram))
-        if order == ECHO_ASSET_ORDER or order in ACTIVE_CATALOG_ORDERS:
+        if order == ECHO_ASSET_ORDER or order in ACTIVE_CATALOG_ORDERS or order in BOUND_CATALOG_UPDATES:
             command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -222,11 +237,11 @@ def run(args, order, work):
                     'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                      for path in (program, ipl, boot, *tools)},
                     'matched': False, 'trace_error': trace_error}
-        if order == ECHO_ASSET_ORDER:
+        if ram_size:
             contents = ram.read_bytes()
             if len(contents) != 65536:
                 raise ValueError('incomplete audio RAM capture')
-            sample_bytes = contents[ECHO_SAMPLE_ADDRESS:ECHO_SAMPLE_ADDRESS + len(ECHO_SAMPLE)]
+            sample_bytes = contents[ram_start:ram_start + ram_size]
     key_ons = observations(trace, clock_field='field' if args.mesen else 'pcm_sample')
     notes = [note for note in key_ons if note['voice'] == 2]
     expected_pitches = (1602, 1698, 1800)
@@ -255,6 +270,27 @@ def run(args, order, work):
                         for note in notes if replace <= note['time']]
         expected = [(pitch, 4, [0x8F, 0x6F, 0x40]) for pitch in expected_pitches]
         matched = score_requested and opening == [1068] and uploaded == expected
+    elif order in BOUND_CATALOG_UPDATES:
+        opening, replayed = [], []
+        if len(requests) == 2:
+            start, replay = requests
+            opening = [(note['pitch'], note['sample'], note['envelope'])
+                       for note in notes if start <= note['time'] < replay]
+            replayed = [(note['pitch'], note['sample'], note['envelope'])
+                        for note in notes if replay <= note['time']]
+        initial = [(1602, 4, [0x8F, 0x6F, 0x40])]
+        if order == 'catalog-update-instrument':
+            update = [(1602, 5, [0x8E, 0xAF, 0x60])]
+            matched = score_requested and opening == initial and replayed == update
+        elif order == 'catalog-update-directory':
+            pointer = 0x7209 if args.original else 0x5DB9
+            matched = (score_requested and opening == initial and replayed == initial
+                       and sample_bytes == struct.pack('<HH', pointer, pointer))
+            extra = {'directory_address': ram_start, 'directory_bytes': sample_bytes.hex()}
+        else:
+            matched = (score_requested and opening == initial and not replayed
+                       and sample_bytes == bytes.fromhex('b05db05d'))
+            extra = {'directory_address': ram_start, 'directory_bytes': sample_bytes.hex()}
     elif order == ECHO_ASSET_ORDER:
         observed_notes = [(note['pitch'], note['sample']) for note in notes]
         replacement_observed = observed_notes == ECHO_SCORE_NOTES
@@ -298,6 +334,8 @@ def main():
         parser.error('--require-resident requires the early-sound case')
     if ECHO_ASSET_ORDER in (args.order or ()) and (args.original or args.allow_trace_fault):
         parser.error('echo-overlap requires a portable image and audio RAM capture')
+    if args.original and 'catalog-update-directory-invalid' in (args.order or ()):
+        parser.error('the malformed catalog rejection control applies to the portable player')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')

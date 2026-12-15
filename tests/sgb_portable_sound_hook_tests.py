@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, build
+from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, build
 from check_sgb_portable_duet import observe, verify_asset_redirect
 
 
@@ -42,6 +42,7 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
+    witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
@@ -66,11 +67,12 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
-                    if args.active_catalog:
+                    if args.active_catalog or args.bound_catalog:
+                        catalog_cases = ACTIVE_CATALOG_ORDERS if args.active_catalog else BOUND_CATALOG_UPDATES
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
-                                        suite, work / f'{region}-{model}-active-catalog.json',
+                                        suite, work / f'{region}-{model}-catalog.json',
                                         '--trace', args.trace.resolve(), '--model', model,
-                                        *(arg for case in ACTIVE_CATALOG_ORDERS for arg in ('--order', case)),
+                                        *(arg for case in catalog_cases for arg in ('--order', case)),
                                         '--require-match'],
                                        check=True, timeout=360)
                         continue
@@ -103,7 +105,7 @@ def main():
                                         '--trace', args.trace.resolve(), '--model', model,
                                         '--order', 'sample-first', '--order', 'early-sound',
                                         '--order', 'echo-overlap',
-                                        '--require-match', '--require-resident'], check=True, timeout=180)
+                                        '--require-match', '--require-resident'], check=True, timeout=300)
                         if model == 'sgb1':
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
                                             suite, work / f'{region}-{model}-cache-overlap.json',

@@ -17,7 +17,8 @@ from build_sgb_vendor_music_fixture import (
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
-    ACTIVE_CATALOG_ORDERS, ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES,
+    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES)
 
@@ -572,7 +573,7 @@ def add_witness_options(parser, *, libretro=False):
                                + VOICE_FADE_CASES
                                + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
-                               + tuple(ACTIVE_CATALOG_ORDERS)
+                               + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES)
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
                                + tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
@@ -3079,16 +3080,32 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
-    if variant in ACTIVE_CATALOG_ORDERS:
-        # A resident note precedes the upload. The second request must
-        # produce a separate, longer passage using the new catalog.
+    waveform_ratios = None
+    if variant in ACTIVE_CATALOG_ORDERS or variant in BOUND_CATALOG_UPDATES:
         passages = [[active[0]]]
         for sample in active[1:]:
             if sample - passages[-1][-1] > 8192:
                 passages.append([])
             passages[-1].append(sample)
-        if len(passages) != 2 or len(passages[1]) <= len(passages[0]):
-            raise ValueError(f'{variant}: expected both resident and uploaded PCM passages, got {passages}')
+        if variant in ACTIVE_CATALOG_ORDERS:
+            if len(passages) != 2 or len(passages[1]) <= len(passages[0]):
+                raise ValueError(f'{variant}: expected both resident and uploaded PCM passages, got {passages}')
+        elif variant == 'catalog-update-directory-invalid':
+            if len(passages) != 1:
+                raise ValueError(f'{variant}: invalid sample pointer played a second passage')
+        else:
+            if len(passages) != 2 or min(map(len, passages)) < 3:
+                raise ValueError(f'{variant}: expected two sustained PCM passages, got {passages}')
+            waveform_ratios = []
+            for passage in passages:
+                start = passage[1]
+                window = samples[2 * start:2 * (start + 1024):2]
+                # Normalize out volume. The second authored BRR waveform
+                # has more short-period variation at the same note pitch.
+                energy = sum(level * level for level in window)
+                waveform_ratios.append(sum((a - b) ** 2 for a, b in zip(window, window[1:])) / energy)
+            if waveform_ratios[1] < 3 * waveform_ratios[0]:
+                raise ValueError(f'{variant}: the second note retained the old waveform: {waveform_ratios}')
     if variant == 'notes-1280-tie' and not 155000 <= active[-1] - active[0] <= 172000:
         raise ValueError(f'{variant}: PCM does not span the complete long score')
     if variant == 'effects' and (not active or active[-1] - active[0] < 14000):
@@ -3138,6 +3155,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
               'active_loud_frames': [active[0], active[-1]] if active else []}
     if variant == 'echo-restart':
         report['passages'] = verify_echo_restart_pcm(intervals)
+    if waveform_ratios is not None:
+        report['waveform_difference_energy_ratios'] = waveform_ratios
     return report
 
 

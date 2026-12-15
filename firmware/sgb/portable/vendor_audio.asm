@@ -387,9 +387,10 @@ load_prior_vendor_bank:
     beq restore_vendor_extent
     and #VENDOR_ASSET_SAMPLES
     bne qualify_vendor_assets
-    ; Bind only after the directory and instruments have both arrived.
-    ; An installed driver can accept partial tables for staged samples.
-    lda vendor_sample_staged
+    ; A table-only upload can complete a pending catalog or update slots
+    ; already associated with the current sample extent. The SPC validates
+    ; the complete merged catalog before exposing its directory.
+    cpy #0
     beq invalid_vendor_list
     jsr restore_vendor_extent_metadata
     jsr merge_vendor_catalog
