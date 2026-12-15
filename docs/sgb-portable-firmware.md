@@ -31,6 +31,11 @@ behavior.
 | Cartridge peripherals in GBB | Mapper contracts pass | [Firmware playback](sgb-host.md#experimental-desktop-playback) covers MBC3 clocks, MBC5 rumble and Game Boy Camera. Physical accessories and equivalent external-core coverage remain open. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
 
+The standard archives boot without proprietary firmware on the qualified
+emulator configurations. They are usable for ordinary cartridge play.
+Sustained NTSC viewport delivery, exact uploaded-score timing and broader
+cartridge coverage still limit the compatibility claim.
+
 ### Cartridge command coverage
 
 | ID | Command | Qualification |
@@ -8018,6 +8023,28 @@ selected native core contracts pass. The full-suite manifest SHA-256
 values are `e666d2578492a405010d4928a218c5113a91a30f11229bc5773dc2f1a4ff1c52`
 for NTSC and `346696aefc733cb6d72f07deb9a997092086163f9328086e928eabc68afe3e77`
 for PAL.
+
+The standard binaries also pass eight bounded title runs in all-open
+bsnes with caller-supplied Street Fighter II and Harvest Moon GB. On both
+boards and in both regions, the input sequence produces changing
+viewports and the final PCM interval is audible. Final peaks range
+from 6,618 to 15,814. The reports in `local-title-check/` contain hashes,
+input checkpoints and PCM peaks. They establish startup and basic play
+for those samples. Full playthroughs and synchronized video and audio
+comparisons remain open.
+
+The exact NTSC and PAL programs also complete GBB's 240-frame SDL smoke
+check on both boards with the authored viewport cartridge. The dummy
+driver initializes audio and each process exits normally. Throughput on
+this shared host is 6.2–7.8 frames per second with 234–238 empty queue
+events and zero latency resets. This checks integration and teardown.
+Realtime playback in the GBB frontend remains unverified for these
+images. The five native serial, SGB host, SPC700, IPL and 65C816
+contracts also pass under ASan/UBSan with leak detection disabled.
+The [desktop smoke procedure](sgb-host.md#experimental-desktop-playback)
+describes the frontend options. The four logs are in
+`build-sgb-portable/pixel-pool-32-v1/frontend-*.log`. The sanitizer log
+is in `build-sgb-portable/decimal-export-v1/native-sanitizers.log`.
 
 ```sh
 suite=build-sgb-portable/pixel-pool-32-v1
