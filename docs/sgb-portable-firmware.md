@@ -97,6 +97,31 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The `5ae2a6c` images include [the two-stage echo resize](#restoring-the-mixer-after-a-buffer-resize).
+The two regional binary archives and corresponding source are in
+`build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/archives-5ae2a6c/`.
+Builds from the extracted source reproduce all seven firmware images per
+region. The extracted binaries match the full validation suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a68445da899025bf62ae7f3f42977de72718684a5655ad0146de8f824953b44f` |
+| `sgb-firmware-pal.tar.gz` | `b2b23d9c0c5fe93b664c26357a4b23cc7f455683bab2ab21b23b368f9cce64fd` |
+| `sgb-firmware-source-5ae2a6c.tar.gz` | `4ce2a8c83bc8929a06c0caedd99c931089f69548c6652ad4c5a94e4b8fa290c1` |
+
+On all four profiles, all-open ares v147 passes cold boot, eight input
+presses and releases, and save replay. Mesen 2.1.1 with the open IPL replays
+the viewport and all 15 timed DSP writes. Stock bsnes passes eight inputs
+and reset using its built-in firmware resources. The all-open bsnes runs
+pass eight paired echo playback checks and all 16 fresh-process battery
+stages. All 180 scanout samples are coherent on each profile. The distinct
+update counts over 179 intervals are 143 and 157 in NTSC and 177 and 175
+in PAL, in board order. The exact-image runs are indexed in
+`guarded-inhibit/milestone-5ae2a6c-validation.json` under the same evidence
+directory. The complete 786-case all-open inventory per region is a
+separate qualification. The all-effects runner reached its wall limit
+under concurrent load and requires a separate result.
+
 The standard `520293a` images include
 [echo sends during a pending or active return fade](#echo-send-while-a-return-fade-is-pending-or-active).
 The seven emulator images for each region match the qualified full
@@ -6033,7 +6058,8 @@ four profiles. A real delay change still protects the previous buffer.
 The early trial and resize controls have separate reports in
 `build-sgb-portable/echo-compound-v1/captured-origin-traces/`.
 The resize path below handles the separate post-inhibit mixer delay.
-Exact filter coefficients remain open.
+Filter updates have their own timing, described below. The portable
+coefficients remain independently authored.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
@@ -6096,6 +6122,39 @@ python3 -B scripts/build_sgb_portable.py echo-resize --firmware-only --region nt
 python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-resize resize-delays.json \
   --model sgb2 --group resize-delays --verify
 ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_resize(-delays)?$' --output-on-failure
+```
+
+#### Filter changes precede the due note
+
+Both original boards write the FIR taps before the second key-on when a
+live F7 changes the filter. They do this with a new delay and with no
+delay change. In the authored witnesses the changed tap writes span
+−3,673 to −3,379 SPC clocks relative to the second KON. In the unchanged
+delay case, the send still follows KON and feedback follows the send.
+The preceding portable driver already changes the filter before KON
+on a resize. With an unchanged delay it changes the filter after KON,
+after updating send and feedback. Its filter-1 witness first changes a
+tap at +545 clocks.
+
+The portable player now writes the selected filter before KON and queues
+only feedback for the mixer update. The filter-1 witness writes two
+changed taps at −596 and −551 with an unchanged delay, and at −597 and
+−552 during a resize. The regression checks where the changed taps land
+and verifies that the new ring address precedes them on resize. It also
+checks the prior write-enable, send, feedback, and return ordering. The
+number and values of changed taps depend on the filter's authored
+coefficients. The timing check uses independently written music scores
+and does not require the original programs. Reference reports record
+register observations and their input hashes separately under
+`filter-observations/` and `guarded-inhibit/due-filter/` in the resize
+evidence directory. Only the replacement presets are built into the ROM.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-filter --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-filter filter-order.json \
+  --model sgb2 --group filter --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_filter$' --output-on-failure
 ```
 
 ```sh

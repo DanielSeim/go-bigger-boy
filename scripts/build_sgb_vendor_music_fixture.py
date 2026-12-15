@@ -80,12 +80,12 @@ ECHO_RESIZE_FOLLOW = {
 }
 
 
-def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7):
+def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
     off = (0xF6,)
-    resize = (0xF7, new_delay, 64, 0)
+    resize = (0xF7, new_delay, 64, filter_id)
     initial = fade if case == 'active-fade-send' else ()
     commands = {'send': send, 'assign': assign, 'fade': fade, 'off': off,
                 'resize': resize, 'feedback': resize}

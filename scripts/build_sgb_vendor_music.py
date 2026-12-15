@@ -140,8 +140,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_restore_gain\n')
         echo_start = source.index('vendor_echo_apply:\n')
         echo_filter = source.index('    mov a, $3c\n', echo_start)
-        source = (source[:echo_start] + 'vendor_echo_write_filter:\n'
-                  + source[echo_filter:])
+        source = (source[:echo_start] + 'vendor_queue_echo_feedback:\n'
+                  + '    mov a, #$01\n    .byte $c5,$8c,$4f\n'
+                  + 'vendor_echo_write_filter:\n' + source[echo_filter:])
         source = replace(source, 'vendor_setup:\n',
                          'vendor_setup:\n    call vendor_reset_echo_runtime\n'
                          '    mov $f2, #$6C\n    mov a, #$20\n    call vendor_write_flg\n')

@@ -172,8 +172,9 @@ local_echo_setup_voice:
     and a, #$0F
     cmp a, $3A
     bne local_echo_resize_ring
-    mov a, #$01
-    .byte $c5,$8c,$4f         ; Publish feedback and FIR after KON.
+    ; The filter is set before KON. Feedback remains part of the mixer
+    ; update and must follow the due send after KON.
+    call vendor_queue_echo_feedback
     bra local_echo_setup_next
 local_echo_resize_ring:
     call vendor_delay_echo_mixer

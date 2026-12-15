@@ -25,6 +25,7 @@ ORDER_GROUPS = {
     'inhibit-first': ('off-send-fade', 'off-fade-send', 'off-send'),
     'reassign': ('assign-fade-send', 'send-fade-assign'),
     'feedback': ('feedback-send', 'send-feedback'),
+    'filter': ('feedback-send', 'send-feedback', 'resize-send'),
     'resize': ('send-resize', 'resize-send'),
 }
 RESIZE_CASES = (('resize-send', 3, 0), ('send-resize', 0, 3), ('resize-send', 3, 4))
@@ -38,9 +39,11 @@ STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'fade-off-send': (0x28, 0x24), 'off-send-fade': (0x28, 0x2C), 'off-fade-send': (0x28, 0x2E),
          'assign-fade-send': (0x28, 0x29), 'send-fade-assign': (0x68, 0x6C)}
 ECHO_REGISTERS = {0x4D, 0x2C, 0x3C, 0x6C, 0x7D, 0x6D, 0x0D}
+FILTER_REGISTERS = frozenset(range(0x0F, 0x80, 16))
 
 
-def reduce_writes(trace, onset):
+def reduce_writes(trace, onset, *, observe_filter=False):
+    watched = ECHO_REGISTERS | FILTER_REGISTERS if observe_filter else ECHO_REGISTERS
     last = {}
     changes = []
     with trace.open() as stream:
@@ -48,7 +51,7 @@ def reduce_writes(trace, onset):
             if row['kind'] != 'D':
                 continue
             cycle, address, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
-            if address in ECHO_REGISTERS and last.get(address) != value:
+            if address in watched and last.get(address) != value:
                 last[address] = value
                 if -180000 < cycle - onset < 155000:
                     changes.append((cycle - onset, address, value))
@@ -66,7 +69,8 @@ def run(args):
         game, inputs, trace = work / 'echo.gb', work / 'input.txt', work / 'events.csv'
         old_delay, new_delay = ((3, 3) if 'feedback' in args.case else (args.old_delay, args.new_delay))
         game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay,
-                                             follow=args.follow_resize, hold=args.hold))
+                                             follow=args.follow_resize, hold=args.hold,
+                                             filter_id=args.filter_id))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -81,8 +85,8 @@ def run(args):
         _, second, _ = verify_echo_chords(keyons)
         return {'model': model, 'original': args.original, 'case': args.case,
                 'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
-                'follow_resize': args.follow_resize, 'hold': args.hold,
-                'echo_writes': reduce_writes(trace, second),
+                'follow_resize': args.follow_resize, 'hold': args.hold, 'filter_id': args.filter_id,
+                'echo_writes': reduce_writes(trace, second, observe_filter=args.filter_id != 0),
                 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                            for image in (game, program, boot, ipl)}}
 
@@ -124,6 +128,10 @@ def verify_resize(report):
 
 def verify(report):
     case = report['case']
+    if report.get('filter_id'):
+        verify_filter(report)
+        report = {**report, 'echo_writes': [write for write in report['echo_writes']
+                                           if write[1] not in FILTER_REGISTERS]}
     if 'resize' in case:
         if report.get('follow_resize'):
             verify_resize_follow(report)
@@ -189,6 +197,18 @@ def verify(report):
             raise ValueError(f'{case} first right fade step expected {expected:02X}, observed {first_step}')
 
 
+def verify_filter(report):
+    writes = report['echo_writes']
+    changed = [(time, reg) for time, reg, _ in writes if time > -5000 and reg in FILTER_REGISTERS]
+    registers = [reg for _, reg in changed]
+    if len(registers) < 2 or registers != sorted(set(registers)) or any(time >= 0 for time, _ in changed):
+        raise ValueError(f'filter was not applied once before the due chord: {changed}')
+    if 'resize' in report['case']:
+        address = next((time for time, reg, _ in writes if reg == 0x6D and -5000 < time < 0), None)
+        if address is None or address >= changed[0][0]:
+            raise ValueError(f'filter changed before the new ring address: {changed}')
+
+
 def verify_resize_follow(report):
     follow = report['follow_resize']
     writes = report['echo_writes']
@@ -243,6 +263,7 @@ def main():
     selection.add_argument('--group', choices=(*ORDER_GROUPS, 'resize-delays', *RESIZE_FOLLOW_GROUPS))
     parser.add_argument('--old-delay', type=int, default=1)
     parser.add_argument('--new-delay', type=int, default=2)
+    parser.add_argument('--filter-id', type=int, choices=range(4), default=0)
     parser.add_argument('--follow-resize', choices=ECHO_RESIZE_FOLLOW,
                         help='issue a second command during the measured 3 to 4 resize')
     parser.add_argument('--hold', type=int, choices=(4, 7, 13), default=7,
@@ -254,6 +275,8 @@ def main():
         parser.error('echo delays must be within 0..15')
     if args.follow_resize and (args.case, args.old_delay, args.new_delay) != ('resize-send', 3, 4):
         parser.error('follow-up requires --case resize-send --old-delay 3 --new-delay 4')
+    if args.filter_id and ('resize' not in (args.case or '') and 'feedback' not in (args.case or '')):
+        parser.error('filter changes require a single resize or feedback case')
     if args.verify and not (('resize' in (args.case or args.group))
                             or (args.old_delay, args.new_delay) == (1, 2)):
         parser.error('reference assertions use the default echo delays')
@@ -262,6 +285,8 @@ def main():
             raise ValueError('report already exists')
         if args.group:
             reports = {}
+            if args.group == 'filter':
+                args.filter_id = 1
             if args.group in RESIZE_FOLLOW_GROUPS:
                 args.case, args.old_delay, args.new_delay = 'resize-send', 3, 4
                 for args.follow_resize, args.hold in RESIZE_FOLLOW_GROUPS[args.group]:

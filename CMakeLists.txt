@@ -2802,7 +2802,7 @@ if(GAMEBOY_BUILD_TESTS)
                                 --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                                 --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                     set_tests_properties(${score_test} PROPERTIES TIMEOUT 420 LABELS "sgb")
-                    foreach(echo_group IN ITEMS pairs send-first fade-first inhibit-first reassign feedback
+                    foreach(echo_group IN ITEMS pairs send-first fade-first inhibit-first reassign feedback filter
                                                 resize resize-delays resize-follow resize-inhibit)
                         set(echo_test gameboy_sgb_portable_echo_order_${region}_${model}_${echo_group})
                         add_test(NAME ${echo_test}

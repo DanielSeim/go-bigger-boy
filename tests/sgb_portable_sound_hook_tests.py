@@ -19,7 +19,7 @@ def main():
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-order',
-                         choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback',
+                         choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
                                   'resize', 'resize-delays', 'resize-follow', 'resize-inhibit'),
                          help='check observed order of echo commands')
     parser.add_argument('--region', choices=('ntsc', 'pal'))
