@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `04c3893` standard archives add
+The `3a3fb21` standard archives add
+[in-place BRR sample updates](#updating-bytes-inside-a-loaded-sample).
+They are in
+`build-sgb-portable/active-catalog-v1/bound-replacement-probe/resident-brr-trial/archives-3a3fb21/`.
+The extracted source reproduces all seven images per region, and
+those images match the full cartridge suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `8ced85e0663226eaade6b86a65ad64a5fa9c8c9567e257d0cf1c292a40dc9886` |
+| `sgb-firmware-pal.tar.gz` | `9ea1d03ed2789364b70e7f09e581cc37c419e048260ffe6b27df4abde4841336` |
+| `sgb-firmware-source-3a3fb21.tar.gz` | `2a6bbc9e23a780325860be9592b2271b4eb864887009e27cadf7171cbfda7ba0` |
+
+The preceding `04c3893` standard archives add
 [catalog edits without a sample upload](#updating-a-catalog-without-reloading-samples).
 They are in `build-sgb-portable/active-catalog-v1/bound-replacement-probe/archives-04c3893/`.
 The source archive reproduces all seven images for each region. Each
@@ -3214,6 +3227,10 @@ NTSC SGB1 archives, bsnes reports normalized difference energy near
 0.020 for both notes with `67ebbb2` and near 0.020 then 0.105 with
 `04c3893`. The malformed control produces only the first passage on
 the new image.
+Mesen passes both well-formed cases on all four profiles with the open
+IPL. All four asset-order reruns pass. Ares v147 passes cold boot, all
+eight inputs and viewport save-state replay on the four exact
+`04c3893` images using its local open-IPL adapter.
 
 | Authored cartridge suffix | SHA-256 |
 | --- | --- |
@@ -3237,6 +3254,48 @@ python3 -B scripts/probe_sgb_asset_order.py "$suite" catalog-update-mesen.json \
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb1 catalog-update-bsnes --uploaded-music catalog-update-directory
 ctest --test-dir build -R '^gameboy_sgb_portable_bound_catalog_' --output-on-failure
+```
+
+#### Updating bytes inside a loaded sample
+
+Two authored cartridges establish a catalog and play a note from a
+looping nine-byte BRR sample at `$7200`. One overwrites the full block
+and the other starts at `$7201`, leaving the existing BRR header in
+place. They do not resend either catalog table. Both original programs
+in NTSC Mesen retain the catalog, read back `A35533CCFF11EE77AA` at
+`$7200` and key on with the same instrument for both requests.
+
+The `04c3893` loader treats the overwrite as the first upload of a new
+sample set. A whole-block write lands at the expected relocated
+address but loses the catalog. In the data-only case it places the
+eight bytes at `$5DB0` instead of `$5DB1`, replacing the BRR header.
+Both original replacement runs emit only the first requested key-on.
+The trial preflights every block of a sample-only list against the saved
+packed map when the catalog is bound. It reuses that map and catalog
+when each interval fits inside one existing run. Other lists follow
+the ordinary staging and overlap checks. Restart still checks the
+BRR chain before playback.
+
+The NTSC SGB1 Mesen and GBB runs retain the updated sample at `$5DB0` and
+key on for the second request with either overwrite. All-open bsnes
+also confirms that the two notes have distinct waveforms. The cartridge
+hashes below are identical between the original and portable runs.
+The reports are in
+`build-sgb-portable/active-catalog-v1/bound-replacement-probe/`, with
+the candidate comparisons in `resident-brr-trial/`.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `sample-update-complete` | `4ff1273d06d9b28e5b91f04d14cd3bd62b49ba716d8abfd9a711c6992e211429` |
+| `sample-update-data-only` | `dd46a0b16eb762b72def6c8b0346920226c90355ecef25425a5e2205ddc191ea` |
+
+```sh
+suite=build-sgb-portable/bound-sample-ntsc
+python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
+python3 -B scripts/probe_sgb_asset_order.py "$suite" sample-update-mesen.json \
+  --mesen /path/to/Mesen --model sgb1 --order sample-update-complete \
+  --order sample-update-data-only --require-match
+ctest --test-dir build -R '^gameboy_sgb_portable_bound_samples_' --output-on-failure
 ```
 
 ### Pack disjoint sample uploads
