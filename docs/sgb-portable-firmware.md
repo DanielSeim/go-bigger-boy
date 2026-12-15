@@ -97,6 +97,23 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `520293a` images include
+[echo sends during a pending or active return fade](#echo-send-while-a-return-fade-is-pending-or-active).
+The seven emulator images for each region match the qualified full
+suites when built from the extracted source. The regional archives,
+matching source and checksums are in
+`build-sgb-portable/echo-compound-v1/archives-520293a/`.
+All 180 sampled fields remain pixel coherent in each bsnes run. The
+distinct updates are 149 and 157 in NTSC and 175 and 176 in PAL, in
+SGB1 and SGB2 order. The exact-image report index is
+`build-sgb-portable/echo-compound-v1/milestone-520293a-validation.json`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `86091bb9ae5b51d24aabbff05ef858ec3da8aa1c666cda5954b0f0100ce6a5af` |
+| `sgb-firmware-pal.tar.gz` | `c851c83bf9993acda50829483a528257917f7c8b30d6c0a7c50dd91487c65254` |
+| `sgb-firmware-source-520293a.tar.gz` | `bedd47a0bcd4ac3de36364577fb4048abd3a699ed748c06ff2e994dcd2dec65e` |
+
 The standard `f12316c` images include
 [uploaded scores with up to 1,280 timed events](#extended-timed-event-history).
 The two regional binary archives and their corresponding source archive
