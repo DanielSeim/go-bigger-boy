@@ -344,6 +344,7 @@ private:
     bool nmi_was_enabled_{};
     bool nmi_line_{};
     bool nmi_pending_{};
+    bool waiting_for_interrupt_{};
     bool branch_taken_{};
     bool branch_crossed_{};
     bool indexed_extra_{};

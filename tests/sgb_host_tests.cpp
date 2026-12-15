@@ -667,6 +667,91 @@ void vblank_nmi_replay() {
               first.save_state()==restored.save_state(),
           "VBlank NMI is delivered once and replay is byte exact");
 }
+void wait_for_interrupt_replay() {
+    using gameboy::SnesVideoRegion;
+    for (auto region : {SnesVideoRegion::ntsc, SnesVideoRegion::pal}) {
+        for (auto model : {gameboy::HardwareModel::sgb, gameboy::HardwareModel::sgb2}) {
+            for (auto interrupt : {0x80, 0x20, 0x21}) {
+                const bool nmi = interrupt == 0x80;
+                const bool masked = interrupt == 0x20;
+                auto cfg = config(model);
+                cfg.region = region;
+                cfg.combined_audio = true;
+                const std::uint8_t code[]{
+                    0x78, 0xa9, 0x81, 0x8d, 3, 0x60, // Release the Game Boy.
+                    0xa9, 3, 0x8d, 9, 0x42,         // VTIME=3.
+                    0xa9, static_cast<std::uint8_t>(interrupt & 0x80 ? 0x80 : 0x20),
+                    0x8d, 0, 0x42,                   // Enable the interrupt source.
+                    static_cast<std::uint8_t>(interrupt == 0x21 ? 0x58 : 0xea),
+                    0xcb,                            // Wait at $8115.
+                    0xad, 0x11, 0x42,                // Acknowledge and read TIMEUP.
+                    0x85, 0x22, 0xe6, 0x21,          // Record the resumed instruction.
+                    0x80, 0xfe,
+                };
+                const std::uint8_t handler[]{
+                    0xad, static_cast<std::uint8_t>(nmi ? 0x10 : 0x11), 0x42,
+                    0x85, 0x23, 0xe6, 0x20, 0x40}; // Record and acknowledge once.
+                std::copy(std::begin(code), std::end(code), cfg.program_rom.begin() + 0x104);
+                std::copy(std::begin(handler), std::end(handler), cfg.program_rom.begin() + 0x200);
+                const auto vector = nmi ? 0x7ffa : 0x7ffe;
+                cfg.program_rom[vector] = 0;
+                cfg.program_rom[vector + 1] = 0x82;
+                Host live(cfg), restored(cfg);
+                constexpr auto wait_pc = 0x8115;
+                const auto progresses = [](Host& host, auto condition) {
+                    for (unsigned budget = 0; budget < 60'000 && !condition(host); ++budget) {
+                        if (!host.step()) return false;
+                        (void)drain(host);
+                    }
+                    return condition(host);
+                };
+                if (!progresses(live, [](const auto& h) { return h.cpu().registers().pc == wait_pc; })) {
+                    check(false, "WAI fixture reaches its waiting instruction");
+                    continue;
+                }
+                const auto clock_before = live.cpu().timing().clocks();
+                const auto steps_before = live.cpu().steps();
+                if (!live.step()) {
+                    check(false, "CGB cartridge may issue SNES WAI");
+                    continue;
+                }
+                check(live.cpu().registers().pc == wait_pc + 1 &&
+                          live.cpu().timing().clocks() - clock_before == 20 &&
+                          live.cpu().steps() == steps_before + 1,
+                      "WAI enters in three CPU cycles and leaves the successor PC");
+                const auto clocks = live.cpu().timing().clocks();
+                const auto spc_clocks = live.apu_half_clocks();
+                const auto gb_clocks = live.icd().gb_cycles();
+                const auto stack = live.cpu().registers().s;
+                for (unsigned n = 0; n < 16; ++n) check(live.step(), "waiting steps advance");
+                check(live.cpu().steps() == steps_before + 1 &&
+                          live.cpu().registers().pc == wait_pc + 1 &&
+                          live.cpu().registers().s == stack &&
+                          live.cpu().timing().clocks() - clocks == 16 * 6 &&
+                          live.apu_half_clocks() > spc_clocks &&
+                          live.icd().gb_cycles() > gb_clocks &&
+                          live.cpu().debug_wram_byte(0x21) == 0,
+                      "WAI idles without fetching or retiring its successor");
+                const auto waiting = live.save_state();
+                check(waiting[8] == 7 && restored.load_state(waiting) && restored.save_state() == waiting,
+                      "v7 retains an in-flight WAI in a fresh host");
+                const auto resumed = [](const auto& h) { return h.cpu().debug_wram_byte(0x21) == 1; };
+                check(progresses(live, resumed) && progresses(restored, resumed),
+                      "NMI and masked or unmasked timer IRQ all release WAI");
+                check(live.cpu().debug_wram_byte(0x20) == (masked ? 0 : 1) &&
+                          live.cpu().debug_wram_byte(0x22) == (masked ? 0x80 : 0) &&
+                          live.cpu().irq_entries() == (interrupt == 0x21 ? 1 : 0) &&
+                          live.cpu().registers().s == stack &&
+                          live.save_state()[8] == 6 && live.save_state() == restored.save_state(),
+                      "only unmasked sources vector, and wait replay is byte exact");
+                check(live.load_state(waiting), "restore wait before cold reset");
+                live.reset();
+                const Host cold(cfg);
+                check(live.save_state() == cold.save_state(), "host reset clears WAI");
+            }
+        }
+    }
+}
 void snapshots(bool combined=false, unsigned rate=48000) {
     for(auto model:{gameboy::HardwareModel::sgb,gameboy::HardwareModel::sgb2}) {
         auto cfg=config(model); cfg.combined_audio=combined; cfg.output_hz=rate;
@@ -1239,6 +1324,7 @@ int main(int argc, char** argv) {
     board_serial_link();
     serial_irq_link_between_consoles();
     vblank_nmi_replay();
+    wait_for_interrupt_replay();
     clocked_lcd_rows();
     lcd_sink_batch_oracle();
     cold_gb_reset();

@@ -562,9 +562,12 @@ class SgbHostStateCodec {
 public:
     static std::vector<std::uint8_t> save(const SgbHost& host) {
         Writer w; const std::array<std::uint8_t,8> signature{'G','B','B','S','H','O','S','T'};
-        w.out.bytes(signature.data(),signature.size()); w.out.u8(6);
+        auto& s=*host.impl_;
+        // v7 marks a CPU suspended by WAI. Keep the v6 encoding byte for
+        // byte for ordinary snapshots, which old builds can still load.
+        w.out.bytes(signature.data(),signature.size()); w.out.u8(s.cpu.waiting_for_interrupt_ ? 7 : 6);
         auto id=identity(host.config_); w(id);
-        auto& s=*host.impl_; components(w,s);
+        components(w,s);
         auto apu=s.apu.save_state(), gb=s.icd.gb_->save_state(); w(apu,gb);
         auto digest=hash(w.out.data().data(),w.out.data().size()); w(digest);
         if(w.out.data().size()>limit) throw SaveStateError("SGB host state too large");
@@ -574,7 +577,7 @@ public:
         try {
             if(state.size()<25 || state.size()>limit ||
                std::memcmp(state.data(),"GBBSHOST",8)!=0 ||
-               state[8] < 3 || state[8] > 6) return false;
+               state[8] < 3 || state[8] > 7) return false;
             if (host.config_.region == SnesVideoRegion::pal && state[8] < 6) return false;
             save_state_format::Reader tail(state,state.size()-8,8);
             if(tail.u64()!=hash(state.data(),state.size()-8)) return false;
@@ -604,6 +607,7 @@ public:
             candidate->spc_port_context=host.impl_->spc_port_context;
             candidate->apu.debug_set_spc_port_write_observer(candidate->spc_port_observer,candidate->spc_port_context);
             components(r,*candidate);
+            candidate->cpu.waiting_for_interrupt_ = r.version == 7;
             std::vector<std::uint8_t> apu,gb; r(apu,gb); r.in.finish();
             if(!candidate->apu.load_state(apu)) return false;
             if (candidate->console_amplifier_mute && r.version < 6)

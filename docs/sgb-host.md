@@ -20,9 +20,9 @@ The implementation uses complete `cold-sgb-v1` reset and a `clocked-pixel-v1`
 LCD bridge. Current exact WAV/state pins are shared by the local title tests
 and serial benchmark; see
 [test pins and provenance](sgb-boot-validation.md#current-test-pins-and-provenance-audited-2026-10-05).
-`GBBSHOST` version 6 is the current host snapshot. The desktop wrapper is
-`GBBFW001`. Host versions 3–5 remain loadable. Versions 1 and 2
-cannot restore pending LCD events and are rejected.
+`GBBSHOST` writes version 6 during ordinary execution and version 7
+while the SNES CPU waits in `WAI`. The desktop wrapper is `GBBFW001`.
+Host versions 3–7 are loadable. Versions 1 and 2 lack pending LCD events.
 
 The initial recorded clocked-bridge Release/IPO Linux host-only measurement
 preserves all four prior production PCM prefixes with appended endpoints and
@@ -439,7 +439,7 @@ allow saturation and report clipped stereo frames.
 
 ## Whole-host snapshots
 
-`save_state()` and `load_state()` use `GBBSHOST`, version 6, with explicit
+`save_state()` and `load_state()` use `GBBSHOST` with explicit
 little-endian scalar fields and a 16 MiB maximum. No object padding, callbacks,
 addresses or filesystem paths are serialized. A configuration fingerprint
 binds the images, model, clock profile, initial save, input script, audio mode,
@@ -461,6 +461,10 @@ selection to the configuration and saves pending mute edges and the held gate
 level when the amplifier is enabled. Importing version 3–5 in amplifier mode
 initializes the gate from the saved FLG register. Those snapshots lack earlier
 gate transitions, so buffered PCM retains the original digital mix.
+Version 7 has the same payload as version 6. Its version byte records
+that the SNES CPU is waiting for an interrupt at the saved successor PC.
+Versions 3–6 resume ordinary execution. Older builds cannot load version 7
+and still accept states written outside a wait in the unchanged v6 encoding.
 Derived fast-path caches and
 sample callbacks are rebuilt on the new owner, not serialized. The retained
 indexed LCD image is included separately because

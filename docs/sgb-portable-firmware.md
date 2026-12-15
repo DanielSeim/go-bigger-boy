@@ -5570,6 +5570,48 @@ updated test suites have manifest SHA-256 values
 and `9f3592676a30b5a847c5704237ca6c199c61106cace0ee70624e649a6e21cb01`
 in NTSC/PAL order.
 
+The `wai-cartridge-v1` witness replaces its marker polling with the
+65C816 `WAI` instruction. It changes the palette to red only after the
+cartridge-supplied NMI writes `C7` to `$1822` and returns. This makes the
+visible result depend on interrupt delivery. Before GBB's bounded host
+implemented `WAI`, the trace stopped at `$00:185F` on opcode `CB`.
+The portable SNES program images are the same as the workspace-fix
+exports. The new fixture has SHA-256
+`b22182bcbd460bb601921b3668a9e5ce9b8d562184c5ab10014d69bac0daf667`.
+All four GBB profiles reach the eight WRAM markers. All four all-open
+bsnes v115 runs pass the eight picture checkpoints, including the
+NMI-dependent palette and the following cartridge commands. Reduced
+reports are in `build-sgb-portable/wai-cartridge-v1/`. The full suite
+manifest hashes are
+`ce806275ea57c11f4a5bbfcb1650db586d73939c6b577657aeb60140098cb5f0`
+and `6e7d2a8111d7eab45a391152ae04c7aa8c378dde26efddd3f80eaed972b5a738`
+for NTSC and PAL.
+
+GBB advances the SNES clock, Game Boy and APU during `WAI`.
+VBlank NMI and timer IRQ release the wait. With IRQ masked, execution
+continues after `WAI` without stacking an interrupt. With IRQ unmasked,
+the handler stacks the successor address and `RTI` returns to it.
+The host retains that wait across save/load in [GBBSHOST v7](sgb-host.md#whole-host-snapshots).
+The CPU instruction and wake path follow the published documentation
+within the timing granularity of GBB's bounded host.
+[WDC data sheet, §7.13](https://www.westerndesigncenter.com/wdc/documentation/w65c816s.pdf#page=52)
+and [SNES wake timing notes](https://wiki.superfamicom.org/timing#instructions).
+
+```sh
+for region in ntsc pal; do
+  suite="build-sgb-portable/wai-cartridge-v1/final-$region"
+  python3 scripts/build_sgb_portable.py "$suite" --region "$region"
+  (cd "$suite" && sha256sum -c SHA256SUMS)
+  python3 scripts/check_sgb_portable_gbb.py \
+    ./build/gameboy_snes_65c816_apu_trace "$suite" "wram-gbb-$region" --wram
+  for model in sgb1 sgb2; do
+    python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite" "$model" "wram-bsnes-$region-$model" --wram
+  done
+done
+ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|snes_audio_host)_contract$'
+```
+
 The privately supplied North American Battle Arena Toshinden sends eight
 `DATA_SND` packets for an extended code upload in the low hook page. In
 Mesen 2.1.1 the original SGB2 program stores the cartridge's bytes there.

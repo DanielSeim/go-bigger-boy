@@ -347,6 +347,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x98: case 0xA8:
     case 0xAA: case 0x8A: case 0x9B: case 0xBB: return 2;
     case 0xC2: case 0xE2: return 3;
+    case 0xCB: return 3; // WAI entry, before waiting for a signal.
     case 0xEB: return 3;
     case 0x09: case 0x29: case 0x49: case 0x69: case 0x89:
     case 0xC9: case 0xE9: case 0xA9:
@@ -884,12 +885,33 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
     bus_accesses_ = 0;
     const bool defer_irq = irq_defer_after_cli_;
     irq_defer_after_cli_ = false;
+    const bool waking = waiting_for_interrupt_;
+    if (waking) {
+        if (!nmi_pending_ && !irq_latched_) {
+            // RDY holds the next instruction address while the peripherals
+            // keep running. Do not fetch or retire an instruction here.
+            timing_.cpu_cycle(6);
+            ++cpu_cycles_;
+            update_irq();
+            synchronize_apu();
+            return {error_, 0, r_.pb, r_.pc, error_address_};
+        }
+        waiting_for_interrupt_ = false;
+        // Either input releases WAI. The I flag controls vectoring only.
+        for (unsigned cycle = 0; cycle < 2; ++cycle) {
+            timing_.cpu_cycle(6);
+            ++cpu_cycles_;
+            update_irq();
+            synchronize_apu();
+        }
+        if (error_ != Error::none) return {error_, 0, r_.pb, r_.pc, error_address_};
+    }
     const bool nmi = nmi_pending_;
     if (nmi || (irq_latched_ && (r_.p & irq_disable) == 0 && !defer_irq)) {
         nmi_pending_ = false;
-        if (nmi) {
-            // NMI has two pre-stack cycles and pushes the next instruction
-            // address. The discarded fetch leaves PC unchanged.
+        if (nmi || waking) {
+            // Hardware interrupt entry after WAI uses the normal discarded
+            // fetch and internal cycle before stacking the successor PC.
             (void)read8(r_.pb, r_.pc);
             timing_.cpu_cycle(6);
             ++cpu_cycles_;
@@ -924,6 +946,7 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         return {error_, opcode, bank, pc, error_address_};
     switch (opcode) {
     case 0xEA: break; // NOP
+    case 0xCB: waiting_for_interrupt_ = true; break; // WAI
     case 0x18: r_.p &= static_cast<std::uint8_t>(~carry); break; // CLC
     case 0x38: r_.p |= carry; break; // SEC
     case 0x58: r_.p &= static_cast<std::uint8_t>(~irq_disable);
