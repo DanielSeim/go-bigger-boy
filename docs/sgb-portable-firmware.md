@@ -3282,7 +3282,9 @@ at `$5DB0` and key on for the second request with either overwrite.
 All-open bsnes confirms the changed waveform. A bounded Donkey Kong
 v1.1 smoke check on the same images produces four distinct viewport
 samples and audible output after the final input release on each
-profile. Ares v147 passes cold boot, all eight controls and viewport
+profile. All eight PCM tests pass in all-open bsnes, against 0/8 with
+`04c3893`. The twelve GBB catalog and sample CTest groups pass.
+Ares v147 passes cold boot, all eight controls and viewport
 save-state replay across all four profiles with the open IPL.
 The cartridge hashes are identical between the original and portable runs.
 The reports are in
@@ -3302,6 +3304,15 @@ python3 -B scripts/probe_sgb_asset_order.py "$suite" sample-update-mesen.json \
   --order sample-update-data-only --require-match
 ctest --test-dir build -R '^gameboy_sgb_portable_bound_samples_' --output-on-failure
 ```
+
+An NTSC SGB1 control requests a score with pitches 1602 and 1698 once.
+The paired cartridge overwrites the eight sample data bytes during
+the first note with no second SOUND request. Both the original and
+`3a3fb21` accept the bytes and omit pitch 1698 after the upload. Both
+play the second note in the control. This measured behavior matches
+for one board and region. Other upload positions and SGB2 remain
+outside that observation. The `active-sample-*` reports retain the
+cartridge and program hashes, key-on fields and sample bytes.
 
 ### Pack disjoint sample uploads
 
@@ -6756,6 +6767,29 @@ stages pass on each profile. The exported GBB cable witness passes the
 disconnected SGB1 control and both SGB2 clock directions, including
 mid-byte replay, in both regions. The full exact-image suite has a
 separate checkpoint under `deferred-promotion-trial/qualification-b7fbd37/`.
+
+The wider qualification exposes a first-play latency regression in
+`b7fbd37`. On NTSC SGB1, the cleared-cache `cd79f7a` archive passes
+the existing `repeat-shared-11`, `repeat-shared-21` and `stop` PCM
+checks on all-open bsnes. The first `b7fbd37` NTSC shard fails those
+same checks. The `3a3fb21` archive independently fails all three
+shared-repeat checks in the focused comparison against
+`phrase-loop-shared-v2`. In repeat 1/1, the elapsed audible window
+falls from 75,776 to 60,416 stereo frames at 48 kHz. The GBB traces
+consume the play and stop packets at the same guest frames, 59 and
+159. First key-on moves from 1,842 to 12,019 PCM frames after the play
+packet at the GBB diagnostic sample rate, and the score produces 30
+key-ons instead of 37. The requested stop still occurs at the
+expected frame. These observations locate the gap in first-play
+installation latency and separate it from repeat interpretation.
+
+The failing qualification output and the paired reports in
+`resident-brr-trial/shared-repeat-checkpoint/` retain the original
+threshold and the unchanged cartridge hashes. The latency fix needs
+to preserve capture of the rapid upload screens and keep retired
+cache data out of active echo. The local `3a3fb21` archives are
+available for playback and focused qualification. They still have
+an open first-play compatibility regression.
 
 ```sh
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
