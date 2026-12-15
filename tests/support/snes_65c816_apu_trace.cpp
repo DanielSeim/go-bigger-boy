@@ -368,6 +368,7 @@ int main(int argc, char** argv) {
             std::ofstream output;
             unsigned count{};
             const gameboy::SgbIcdGbSource* icd{};
+            const sgb_test::Snes65c816TraceCpu* host{};
         } dma_schedule;
         if (!dma_schedule_path.empty()) {
             if (std::filesystem::exists(dma_schedule_path))
@@ -375,8 +376,10 @@ int main(int argc, char** argv) {
             dma_schedule.output.open(dma_schedule_path);
             if (!dma_schedule.output)
                 throw std::runtime_error("could not create host DMA schedule");
+            dma_schedule.host = &cpu;
             dma_schedule.output << "master_clock,channel,mode,b_bus,a_bank,a_address,bytes,"
-                                   "icd_ly,icd_bank,icd_complete_banks\n";
+                                   "icd_ly,icd_bank,icd_complete_banks,host_field,host_line,"
+                                   "host_hclock,wram_port\n";
             cpu.set_dma_start_observer([](void* context, std::uint64_t clock,
                                           unsigned channel, const std::uint8_t* d) noexcept {
                 auto& schedule = *static_cast<DmaSchedule*>(context);
@@ -384,10 +387,13 @@ int main(int argc, char** argv) {
                     const unsigned bytes = d[5] | (unsigned(d[6]) << 8);
                     const auto lcd = schedule.icd ? schedule.icd->lcd_diagnostics()
                                                   : gameboy::SgbIcdGbSource::LcdDiagnostics{};
+                    const auto& beam = schedule.host->timing();
                     schedule.output << clock << ',' << channel << ',' << unsigned(d[0]) << ','
                         << unsigned(d[1]) << ',' << unsigned(d[4]) << ','
                         << (d[2] | (unsigned(d[3]) << 8)) << ',' << (bytes ? bytes : 65536U)
-                        << ',' << lcd.physical_line << ',' << lcd.selected_bank << ',' << lcd.complete_banks << '\n';
+                        << ',' << lcd.physical_line << ',' << lcd.selected_bank << ',' << lcd.complete_banks
+                        << ',' << beam.frames() << ',' << beam.line() << ',' << beam.horizontal_clock()
+                        << ',' << schedule.host->wram_port_address() << '\n';
                 }
             }, &dma_schedule);
         }

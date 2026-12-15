@@ -92,7 +92,22 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `25d22d2` standalone images include
+The standard `7369e9b` standalone images include the
+[solo and paired voice-fade fixes](#running-voice-fades-across-paired-patterns).
+The archives are in
+`build-sgb-portable/score-tail-fades-v1/paired-live/archives-7369e9b/`.
+Building the extracted source reproduces all seven images per region
+from the tested full suites. The staggered score starts from cold boot
+and plays through to silence in the all-open bsnes core on both boards
+in both regions.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `413dd7ae4c141834b6182d95d72b2f910b9a235548db7d5529e48f02dc423125` |
+| `sgb-firmware-pal.tar.gz` | `25980fa22cfdeba4875c8b0a4ce305e16eb4ffb8ba05a28dd1d463599bb21cc2` |
+| `sgb-firmware-source-7369e9b.tar.gz` | `4685c0ab7f5f5c22bb4e29c6a9ce066a681b6684f5b7340973b179c3e0e8df59` |
+
+The earlier `25d22d2` standalone images include
 [resident playback between sound transfers](#loading-samples-before-the-score).
 They are in `build-sgb-portable/spc-asset-order-v1/preload-cache/archives-25d22d2/`.
 The source archive reproduces all seven images for each region. The
@@ -1275,6 +1290,37 @@ both in each report. The control core reports about 60.099 fields
 per second for NTSC and 50.007 for PAL. Cases with invalid region
 bytes or impossible minimum update counts fail before creating a
 capture directory.
+
+The `viewport-phase-comparison-v1` bus traces add the host field,
+line, horizontal master clock and WRAM port address to each DMA
+request. They use the same all-row cartridge for the original
+SGB1 and the `fb4c8d1` replacement. From 30 fields after the first
+row read, the original requests 120 full uploads over 120 host
+fields. The replacement requests 85 full uploads and five halves.
+At replacement field 86, the full upload begins at SNES line 226,
+horizontal clock 900 and guest LY 1. The next ICD read arrives
+406,590 master clocks later and writes guest row zero to WRAM
+`$2000`. The two WRAM stages were full at the preceding guest
+wrap. Remembering the new row zero while they are full changes
+that wait to 49,994 clocks in the trial. It still reduces observed
+scanout throughput.
+
+| bsnes v115, 250 settling fields | SGB1 NTSC | SGB2 NTSC | SGB1 PAL | SGB2 PAL |
+| --- | ---: | ---: | ---: | ---: |
+| `fb4c8d1`, core `540bcc` | 142 | 153 | 163 | 162 |
+| Record a wrap while the stages are full, core `540bcc` | 140 | 150 | 162 | 160 |
+| `fb4c8d1`, core `6e86b4` | 139 | 147 | 164 | 155 |
+| Prefer the newest full stage, core `6e86b4` | 139 | 151 | 162 | 159 |
+| Capture rows while awaiting ordinary pads, core `6e86b4` | 138 | 151 | 164 | 161 |
+
+Each run keeps 180 coherent scanout samples. The table counts distinct
+updates over 179 intervals. The trials remain outside the firmware.
+The host trace records requests even outside modeled VBlank. It
+has no SNES pixel renderer. A request at line 224 in the trace does
+not justify moving the portable VRAM transfer ahead of VBlank.
+The original-program trace and the replacement experiments are under
+`build-sgb-portable/viewport-phase-comparison-v1/`.
+[SNES VRAM access window](https://snesdev.org/wiki/Reading_and_writing_PPU_memory).
 
 ```sh
 for region in ntsc pal; do
@@ -4424,6 +4470,11 @@ checks cover either owner, a new fade at the terminator, and a longer
 second voice clipped by its peer's end. They check the peer's constant
 gain, stereo routing and note order as well as the held gain.
 The exact NTSC and PAL images each pass all 20 paired gain checks in GBB.
+The NTSC control at `fb4c8d1` passes 12 of 20 on the same cartridges.
+The 12 carried-note, 12 pattern-boundary and 12 voice-fade checks
+also pass on the corrected NTSC images. Mesen 2.1.1 with the open
+IPL passes startup, viewport, input press and release for both
+images in both regions.
 
 The reduced original and portable DSP traces are in
 `build-sgb-portable/score-tail-fades-v1/`. Rebuild both regions for
