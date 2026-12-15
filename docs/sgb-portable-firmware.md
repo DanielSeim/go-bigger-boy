@@ -117,7 +117,9 @@ and quit through the hotkey on both boards. Mesen 2.1.1 with the open
 IPL passes PAL reset and timed sound replay for both boards.
 GBB's portable palette, sound-hook and staged-asset contracts pass on
 the new sources. The native serial, SGB host, SPC700, IPL and 65C816
-contracts also pass. bsnes on the new PAL images restores five
+contracts also pass. All four selected PAL bsnes capture and
+packet-poll cases pass across the two boards, including the alias
+and LCD-off controls. bsnes on the new PAL images restores five
 framebuffer checkpoints and the audible effect on each board. The
 older PAL images and new images both differ in PCM from the first
 sample after state restore with this core.
@@ -1140,6 +1142,13 @@ verifies all 23,040 viewport pixels. A tail DMA that leaves part
 of a tile stale can therefore fail even when the tile-center
 sample and the decoded count agree.
 
+The `5f2737e` builds pass this stronger assertion on all 180 sampled
+fields per profile. All-open bsnes gives 139/147 distinct NTSC
+updates and 173/175 PAL updates after 250 settling fields, in
+SGB1/SGB2 order. An open-IPL Mesen rerun gives 176/174 PAL
+updates after 279 settling fields. See the `full-pixel-cadence-*`
+reports under `build-sgb-portable/viewport-phase-comparison-v1/`.
+
 The separate `video-rate-all-rows.gb` witness puts the counter in all 18
 tile rows. Four base-4 digits per row keep the cartridge's writes inside
 its own VBlank. The checker verifies the counter and reference tiles in
@@ -1339,6 +1348,7 @@ scanout throughput.
 | Try an interleaved upload only at the early NTSC beam position, core `6e86b4` | 142 | 151 | — | — |
 | Also check that NTSC beam position before regular polling, core `6e86b4` | 138 | 149 | — | — |
 | Borrow two bottom lines with forced blank, core `6e86b4` | 134 | 145 | — | — |
+| Borrow two bottom lines and interleave ICD reads, core `6e86b4` | 115 | 110 | — | — |
 
 Each run keeps 180 coherent scanout samples. The table counts distinct
 updates over 179 intervals. The trials remain outside the firmware.
@@ -1363,11 +1373,11 @@ full uploads on lines 225–226 over the same numbered fields and
 makes no display-blank writes in that window. These are emulator
 bus observations. The resulting edge pixels on physical hardware
 remain unverified.
-The forced-blank trial borrowed only two bottom lines for the same
-full payload. Its coherent scanout counts fell on both boards.
-The original's wider schedule also changes when capture resumes
-and groups an OAM upload with the viewport. The trial therefore
-leaves the production NTSC schedule intact.
+Both forced-blank trials borrowed only two bottom lines. A single
+full transfer and a split with intervening ICD reads each reduced
+complete outputs on both boards. The original's wider schedule
+also changes when capture resumes and groups an OAM upload with
+the viewport. The production NTSC schedule remains in use.
 
 PAL gives the plain viewport enough blanking time to run the ICD
 receiver between the two 2,880-byte writes to the hidden tile set.
