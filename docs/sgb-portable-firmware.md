@@ -92,7 +92,33 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `8257dff` standalone images are in
+The standard `25d22d2` standalone images include
+[resident playback between sound transfers](#loading-samples-before-the-score).
+They are in `build-sgb-portable/spc-asset-order-v1/preload-cache/archives-25d22d2/`.
+The source archive reproduces all seven images for each region. The
+extracted binaries match the full validation suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4ff74de65a595cdff6e8e87f2f25ef5293859c3dec234f3b2a642dc95b96a1fa` |
+| `sgb-firmware-pal.tar.gz` | `8e3246a9687eacdbbf1b0a4316afe3e4e5a93965ac2d6f7a15adcd5af2cbcdb2` |
+| `sgb-firmware-source-25d22d2.tar.gz` | `dde87702bb8224e7e7573ffec7bc36b87496e4367d9f816a9a3f13b25cd6205e` |
+
+The four ares v147 runs with the open IPL execute cartridge-owned SPC
+code and show the completion screen. All four quit through the emulator
+hotkey. The all-open bsnes scanout sample retains 180 coherent fields
+per profile, with 139/149 distinct NTSC updates and 160/162 PAL updates
+after 250 settling fields, in SGB1/SGB2 order. The reduced reports and
+input hashes are in `preload-cache/qualified/`.
+The sound-transfer sequence including reset passes in all four profiles
+with the all-open bsnes core at SHA-256
+`6e86b4720be03777b1959ebdc88a32742a82eefd56063f9e80e7995712d5d483`.
+A different open-boot core at SHA-256
+`540bcc3b8054055c399e51912faaa1436d814eb6413abcea2a65ff977a05d0b2`
+has silent audio after reset on the SGB1 NTSC sound witness, including
+the preceding `8257dff` control. That build's reset behavior remains open.
+
+The preceding `8257dff` standalone images are in
 `build-sgb-portable/spc-asset-order-v1/archives-8257dff/`. Building the
 extracted source reproduces all fourteen firmware files from the
 corresponding NTSC and PAL full suites.
