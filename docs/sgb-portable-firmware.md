@@ -7261,6 +7261,53 @@ python3 scripts/check_sgb_portable_duet.py "$trace" "$suite" \
   tremolo-observations --tremolo
 ```
 
+#### High-gain stereo panning
+
+The portable pan curve now attenuates the louder side gradually above
+the center gain and caps the endpoint. The mixer uses the same squared
+voice gain, center gain and sign handling. The adjustment uses one
+generated curve for both sides, with the opposite side mirrored.
+
+The 21-position full-gain sweep reduces the sum of the stereo DSP
+register errors from 68 to 32 on each original model. The largest
+individual error falls from four units to three. A separate 12-note
+passage changes pan, song gain, track gain and velocity together. Its
+total error falls from 22 to 15 on each board. The prior 14-note combined
+holdout improves from nine to six. These comparisons observe the two
+channels at key-on. Sub-tick gain writes and PCM equivalence are open.
+
+The checked-in observation file records the cartridge and reference
+image hashes and the authored note measurements. The verifier
+rejects all four baseline board and score combinations before the
+change. The NTSC and PAL runs use the same test cartridge bytes and
+the two NTSC original observations. The saved report carries the
+register measurements needed to rerun the comparison without the
+original program images.
+
+Unchanged GBB contracts check shared gain (6/6), signed stereo phase
+(4/4), live mixer slides (10/10), pan assignment order (28/28), pan
+cancellation (8/8), and one- and two-voice tremolo (6/6). Reduced
+reports, the curve trial and input inventories are in
+`build-sgb-portable/pan-soft-knee-v1/`.
+
+Both observation bounds pass on all four board and region profiles.
+The exact images also pass all twelve all-open bsnes sound witnesses
+for paired pan slides, signed phase and tremolo. All four Mesen 2.1.1
+profiles replay the same fifteen DSP writes at their saved timestamps
+with the open IPL. All four ares v147 profiles restore the viewport
+and button input and exit with the quit hotkey. Files under `final/`
+pin the firmware, cartridge and emulator versions used for these checks.
+
+```sh
+root=build-sgb-portable/pan-soft-knee-v1
+trace=build/gameboy_snes_65c816_apu_trace
+reference=tests/fixtures/sgb/portable/pan-gain.json
+python3 -B scripts/probe_sgb_score_gain_curve.py "$trace" "$reference" \
+  "$root/final/ntsc" pan-sgb1.json --model sgb1 --case edge-pan --verify
+python3 -B scripts/probe_sgb_score_gain_curve.py "$trace" "$reference" \
+  "$root/final/pal" pan-sgb2.json --model sgb2 --case pan-holdout --verify
+```
+
 #### Pan duration at three tempos
 
 The authored pan-clock probe uses a 24-tick fade between the two stereo

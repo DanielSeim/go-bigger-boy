@@ -40,7 +40,12 @@ def portable_pan():
     for index in range(21):
         rise, fall = 5 * index ** 2, 3 * (20 - index) ** 2
         scale = rise + fall
-        gains.append((127 * rise + scale // 2) // scale)
+        gain = (127 * rise + scale // 2) // scale
+        # The loud side compresses gradually above the center gain. Keep
+        # the gain below center and the center itself unchanged.
+        above_center = max(0, gain - 79)
+        attenuation = (3 * above_center + 24) // 48
+        gains.append(min(123, gain - attenuation))
     return tuple(gains)
 
 

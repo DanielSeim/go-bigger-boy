@@ -24,19 +24,24 @@ SWEEPS = {
     'edge-pan': tuple(range(21)),
     'edge-velocity': tuple(range(16)),
     'gain-holdout': (254, 210, 178, 143, 254, 107, 177, 253, 182, 149, 207, 63, 227, 223),
+    'pan-holdout': (255, 240, 216, 248, 255, 224, 232, 247, 185, 255, 225, 238),
 }
 HOLDOUT = ((253, 194, 109, 253, 254, 246, 184, 231, 141, 206, 80, 207, 251, 163),
            (10, 4, 12, 0, 7, 18, 19, 8, 10, 5, 6, 10, 17, 7),
            (15, 14, 12, 9, 3, 10, 11, 8, 13, 14, 6, 15, 10, 13))
+PAN_HOLDOUT = ((192, 255, 255, 176, 224, 247, 208, 240, 255, 248, 217, 255),
+               (0, 17, 4, 16, 20, 2, 1, 15, 6, 13, 19, 9),
+               (15, 14, 15, 15, 15, 12, 13, 11, 15, 14, 15, 15))
 
 
 def fixture(case):
-    song, voice = (255, 255) if case.startswith('edge-') or case == 'gain-holdout' else (160, 127)
+    mixed = {'gain-holdout': HOLDOUT, 'pan-holdout': PAN_HOLDOUT}.get(case)
+    song, voice = (255, 255) if case.startswith('edge-') or mixed else (160, 127)
     notes = bytearray((0xE0, 2, 0xE1, 10, 0xE5, song, 0xED, voice, 0xE7, 96))
-    if case not in ('velocity', 'edge-velocity', 'gain-holdout'):
+    if case not in ('velocity', 'edge-velocity') and not mixed:
         notes.extend((16, 127))
     for index, value in enumerate(SWEEPS[case]):
-        if case in ('song', 'joint', 'gain-holdout'):
+        if case in ('song', 'joint') or mixed:
             notes.extend((0xE5, value))
         if case in ('voice', 'joint'):
             notes.extend((0xED, value))
@@ -44,8 +49,8 @@ def fixture(case):
             notes.extend((0xE1, value))
         if case in ('velocity', 'edge-velocity'):
             notes.extend((16, 0x70 | value))
-        if case == 'gain-holdout':
-            voice, pan, velocity = (row[index] for row in HOLDOUT)
+        if mixed:
+            voice, pan, velocity = (row[index] for row in mixed)
             notes.extend((0xED, voice, 0xE1, pan, 16, 0x70 | velocity))
         notes.append(0x98 + index)
     notes.append(0)
@@ -94,12 +99,27 @@ def observe(trace, images, model, case, original, game, schedule, events):
 
 def compare(trace, reference, candidate, case, model):
     image = fixture(case)
+    identities = {'case': case, 'model': model, 'cartridge_sha256': hashlib.sha256(image).hexdigest()}
+    maximum_total = None
     with TemporaryDirectory(prefix='gbb-sgb-score-gain-') as name:
         work = Path(name)
         game, schedule = work / 'score.gb', work / 'input.txt'
         game.write_bytes(image)
         schedule.write_text('GBB SGB input v1\n0 none\n')
-        expected = observe(trace, reference, model, case, True, game, schedule, work / 'ref.csv')
+        if reference.is_file():
+            saved = json.loads(reference.read_text())
+            if saved.get('format') != 'gbb-sgb-score-pan-v1':
+                raise ValueError('incompatible saved gain observations')
+            matched = [row for row in saved['observations']
+                       if all(row.get(key) == value for key, value in identities.items())]
+            if len(matched) != 1:
+                raise ValueError('saved observations used another board or cartridge')
+            expected = matched[0]['reference']
+            maximum_total = matched[0]['maximum_total_error']
+            if type(maximum_total) is not int or maximum_total < 0:
+                raise ValueError('invalid saved stereo gain error bound')
+        else:
+            expected = observe(trace, reference, model, case, True, game, schedule, work / 'ref.csv')
         actual = observe(trace, candidate, model, case, False, game, schedule, work / 'current.csv')
     pairs = list(zip(expected['notes'], actual['notes'], strict=True))
     # The upper notes use the two engines' approximated pitch scales.
@@ -107,22 +127,25 @@ def compare(trace, reference, candidate, case, model):
     if any(abs(ref[1] - test[1]) * 100 > ref[1] for ref, test in pairs):
         raise ValueError('the reference and candidate runs contain different authored pitches')
     errors = [abs(ref[channel] - test[channel]) for ref, test in pairs for channel in (2, 3)]
-    return {'case': case, 'model': model, 'inputs': SWEEPS[case],
-            'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+    return {**identities, 'inputs': SWEEPS[case],
             'reference': expected, 'candidate': actual,
-            'absolute_error': sum(errors), 'maximum_error': max(errors)}
+            'absolute_error': sum(errors), 'maximum_error': max(errors),
+            'maximum_total_error': maximum_total}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
-    parser.add_argument('reference', type=Path)
+    parser.add_argument('reference', type=Path, help='caller-owned images or saved DSP observations')
     parser.add_argument('candidate', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     parser.add_argument('--case', choices=SWEEPS, required=True)
+    parser.add_argument('--verify', action='store_true', help='require agreement with the saved error bound')
     args = parser.parse_args()
     try:
+        if args.verify and not args.reference.is_file():
+            raise ValueError('--verify requires saved gain observations')
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
         report = compare(args.trace.resolve(), args.reference.resolve(),
@@ -132,7 +155,9 @@ def main():
             output.write('\n')
         print(f"{args.model} {args.case}: error {report['absolute_error']}, "
               f"maximum {report['maximum_error']}")
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        if args.verify and report['absolute_error'] > report['maximum_total_error']:
+            raise ValueError('total stereo gain error exceeds the independent observation bound')
+    except (OSError, KeyError, TypeError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB score gain observation failed: {error}\n')
 
 
