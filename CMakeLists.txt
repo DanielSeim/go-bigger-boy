@@ -2792,13 +2792,19 @@ if(GAMEBOY_BUILD_TESTS)
                         $<TARGET_FILE:gameboy_snes_65c816_apu_trace> --asset-order
                         --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                         --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
-            add_test(NAME gameboy_sgb_portable_score_limits
-                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py
-                        $<TARGET_FILE:gameboy_snes_65c816_apu_trace> --score-limits
-                        --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
-                        --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
+            foreach(region IN ITEMS ntsc pal)
+                foreach(model IN ITEMS sgb1 sgb2)
+                    set(score_test gameboy_sgb_portable_score_limits_${region}_${model})
+                    add_test(NAME ${score_test}
+                        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py
+                                $<TARGET_FILE:gameboy_snes_65c816_apu_trace> --score-limits
+                                --region ${region} --model ${model}
+                                --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
+                                --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
+                    set_tests_properties(${score_test} PROPERTIES TIMEOUT 420 LABELS "sgb")
+                endforeach()
+            endforeach()
             set_tests_properties(gameboy_sgb_portable_sound_hook gameboy_sgb_portable_asset_order
-                gameboy_sgb_portable_score_limits
                 PROPERTIES TIMEOUT 900 LABELS "sgb")
             set_tests_properties(gameboy_sgb_portable_palette_contract PROPERTIES
                 ENVIRONMENT "GBB_PORTABLE_CA65=${GBB_CA65};GBB_PORTABLE_LD65=${GBB_LD65};GBB_PORTABLE_RGBASM=${GBB_RGBASM};GBB_PORTABLE_RGBLINK=${GBB_RGBLINK}")

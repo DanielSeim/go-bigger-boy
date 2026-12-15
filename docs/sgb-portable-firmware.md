@@ -5331,6 +5331,11 @@ contract also pass. Four selected native ASan/UBSan audio contracts pass with
 leak detection disabled. That sanitizer selection covers the host code.
 The uploaded SPC sequence is exercised by the firmware and external-core
 checks above.
+The first combined CTest reached its 900-second wall limit under concurrent
+qualification. Each board and region now has its own test. All four pass
+in 226 seconds wall time with four workers, exercising two witnesses per
+profile. The PAL sample-stream selection passes 48/48, including the
+maximum sample span and echo coexistence cases.
 The long tied cartridge SHA-256 is
 `dc3d17ff85575aed960a2927e897da5d98f83ecc939fdbb0abc1e12b3766f188`.
 The full suite manifests hash to
@@ -5354,7 +5359,7 @@ for region in ntsc pal; do
 done
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
   /path/to/local/reference-images "$root/repro-reference" --long-score
-ctest --test-dir build -R '^gameboy_sgb_portable_score_limits$' --output-on-failure
+ctest --test-dir build -R '^gameboy_sgb_portable_score_limits_' --output-on-failure
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch

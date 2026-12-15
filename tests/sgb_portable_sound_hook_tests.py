@@ -18,6 +18,8 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
+    parser.add_argument('--region', choices=('ntsc', 'pal'))
+    parser.add_argument('--model', choices=('sgb1', 'sgb2'))
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
         parser.add_argument(f'--{tool}', default=tool)
     args = parser.parse_args()
@@ -27,11 +29,13 @@ def main():
     try:
         with TemporaryDirectory(prefix='gbb-sgb-sound-hook-contract-') as name:
             work = Path(name)
-            for region in ('ntsc', 'pal'):
+            regions = (args.region,) if args.region else ('ntsc', 'pal')
+            models = (args.model,) if args.model else ('sgb1', 'sgb2')
+            for region in regions:
                 suite = work / region
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
-                for model in ('sgb1', 'sgb2'):
+                for model in models:
                     if args.score_limits:
                         for case in ('notes-1280-tie', 'notes-1281-limit'):
                             print(f'{region} {model} {case}', flush=True)
