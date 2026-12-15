@@ -213,6 +213,7 @@ lose_sound_driver:
 
 ; A validated block can cross the start of the resident image. The
 ; 16-byte legacy motif table is writable and does not contain code.
+.segment "LATE_CODE"
 check_resident_image:
     ldy sound_block_length
     beq resident_image_unchanged
@@ -239,6 +240,7 @@ resident_image_checked:
 resident_image_unchanged:
     rts
 
+.segment "CODE"
 begin_deferred_vendor_install:
     stz vendor_deferred_install
     lda vendor_cache_active

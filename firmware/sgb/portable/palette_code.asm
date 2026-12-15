@@ -340,7 +340,7 @@ decimal_palette_missing:
 .ifdef LOCAL_PALETTE_INDICES
 ; Nibble lookup does not use this scratch mask word. Decoded colors live
 ; on the stack until all four indices resolve, preserving rejected input.
-.segment "CODE"
+.segment "LATE_CODE"
 palette_code_index = palette_code_mask
 apply_local_palette_indices:
     ; Decode three digits per shade, regardless of the displayed dash
@@ -497,6 +497,7 @@ palette_hex_tiles:
         .byte (hex_glyphs - menu_tiles) / 32 + digit
     .endrepeat
     .byte 3,4,5,6,7,(hex_glyphs - menu_tiles) / 32 + 10
+.segment "CHART_DATA"
 palette_code_tilemap:
     .res 8 * 32 * 2, 0
     menu_label_row "PALETTE CODE"

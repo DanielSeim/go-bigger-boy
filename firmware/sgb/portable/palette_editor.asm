@@ -291,7 +291,8 @@ show_editor_code_or_rgb:
     lda palette_code_open
     beq show_rgb_editor_map
     ldx #palette_code_tilemap
-    jmp publish_panel_map
+    lda #2
+    jmp publish_editor_panel
 show_rgb_editor_map:
     inc editor_cursor_dirty
     ldx #editor_tilemap

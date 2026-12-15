@@ -4,6 +4,8 @@
 
 import argparse
 import hashlib
+import json
+import os
 import re
 import struct
 from pathlib import Path
@@ -199,18 +201,47 @@ def convert_index_shade(harness, prepared, shade, requested):
         groups = {}
         for text in requests:
             groups.setdefault(text[depth], []).append(text)
+        if depth == 2:
+            measure_units(at_digit, shown, index, prefix, groups)
+            return
         for digit, group in groups.items():
             measured, edited = enter_digit(harness, at_digit, shown, index, digit, glyphs,
-                                           save_position=depth < 2)
-            if any(word != initial[col] for col, word in enumerate(measured) if col != shade):
-                raise ValueError('editing a password index altered an unrelated shade')
+                                           save_position=True)
+            verify_other_shades(measured)
             key = prefix + digit
             updated = shown[:index] + digit + shown[index + 1:]
-            if depth == 2:
-                values[key] = measured[shade]
-            else:
-                focused = next_digit(edited, updated, index + 1)
-                sweep(depth + 1, key, updated, focused, group)
+            focused = next_digit(edited, updated, index + 1)
+            sweep(depth + 1, key, updated, focused, group)
+
+    def verify_other_shades(measured):
+        if any(word != initial[col] for col, word in enumerate(measured) if col != shade):
+            raise ValueError('editing a password index altered an unrelated shade')
+
+    def measure_units(focus, shown, index, prefix, groups):
+        # Walk the unit digit in either direction from the known cursor.
+        # Keep the next step's cursor before parking it to verify the digits.
+        start = int(shown[index])
+        for direction, button, limit in ((1, 'a', 5), (-1, 'b', 4)):
+            targets = [(start + direction * step) % 10 for step in range(1, limit + 1)]
+            steps = max((step for step, digit in enumerate(targets, 1) if str(digit) in groups),
+                        default=0)
+            if not steps:
+                continue
+            cursor = focus
+            for digit in targets[:steps]:
+                harness.restore(cursor)
+                press_digit(harness, button)
+                cursor = harness.snapshot()
+                if str(digit) in groups:
+                    updated = shown[:index] + str(digit) + shown[index + 1:]
+                    check_unit(cursor, updated, prefix + str(digit), index)
+        if str(start) in groups:
+            check_unit(focus, shown, prefix + str(start), index)
+
+    def check_unit(cursor, shown, key, index):
+        measured, _ = enter_digit(harness, cursor, shown, index, shown[index], glyphs)
+        verify_other_shades(measured)
+        values[key] = measured[shade]
 
     focused = from_right(top, INITIAL, first)
     sweep(0, '', INITIAL, focused, requested)
@@ -221,6 +252,52 @@ def convert_indices(harness, prepared, requested):
     indices = [f'{index:03}' for index in requested]
     columns = [convert_index_shade(harness, prepared, shade, indices) for shade in range(4)]
     return [f'{index} ' + '-'.join(f'{column[index]:04X}' for column in columns) for index in indices]
+
+
+def checkpointed_indices(harness, prepared, requested, directory, source_hashes):
+    """Keep complete batches after an interruption of a long local measurement."""
+    manifest = json.dumps({'version': 1, 'source_sha256': source_hashes, 'indices': requested},
+                          indent=2) + '\n'
+    directory.mkdir(exist_ok=True)
+    identity = directory / 'manifest.json'
+    if not identity.exists() and not any(directory.iterdir()):
+        write_checkpoint(identity, manifest)
+    if identity.read_text() != manifest:
+        raise ValueError(f'{directory}: measurement sources or requested indices changed')
+    result = []
+    for offset in range(0, len(requested), 100):
+        indices = requested[offset:offset + 100]
+        batch = directory / f'{indices[0]:03}-{indices[-1]:03}.txt'
+        if batch.exists():
+            lines = batch.read_text().splitlines()
+            check_checkpoint_batch(batch, indices, lines)
+        else:
+            lines = convert_indices(harness, prepared, indices)
+            check_checkpoint_batch(batch, indices, lines)
+            write_checkpoint(batch, '\n'.join(lines) + '\n')
+        result.extend(lines)
+    return result
+
+
+def check_checkpoint_batch(batch, indices, lines):
+    if (len(lines) != len(indices) or any(
+            not re.fullmatch(fr'{index:03} [0-7][0-9A-F]{{3}}(?:-[0-7][0-9A-F]{{3}}){{3}}', line)
+            for index, line in zip(indices, lines))):
+        raise ValueError(f'{batch}: incomplete or invalid palette observations')
+
+
+def write_checkpoint(path, contents):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as file:
+            temporary = Path(file.name)
+            file.write(contents)
+        # Publish a complete file and fail if another measurement
+        # already finished this batch while we were working.
+        os.link(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def convert(harness, prepared, requested):
@@ -288,6 +365,8 @@ def main():
                         help='measure each selected index at all four shade positions')
     parser.add_argument('--grouped-indices', action='store_true',
                         help='share verified editor states across indices with common prefixes')
+    parser.add_argument('--index-checkpoint', type=Path, metavar='DIRECTORY',
+                        help='save and resume verified local index batches in an existing or fresh directory')
     parser.add_argument('--mapping-line', action='store_true',
                         help='print a line for the portable builder’s --palette-passwords file')
     args = parser.parse_args()
@@ -297,14 +376,18 @@ def main():
         parser.error('--indices already uses the decimal index table format')
     if args.grouped_indices and args.indices is None:
         parser.error('--grouped-indices requires --indices')
+    if args.index_checkpoint is not None and not args.grouped_indices:
+        parser.error('--index-checkpoint requires --grouped-indices')
     try:
         if args.indices is not None:
             requested = [f'{index:03}' * 4 for index in args.indices]
         else:
             requested = read_passwords(args.password_file) if args.password_file else [args.password]
-        if hashlib.sha256(args.core.read_bytes()).hexdigest() != CORE_SHA256:
+        core_hash = hashlib.sha256(args.core.read_bytes()).hexdigest()
+        viewport_hash = hashlib.sha256(args.viewport.read_bytes()).hexdigest()
+        if core_hash != CORE_SHA256:
             raise ValueError('this reader requires the documented bsnes state layout')
-        if hashlib.sha256(args.viewport.read_bytes()).hexdigest() != VIEWPORT_SHA256:
+        if viewport_hash != VIEWPORT_SHA256:
             raise ValueError('use the unmodified portable viewport input witness')
         with tempfile.TemporaryDirectory(prefix='gbb-sgb-palette-') as name:
             harness = Harness(args.core.resolve(), Path(name))
@@ -313,7 +396,13 @@ def main():
                 harness.load(args.original.resolve(), args.viewport.resolve())
                 try:
                     prepared = prepare(harness)
-                    if args.grouped_indices:
+                    if args.index_checkpoint is not None:
+                        sources = {'core': core_hash, 'viewport': viewport_hash,
+                                   'program': hashlib.sha256(args.original.read_bytes()).hexdigest(),
+                                   'reader': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+                        lines = checkpointed_indices(harness, prepared, args.indices,
+                                                     args.index_checkpoint, sources)
+                    elif args.grouped_indices:
                         lines = convert_indices(harness, prepared, args.indices)
                     else:
                         lines = []

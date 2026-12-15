@@ -1975,7 +1975,11 @@ on SGB1 and SGB2 in NTSC and PAL. GBB checks that it delivered one
 that packet and observes the ports for another ten fields.
 
 The host uses the upload destination and the state of its own code to
-decide whether it should arm the mailbox. Upload blocks that intersect
+decide whether it should arm the mailbox. The optional color-code
+lookup lives after the fixed transfer entries, and the code panel
+uses the third LoROM bank for its tilemap. This leaves the callable
+addresses stable when all the optional palette data is enabled.
+Upload blocks that intersect
 the replacement's resident image invalidate its known contents, with an
 exception for its writable sixteen-byte motif table. An intact resident
 image can still restart at `$0200` or `$0400`. The latter also supports
@@ -6869,6 +6873,14 @@ byte-identical to the exports without this option. The checker uses a
 full suite built with the same option and records only hashes and
 checkpoint counts.
 
+The two caller-owned original programs also produced identical
+32-row tables through their public editors. The normalized text SHA-256
+is `497e27f9ec776ee68340f34f2868d7f19753839d828b04a3b7678c2d03984877`.
+All four configured builds of `3688f80` pass the manual and automatic
+checks with that local table. The reports are in
+`build-sgb-portable/spc-port-ownership-v1/local-preset-check/`.
+The measured colors and configured binaries stay local.
+
 ```sh
 python3 -B scripts/check_sgb_portable_local_presets.py /path/to/bsnes_libretro.so \
   /path/to/configured/full-suite sgb2 my-presets.txt preset-check.json
@@ -6886,6 +6898,24 @@ Entering `0012-5670-4999` directly on each original also produces the
 four shade values obtained by composing the separate index observations.
 The full 1,000-index retail UI sweep remains unverified. Local results and
 the authored test reports are in `build-sgb-portable/decimal-index-v1/`.
+
+For long measurements, `--index-checkpoint` saves batches of up to 100
+observations and resumes only with the same requested indices and
+input, core and measurement-script hashes. Within a three-digit
+prefix, the grouped route walks the last digit in both directions
+from the initial position. It checks each requested result with the
+same full display and other-shade checks. Restarting a measurement
+with unchanged arguments reuses its complete batches.
+
+Each directory is intended for one measurement. It contains the measured
+colors and should be kept with local user data.
+
+```sh
+python3 -B scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
+  /path/to/your/sgb1.program.rom /path/to/viewport.gb \
+  --indices 0-999 --grouped-indices --index-checkpoint ./sgb1-local-sweep \
+  > my-decimal-index-table.txt
+```
 
 The source archive in `build-sgb-portable/decimal-index-v1/archives/`
 includes the index-table support from `4f48447`. Its SHA-256 is

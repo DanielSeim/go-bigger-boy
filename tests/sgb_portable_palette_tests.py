@@ -3,18 +3,23 @@
 """Verify caller-supplied decimal palette mapping and shade tables."""
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_portable import read_palette_indices, read_palette_passwords, read_palette_presets
 import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
+
+TOOLS = ('ca65', 'ld65', 'rgbasm', 'rgblink')
+TOOL_PATHS = {tool: os.getenv(f'GBB_PORTABLE_{tool.upper()}') or shutil.which(tool)
+              for tool in TOOLS}
 
 
 class PalettePasswordTests(unittest.TestCase):
@@ -113,7 +118,7 @@ class PalettePasswordTests(unittest.TestCase):
             colors[shade] = int(shown[3 * shade:3 * shade + 3])
             return colors
 
-        def edit(harness, focus, shown, index, digit, glyphs, *, save_position):
+        def edit(harness, focus, shown, index, digit, glyphs, *, save_position=False):
             self.assertEqual(focus, (shown, index))
             updated = shown[:index] + digit + shown[index + 1:]
             return display(updated, index // 3), updated if save_position else None
@@ -122,14 +127,53 @@ class PalettePasswordTests(unittest.TestCase):
             self.assertEqual(position, shown)
             return shown, index
 
+        editor = Mock()
+
+        def restore(focus):
+            editor.snapshot.return_value = focus
+
+        def press(harness, button):
+            shown, index = harness.snapshot()
+            delta = 1 if button == 'a' else -1
+            digit = str((int(shown[index]) + delta) % 10)
+            restore((shown[:index] + digit + shown[index + 1:], index))
+
+        editor.restore.side_effect = restore
         with patch.object(migration, 'enter_digit', side_effect=edit) as entries:
-            with patch.object(migration, 'locate_digit', side_effect=locate):
-                result = migration.convert_indices(None, (digits, baseline, {}), [101, 102, 110, 999])
+            with (patch.object(migration, 'locate_digit', side_effect=locate),
+                  patch.object(migration, 'press_digit', side_effect=press) as presses):
+                result = migration.convert_indices(editor, (digits, baseline, {}), [101, 102, 110, 999])
         self.assertEqual(result, ['101 0065-0065-0065-0065', '102 0066-0066-0066-0066',
                                   '110 006E-006E-006E-006E', '999 03E7-03E7-03E7-03E7'])
         self.assertEqual(entries.call_count, 4 * (2 + 3 + 4))
+        self.assertEqual(presses.call_count, 4 * (3 + 4 + 5))
 
-    @unittest.skipUnless(all(shutil.which(tool) for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink')),
+    def test_checkpointed_measurement_resumes_complete_batches(self):
+        requested = list(range(101))
+        hashes = {'program': 'test'}
+
+        def measure(harness, prepared, indices):
+            return [f'{index:03} 0000-0001-0002-0003' for index in indices]
+
+        with TemporaryDirectory() as name:
+            directory = Path(name)
+            with patch.object(migration, 'convert_indices',
+                              side_effect=[measure(None, None, requested[:100]), RuntimeError('interrupted')]):
+                with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+                    migration.checkpointed_indices(None, None, requested, directory, hashes)
+            with patch.object(migration, 'convert_indices', side_effect=measure) as convert:
+                lines = migration.checkpointed_indices(None, None, requested, directory, hashes)
+                convert.assert_called_once_with(None, None, [100])
+                self.assertEqual(lines, measure(None, None, requested))
+            with self.assertRaisesRegex(ValueError, 'sources or requested indices changed'):
+                migration.checkpointed_indices(None, None, requested, directory, {'program': 'different'})
+            (directory / '100-100.txt').write_text('100 ffff-0001-0002-0003\n')
+            with self.assertRaisesRegex(ValueError, 'incomplete or invalid'):
+                migration.checkpointed_indices(None, None, requested, directory, hashes)
+            self.assertEqual(sorted(path.name for path in directory.iterdir()),
+                             ['000-099.txt', '100-100.txt', 'manifest.json'])
+
+    @unittest.skipUnless(all(TOOL_PATHS.values()),
                          'requires the portable firmware build tools')
     def test_links_full_mapping_with_custom_palette_on_both_regions(self):
         root = Path(__file__).resolve().parents[1]
@@ -143,11 +187,13 @@ class PalettePasswordTests(unittest.TestCase):
                                        for index in range(1000)), encoding='utf-8')
             for region in ('ntsc', 'pal'):
                 with self.subTest(region=region):
+                    tool_args = [item for tool, path in TOOL_PATHS.items() for item in (f'--{tool}', path)]
                     result = subprocess.run(
                         [sys.executable, '-B', root / 'scripts/build_sgb_portable.py', directory / region,
                          '--region', region, '--firmware-only', '--palette-passwords', path,
                          '--palette-indices', indices, '--palette-presets', indices,
-                         '--custom-palette', '001F-03E0-7C00-7FFF'], capture_output=True, text=True, timeout=60)
+                         '--custom-palette', '001F-03E0-7C00-7FFF', *tool_args],
+                        capture_output=True, text=True, timeout=60)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     for model in ('sgb1', 'sgb2'):
                         self.assertTrue((directory / region / f'{model}.program.rom').is_file())

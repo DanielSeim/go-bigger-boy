@@ -58,12 +58,14 @@ restore_menu_colors:
 publish_menu_map:
     ldx #menu_tilemap
 publish_panel_map:
+    lda #0
+publish_editor_panel:
+    sta A1B
     stx A1T
     ldx #MENU_MAP
     stx VMADD
     ldx #MAP_SIZE
     stx DAS
-    stz A1B
     jmp copy_vram
 
 read_menu_pad:

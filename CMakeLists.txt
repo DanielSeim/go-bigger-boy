@@ -2788,6 +2788,8 @@ if(GAMEBOY_BUILD_TESTS)
                         --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                         --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
             set_tests_properties(gameboy_sgb_portable_sound_hook PROPERTIES TIMEOUT 900 LABELS "sgb")
+            set_tests_properties(gameboy_sgb_portable_palette_contract PROPERTIES
+                ENVIRONMENT "GBB_PORTABLE_CA65=${GBB_CA65};GBB_PORTABLE_LD65=${GBB_LD65};GBB_PORTABLE_RGBASM=${GBB_RGBASM};GBB_PORTABLE_RGBLINK=${GBB_RGBLINK}")
         endif()
     endif()
     add_executable(gameboy_sgb_score_table_read_tests tests/sgb_score_table_read_tests.cpp)
