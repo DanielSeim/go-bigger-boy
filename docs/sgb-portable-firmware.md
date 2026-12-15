@@ -5550,6 +5550,26 @@ checkpoints and the expected audible effect. PCM differs after restore
 in these bsnes runs. Mesen's separate timed DSP replay checks remain the
 evidence for exact DSP register timing on qualified images.
 
+The subsequent `jump-nmi-v1` cartridge also supplies an NMI vector with
+`JUMP`. After waking from the bounded marker wait, it disables NMI and
+returns to the firmware. The cartridge handler writes `C7` to `$1822`,
+its foreground code preserves the red backdrop check, and the remaining
+steps repeat near and far transfers and jumps. Both boards and regions
+reach all eight WRAM markers with the exact workspace-fix program and
+bootstrap images. The fixture has SHA-256
+`f4f693556f774cbb8f343d5c27e541600b6d3e3088466863a1b109dedf16d9e3`.
+The controller schedule makes room for three extra upload packets
+before it attempts the near jump.
+All eight WRAM and drawing isolation runs pass in all-open bsnes.
+Zeroing only the test cartridge's NMI vector field gives the default
+firmware interrupt handler. Both GBB control runs then retain the
+other hook markers while `$1822` stays zero. The emulator binaries
+in the existing archives are byte-identical to these images. The
+updated test suites have manifest SHA-256 values
+`0b0a486e670b38df48782537a7fd183c932f4cdc979cb086d232e252e1d601d3`
+and `9f3592676a30b5a847c5704237ca6c199c61106cace0ee70624e649a6e21cb01`
+in NTSC/PAL order.
+
 The privately supplied North American Battle Arena Toshinden sends eight
 `DATA_SND` packets for an extended code upload in the low hook page. In
 Mesen 2.1.1 the original SGB2 program stores the cartridge's bytes there.
@@ -5684,6 +5704,15 @@ input schedule. The color counts and audio peaks corroborate progress
 through the takeover. A phase-aligned picture comparison is still open.
 The reports identify the core, firmware, cartridge and input schedule
 in `pixel-pair-packing-v1/checked/arcade/`.
+
+The workspace-fix images repeat the same regional input schedules in
+all-open bsnes. The viewport samples change on both boards in both
+regions. The observed PCM peaks at Arcade entry or its Start step are
+17,724 and 17,306 in NTSC and 17,768 and 17,750 in PAL. These captures
+cover takeover and the sampled input sequence. Later play and the
+quiet tail still need verification against a phase-aligned reference.
+Only image hashes, input steps and PCM measurements are retained in
+`build-sgb-portable/sound-hook-extension-v1/arcade-*.json`.
 
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently

@@ -39,9 +39,15 @@ send_near_code:
     call send_and_wait
     ld hl, send_hook_code
     call send_and_wait
+    ld hl, send_nmi_handler
+    call send_and_wait
     ld hl, near_code_1
     call send_and_wait
     ld hl, near_code_2
+    call send_and_wait
+    ld hl, near_code_3
+    call send_and_wait
+    ld hl, near_code_4
     call send_and_wait
     ld hl, install_hook
     jp send_packet
@@ -89,21 +95,41 @@ ENDM
 
 near_code_1:
     db $79
-    command_address $001800
+    command_address $001850
     db 11
     db $AD, $20, $18             ; LDA $1820: updated by the command hook
-    db $C9, $12, $D0, $0C       ; CMP #$12 / BNE return
+    db $C9, $12, $D0, $23       ; CMP #$12 / BNE return
     db $9C, $21, $21             ; STZ $2121
     db $A9                      ; LDA #$1F / STA $2122, split across packets
     ASSERT @ - near_code_1 == 16
 near_code_2:
     db $79
-    command_address $00180B
-    db 8
+    command_address $00185B
+    db 11
     db $1F, $8D, $22, $21       ; Low byte of red RGB555
     db $9C, $22, $21             ; High byte
-    db $60                      ; RTS to the firmware.
-    ds 3, 0
+    db $9C, $22, $18             ; Clear the next NMI's marker.
+    db $A9                      ; LDA immediate, split across packets.
+    ASSERT @ - near_code_2 == 16
+near_code_3:
+    db $79
+    command_address $001866
+    db 11
+    db $81                      ; Retain autojoy and enable NMI.
+    db $8D, $00, $42             ; STA $4200
+    db $A2, $00, $00             ; Bound the wait to one complete 16-bit count.
+    db $AD, $22, $18, $D0       ; Exit after the handler has written its marker.
+    ASSERT @ - near_code_3 == 16
+near_code_4:
+    db $79
+    command_address $001871
+    db 10
+    db $03                      ; BNE skips the loop's DEX and branch.
+    db $CA, $D0, $F8            ; DEX / BNE back to the marker read.
+    db $A9, $01, $8D, $00, $42  ; Disable NMI before returning to the host.
+    db $60
+    ds 1, 0
+    ASSERT @ - near_code_4 == 16
 send_hook_code:
     db $79
     command_address $800A00    ; Lower WRAM mirror, read by the hook in bank $00.
@@ -125,6 +151,14 @@ send_hook_extension:
     db $48, $A9, $39, $8D, $21, $18, $68 ; Preserve A across the marker store.
     db $4C, $60, $08
     ds 1, 0
+send_nmi_handler:
+    db $79
+    command_address $001840
+    db 8
+    db $48, $A9, $C7, $8D, $22, $18, $68 ; Save A, write the marker, restore A.
+    db $40                      ; RTI
+    ds 3, 0
+    ASSERT @ - send_nmi_handler == 16
 send_hook_boundary:
     db $79
     command_address $3F0AFF    ; Last mirror before the non-WRAM bank $40.
@@ -147,8 +181,9 @@ install_hook:
     ds 7, 0
 near_jump:
     db $91
-    command_address $001800
-    ds 12, 0
+    command_address $001850
+    command_address $001840
+    ds 9, 0
 green_backdrop:
     db $01
     dw $03E0, $56B5, $294A, $0842, $56B5, $294A, $0842

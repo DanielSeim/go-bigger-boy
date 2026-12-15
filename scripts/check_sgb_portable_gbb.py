@@ -17,13 +17,13 @@ from tempfile import TemporaryDirectory
 import wave
 
 
-WRAM_MARKERS = {0x0AFF: 0xA6, 0x1820: 0x12, 0x1821: 0x39, 0xB110: 0xD2,
+WRAM_MARKERS = {0x0AFF: 0xA6, 0x1820: 0x12, 0x1821: 0x39, 0x1822: 0xC7, 0xB110: 0xD2,
                 0xBFFF: 0x53, 0x1F110: 0xB4, 0x1FFFF: 0xA6}
 WRAM_EVENTS = [
-    (30, 'right'), (38, 'none'), (45, 'left'), (53, 'none'),
-    (60, 'up'), (68, 'none'), (75, 'down'), (100, 'none'),
-    (105, 'a'), (114, 'none'), (120, 'b'), (129, 'none'),
-    (135, 'select'), (164, 'none'), (170, 'start'), (180, 'none'),
+    (30, 'right'), (38, 'none'), (69, 'left'), (77, 'none'),
+    (84, 'up'), (92, 'none'), (99, 'down'), (124, 'none'),
+    (129, 'a'), (138, 'none'), (144, 'b'), (153, 'none'),
+    (159, 'select'), (188, 'none'), (194, 'start'), (204, 'none'),
 ]
 
 
