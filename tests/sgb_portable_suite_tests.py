@@ -15,6 +15,7 @@ import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
 from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
 from check_sgb_portable_video_rate import decode_frame
+from check_sgb_portable_vblank_path import verify_trace
 from check_sgb_portable_mesen import verify_counters, verify_echo_replay, verify_row_recovery
 import prepare_sgb_portable_ares as ares
 
@@ -37,6 +38,23 @@ class AresIplResourceTests(unittest.TestCase):
 
 
 class CadenceScanoutTests(unittest.TestCase):
+    def test_early_dma_requires_complete_image_and_post_transfer_tile_commit(self):
+        def row(event, clock, address, value, ready='1'):
+            return dict(event=event, clock=str(clock), field='650', address=address,
+                        value=value, frame_ready=ready)
+
+        marker = row('early', 0, '8200', '8D')
+        request = row('write', 30, '420B', 'C0')
+        commit = row('write', 46_200, '210C', '01')
+        self.assertEqual(verify_trace([marker, request, commit]),
+                         {'early_fields': [650], 'full_upload_requests': 1})
+        for records in ([request, commit], [marker, request],
+                        [marker | {'frame_ready': '2'}, request, commit],
+                        [marker, request, commit | {'clock': '46'}],
+                        [marker, request, request, commit]):
+            with self.subTest(records=records), self.assertRaises(ValueError):
+                verify_trace(records)
+
     def test_mesen_samples_exactly_180_fields_after_settling(self):
         samples = []
 
