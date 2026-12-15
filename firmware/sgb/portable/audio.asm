@@ -53,7 +53,7 @@ upload_resident_byte:
     lda #(((resident_spc_end - resident_spc + 2) | 1) & $FF)
     sta sound_upload_token
     stz APU2
-    lda #$A0
+    lda #>VENDOR_CACHE_START
     sta APU3
     jsr start_vendor_block
     bcc boot_audio_done
@@ -185,13 +185,17 @@ invalid_sound_command:
     rts
 .segment "LATE_CODE"
 check_staged_score:
-    ; Asset-only preloads can wait in IPL with no playable score.
-    ; Do not arm the player using an absent score descriptor.
+    ; A resident handoff can follow an asset-only preload. Keep its
+    ; first SOUND request ordered without installing the score driver.
+    lda audio_state
+    cmp #2
+    beq staged_score_ready
     ldy vendor_bank_end
-    bne staged_score_ready
-    rts
+    beq staged_sound_done
 staged_score_ready:
     jmp queue_sound_command
+staged_sound_done:
+    rts
 .segment "CODE"
 sound_attributes_valid:
     lda audio_version

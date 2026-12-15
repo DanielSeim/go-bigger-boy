@@ -2611,9 +2611,9 @@ the first score arrived. A cartridge can now stage documented sample
 bytes and their directory and instrument records before the first
 score. The host retains those validated extents when the score arrives
 and still applies the existing asset invalidation rules on replacement
-of an admitted score. A pending upload with no score stays in IPL.
-A `SOUND` request in that interval returns without trying to start a
-driver with an empty score descriptor.
+of an admitted score. At checkpoint `8257dff` an asset-only upload left
+the SPC in IPL. The uploaded score could play once supplied, but a
+`SOUND` request between those steps produced no resident music.
 
 The witness uses the same authored BRR objects at `$7200` and
 `$EE00`, the same two instruments and the same three pitches in each
@@ -2649,16 +2649,52 @@ the SPC key-ons. The original programs' Mesen comparisons are in
 `reference/`.
 The new asset-order CTest passes alongside the legacy sound-hook,
 port-ownership and combined palette contracts. The witness expects a
-specific pitch, sample source and ADSR sequence. It does not compare the
-full rendered waveform or qualify further commands before the score.
+specific pitch, sample source and ADSR sequence. Full waveform
+qualification and other commands before first score delivery are open.
+
+The original two-request control also plays a resident note between
+the requests. Mesen records pitch 1265 and source 56 at fields 499
+and 418, in SGB1/SGB2 order. The three uploaded notes start at fields
+568 and 492. The `8257dff` implementation preserved the uploaded notes
+and left the interval before the score silent. Asset-only uploads now
+restart the known resident entry when its code is intact. The packed
+samples and catalog stay in SPC RAM. The next upload obtains the IPL
+again before executing the normal transfer. The host can queue a
+`SOUND` request during the bounded resident restart. It waits for a
+valid score before attempting to install its native-format score player.
+Large preloads can reach the SPC address used for the cached score
+driver. After an overlapping upload, the host uses its normal
+incremental IPL installer when a score becomes available.
+The `cache-overlap` variant sends five additional sample screens to
+exercise that boundary. On both boards in NTSC and PAL, loading through
+the overwritten cache sends the SPC to address `$0106`. Invalidating
+the cache restores the three uploaded notes, source values and ADSR
+bytes in all four cases. The reports preserve the input hashes and
+trace outcomes in `preload-cache/cache-overlap/` and
+`preload-cache/pal-overlap/`.
+
+The exact preload builds pass eight GBB sample-first and two-request
+checks and four Mesen two-request checks using the open IPL. Each
+two-request check requires both the resident key-on between requests and
+the subsequent uploaded score. Their reports are in
+`preload-cache/qualified/`. The regional firmware-only rebuilds match all
+seven images. The three CTest contracts for asset order, sound hooks and
+palette builds pass together.
 
 ```sh
-suite=build-sgb-portable/spc-asset-order-v1/verified/pal
+suite=build-sgb-portable/spc-asset-order-v1/preload-cache/pal
 python3 -B scripts/probe_sgb_asset_order.py "$suite" asset-order-gbb.json \
-  --trace build/gameboy_snes_65c816_apu_trace --model sgb2 --require-match
+  --trace build/gameboy_snes_65c816_apu_trace --model sgb2 \
+  --order sample-first --order early-sound --require-match --require-resident
+python3 -B scripts/probe_sgb_asset_order.py "$suite" large-preload-gbb.json \
+  --trace build/gameboy_snes_65c816_apu_trace --model sgb2 \
+  --order cache-overlap --require-match
 LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
   python3 -B scripts/probe_sgb_asset_order.py "$suite" asset-order-mesen.json \
-  --mesen /path/to/Mesen --model sgb2 --region pal --order sample-first --require-match
+  --mesen /path/to/Mesen --model sgb2 --region pal --order early-sound \
+  --require-match --require-resident
+ctest --test-dir build -R '^gameboy_sgb_portable_(asset_order|sound_hook|palette_contract)$' \
+  --output-on-failure
 ```
 
 | Cartridge | SHA-256 |

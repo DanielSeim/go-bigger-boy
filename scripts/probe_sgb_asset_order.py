@@ -25,6 +25,9 @@ ORDERS = {
     'catalog-first': ('catalog', 'sample', 'score'),
     'early-sound': ('assets', 'score'),
 }
+LARGE_ASSET_ORDER = 'cache-overlap'
+LARGE_ASSET_SCHEDULE = ('sample', 'sample-1', 'sample-2', 'sample-3',
+                        'sample-4', 'sample-5', 'catalog', 'score')
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
@@ -41,7 +44,13 @@ def fixture(order):
                (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 6, 0, 5, 0x8E, 0xAF, 0x60, 6, 0))))
     lists = {'score': ((0x2B00, authored),), 'sample': sample,
              'catalog': catalog, 'assets': catalog + sample}
-    schedule = ORDERS[order]
+    schedule = LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS[order]
+    if order == LARGE_ASSET_ORDER:
+        # Five screens of documented samples occupy packed RAM past
+        # $A000, where the optimized install keeps an SPC code cache.
+        extra = bytes(0x4300)
+        lists.update({f'sample-{1 + i // 0xFF8}': ((FIRST + 9 + i, extra[i:i + 0xFF8]),)
+                      for i in range(0, len(extra), 0xFF8)})
     blocks = tuple(payload(lists[name]) for name in schedule)
     commands = [(35, b'\x49', index) for index in range(1, len(blocks))]
     play = bytes((0x41, 0, 0, 0, 1))
@@ -61,15 +70,19 @@ def observations(path, *, clock_field):
             if row['kind'] != 'D':
                 continue
             address, value = int(row['address']), int(row['value'])
-            if 0x20 <= address <= 0x27:
+            if 0x20 <= address <= 0x27 or 0x40 <= address <= 0x47:
                 registers[address] = value
-            if address == 0x4C and value & 4:
-                notes.append({
-                    'time': int(row[clock_field]),
-                    'pitch': registers.get(0x22, 0) | registers.get(0x23, 0) << 8,
-                    'sample': registers.get(0x24),
-                    'envelope': [registers.get(address) for address in (0x25, 0x26, 0x27)],
-                })
+            if address == 0x4C:
+                for voice in (2, 4):
+                    if not value & (1 << voice):
+                        continue
+                    base = voice << 4
+                    notes.append({
+                        'time': int(row[clock_field]), 'voice': voice,
+                        'pitch': registers.get(base + 2, 0) | registers.get(base + 3, 0) << 8,
+                        'sample': registers.get(base + 4),
+                        'envelope': [registers.get(base + offset) for offset in (5, 6, 7)],
+                    })
     return notes
 
 
@@ -105,8 +118,8 @@ def observe_mesen(args, order, work, game, program, boot, ipl):
     if not args.original and '\nopen-ipl-reset,0,65472,0\n' not in log:
         raise ValueError(f'{order}: Mesen did not execute the open IPL reset vector')
     requested = 2 if order == 'early-sound' else 1
-    score_requested = sum(line.startswith('play,') for line in log.splitlines()) == requested
-    return trace, (args.mesen, script), score_requested
+    requests = [int(line.split(',')[1]) for line in log.splitlines() if line.startswith('play,')]
+    return trace, (args.mesen, script), len(requests) == requested, requests
 
 
 def run(args, order, work):
@@ -120,38 +133,62 @@ def run(args, order, work):
     image = fixture(order)
     game.write_bytes(image)
     if args.mesen:
-        trace, tools, score_requested = observe_mesen(args, order, work, game, program, boot, ipl)
+        trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl)
     else:
         schedule.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program.resolve(), ipl.resolve(), f'--sync-gb-{args.model}',
                    game, boot.resolve(), '--native-gb-input', '--input-script', schedule,
                    '--ppu-dma-timing', '--fractional-apu-sync', '--host-bus-timing',
-                   '--instruction-limit', '11500000' if args.original else '4000000',
+                   '--instruction-limit', '11500000' if args.original else
+                   ('9600000' if order == LARGE_ASSET_ORDER else '4000000'),
                    '--sound-event-trace-output', trace]
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
         result = subprocess.run(command, capture_output=True, timeout=360)
+        trace_error = None
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
-            raise ValueError(f'{order}: trace failed with status {result.returncode}: '
-                             f'{result.stderr.decode(errors="replace")[-350:]}')
+            trace_error = (f'GBB trace exited {result.returncode}: '
+                           f'{result.stderr.decode(errors="replace").strip()[-350:]}')
+            if not args.allow_trace_fault:
+                raise ValueError(f'{order}: {trace_error}')
         delivered = re.findall(rb'\bSOUND_delivered=(\d+)\b', result.stderr)
         requests = 2 if order == 'early-sound' else 1
         score_requested = bool(delivered and int(delivered[-1]) == requests)
+        requests = [int(value) for value in re.findall(
+            rb'^host SOUND delivery index=\d+ GB_frame=\d+ GB_cycle=\d+ '
+            rb'SNES_master_clock=\d+ PCM_sample=(\d+)',
+            result.stdout, re.MULTILINE)]
         tools = (args.trace,)
-    notes = observations(trace, clock_field='field' if args.mesen else 'spc_cycle')
+        if trace_error:
+            return {'order': list(LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS[order]),
+                    'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+                    'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                     for path in (program, ipl, boot, *tools)},
+                    'matched': False, 'trace_error': trace_error}
+    key_ons = observations(trace, clock_field='field' if args.mesen else 'pcm_sample')
+    notes = [note for note in key_ons if note['voice'] == 2]
     expected_pitches = (1602, 1698, 1800)
     expected_sources = (4, 5, 5)
     expected_adsr = ([0x8F, 0x6F], [0x8E, 0xAF], [0x8E, 0xAF])
-    requested_notes = notes[-3:] if args.original else notes
+    requested_notes = notes[-3:] if args.original or order == 'early-sound' else notes
     matched = (score_requested and len(requested_notes) == 3 and all(
         note['pitch'] == pitch and note['sample'] == sample and note['envelope'][:2] == adsr
         for note, pitch, sample, adsr in zip(requested_notes, expected_pitches, expected_sources, expected_adsr)))
+    resident_key_ons = [note for note in key_ons if note['voice'] == 4]
+    if len(notes) > 3:
+        resident_key_ons.extend(notes[:-3])
+        resident_key_ons.sort(key=lambda note: note['time'])
+    resident_before_score = (any(requests[0] <= note['time'] < requests[1] for note in resident_key_ons)
+                             if order == 'early-sound' and len(requests) == 2 else None)
     images = (program, boot, *tools)
     if not args.mesen or not args.original:
         images += (ipl,)
-    return {'order': list(ORDERS[order]), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+    order_steps = LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS[order]
+    return {'order': list(order_steps), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images},
-            'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes}
+            'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes,
+            'resident_key_ons': resident_key_ons, 'resident_before_score': resident_before_score,
+            'marked_request_times': requests}
 
 
 def main():
@@ -165,9 +202,17 @@ def main():
     parser.add_argument('--region', choices=('ntsc', 'pal'), default='ntsc',
                         help='Mesen video region; GBB instead follows the image region byte')
     parser.add_argument('--original', action='store_true', help='use caller-owned original images and clock profile')
-    parser.add_argument('--order', choices=ORDERS, action='append')
+    parser.add_argument('--order', choices=(*ORDERS, LARGE_ASSET_ORDER), action='append')
     parser.add_argument('--require-match', action='store_true', help='fail if any order misses the expected notes')
+    parser.add_argument('--require-resident', action='store_true',
+                        help='require an observable resident note during early-sound')
+    parser.add_argument('--allow-trace-fault', action='store_true',
+                        help='record a GBB trace fault in the report for a before/after comparison')
     args = parser.parse_args()
+    if args.allow_trace_fault and (not args.trace or args.require_match or args.require_resident):
+        parser.error('--allow-trace-fault requires a GBB observation without strict result checks')
+    if args.require_resident and 'early-sound' not in (args.order or ORDERS):
+        parser.error('--require-resident requires the early-sound case')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
@@ -181,11 +226,13 @@ def main():
         with args.output.open('x') as stream:
             json.dump({'model': args.model, 'region': region, 'original': args.original,
                        'engine': 'Mesen' if args.mesen else 'GBB',
-                       'time_unit': 'SNES fields' if args.mesen else 'SPC700 clocks',
+                       'time_unit': 'SNES fields' if args.mesen else 'PCM sample indices',
                        'cases': results}, stream, indent=2)
             stream.write('\n')
         if args.require_match and not all(case['matched'] for case in results.values()):
             raise ValueError(f'uploaded assets did not play in every order; see {args.output}')
+        if args.require_resident and not results['early-sound']['resident_before_score']:
+            raise ValueError(f'resident playback did not precede the score upload; see {args.output}')
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'SGB asset order probe failed: {error}\n')
 

@@ -218,6 +218,7 @@ VENDOR_SAMPLE_DOCUMENTED = $4DB0
 VENDOR_SAMPLE_DOCUMENTED_END = $EF00
 VENDOR_SAMPLE_STORAGE = $5DB0
 VENDOR_SAMPLE_STORAGE_END = $FF00 ; Keep echo allocation and samples below IPL.
+VENDOR_CACHE_START = $A000
 .assert VENDOR_REGION_RAM >= VENDOR_SAMPLE_STORAGE_END + 4, error, "SPC region table overlaps echo or samples"
 .assert VENDOR_REGION_RAM + VENDOR_REGION_BYTES <= $FFC0, error, "SPC region table overlaps IPL"
 .assert VENDOR_REGION_BYTES < $100, error, "SPC region offsets exceed the index register"
@@ -651,6 +652,8 @@ poll_vendor_install_ready:
     lda vendor_deferred_install
     beq poll_next_packet
     lda pending_sound
+    beq poll_next_packet
+    ldx vendor_bank_end
     beq poll_next_packet
     jsr begin_deferred_vendor_install
     bra poll_next_packet

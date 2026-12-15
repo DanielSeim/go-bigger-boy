@@ -36,7 +36,13 @@ def main():
                                         suite, work / f'{region}-{model}-asset-order.json',
                                         '--trace', args.trace.resolve(), '--model', model,
                                         '--order', 'sample-first', '--order', 'early-sound',
-                                        '--require-match'], check=True, timeout=180)
+                                        '--require-match', '--require-resident'], check=True, timeout=180)
+                        if model == 'sgb1':
+                            subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
+                                            suite, work / f'{region}-{model}-cache-overlap.json',
+                                            '--trace', args.trace.resolve(), '--model', model,
+                                            '--order', 'cache-overlap', '--require-match'],
+                                           check=True, timeout=180)
                         continue
                     for scenario, options in (('c573', ('--hook', 'c573')), ('c576', ('--hook', 'c576')),
                                               ('ownership', ('--port-ownership',))):

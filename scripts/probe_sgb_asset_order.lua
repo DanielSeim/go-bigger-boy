@@ -27,7 +27,8 @@ output:write("kind,field,address,value\n")
 emu.addMemoryCallback(function(address, value)
     if address == 0xF2 then
         dsp = value
-    elseif (dsp >= 0x22 and dsp <= 0x27) or (dsp == 0x4C and value & 4 ~= 0) then
+    elseif (dsp >= 0x22 and dsp <= 0x27) or (dsp >= 0x42 and dsp <= 0x47)
+            or (dsp == 0x4C and value & 0x14 ~= 0) then
         writes = writes + 1
         assert(writes <= 16384, "asset-order probe exceeded its DSP observation bound")
         output:write(string.format("D,%d,%d,%d\n", field, dsp, value))

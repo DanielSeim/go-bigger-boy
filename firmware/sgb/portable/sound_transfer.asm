@@ -25,6 +25,9 @@ sound_list_valid:
     .a8
     lda vendor_deferred_install
     beq request_sound_ipl
+    ; A preloaded catalog can coexist with the resident driver.
+    lda audio_state
+    bne request_sound_ipl
     ; The IPL is still waiting for a block header. The previous list's
     ; next token is valid for another data list or an external executable.
     ldx #0
@@ -157,9 +160,15 @@ finish_sound_upload:
     lda #1
     sta vendor_deferred_install
     jsr remember_vendor_extents
+    jsr check_vendor_cache_overlap
+    lda vendor_bank_end
+    ora vendor_bank_end+1
+    beq restart_resident_after_preload
     lda vendor_cache_valid
     bne promote_vendor_cache
     rts
+restart_resident_after_preload:
+    jmp restart_resident_sound
 promote_vendor_cache:
     stz vendor_cache_valid
     stz resident_image_valid
@@ -187,10 +196,7 @@ vendor_driver_starting:
 finish_ordinary_upload:
     jsr audio_offline         ; This list may replace both driver code and cached data.
     stz audio_version
-    stz APU1
-    lda sound_upload_token
-    sta APU0
-    jsr wait_audio_echo
+    jsr execute_sound_entry
     bcc lose_sound_driver
     ; Only start our mailbox when the transfer returns to an intact
     ; resident entry. Port output alone cannot establish ownership.
@@ -203,6 +209,46 @@ finish_ordinary_upload:
     beq complete_sound_upload
 external_sound_started:
     rts
+.segment "LATE_CODE"
+restart_resident_sound:
+    ; The packed samples and admitted catalog are outside the
+    ; resident image. Keep the resident SOUND interface available
+    ; until this cartridge supplies its first score.
+    lda resident_image_valid
+    bne resident_preload_entry
+    rts
+resident_preload_entry:
+    stz APU2
+    lda #$02
+    sta APU3
+    jsr execute_sound_entry
+    bcs resident_sound_restarting
+    jmp lose_sound_driver
+resident_sound_restarting:
+    lda #8
+    sta vendor_ready_budget
+    jmp complete_sound_upload
+
+check_vendor_cache_overlap:
+    ; A large preload can overwrite the boot-time copy of the
+    ; score driver before the deferred installation takes place.
+    rep #$20
+    .a16
+    lda vendor_saved_bytes
+    cmp #(VENDOR_CACHE_START - VENDOR_SAMPLE_STORAGE) + 1
+    bcc preload_cache_ready
+    stz vendor_cache_valid
+preload_cache_ready:
+    sep #$20
+    .a8
+    rts
+
+execute_sound_entry:
+    stz APU1
+    lda sound_upload_token
+    sta APU0
+    jmp wait_audio_echo
+.segment "CODE"
 complete_sound_upload:
     lda #2
     sta audio_state
