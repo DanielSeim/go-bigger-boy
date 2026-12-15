@@ -5628,6 +5628,30 @@ and verifies cartridge execution, near and far returns, and transfer
 markers on both boards in bsnes and GBB. Its previous version did not
 exercise the hook.
 
+A separate cartridge now calls each poll/capture pair from code it uploads
+with `DATA_SND`. It verifies every little-endian word in the 4 KiB image
+through the returned `$0284` pointer and checks that `$7F:0000` is untouched.
+It then polls for a packet sent by the Game Boy after `JUMP` and checks the
+mirrored command ID, first byte and last byte. The LCD-off control fills
+the staging image with a nonzero value before the call and requires the
+call to return with all 4 KiB cleared. The test records the final WRAM
+marker in GBB and uses four green screen corners as its result in bsnes.
+
+```sh
+root=build-sgb-portable/cartridge-abi-v1
+python3 -B scripts/check_sgb_cartridge_abi.py /path/to/portable-pal sgb2 \
+  "$root/capture-poll.json" --libretro /path/to/all-open/bsnes_libretro.so
+python3 -B scripts/check_sgb_cartridge_abi.py /path/to/portable-pal sgb2 \
+  "$root/capture-timeout.json" --gbb build/gameboy_snes_65c816_apu_trace \
+  --alias --lcd-off
+```
+
+The 16 cases per engine cover both entry-point pairs, both boards, both
+regions and both LCD states. They use the SGB program images from `0a794fb`.
+The LCD-off result documents the replacement's timeout contract. Original
+firmware timing, overlapping calls and caller register preservation beyond
+what the current witness uses still need separate qualification.
+
 The `$0900–09FF` page now belongs to the cartridge hook window. This
 admits the executable workspace used by the documented SOU_TRN
 preparation sequence. The replacement's own sound-transfer handler
