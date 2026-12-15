@@ -92,7 +92,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The [255-event score](#long-event-sequences-and-ties) exports are in
+The [1,024-event score](#wide-event-counts-and-loop-replay) exports are in
+`build-sgb-portable/score-width-v1/archives/`. The source archive for
+`b946fb8` reproduces both region archives byte for byte. All seven
+images match the corresponding full test suite. The source archive
+contains no cartridge images or firmware binaries.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `f11b7985b4ce174d21cd8e96b81b18fcef1572c6032f17fc6dbf1601828d5988` |
+| `sgb-firmware-pal.tar.gz` | `19da3b2e10f39f27adec674f4707b1c144b475138335e93505140a5c2da8d7a6` |
+| `sgb-firmware-source-b946fb8.tar.gz` | `72179e1ac30e4c159a201a86b1cae74d9791e71b29d49535e8ad8eac128cc1a4` |
+
+The preceding [255-event score](#long-event-sequences-and-ties) exports are in
 `build-sgb-portable/score-limits-v1/archives/`. The source archive for
 `0a794fb` reproduces both region archives byte for byte. The seven
 images in each archive match the full suite used in the emulator checks.
@@ -4562,7 +4574,14 @@ programs give 117,815–117,943 clocks in the bounded loop observation.
 
 GBB passes all twenty score and loop checks on the final images. Mesen
 2.1.1 with the open IPL reproduces the viewport and all fifteen timed
-DSP writes after restore in all four profiles. The NTSC and PAL full
+DSP writes after restore in all four profiles. All-open bsnes passes
+forty targeted tests across the four profiles, including the 41,296-byte
+sample block and the 30-region catalog at maximum echo delay. Ares v147
+passes cold boot, all eight forwarded inputs, viewport replay and quit
+in each profile. The 180-field all-row cadence samples show 145 and 148
+updates in NTSC and 164 and 161 in PAL. The prior build showed 143 and 151
+in NTSC and 158 and 159 in PAL. These samples verify coherent output and
+give a bounded cadence comparison. The NTSC and PAL full
 test suite manifests hash to
 `3709f0b49a76a64d9a620e4afd60b8fde3a2c8d91014524218aabb1732ac6798`
 and `7a12630e0e6fb890787352ea35b11e8ff1a00ccdc4c5f1744b583c015185cec4`.
