@@ -18,6 +18,7 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
+    witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
                                   'resize', 'resize-delays', 'resize-follow', 'resize-inhibit', 'resize-fade'),
@@ -40,6 +41,14 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
+                    if args.echo_restart:
+                        print(f'{region} {model} echo restart', flush=True)
+                        subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_echo_order.py',
+                                        args.trace.resolve(), suite, work / f'{region}-{model}-restart.json',
+                                        '--model', model, '--case', 'resize-send', '--old-delay', '1',
+                                        '--new-delay', '8', '--ring-state', '--replay-after', '64', '--verify'],
+                                       check=True, timeout=450)
+                        continue
                     if args.echo_order:
                         print(f'{region} {model} {args.echo_order}', flush=True)
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_echo_order.py',

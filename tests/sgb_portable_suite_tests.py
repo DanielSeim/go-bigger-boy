@@ -17,6 +17,7 @@ from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
 from check_sgb_portable_video_rate import decode_frame
 from check_sgb_portable_vblank_path import verify_trace
 from check_sgb_portable_mesen import verify_counters, verify_echo_replay, verify_row_recovery
+from probe_sgb_echo_order import read_ring_state
 import prepare_sgb_portable_ares as ares
 
 
@@ -94,6 +95,25 @@ class CadenceScanoutTests(unittest.TestCase):
                 screen[offset:offset + 3] = bytes(value ^ 255 for value in screen[offset:offset + 3])
                 with self.assertRaisesRegex(ValueError, rf'pixel \({x}, {y}\)'):
                     decode_frame(screen, model=model, all_rows=all_rows)
+
+
+class EchoRingTraceTests(unittest.TestCase):
+    def test_requires_complete_latches_in_write_order(self):
+        rows = ['G,0,66,2,108,32', 'G,0,66,2,0,4', 'G,0,66,2,1,16384', 'G,0,66,2,2,191']
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'ring.csv'
+
+            def read(records):
+                header = 'kind,master_clock,spc_cycle,pcm_sample,address,value'
+                path.write_text('\n'.join([header, *records]) + '\n')
+                return read_ring_state(path, 64)
+
+            self.assertEqual(read(['D,0,66,2,108,32', *rows]), [
+                {'cycle': 2, 'register': 108, 'value': 32, 'offset': 4, 'length': 16384, 'base_page': 191}])
+            for records in (rows[:-1], rows[1:], [rows[0], rows[2], rows[1], rows[3]],
+                            [*rows[:3], 'G,0,67,2,2,191']):
+                with self.subTest(records=records), self.assertRaises(ValueError):
+                    read(records)
 
 
 class ViewportRowRecoveryTests(unittest.TestCase):

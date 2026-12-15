@@ -81,7 +81,8 @@ ECHO_RESIZE_FOLLOW = {
 }
 
 
-def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0):
+def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
+                        replay_after=None):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -107,8 +108,11 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
         raise ValueError('compound echo fixture overlaps the second track')
     score[0x60:0x90] = owner.ljust(48, b'\0')
     score[0x90:0xC0] = peer.ljust(48, b'\0')
-    return build_cartridge((payload(((0x2B00, bytes(score)),)),),
-                           ((96, bytes((0x41, 0, 0, 0, 1)), None),))
+    play = bytes((0x41, 0, 0, 0, 1))
+    commands = [(96, play, None)]
+    if replay_after is not None:
+        commands.append((replay_after, play, None))
+    return build_cartridge((payload(((0x2B00, bytes(score)),)),), commands)
 
 
 def long_score(case):

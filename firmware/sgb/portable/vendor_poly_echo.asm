@@ -39,7 +39,7 @@ local_echo_parameters_wait:
     ret
 
 vendor_echo_mixer_pending:
-    mov a, $4F80
+    mov a, $079F
     .byte $05,$8d,$4f         ; OR A,!$4F8D
     ret
 

@@ -75,7 +75,11 @@ public:
             if (field == 1) return state.stream.next_address();
             if (field == 2) return state.ring.phase();
         }
-        if (voice == voices_.size() && field == 0) return echo_offset_;
+        if (voice == voices_.size()) {
+            if (field == 0) return echo_offset_;
+            if (field == 1) return echo_length_;
+            if (field == 2) return echo_esa_;
+        }
         return 0;
     }
 

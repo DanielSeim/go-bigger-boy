@@ -128,6 +128,7 @@ int main(int argc, char** argv) {
     bool timer_poll_trace = false;
     bool apu_upload_trace = false;
     bool voice_envelope_trace = false;
+    bool echo_ring_trace = false;
     bool native_gb_input = false;
     bool icd_packet_trace = false;
     bool icd_control_trace = false;
@@ -203,6 +204,8 @@ int main(int argc, char** argv) {
                 }
             } else if (option == "--voice-envelope-trace" && !voice_envelope_trace) {
                 voice_envelope_trace = true;
+            } else if (option == "--echo-ring-trace" && !echo_ring_trace) {
+                echo_ring_trace = true;
             } else if (option == "--timer-poll-trace" && !timer_poll_trace) {
                 timer_poll_trace = true;
             } else if (option == "--native-gb-input" && !native_gb_input) {
@@ -282,6 +285,11 @@ int main(int argc, char** argv) {
         std::cerr << "voice envelope trace requires fractional sync and sound event output\n";
         return 2;
     }
+    if (echo_ring_trace && (!fractional_apu_sync || core_apu_engine || sound_keys_only ||
+                            voice_envelope_trace || sound_event_trace_path.empty())) {
+        std::cerr << "echo ring trace requires fractional sync with the trace DSP and full sound event output\n";
+        return 2;
+    }
     if (apu_clock_set && !cycle_apu_sync) {
         std::cerr << "APU clock profile requires cycle or fractional APU synchronization\n";
         return 2;
@@ -319,7 +327,8 @@ int main(int argc, char** argv) {
                      " [--icd-packet-trace]"
                      " [--icd-control-trace]"
                      " [--host-serial-after-frame N]"
-                     " [--sound-event-trace-output CSV] [--sound-keys-only] [--voice-envelope-trace]"
+                     " [--sound-event-trace-output CSV] [--sound-keys-only]"
+                     " [--voice-envelope-trace|--echo-ring-trace]"
                      " [--clocked-dsp]"
                      " [--core-apu-engine]"
                      " [--core-apu-state-roundtrip]"
@@ -513,6 +522,7 @@ int main(int argc, char** argv) {
             std::uint32_t value{};
         };
         std::vector<SoundTraceEvent> sound_trace;
+        std::vector<SoundTraceEvent> echo_ring_snapshots;
         sgb_test::ScoreTableReads score_table_reads;
         struct ApuBusEvent {
             char kind;
@@ -617,6 +627,9 @@ int main(int argc, char** argv) {
             bool keys_only{};
             bool key_trace_overflow{};
             bool envelope_trace{};
+            std::vector<SoundTraceEvent>* echo_ring_snapshots{};
+            std::array<std::optional<std::uint8_t>, 128> echo_ring_registers{};
+            bool echo_ring_overflow{};
             sgb_test::Snes65c816TraceCpu::SpcStepObserver advance{};
             void record_bus(char kind, std::uint64_t half_clock,
                             std::uint16_t address, std::uint8_t value) noexcept {
@@ -694,6 +707,10 @@ int main(int argc, char** argv) {
             dsp_observation.timer_trace = timer_poll_trace;
             dsp_observation.upload_trace = apu_upload_trace;
             dsp_observation.envelope_trace = voice_envelope_trace;
+            if (echo_ring_trace) {
+                echo_ring_snapshots.reserve(2048);
+                dsp_observation.echo_ring_snapshots = &echo_ring_snapshots;
+            }
             dsp_observation.keys_only = sound_keys_only;
             dsp_observation.history_window = history_window;
             dsp_observation.boot_timeline = boot_timeline.enabled ? &boot_timeline : nullptr;
@@ -912,6 +929,26 @@ int main(int argc, char** argv) {
                                         observed.address, observed.value});
                                 else if (observed.keys_only)
                                     observed.key_trace_overflow = true;
+                            }
+                            if (observed.echo_ring_snapshots != nullptr &&
+                                observed.icd->audible_sound_packets_delivered() != 0 &&
+                                (observed.address == 0x6C || observed.address == 0x6D || observed.address == 0x7D) &&
+                                observed.echo_ring_registers[observed.address] != observed.value) {
+                                observed.echo_ring_registers[observed.address] = observed.value;
+                                auto& snapshots = *observed.echo_ring_snapshots;
+                                if (snapshots.size() + 4 <= 2048) {
+                                    snapshots.push_back({
+                                        'G', 0, cycle, observed.pcm_samples,
+                                        observed.address, observed.value});
+                                    // Sample the renderer's current latches at this CPU write.
+                                    for (unsigned field = 0; field < 3; ++field)
+                                        snapshots.push_back({
+                                            'G', 0, cycle, observed.pcm_samples,
+                                            static_cast<std::uint16_t>(field),
+                                            observed.pcm->diagnostic_state(8, field)});
+                                } else {
+                                    observed.echo_ring_overflow = true;
+                                }
                             }
                             if (observed.pcm != nullptr) {
                                 if (observed.shared_bus)
@@ -1486,6 +1523,8 @@ int main(int argc, char** argv) {
         if (!sound_event_trace_path.empty()) {
             if (dsp_observation.key_trace_overflow)
                 throw std::runtime_error("sound key trace exceeded its event capacity");
+            if (dsp_observation.echo_ring_overflow)
+                throw std::runtime_error("echo ring trace exceeded its snapshot capacity");
             if (std::filesystem::exists(sound_event_trace_path))
                 throw std::runtime_error("sound event trace already exists");
             if (!sound_event_trace_path.parent_path().empty())
@@ -1493,11 +1532,15 @@ int main(int argc, char** argv) {
             std::ofstream output(sound_event_trace_path);
             if (!output) throw std::runtime_error("could not create sound event trace");
             output << "kind,master_clock,spc_cycle,pcm_sample,address,value\n";
-            for (const auto& event : sound_trace)
-                output << event.kind << ',' << event.master_clock << ','
-                       << event.spc_cycle << ',' << event.pcm_sample << ','
-                       << static_cast<unsigned>(event.address) << ','
-                       << static_cast<unsigned>(event.value) << '\n';
+            const auto write_events = [&](const std::vector<SoundTraceEvent>& events) {
+                for (const auto& event : events)
+                    output << event.kind << ',' << event.master_clock << ','
+                           << event.spc_cycle << ',' << event.pcm_sample << ','
+                           << static_cast<unsigned>(event.address) << ','
+                           << event.value << '\n';
+            };
+            write_events(sound_trace);
+            write_events(echo_ring_snapshots);
             if (!output) throw std::runtime_error("could not finish sound event trace");
         }
         if (!host_startup_path.empty()) {

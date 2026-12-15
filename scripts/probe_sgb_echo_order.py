@@ -65,6 +65,33 @@ def reduce_writes(trace, onset, *, observe_filter=False):
     return changes
 
 
+def read_ring_state(trace, onset):
+    states = []
+    snapshot = None
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'G':
+                continue
+            cycle, address, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
+            if address in (0x6C, 0x6D, 0x7D):
+                if snapshot is not None:
+                    raise ValueError('incomplete echo ring snapshot')
+                snapshot = {'cycle': cycle - onset, 'register': address, 'value': value}
+            elif snapshot is not None and snapshot['cycle'] == cycle - onset:
+                field = len(snapshot) - 3
+                if address != field:
+                    raise ValueError('echo ring fields out of order')
+                snapshot[('offset', 'length', 'base_page')[field]] = value
+                if field == 2:
+                    states.append(snapshot)
+                    snapshot = None
+            else:
+                raise ValueError('echo ring snapshot has no matching DSP write')
+    if snapshot is not None or not states:
+        raise ValueError('missing echo ring snapshot')
+    return states
+
+
 def run(args):
     model = args.model
     images = args.images.resolve()
@@ -77,7 +104,7 @@ def run(args):
         old_delay, new_delay = ((3, 3) if 'feedback' in args.case else (args.old_delay, args.new_delay))
         game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay,
                                              follow=args.follow_resize, hold=args.hold,
-                                             filter_id=args.filter_id))
+                                             filter_id=args.filter_id, replay_after=args.replay_after))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -85,17 +112,30 @@ def run(args):
                    '12500000' if args.original else '5200000', '--sound-event-trace-output', trace]
         if args.original and model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
+        if args.ring_state:
+            command.append('--echo-ring-trace')
         result = subprocess.run(command, capture_output=True, timeout=420)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
-            raise ValueError(f'GBB trace exited with {result.returncode} before the observation bound')
+            detail = result.stderr.decode(errors='replace').splitlines()
+            raise ValueError(f'GBB trace exited with {result.returncode} before the observation bound'
+                             + (f' ({detail[0]})' if detail else ''))
         keyons = observe(trace)
-        _, second, _ = verify_echo_chords(keyons)
-        return {'model': model, 'original': args.original, 'case': args.case,
-                'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
-                'follow_resize': args.follow_resize, 'hold': args.hold, 'filter_id': args.filter_id,
-                'echo_writes': reduce_writes(trace, second, observe_filter=args.filter_id != 0),
-                'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
-                           for image in (game, program, boot, ipl)}}
+        if args.replay_after is None:
+            _, onset, _ = verify_echo_chords(keyons)
+        else:
+            verify_echo_chords(keyons[:3])
+            onset, _, _ = verify_echo_chords(keyons[3:])
+        report = {'model': model, 'original': args.original, 'case': args.case,
+                  'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
+                  'follow_resize': args.follow_resize, 'hold': args.hold, 'filter_id': args.filter_id,
+                  'echo_writes': reduce_writes(trace, onset, observe_filter=args.filter_id != 0),
+                  'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
+                             for image in (game, program, boot, ipl)}}
+        if args.ring_state:
+            report['echo_ring'] = read_ring_state(trace, onset)
+        if args.replay_after is not None:
+            report['replay_after'] = args.replay_after
+        return report
 
 
 def verify_resize(report):
@@ -279,6 +319,30 @@ def verify_resize_fade(writes, chord, hold):
             raise ValueError(f'fade did not continue from the restored level for {register:02X}: {values}')
 
 
+def verify_score_restart(report):
+    states = report['echo_ring']
+    last_note_before_restart = report['keyons'][2][0] - report['keyons'][3][0]
+    delay, page = None, None
+    guarded_restart, resumed = False, False
+    for state in states:
+        register, value, cycle = (state[field] for field in ('register', 'value', 'cycle'))
+        if register == 0x7D:
+            delay = value & 0x0F
+            if (last_note_before_restart < cycle < 0 and delay == report['old_delay'] and
+                    state['length'] == report['new_delay'] * 0x800):
+                guarded_restart = True
+        elif register == 0x6D:
+            page = value
+        elif cycle > last_note_before_restart and guarded_restart and not value & 0x20:
+            length = delay * 0x800
+            if (state['length'] != length or state['base_page'] != page or
+                    not 0 <= state['offset'] <= max(0, length - 4)):
+                raise ValueError(f'restarted score re-enabled an inconsistent echo ring: {state}')
+            resumed = True
+    if not (guarded_restart and resumed):
+        raise ValueError('expected a restart with the long ring still latched and subsequent writeback')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -296,6 +360,10 @@ def main():
     parser.add_argument('--hold', type=int, choices=(4, 7, 13), default=7,
                         help='length of the short chord preceding the follow-up')
     parser.add_argument('--original', action='store_true')
+    parser.add_argument('--ring-state', action='store_true',
+                        help='record the GBB echo latches at FLG, ESA and EDL writes')
+    parser.add_argument('--replay-after', type=int, choices=range(16, 97), metavar='FIELDS',
+                        help='request the same score again without another upload')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
     if any(not 0 <= delay <= 15 for delay in (args.old_delay, args.new_delay)):
@@ -306,6 +374,8 @@ def main():
         parser.error('verified resize fades use hold 7 or 13')
     if args.filter_id and ('resize' not in (args.case or '') and 'feedback' not in (args.case or '')):
         parser.error('filter changes require a single resize or feedback case')
+    if args.replay_after is not None and (not args.ring_state or args.case != 'resize-send'):
+        parser.error('score replay requires a single resize-send ring trace')
     if args.verify and not (('resize' in (args.case or args.group))
                             or (args.old_delay, args.new_delay) == (1, 2)):
         parser.error('reference assertions use the default echo delays')
@@ -341,7 +411,10 @@ def main():
             json.dump(report, stream, indent=2)
             stream.write('\n')
         if args.verify and not args.group:
-            verify(report)
+            if args.replay_after is None:
+                verify(report)
+            else:
+                verify_score_restart(report)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB echo-order probe failed: {error}\n')
 

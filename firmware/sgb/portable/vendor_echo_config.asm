@@ -201,18 +201,7 @@ vendor_configure_echo_ring:
     call vendor_write_flg
     mov $f2, #$7D
     mov a, $f3
-    and a, #$0F
-    ; Timer 2 counts $80 periods of 16 SPC clocks. Each old delay
-    ; unit is eight timer ticks. Reserve two ticks for the counter
-    ; phase, the count already read by the effect-clock loop, and the
-    ; next DSP sample, which can still use the old address.
-    .byte $1c,$1c,$1c
-    clrc
-    adc a, #$03
-    .byte $65,$80,$4f         ; CMP A,!$4F80. Preserve protection if resized again.
-    bcc local_write_echo_delay
-    .byte $c5,$80,$4f
-local_write_echo_delay:
+    call vendor_arm_echo_guard
     mov a, $3A
     mov $f3, a
     ; One guard page below the reserved IPL page after the ring.
@@ -226,12 +215,28 @@ local_write_echo_delay:
 local_echo_ring_done:
     ret
 
+; A is the previously programmed delay.
+vendor_arm_echo_guard:
+    and a, #$0F
+    ; Timer 2 counts $80 periods of 16 SPC clocks. Each old delay
+    ; unit is eight timer ticks. Reserve two ticks for the counter
+    ; phase, the count already read by the effect-clock loop, and the
+    ; next DSP sample, which can still use the old address.
+    .byte $1c,$1c,$1c
+    clrc
+    adc a, #$03
+    .byte $65,$9f,$07         ; CMP A,!$079F. Preserve a longer guard.
+    bcc local_echo_guard_ready
+    .byte $c5,$9f,$07
+local_echo_guard_ready:
+    ret
+
 vendor_request_echo_enable:
     mov a, $3d
     beq local_echo_enable_done
     mov a, #$01
     .byte $c5,$82,$4f
-    mov a, $4F80
+    mov a, $079F
     bne local_echo_enable_done
     mov $f2, #$6C
     mov a, #$00
@@ -240,9 +245,9 @@ local_echo_enable_done:
     ret
 
 vendor_tick_echo_ring:
-    mov a, $4F80
+    mov a, $079F
     beq local_echo_tick_mixer
-    .byte $9c,$c5,$80,$4f     ; DEC A / MOV !$4F80,A
+    .byte $9c,$c5,$9f,$07     ; DEC A / MOV !$079F,A
     bne local_echo_enable_done
     mov a, $4F82
     beq local_echo_return_levels
@@ -258,9 +263,11 @@ local_echo_tick_mixer:
 
 vendor_reset_echo_runtime:
     mov a, #$00
-    .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f,$c5,$8c,$4f
+    ; A new score discards the old mixer requests. The DSP can still be
+    ; using its old length, including after an earlier EDL write.
+    .byte $c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f,$c5,$8c,$4f
     .byte $c5,$8d,$4f
-    ret
+    jmp vendor_protect_echo_on_restart
 
 vendor_reset_echo_queue:
     mov a, #$00
@@ -317,3 +324,16 @@ vendor_mute_boundary_echo:
 local_echo_mute_done:
     ret
 .org $0480
+
+.org $0793
+vendor_protect_echo_on_restart:
+    mov $f2, #$7D
+    mov a, $f3
+    beq local_echo_restart_ready
+    jmp vendor_arm_echo_guard
+local_echo_restart_ready:
+    ret
+
+.org $079F
+; Loaded as zero with the driver image, retained when the score restarts.
+.byte $00
