@@ -49,10 +49,10 @@ vendor_check_channel_overlap:
     ; A previously visited channel table contains eight two-byte pointers.
     ; Its null channels cannot also serve as phrase-list terminators.
     mov a, $43
-    .byte $80,$B5,$3F,$5A     ; SETC / SBC A,!$5A3F+X
+    .byte $80,$B5,$2F,$5B     ; SETC / SBC A,!$5B2F+X
     .byte $2D                 ; PUSH A
     mov a, $44
-    .byte $B5,$FF,$5A         ; SBC A,!$5AFF+X
+    .byte $B5,$9F,$5C         ; SBC A,!$5C9F+X
     bne vendor_check_previous_channel
     .byte $AE                 ; POP A
     cmp a, #$10
@@ -65,29 +65,30 @@ vendor_next_channel_check:
     bne vendor_check_channel_overlap
     ret
 
-; Remember the phrase-list address, countdown and event cursors at
-; the start of each validated pattern.
+; Five 80-entry histories occupy $5A40–$5BCF. The remainder
+; use gaps between the mixer and tremolo state.
+; X starts at one, just past each indexed operand.
 vendor_record_phrase:
     mov a, $3D
     bne vendor_record_phrase_done
     mov x, $45
     mov a, $43
-    .byte $D5,$3F,$5A         ; MOV !$5A3F+X,A
+    .byte $D5,$3F,$5A         ; Phrase-list address low, $5A40–$5A8F.
     mov a, $44
-    .byte $D5,$FF,$5A         ; MOV !$5AFF+X,A
+    .byte $D5,$8F,$5A         ; Phrase-list address high, $5A90–$5ADF.
     mov a, $B4
-    .byte $D5,$3F,$5B         ; MOV !$5B3F+X,A
+    .byte $D5,$DF,$5A         ; Countdown, $5AE0–$5B2F.
     mov a, $22                ; Address just past the pattern's pointer.
     .byte $80                 ; SETC
     .byte $A8,$02             ; SBC A,#$02
-    .byte $D5,$BF,$5B         ; MOV !$5BBF+X,A
+    .byte $D5,$2F,$5B         ; Channel table address low, $5B30–$5B7F.
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
-    .byte $D5,$7F,$5B         ; MOV !$5B7F+X,A
+    .byte $D5,$9F,$5C         ; Channel table address high, $5CA0–$5CEF.
     mov a, $AE
-    .byte $D5,$7F,$5A         ; MOV !$5A7F+X,A
+    .byte $D5,$7F,$5B         ; Solo event cursor, $5B80–$5BCF.
     mov a, $46
-    .byte $D5,$BF,$5A         ; MOV !$5ABF+X,A
+    .byte $D5,$FF,$4E         ; Timed events so far, $4F00–$4F4F.
 vendor_record_phrase_done:
     ret
 
@@ -113,7 +114,7 @@ vendor_counted_loop:
 vendor_validate_counted_loop:
     call vendor_find_phrase_state
     bcc vendor_repeat_not_cyclic
-    mov a, $5ABF+x
+    mov a, $4EFF+x
     cmp a, $46
     beq vendor_bad
     mov a, $43
@@ -122,7 +123,7 @@ vendor_validate_counted_loop:
     .byte $C5,$8F,$5D
     mov a, $B4
     mov $B2, a
-    mov a, $5A7F+x
+    mov a, $5B7F+x
     jmp vendor_save_loop_cursor
 vendor_repeat_not_cyclic:
     jmp vendor_branch_phrase
@@ -146,10 +147,10 @@ vendor_lookup_loop_target:
     call vendor_find_phrase_state
     bcc vendor_bad
     ; Reject loops where only the introduction contained timed events.
-    mov a, $5ABF+x
+    mov a, $4EFF+x
     cmp a, $46
     beq vendor_bad
-    mov a, $5A7F+x
+    mov a, $5B7F+x
 vendor_save_loop_cursor:
     .byte $C5,$8D,$5D         ; Retained solo loop cursor, after the pending fades.
     ret
@@ -158,13 +159,13 @@ vendor_find_phrase_state:
     mov x, $45
     beq vendor_no_loop_target
 vendor_find_loop_target:
-    mov a, $5B3F+x
+    mov a, $5ADF+x
     cmp a, $B4
     bne vendor_previous_loop_entry
-    mov a, $5B7F+x
+    mov a, $5A8F+x
     cmp a, $44
     bne vendor_previous_loop_entry
-    mov a, $5BBF+x
+    mov a, $5A3F+x
     cmp a, $43
     bne vendor_previous_loop_entry
     .byte $80                 ; SETC
@@ -180,7 +181,7 @@ vendor_replay_terminal_loop:
     jmp vendor_branch_phrase
 vendor_reset_loop_budget:
     mov $28, #$00
-    mov $29, #$08
+    mov $29, #$20             ; Same 8 KiB read budget as a fresh score.
     mov $45, #$00
     mov $46, #$00
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.

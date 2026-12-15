@@ -263,8 +263,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_reset_pitch_envelopes\n'
                          '    call vendor_reset_vibrato\n    call vendor_reset_tremolo\n'
                          '    call vendor_reset_mix_slides\n')
-        # Permit longer finite lists, with the original read and event
-        # budgets still bounding both validation and live parsing.
+        # A long phrase list can consume over 2 KiB in repeated table reads.
+        # Keep a traversal bound separate from the checked upload extent.
+        source = replace(source, '    mov $29, #$08\n', '    mov $29, #$20\n')
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
         source = replace(source, '    mov $21, a\nvendor_phrase:\n',
@@ -279,7 +280,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
-                         '    cmp a, #$41\n    bcs vendor_bad\n    call vendor_record_phrase\n')
+                         '    cmp a, #$51\n    bcs vendor_bad\n    call vendor_record_phrase\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -587,7 +588,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5A40  # Six 64-entry phrase histories span $5A40..$5BFF.
+        extension_end = 0x5A40  # Phrase histories begin here and end at $5BCF.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')

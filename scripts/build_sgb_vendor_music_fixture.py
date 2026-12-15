@@ -60,6 +60,27 @@ def payload(chunks, entry=0x0400):
     return result+bytes(4096-len(result))
 
 
+LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
+                    'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255)}
+LONG_PATTERN_CASES = tuple(case for case in LONG_SCORE_CASES if case.startswith('patterns-'))
+
+
+def long_score(case):
+    patterns, notes = LONG_SCORE_CASES[case]
+    # Keep the original 80-pattern probe's upload extent.
+    padding = 0x280 if patterns == 80 else 0x220
+    score = bytearray(max(padding, 0x160 + 13 + notes))
+    struct.pack_into('<H', score, 0, 0x2B20)
+    for index in range(patterns):
+        struct.pack_into('<H', score, 0x20 + index * 2, 0x2C40)
+    struct.pack_into('<H', score, 0x144, 0x2C60)
+    events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 0x7F))
+    events += bytes(0x98 + index % 12 for index in range(notes)) + b'\0'
+    score[0x160:0x160 + len(events)] = events
+    return build_cartridge((payload(((0x2B00, bytes(score)),)),),
+                           ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+
+
 def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x22,))*8,
            start=0x3B00, loop=0x3B00):
     return ((0x4B08, struct.pack('<HH',start,loop)), (0x4C3C,bytes(descriptor)), (0x3B00,sample))

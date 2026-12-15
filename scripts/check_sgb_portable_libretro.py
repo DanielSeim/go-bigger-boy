@@ -19,7 +19,7 @@ from build_sgb_vendor_music_fixture import (
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
-    SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
+    SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_PATTERN_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -552,7 +552,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'vibrato-paired', 'vibrato-paired-steady',
                                                           'vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired',
                                                           'tremolo',
-                                                          'long-form', 'long-form-invalid',
+                                                          'long-form', 'long-form-invalid', *LONG_PATTERN_CASES,
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
                                                           'repeat-two', 'repeat-loop', 'repeat-invalid',
                                                           'pan-phase', 'pan-phase-paired',

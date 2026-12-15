@@ -4404,6 +4404,55 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/long-form-observations --long-form
 ```
 
+The later long-score probe exposed a conflict between that 64-pattern
+limit and the 2,048-byte traversal budget. Both original programs play an
+authored sequence of 64 pattern entries sharing one single-note
+channel table. The preceding replacement rejects it silently after
+63 events with zero reads left. Its 65-pattern control stops at the
+same place. An isolated read-budget change makes all 64 entries play but
+still rejects the longer list at entry 65, with 6,140 reads left.
+
+The portable player now reserves history for 80 patterns and allows
+8,192 checked byte reads per traversal. A validated timed loop renews the
+same budget. Uploaded addresses are still checked against the admitted
+score span. The seven history arrays occupy `$5A40–5BCF`,
+`$5CA0–5CEF` and `$4F00–4F4F`, outside the uploaded score and sample
+regions. The distinct 128-event limit remains in place. The originals
+also play the 129- and 255-note single-pattern probes, so those longer
+event histories remain a separate compatibility gap.
+
+The native GBB check observes all 64, 65 and 80 key-ons, in pitch order,
+on both boards and regions. All twelve independent all-open bsnes
+checks produce audible playback with the same cartridges and images.
+The before/after inputs, reduced DSP traces
+and score counters are in `build-sgb-portable/score-limits-v1/`. The
+80-pattern cartridge hash is
+`1e848630f82a37aa044f4c679cfe47c5af6969a53c7851ecb262e34d786530ba`.
+The NTSC and PAL full suite manifest hashes are
+`a78da21cafaff4f6e00e2d020894c481b4d9d22bf62dc203c6a28cb4859dc85a`
+and `fecaa3b0ad376e86b92c402dbee198782b3a10529d10346a9fd73d2f2a54229c`.
+The original-program measurements use the caller's local images.
+[Published phrase format](https://sneslab.net/wiki/N-SPC_Engine#Phrase_Format).
+
+```sh
+root=build-sgb-portable/score-limits-v1
+trace=./build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="$root/final-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  for model in sgb1 sgb2; do
+    for case in patterns-64 patterns-65 patterns-80; do
+      python3 -B scripts/probe_sgb_score_limits.py "$trace" "$suite" \
+        "$root/gbb-$region-$model-$case.json" --model "$model" --case "$case" --verify
+      python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+        "$suite" "$model" "$root/bsnes-$region-$model-$case" --uploaded-music "$case"
+    done
+  done
+done
+python3 -B scripts/probe_sgb_score_limits.py "$trace" /path/to/reference-images \
+  "$root/original-sgb2-patterns-80.json" --model sgb2 --case patterns-80 --original --verify
+```
+
 Uploaded songs can branch back to their own phrase list. A counted branch
 plays the opening pattern twice more when its count is two, then continues
 to the next pattern. A terminal unconditional branch repeats until the
@@ -5586,6 +5635,9 @@ manifest hashes are
 `ce806275ea57c11f4a5bbfcb1650db586d73939c6b577657aeb60140098cb5f0`
 and `6e7d2a8111d7eab45a391152ae04c7aa8c378dde26efddd3f80eaed972b5a738`
 for NTSC and PAL.
+The four native host and CPU contracts pass. The three ASan/UBSan
+contracts also pass with leak detection disabled. Their logs are
+`native-final-ctest.log` and `sanitizer.log` in the same directory.
 
 GBB advances the SNES clock, Game Boy and APU during `WAI`.
 VBlank NMI and timer IRQ release the wait. With IRQ masked, execution
