@@ -49,6 +49,10 @@ local_echo_due_next:
     call vendor_next_pattern_voice
     bcs local_echo_due_voice
 local_echo_due_done:
+    mov a, $C1
+    bne local_echo_update_done
+    jmp vendor_publish_echo_parameters
+local_echo_update_done:
     ret
 
 vendor_apply_due_echo_assignment:
@@ -64,7 +68,7 @@ vendor_apply_due_echo_assignment:
 local_echo_only_send:
     mov a, $B1
     and a, $9E
-    beq local_echo_due_done
+    beq local_echo_update_done
     call vendor_apply_echo_send
     jmp vendor_publish_or_defer_echo
 local_echo_send_and_off:
@@ -101,6 +105,7 @@ vendor_publish_echo_send:
     mov $f2, #$4D
     mov a, $37
     mov $f3, a
+    call vendor_publish_echo_parameters
     jmp vendor_echo_volume
 local_echo_send_held:
     ret
@@ -162,6 +167,16 @@ local_echo_setup_voice:
     mov $3B, a
     mov a, $4E19+x
     mov $3C, a
+    ; A feedback or filter change can reuse the existing buffer.
+    mov $f2, #$7D
+    mov a, $f3
+    and a, #$0F
+    cmp a, $3A
+    bne local_echo_resize_ring
+    mov a, #$01
+    .byte $c5,$8c,$4f         ; Publish feedback and FIR after KON.
+    bra local_echo_setup_next
+local_echo_resize_ring:
     call vendor_configure_echo_ring
 local_echo_setup_next:
     call vendor_next_pattern_voice
@@ -238,7 +253,7 @@ local_echo_return_levels:
 
 vendor_reset_echo_runtime:
     mov a, #$00
-    .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f
+    .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f,$c5,$8c,$4f
     ret
 
 vendor_reset_echo_queue:

@@ -18,7 +18,8 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
-    witness.add_argument('--echo-order', choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign'),
+    witness.add_argument('--echo-order',
+                         choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback'),
                          help='check observed order of echo commands')
     parser.add_argument('--region', choices=('ntsc', 'pal'))
     parser.add_argument('--model', choices=('sgb1', 'sgb2'))

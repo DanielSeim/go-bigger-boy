@@ -79,7 +79,8 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2):
     off = (0xF6,)
     resize = (0xF7, new_delay, 64, 0)
     initial = fade if case == 'active-fade-send' else ()
-    commands = {'send': send, 'assign': assign, 'fade': fade, 'off': off, 'resize': resize}
+    commands = {'send': send, 'assign': assign, 'fade': fade, 'off': off,
+                'resize': resize, 'feedback': resize}
     due = tuple(byte for command in case.removeprefix('active-fade-').split('-')
                 for byte in commands[command])
     score = bytearray(bank(echo=False))

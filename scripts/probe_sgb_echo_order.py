@@ -17,13 +17,14 @@ from check_sgb_portable_duet import observe, verify_echo_chords
 CASES = ('send', 'fade', 'send-fade', 'fade-send', 'active-fade-send', 'off-fade', 'fade-off',
          'send-fade-off', 'send-off-fade', 'fade-send-off', 'fade-off-send',
          'off-send-fade', 'off-fade-send', 'send-off', 'off-send', 'send-resize', 'resize-send',
-         'assign-fade-send', 'send-fade-assign')
+         'assign-fade-send', 'send-fade-assign', 'feedback-send', 'send-feedback')
 ORDER_GROUPS = {
     'pairs': ('send-fade', 'fade-send', 'active-fade-send', 'off-fade', 'fade-off'),
     'send-first': ('send-fade-off', 'send-off-fade', 'send-off'),
     'fade-first': ('fade-send-off', 'fade-off-send'),
     'inhibit-first': ('off-send-fade', 'off-fade-send', 'off-send'),
     'reassign': ('assign-fade-send', 'send-fade-assign'),
+    'feedback': ('feedback-send', 'send-feedback'),
 }
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
@@ -57,7 +58,8 @@ def run(args):
     with TemporaryDirectory(prefix='gbb-sgb-echo-order-') as name:
         work = Path(name)
         game, inputs, trace = work / 'echo.gb', work / 'input.txt', work / 'events.csv'
-        game.write_bytes(compound_echo_score(args.case, old_delay=args.old_delay, new_delay=args.new_delay))
+        old_delay, new_delay = ((3, 3) if 'feedback' in args.case else (args.old_delay, args.new_delay))
+        game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -71,7 +73,7 @@ def run(args):
         keyons = observe(trace)
         _, second, _ = verify_echo_chords(keyons)
         return {'model': model, 'original': args.original, 'case': args.case,
-                'old_delay': args.old_delay, 'new_delay': args.new_delay, 'keyons': keyons,
+                'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
                 'echo_writes': reduce_writes(trace, second),
                 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                            for image in (game, program, boot, ipl)}}
@@ -82,6 +84,19 @@ def verify(report):
     if 'resize' in case:
         raise ValueError(f'no reference assertions are defined for {case}')
     writes = report['echo_writes']
+    if 'feedback' in case:
+        recent = [(time, register, value) for time, register, value in writes if time > -24000]
+        if any(register in (0x6C, 0x7D, 0x6D) for _, register, _ in recent):
+            raise ValueError(f'feedback changed the ring or write inhibit: {recent}')
+        expected = {0x4D: 4, 0x0D: 0x40, 0x2C: 0x30, 0x3C: 0x28}
+        actual = {register: (time, value) for time, register, value in recent if register in expected}
+        if (len(recent) != len(expected) or actual.keys() != expected.keys()
+                or any(not 0 < time < 2048 or value != expected[register]
+                       for register, (time, value) in actual.items())):
+            raise ValueError(f'feedback or sends were not published once after the due chord: {recent}')
+        if not actual[0x4D][0] < actual[0x0D][0] < min(actual[0x2C][0], actual[0x3C][0]):
+            raise ValueError(f'feedback was published out of order: {recent}')
+        return
     early = {register: value for cycle, register, value in writes if cycle < 0}
     if early.get(0x4D) != 0x0C or early.get(0x7D) != 1 or early.get(0x6C, 0x20) & 0x20:
         raise ValueError('the control ring was inactive before the due chord')

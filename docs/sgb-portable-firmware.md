@@ -6015,14 +6015,33 @@ new delay 3, the write-enable edge occurs at +7,654/+8,685 on SGB1/SGB2.
 This distinguishes the old-buffer guard from suppression of the mixer
 while the replacement buffer fills.
 
-When the due F7 keeps EDL at 3 and only changes feedback from `20`
-to `40`, both originals keep writes enabled. They publish the send at
-+92 and feedback at +142 relative to KON. The preceding portable
-path inhibits writes at −716 and holds feedback and sends until
-roughly +50,600. An isolated same-delay trial keeps writes enabled and
-restores the new returns promptly on all four profiles, but publishes
-feedback at −652 before KON. That early write does not reproduce the
-original event order. The trial remains outside the firmware.
+#### Feedback changes on a live echo buffer
+
+When a due F7 leaves EDL at 3 and changes feedback from `20` to `40`,
+both originals keep writes enabled in both F5/F7 orders. They publish
+the send at +92 and feedback at +142 relative to KON. The preceding
+portable path inhibits writes at −716 and holds feedback and sends
+until roughly +50,600. An isolated trial removed the interruption but
+still wrote feedback at −652 before KON.
+
+The corrected path compares the requested delay with the current DSP
+value. An unchanged delay queues the mixer parameters for publication
+after KON. With a send on the same note, both portable boards in both
+regions publish the send at +421, feedback at +460 and the left and
+right return levels at +894 and +934. Both command orders pass on the
+four profiles. A real delay change still protects the previous buffer.
+The early trial and resize controls have separate reports in
+`build-sgb-portable/echo-compound-v1/captured-origin-traces/`.
+The post-inhibit mixer delay on real resizes and exact filter
+coefficients remain open.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-feedback --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-feedback feedback-order.json \
+  --model sgb2 --group feedback --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_feedback$' --output-on-failure
+```
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \

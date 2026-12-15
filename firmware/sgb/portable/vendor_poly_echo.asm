@@ -23,6 +23,22 @@ vendor_queue_echo_off:
 local_echo_queue_done:
     jmp vendor_track
 
+; Live F7 may change only the mixer parameters. Keep the queue across a
+; track-table handoff and publish after the send mask, when the ring is ready.
+vendor_publish_echo_parameters:
+    mov a, $4F8C
+    beq local_echo_parameters_wait
+    mov a, $4F80
+    bne local_echo_parameters_wait
+    mov a, #$00
+    .byte $c5,$8c,$4f
+    mov $f2, #$0D
+    mov a, $3B
+    mov $f3, a
+    jmp vendor_echo_write_filter
+local_echo_parameters_wait:
+    ret
+
 .org $06D4
 vendor_clear_echo_queue:
     mov $AC, #$00             ; Voices with a pending return fade.
