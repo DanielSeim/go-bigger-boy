@@ -24,6 +24,7 @@ local_solo_pan_valid_target:
     jmp vendor_track
 
 vendor_setup_solo_modulation:
+    call vendor_start_pending_solo_voice_fade
     mov $BE, #$00
     mov $BC, #$00
     .byte $cd,$00

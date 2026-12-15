@@ -540,7 +540,11 @@ local_pitch_slide_tick_done:
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
         continuation, due_gain = (effects / 'vendor_continuation_gain.asm').read_text().split(
             '\nvendor_prepare_due_gain:\n', 1)
-        source += '\n.org $1FBD\n' + continuation + '\n'
+        solo_voice = (effects / 'vendor_solo_voice_gain.asm').read_text()
+        solo_voice_main, solo_voice_extension = solo_voice.split('; SOLO_VOICE_GAIN_EXTENSION\n', 1)
+        solo_voice_origin, solo_voice_target, solo_voice_command, solo_voice_end = (
+            '.org $' + part for part in solo_voice_main.split('.org $')[1:])
+        source += '\n' + solo_voice_target + '\n.org $1FBD\n' + continuation + '\n'
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
         source += '\n.org $207D\n' + tail_pan
         source += '\n.org $208F\n' + envelope_runtime
@@ -556,13 +560,14 @@ local_pitch_slide_tick_done:
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
         convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
         source = replace(source, '.org $0E4C\n', tie_flags + '\n.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
+        source = replace(source, '.org $0E3A\n', solo_voice_origin + '\n.org $0E3A\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
         source += '\n.org $2230\n' + tie
         source = replace(source, '.org $1440\n', '.org $1400\n' + event_cursors + '\n.org $1440\n')
         source = replace(source, '.org $1240\n', '.org $1240\n' +
                          (effects / 'vendor_gate.asm').read_text() + '\n')
-        source += '\n.org $229B\n' + tempo_key
+        source += '\n' + solo_voice_command + '\n.org $229B\n' + tempo_key
         source += '\n' + gain_queue
         source += '\n' + pan_queue
         source += '\n.org $235C\n' + echo_handoff
@@ -570,7 +575,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $23C5\n' + tempo_queue
         source += '\n.org $23E4\n' + voice_settings
         source += '\n' + (effects / 'vendor_tracks.asm').read_text()
-        source += '\n.org $248D\n' + pending_controls
+        source += '\n' + solo_voice_end + '\n.org $248D\n' + pending_controls
         mix_slide, mix_origin = (effects / 'vendor_mix_slide.asm').read_text().split('\n.org $266A', 1)
         mix_slide, mix_records = mix_slide.split('\n.org $2620', 1)
         source += '\n' + mix_slide
@@ -599,7 +604,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5A40  # Phrase histories begin here and end at $5BCF.
+        extension_end = 0x5A70  # Phrase histories begin here and end at $5BFF.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
@@ -618,7 +623,8 @@ local_pitch_slide_tick_done:
                                           + '\nvendor_check_counted_target:\n' + counted_target
                                           + '\n' + voice_gain + '\nvendor_publish_held_peers:\n'
                                           + gain_extension + '\n'
-                                          + (effects / 'vendor_short_pan.asm').read_text()),
+                                          + (effects / 'vendor_short_pan.asm').read_text() + '\n'
+                                          + solo_voice_extension),
                             'spc', 0x0200)
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')

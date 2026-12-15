@@ -4346,8 +4346,8 @@ gain checked separately from the affected voice.
 | `EE 0,64` during a live fade | 19, 19, 19, 19 | 16, 16, 16, 16 | 16, 16, 16, 16 |
 | `E6 12,64` | 62, 14, 5, 5 | 61, 14, 5, 5 | 61, 14, 5, 5 |
 
-GBB improves from 6/12 to 12/12 on the identical NTSC cartridges.
-The corrected PAL images also pass all twelve cases. All twelve
+GBB improves from 6/12 to 12/12 in each region on identical cartridges.
+All twelve
 all-open bsnes runs for the new fade and assignment cases have audible
 playback and a quiet tail on both boards and regions. The original
 program observations and portable comparisons are in
@@ -4362,6 +4362,49 @@ python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trac
   "$suite" tail-gain-dsp --pattern-tail-gain
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 tail-gain-pcm --uploaded-music tail-gain-voice-first-fade-set
+```
+
+##### Solo voice volume across patterns
+
+The original programs also hold the final voice volume when a solo
+track ends during a running fade. If the track requests a new positive
+`EE` just before the end, the next pattern still starts at the held
+level. A shared `E6` continues changing song volume. The voice gain
+at the next note can become a new ramp origin if that note has its
+own timed `EE` command.
+
+The solo renderer now queues `EE` until a timed event owns it. It keeps
+the gain at the command separately from the live gain at the owning
+event, so an `ED` between the two changes the level without changing
+the fade slope. A pattern end drops the queued command, stops the
+live voice ramp and retains the current gain. The five 80-entry
+phrase histories move to `$5A70–$5BFF` to fit the new code. The
+driver's pattern and event limits retain their existing bounds.
+
+The authored solo comparison measures the same seven control sequences
+on both boards. The initial steady level is 70. After a new fade without
+a timed event, both original programs keep 70. After a direct assignment
+and a discarded fade, they keep 22. When the departing pattern ends
+during an existing fade, they hold 19 even if a new fade was queued.
+The portable mixer holds 70, 23 and 17 respectively. With an actual
+note after the command, the new firmware retains the preceding
+portable onset gains of 20 for assignment before fade and 18 for
+assignment after fade on the authored SGB2 passage. The original
+SGB2 measurements are 20 and 17.
+
+The exact final NTSC and PAL images pass all 14 solo DSP checks each.
+All four bsnes profiles play the active-fade replacement witness and
+return to silence. The preceding NTSC firmware passes four of fourteen
+checks with the same cartridges. Ares v147 executes the cartridge-owned
+SPC upload and shows its completion screen on the final images.
+The original-program comparisons and exact-image reports are in
+`build-sgb-portable/score-tail-fades-v1/solo/`.
+
+```sh
+suite=build-sgb-portable/solo-tail-gain-check
+python3 -B scripts/build_sgb_portable.py "$suite"
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" solo-tail-gain-dsp --solo-tail-gain
 ```
 
 #### Vibrato

@@ -76,6 +76,4 @@ vendor_restore_active_vibrato:
     jmp vendor_load_vibrato_settings
 
 vendor_end_solo_pattern:
-    mov x, $9A
-    call vendor_remember_voice_settings
-    jmp vendor_pattern_done
+    jmp vendor_finish_pending_solo_voice_fade

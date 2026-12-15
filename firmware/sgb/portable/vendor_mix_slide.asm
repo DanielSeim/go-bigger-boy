@@ -17,8 +17,7 @@ vendor_voice_volume_slide:
     beq local_solo_voice_fade
     jmp vendor_queue_voice_fade
 local_solo_voice_fade:
-    .byte $cd,$0C
-    jmp vendor_queue_solo_mix
+    jmp vendor_queue_solo_voice_fade
 vendor_begin_mix_slide:
     .byte $d8,$BE             ; MOV $BE,X
     call vendor_read
@@ -28,6 +27,9 @@ vendor_begin_mix_slide:
     cmp a, #$15
     bcs vendor_bad
 vendor_mix_target_ready:
+    call vendor_start_mix_slide
+    jmp vendor_track
+vendor_start_mix_slide:
     mov $BD, a
     mov a, $49
     beq local_mix_cancel
@@ -55,11 +57,9 @@ vendor_mix_delta:
     .byte $d5,$20,$26
     mov a, #$00
     .byte $d5,$24,$26         ; Reset the fractional remainder for a new ramp.
-    bra vendor_mix_slide_done
+    ret
 local_mix_cancel:
-    call vendor_cancel_mix_slide
-vendor_mix_slide_done:
-    jmp vendor_track
+    jmp vendor_cancel_mix_slide
 vendor_cancel_mix_slide:
     mov a, #$00
     .byte $d5,$21,$26
@@ -71,7 +71,7 @@ vendor_reset_mix_slides:
     mov a, #$00
     .byte $c5,$21,$26,$c5,$27,$26,$c5,$2d,$26
     .byte $c5,$80,$5d,$c5,$86,$5d,$c5,$8c,$5d
-    ret
+    jmp vendor_clear_solo_voice_fade
 
 vendor_mix_slide_pulse:
     ; Reuse the note clock's carry before the scheduler consumes it.

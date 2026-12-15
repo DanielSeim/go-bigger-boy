@@ -144,6 +144,15 @@ PATTERN_TAIL_GAIN_CASES = (
     'tail-gain-voice-first-cancel',
     'tail-gain-song-first-fade',
 )
+SOLO_TAIL_GAIN_CASES = (
+    'tail-gain-solo-voice-fade',
+    'tail-gain-solo-voice-set-fade',
+    'tail-gain-solo-voice-fade-set',
+    'tail-gain-solo-voice-cancel',
+    'tail-gain-solo-voice-live',
+    'tail-gain-solo-voice-replace',
+    'tail-gain-solo-song-fade',
+)
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
@@ -578,18 +587,21 @@ def build(case='complete', fault=None):
             owned[second:second + len(next_track)] = next_track
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
-    if case in PATTERN_TAIL_GAIN_CASES:
-        _, _, control, order, event = case.split('-', 4)
+    if case in PATTERN_TAIL_GAIN_CASES + SOLO_TAIL_GAIN_CASES:
+        solo = case in SOLO_TAIL_GAIN_CASES
+        _, _, third, fourth, event = case.split('-', 4)
+        control, order = (fourth, 'first') if solo else (third, fourth)
         owner = 2 if order == 'first' else 3
         assignment, ramp = (0xE5, 0xE6) if control == 'song' else (0xED, 0xEE)
         tail = {'fade': (ramp, 12, 64),
                 'set-fade': (assignment, 128, ramp, 12, 64),
                 'fade-set': (ramp, 12, 64, assignment, 128),
-                'cancel': (ramp, 0, 64)}[event]
+                'cancel': (ramp, 0, 64),
+                'live': (), 'replace': (ramp, 12, 32)}[event]
         owned = bytearray(bank(echo=False))
         owned[0x60:0x100] = bytes(0xA0)
         struct.pack_into('<3H', owned, 0x10, 0x2B20, 0x2B30, 0)
-        for voice in (2, 3):
+        for voice in ((2,) if solo else (2, 3)):
             slot = voice - 2
             first, second = 0x60 + slot * 48, 0xC0 + slot * 32
             struct.pack_into('<H', owned, 0x20 + 2 * voice, 0x2B00 + first)
@@ -597,7 +609,7 @@ def build(case='complete', fault=None):
             settings = (0xE0, 2, 0xE1, 20 * slot, 0xED, 224)
             if not slot:
                 settings += (0xE5, 224, 0xE7, 96)
-            live_fade = (ramp, 24, 64) if voice == owner and event == 'cancel' else ()
+            live_fade = (ramp, 24, 64) if voice == owner and event in ('cancel', 'live', 'replace') else ()
             pitch = 4 * slot
             track = bytes((*settings, 16, 127, 0x98 + pitch, *live_fade,
                            0x99 + pitch, *(tail if voice == owner else ()), 0))

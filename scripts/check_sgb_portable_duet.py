@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
-    PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES,
+    PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
@@ -1074,6 +1074,45 @@ def verify_pattern_tail_gain(events, trace, case):
     return {'volumes_at_keyon': gains}
 
 
+def verify_solo_tail_gain(events, trace, case):
+    pitches = (1068, 1132, 1695, 1796, 1903, 2016)
+    if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in pitches]:
+        raise ValueError(f'wrong solo pitches across the gain boundary: {events}')
+    registers = {}
+    gains = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address in (0x20, 0x21):
+                registers[address] = value
+            if address == 0x4C and value & 4:
+                gains.append(registers[0x21])
+                if registers[0x20]:
+                    raise ValueError('solo track-tail command changed the stereo routing')
+    prefix, second, *returned = gains
+    _, _, _, control, action = case.split('-', 4)
+    if not 63 <= prefix <= 77:
+        raise ValueError(f'wrong departing solo gain: {gains}')
+    if control == 'song':
+        if not (second == prefix and 0 < returned[-1] == returned[-2]
+                < returned[1] < returned[0] < prefix):
+            raise ValueError(f'solo terminator lost a shared song fade: {gains}')
+    else:
+        if action in ('cancel', 'live', 'replace'):
+            target = 19
+            if not returned[0] < second < prefix:
+                raise ValueError(f'solo terminator did not hold an intermediate level: {gains}')
+        else:
+            target = prefix if action == 'fade' else 22
+            if second != prefix:
+                raise ValueError(f'solo terminator changed the departing note: {gains}')
+        if len(set(returned)) != 1 or abs(returned[0] - target) > 3:
+            raise ValueError(f'wrong retained solo voice gain: {gains}')
+    return {'volumes_at_keyon': gains}
+
+
 def verify_pitch_slide(events, trace, *, case):
     if case == 'invalid':
         return verify_invalid(events)
@@ -1789,6 +1828,8 @@ def main():
                            help='check pan assignments, fades and cancellations across a pattern end')
     selection.add_argument('--pattern-tail-gain', action='store_true',
                            help='check voice and song gain at the first track terminator')
+    selection.add_argument('--solo-tail-gain', action='store_true',
+                           help='check the gain inherited by the next solo pattern')
     selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
     selection.add_argument('--boundary-controls', action='store_true',
                            help='verify shared controls before and at the first track terminator')
@@ -1851,6 +1892,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_TAIL_PAN_CASES]
     elif args.pattern_tail_gain:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_TAIL_GAIN_CASES]
+    elif args.solo_tail_gain:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SOLO_TAIL_GAIN_CASES]
     elif args.pattern_handoff:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in PATTERN_HANDOFF_CASES if case not in PATTERN_FINAL_CASES]
@@ -2034,6 +2077,9 @@ def main():
                 elif args.pattern_tail_gain:
                     case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_tail_gain(events, output, case))
+                elif args.solo_tail_gain:
+                    case = rom.stem.removeprefix('uploaded-music-')
+                    report[name].update(verify_solo_tail_gain(events, output, case))
                 elif args.pattern_handoff:
                     case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_handoff(events, output, case))
