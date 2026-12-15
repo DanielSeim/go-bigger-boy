@@ -97,7 +97,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The current `d759486` standard archives protect the
+The current `cd79f7a` standard archives clear the
+[retired SPC driver cache before echo can use it](#retired-driver-cache-in-echo-ram).
+The archives and checksum list are in
+`build-sgb-portable/echo-compound-v1/cleared-cache-v1/archives-cd79f7a/`.
+The extracted source reproduces all seven images for each region.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e1a94bda356402178c9c8655685d63aafea2f0200a8ec766299d4c7ef52bbab4` |
+| `sgb-firmware-pal.tar.gz` | `8f97dfab0e924fad87dbca1b1bdb40989d59259450aacf4c029bd2caf648eaa3` |
+| `sgb-firmware-source-cd79f7a.tar.gz` | `23b638edf484b2413d55ddcf45cafa2a8f4e26f9d80e517afdaf8b651c8f5565` |
+
+The previous `d759486` standard archives protect the
 [echo ring when restarting a score](#restarting-a-score-while-its-previous-echo-ring-is-still-latched).
 Both region archives reproduce all seven tested images when rebuilt
 from the extracted source. The archives and checksum list are in
@@ -6317,6 +6329,62 @@ python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-restart echo-restart.js
   --model sgb2 --case resize-send --old-delay 1 --new-delay 8 \
   --ring-state --replay-after 64 --verify
 ctest --test-dir build -R '^gameboy_sgb_portable_echo_restart_' --output-on-failure
+```
+
+##### Retired driver cache in echo RAM
+
+The large first-play peaks in the restart witness came from the
+retired SPC driver cache. On NTSC SGB2 the 16 KiB echo ring starts
+at `$BF00`. Before the resize, a bsnes save-state inspection found
+5,231 bytes there matching the boot-time copy of the player through
+the end of the cache, including 4,771 nonzero bytes. The cached
+bytes remained available to the DSP after the copy reached its
+executable destination. The DSP can read and mix ring contents
+while writeback is inhibited. [S-DSP echo registers](https://snes.nesdev.org/wiki/S-DSP_registers).
+
+Restoring field 171 with the cache intact reproduces peaks of 14,193
+and 7,095. Restoring the same state with only the retired range
+cleared leaves a maximum of 252. The ordinary uninterrupted run
+reaches 14,085. A control that clears the full echo range from
+the same state also reaches 252. The report retains diagnostics and
+hashes, with no save-state data. It is at
+`score-restart-v2/bsnes-ntsc-sgb2-echo-cache-replay.json`.
+
+Each byte of the boot-time copy is now zeroed immediately after
+it reaches its installed address. Both the full-page loop and the
+partial final page perform the clear. The source was already marked
+unavailable before promotion. Its copy range is disjoint from the
+destination and from any sample data permitted on this path. The
+ordinary IPL installation still handles uploads that overlap the
+cache. The promotion and source clear finish within the existing
+24-field deadline on both video regions.
+
+The all-open bsnes restart regression checks for two sustained audible
+passages with comparable levels and a quiet tail. The score starts at
+delay 1, resizes to 8, and plays again 64 Game Boy fields after the
+first request. The insertion leaves all existing checks in the uploaded
+score runner active. Both plays stay audible on the corrected images.
+
+| Profile | Previous first / replay peak | Corrected first / replay peak |
+| --- | ---: | ---: |
+| NTSC SGB1 | 12,952 / 247 | 259 / 235 |
+| NTSC SGB2 | 14,085 / 258 | 259 / 236 |
+| PAL SGB1 | 14,199 / 252 | 259 / 235 |
+| PAL SGB2 | 14,134 / 236 | 257 / 236 |
+
+All four previous images fail the same PCM check. The four corrected
+images pass it and reproduce six paired chord key-ons with safe echo
+latches in GBB. Mesen 2.1.1 reproduces the timed save-state replay of a
+guard or mixer checkpoint on each board and region. The reports are under
+`build-sgb-portable/echo-compound-v1/cleared-cache-v1/`. The PCM check
+establishes consistent levels for this witness. Original-board waveform
+and loudness remain open. All 14 selected GBB CTests pass, including the
+large preload fallback, sound upload hooks, echo resize and restart.
+
+```sh
+python3 -B scripts/build_sgb_portable.py echo-cache-suite --region ntsc
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  echo-cache-suite sgb2 echo-cache-playback --uploaded-music echo-restart
 ```
 
 The DSP checks cover both same-note F5/F7 orders at 1 → 2 and a delay sweep
