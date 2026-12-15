@@ -75,7 +75,8 @@ def payload(kind='full', *, replacement=False):
     return data + bytes(4096-len(data))
 
 
-def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
+def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None, lead_frames=0,
+                    setup_packets=()):
     if not isinstance(payloads, (tuple, list)) or not 1 <= len(payloads) <= 12 or any(
             not isinstance(p, bytes) or len(p) != 4096 for p in payloads):
         raise ValueError('requires 1..12 physical payloads')
@@ -104,6 +105,12 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
     if not isinstance(spin_delays,(tuple,list)) or len(spin_delays)!=len(commands) or any(
             type(value) is not int or not 0<=value<=2499 for value in spin_delays):
         raise ValueError('requires bounded subframe spin counts 0..2499')
+    if type(lead_frames) is not int or not 0 <= lead_frames <= 128:
+        raise ValueError('requires 0..128 frames before the first transfer')
+    if not isinstance(setup_packets, (tuple, list)) or len(setup_packets) > 16 or any(
+            not isinstance(packet, bytes) or len(packet) != 16 or packet[0] != 0x79
+            for packet in setup_packets):
+        raise ValueError('requires up to 16 complete DATA_SND setup packets')
     banked = len(payloads) > 4
     rom = bytearray(65536 if banked else 32768)
     rom[0x100:0x103] = bytes.fromhex('c35001')
@@ -157,6 +164,12 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None):
     calls = []
     if banked:
         code[:0] = bytes.fromhex('3100d0')
+    if setup_packets:
+        frames(8)
+        for setup_packet in setup_packets:
+            packet(setup_packet)
+            frames(4)
+    frames(lead_frames)
     packet([0x49])
     for command_index,(delay, values, index) in enumerate(commands):
         frames(delay)

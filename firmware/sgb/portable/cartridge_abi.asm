@@ -5,6 +5,10 @@
     jmp legacy_poll
     jmp legacy_poll
 
+.segment "ABI_SOUND"
+    jmp legacy_sound
+    jmp legacy_sound
+
 .segment "ABI_TRANSFER"
     jmp legacy_capture
     jmp legacy_capture
@@ -33,7 +37,7 @@ legacy_poll:
 .i8
     rts
 
-legacy_capture:
+.macro legacy_enter
     php
     phb
     phd
@@ -46,23 +50,14 @@ legacy_capture:
     plb
     sep #$20
 .a8
+.endmacro
+
+legacy_capture:
+    legacy_enter
     inc legacy_capture_active
     ldx #WRAM_TRANSFER
-    stx transfer_dest
-    jsr restart_capture
-    ; The cartridge-callable capture is invoked immediately after the
-    ; request, while the GB still has to publish the transfer screen.
-    ; Require a fresh row zero and use a finite polling budget.
-    ldx #0
-    stx legacy_transfer_budget
-legacy_capture_poll:
-    jsr capture_row
-    ldx transfer_dest
-    beq legacy_finish_capture
-    ldx legacy_transfer_budget
-    inx
-    stx legacy_transfer_budget
-    bne legacy_capture_poll
+    jsr legacy_capture_block
+    bcs legacy_capture_done
     ; A disabled LCD cannot produce a complete block. Clear the staging area
     ; so a legacy caller cannot mistake old bytes for the requested image.
     rep #$20
@@ -76,12 +71,54 @@ clear_legacy_image:
     bne clear_legacy_image
     sep #$20
 .a8
-legacy_finish_capture:
+legacy_capture_done:
     stz legacy_capture_active
-    jsr clear_screen_transfer
+legacy_return:
     pld
     plb
     plp
 .i8
     rts
 .i16
+
+legacy_sound:
+    legacy_enter
+    ; The regular command dispatcher cannot enter the hook while a previous
+    ; transfer is pending. A caller reached through JUMP can.
+    lda sound_capture_budget
+    ora sound_transfer_ready
+    bne legacy_return
+    ldx #SOUND_DATA
+    jsr legacy_capture_block
+    bcc legacy_return
+    ; A previous upload can still be installing its score driver. Leave the
+    ; completed capture queued for the normal owner in that case.
+    lda vendor_install_phase
+    ora vendor_ready_budget
+    ora vendor_promoting
+    bne legacy_return
+    jsr upload_sound_transfer
+    bra legacy_return
+
+legacy_capture_block:
+    stx transfer_dest
+    jsr restart_capture
+    ; The cartridge-callable capture is invoked immediately after the
+    ; request, while the GB still has to publish the transfer screen.
+    ; Require a fresh row zero and use a finite polling budget.
+    ldx #0
+    stx legacy_transfer_budget
+legacy_capture_poll:
+    jsr capture_row
+    ldx transfer_dest
+    beq legacy_block_captured
+    ldx legacy_transfer_budget
+    inx
+    stx legacy_transfer_budget
+    bne legacy_capture_poll
+    jsr clear_screen_transfer
+    clc
+    rts
+legacy_block_captured:
+    sec
+    rts

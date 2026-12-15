@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -52,13 +53,46 @@ def fixture():
     return build_cartridge((first, second), ((20, bytes((0x49,)), 1),))
 
 
-def single_program_fixture():
+def sound_hook_packets(alias):
+    """Install an authored cartridge caller for one legacy sound-transfer entry."""
+    routine = 0xC576 if alias else 0xC573
+    hook = assemble(f'''
+        lda $02c2
+        cmp #$09
+        beq sound
+        rts
+    sound:
+        lda #$6d
+        sta $182f
+        lda #$01
+        sta $4200
+        jsr ${routine:04x}
+        lda #$69
+        sta $182f
+        lda #$31
+        sta $4200
+        .byte $68, $68
+        rts
+    ''', 'host', 0x900)
+    packets = []
+    for offset in range(0, len(hook), 11):
+        data = hook[offset:offset + 11]
+        packets.append(struct.pack('<BHBB', 0x79, 0x900 + offset, 0, len(data))
+                       + data.ljust(11, b'\0'))
+    packets.append(bytes.fromhex('79 00 08 00 03 4c 00 09') + bytes(8))
+    return tuple(packets)
+
+
+def single_program_fixture(*, lead_frames=0, hook=None, entry=0x2A00):
     # Isolate transport and execution from the second request and the
     # data block. The cartridge marks the end of its wait in GB HRAM.
-    entry = 0x2A00
+    if entry not in (0x0400, 0x2A00):
+        raise ValueError('unsupported single program observation address')
     program = assemble('mov $f7, #$a1\nhold:\n    bra hold\n', 'spc', entry)
     first = payload(((entry, program),), entry=entry)
-    return build_cartridge((first,), ((35, None, None),), io_writes=(((0x80, 0x57),),))
+    return build_cartridge((first,), ((35, None, None),), io_writes=(((0x80, 0x57),),),
+                           lead_frames=lead_frames,
+                           setup_packets=() if hook is None else sound_hook_packets(hook))
 
 
 def measure_ports(events, *, ipl_pair_limit):
@@ -88,14 +122,22 @@ def measure_ports(events, *, ipl_pair_limit):
     return result, passed
 
 
-def measure(path):
+def apu_events(path):
     trace = json.loads(path.read_text())
     if (trace['format'] != 'gbb-apu-bus-v1' or trace.get('port_writes_from_reset') is not True
             or not 1 <= len(trace['events']) <= 262144):
         raise ValueError('incompatible APU bus trace')
-    writes = ((row['spc_half_clock'], row['address'], row['value']) for row in trace['events']
-              if row['kind'] == 'W')
-    return measure_ports(writes, ipl_pair_limit=32)
+    return ((row['spc_half_clock'], row['address'], row['value']) for row in trace['events']
+            if row['kind'] == 'W')
+
+
+def measure_hook(path, memory):
+    wram = memory.read_bytes()
+    if len(wram) != 0x20000:
+        raise ValueError('incorrect SNES WRAM dump size')
+    markers = [clock for clock, port, value in apu_events(path) if (port, value) == (0xF7, 0xA1)]
+    stage = wram[0x182F]
+    return {'wram_hook_stage': stage, 'execution_marker_clocks': markers}, stage == 0x69 and len(markers) == 1
 
 
 def main():
@@ -105,6 +147,8 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     parser.add_argument('--original', action='store_true', help='use the caller-owned input names and clock profile')
+    parser.add_argument('--hook', choices=('c573', 'c576'),
+                        help='check a cartridge call to this synchronous sound-transfer entry')
     args = parser.parse_args()
     try:
         if args.output.exists() or args.output.is_symlink():
@@ -112,10 +156,12 @@ def main():
         images = args.images.resolve()
         program, ipl = images / f'{args.model}.program.rom', images / 'spc700.rom'
         boot = images / ('sgb.boot.rom' if args.original and args.model == 'sgb1' else f'{args.model}.boot.rom')
-        witness = fixture()
+        witness = (single_program_fixture(lead_frames=4, hook=args.hook == 'c576')
+                   if args.hook else fixture())
         with TemporaryDirectory(prefix='gbb-sgb-apu-takeover-') as name:
             work = Path(name)
             game, schedule, bus = work / 'takeover.gb', work / 'input.txt', work / 'bus.json'
+            memory = work / 'host.wram'
             game.write_bytes(witness)
             schedule.write_text('GBB SGB input v1\n0 none\n')
             command = [args.trace.resolve(), program, ipl, f'--sync-gb-{args.model}', game, boot,
@@ -124,13 +170,19 @@ def main():
                        '10500000' if args.original else '2300000', '--apu-upload-trace', '--apu-bus-output', bus]
             if args.original and args.model == 'sgb1':
                 command.extend(('--apu-clock-hz', '1025280'))
+            if args.hook:
+                command.extend(('--host-wram-output', memory))
             result = subprocess.run(command, capture_output=True, timeout=600)
             if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
                 diagnostic = result.stderr.decode(errors='replace').strip()[-300:]
                 raise ValueError(f'{args.model}: trace stopped with {result.returncode}: {diagnostic}')
-            observations, passed = measure(bus)
+            if args.hook:
+                observations, passed = measure_hook(bus, memory)
+            else:
+                observations, passed = measure_ports(apu_events(bus), ipl_pair_limit=32)
         report = {'format': 'gbb-sgb-apu-takeover-v1', 'model': args.model, 'original': args.original,
                   'clock_domain': 'SPC700 half clocks',
+                  'hook': args.hook,
                   'cartridge_sha256': hashlib.sha256(witness).hexdigest(),
                   'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                     for image in (program, boot, ipl)},
@@ -139,7 +191,8 @@ def main():
             json.dump(report, stream, indent=2)
             stream.write('\n')
         if not passed:
-            raise ValueError('unexpected port writes or missing second program')
+            raise ValueError('missing hook return or unexpected authored program marker' if args.hook
+                             else 'unexpected port writes or missing second program')
     except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SPC takeover probe failed: {error}\n')
 

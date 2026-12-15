@@ -20,7 +20,8 @@ from build_sgb_gate_timing_fixture import CASES, build, score_payload
 from build_sgb_timing_fixture import build as old_build, timing_payload
 from check_sgb_gate_timing_reference import check_matrix, run
 from check_sgb_timing_reference import observe
-from probe_sgb_apu_takeover import PORT_SEQUENCE, fixture as takeover_fixture, measure_ports
+from probe_sgb_apu_takeover import (PORT_SEQUENCE, fixture as takeover_fixture, measure_ports,
+                                    single_program_fixture, sound_hook_packets)
 from probe_sgb_score_gates import CASES as PORTABLE_CASES, fixture as portable_fixture, timer_events, verify_reference
 from probe_sgb_tremolo import MODULATIONS, compare_timing, fixture as tremolo_fixture, gain_events, load_reference
 from check_sgb_portable_catalog_clock import REFERENCE as CATALOG_CLOCK_REFERENCE
@@ -44,6 +45,29 @@ def matrix():
 
 
 class GateTimingFixtures(unittest.TestCase):
+    def test_cartridge_sound_hook_targets_each_legacy_entry(self):
+        baseline = single_program_fixture()
+        self.assertEqual(hashlib.sha256(baseline).hexdigest(),
+                         '8274080050af0d5fc78aabefd08eb25def624f7d6ddeb3c6bed0a89cef42b8e5')
+        for alias, address in ((False, 0xC573), (True, 0xC576)):
+            with self.subTest(address=hex(address)):
+                packets = sound_hook_packets(alias)
+                self.assertEqual(packets[-1][:8], bytes.fromhex('79 00 08 00 03 4c 00 09'))
+                code = bytearray()
+                for packet in packets[:-1]:
+                    kind, target, bank, size = struct.unpack_from('<BHBB', packet)
+                    self.assertEqual(len(packet), 16)
+                    self.assertEqual((kind, target, bank), (0x79, 0x900 + len(code), 0))
+                    self.assertLessEqual(size, 11)
+                    code.extend(packet[5:5 + size])
+                self.assertIn(b'\x20' + address.to_bytes(2, 'little'), code)
+                rom = single_program_fixture(lead_frames=4, hook=alias)
+                self.assertEqual(len(rom), 0x8000)
+                self.assertEqual(rom[0x4000:], baseline[0x4000:])
+                self.assertEqual((sum(rom[0x134:0x14E]) + 25) & 255, 0)
+                self.assertEqual(int.from_bytes(rom[0x14E:0x150], 'big'),
+                                 sum(rom[:0x14E] + rom[0x150:]) & 65535)
+
     def test_spc_takeover_requires_ordered_program_and_ipl_markers(self):
         rom = takeover_fixture()
         self.assertEqual(len(rom), 32768)

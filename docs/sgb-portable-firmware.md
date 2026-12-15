@@ -1975,6 +1975,18 @@ LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
   /path/to/local/reference-images sgb1-handoff.json --model sgb1 --case single --original
 ```
 
+The phase observer separates the end of transport from the first executed
+SPC instruction. In the original SGB2 direct case, the host requests entry
+into `$2A00` and all five authored bytes reach SPC RAM via code running
+outside the IPL window. Neither the built-in IPL's final jump nor the
+authored entry executes after delivery, through field 600. With the
+replacement and Mesen's built-in IPL, the final jump and the authored
+entry both run in the field that delivered the bytes. A four-guest-frame
+lead for the transfer screen still leaves the original without the
+marker. These are read-only emulator observations. They leave the retail
+RAM-side loader's entry conditions unresolved.
+[Public IPL handoff protocol](https://www.sneslab.net/wiki/IPL_ROM).
+
 ```sh
 suite=build-sgb-portable/tremolo-delay-sweep-v1/final/pal
 python3 -B scripts/probe_sgb_apu_takeover.py build/gameboy_snes_65c816_apu_trace \
@@ -5721,6 +5733,67 @@ regions and both LCD states. They use the SGB program images from `0a794fb`.
 The LCD-off result documents the replacement's timeout contract. Original
 firmware timing, overlapping calls and caller register preservation beyond
 what the current witness uses still need separate qualification.
+
+Cartridge code can also call the sound-transfer entries at
+`$C573/$C576`. Both replacement entry points use the bounded scanout
+reader and the normal SOU_TRN list validator and uploader. If scanout
+stops, the incomplete list is discarded. If a previous score driver is
+still becoming ready, the completed capture waits for its usual upload
+slot. Direct SOU_TRN commands still work without a cartridge hook.
+[Sound hook entry addresses](https://forums.nesdev.org/viewtopic.php?p=207114) ·
+[SOU_TRN block format](https://eldred.fr/pandocs/SGB_Command_Sound.html#sgb-command-09--sou_trn).
+
+An independently authored Game Boy cartridge installs a short routine
+at `$0900` and redirects the command hook at `$0800`. It marks entry,
+calls a selected address, marks return, and suppresses a duplicate
+dispatch. The uploaded SPC program at `$2A00` writes `A1` to port 3.
+Both markers are required. Before the new entry points, the same
+cartridge stops the native trace at `$80:C573` on opcode `00`, before
+the transfer. The Mesen probe observes the cartridge's writes and the
+SPC handoff without changing execution. Its optional open IPL mode
+installs the replacement IPL at reset and verifies execution of its
+reset vector.
+
+```sh
+root=build-sgb-portable/spc-handoff-phases-v1
+python3 -B scripts/probe_sgb_apu_takeover.py \
+  build/gameboy_snes_65c816_apu_trace "$root/checked-pal" \
+  "$root/hook-native.json" --model sgb2 --hook c573
+LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
+  python3 -B scripts/probe_sgb_apu_handoff_mesen.py /path/to/Mesen \
+  "$root/checked-pal" "$root/hook-mesen.json" --model sgb2 --case single \
+  --lead-frames 4 --hook c576 --phases --open-ipl --region pal
+```
+
+In the private black-box controls, both original programs return through
+`$C573` and deliver all five authored SPC bytes. Neither emits the
+port marker with entry `$2A00` or `$0400`. Calling `$C576` directly
+on these two original images reaches the hook but does not return by
+field 600. The replacement accepts either address. These runs
+qualify the cartridge-facing addresses and the replacement's transfer
+behavior. The original revision that selects `$C576` and the retail
+RAM-side loader handoff remain unverified.
+Only bounded markers, phase timestamps and input hashes are retained.
+
+| Caller address | Authored cartridge SHA-256 |
+| --- | --- |
+| `$C573` | `e3b00282237e00285f9bf2b577a67733b5693f8966ada28de0c8d65bc5ee7e11` |
+| `$C576` | `b4e175f9d7ebbc82ca8e31445ca62f05a98141a1851d1d8c7ac9e754a8e8091d` |
+
+Mesen 2.1.1 with the open IPL verifies both aliases on both boards in
+NTSC and PAL. It sees host transfer start, complete delivery, the
+host's execution request and the first authored SPC instruction in
+order. The loop writes exactly one marker in each run. These qualification
+reports are in `build-sgb-portable/spc-handoff-phases-v1/mesen-final/`.
+GBB's native host passes the same eight alias calls and all four direct
+two-upload controls. All-open bsnes also passes cold boot, all eight
+button and release checks, reset, and the nine SOU_TRN PCM observations
+on each profile. The exact full-suite manifests hash to
+`c12996fd91bc009f53709388c64210b3df851b3afd5a5d74f4d3b8aa9b679d7d`
+for NTSC and
+`6a6913183c80830c9ce6be5aa95d6218e42c4154e59dff91b2b82fc81de5c8e4`
+for PAL. All authored cartridge, GB bootstrap and IPL checksums match the
+preceding suite.
 
 The `$0900–09FF` page now belongs to the cartridge hook window. This
 admits the executable workspace used by the documented SOU_TRN
