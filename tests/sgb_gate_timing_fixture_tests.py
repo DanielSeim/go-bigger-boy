@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Owned gate parameter isolation, sanitized observations and matrix rejection checks."""
 from copy import deepcopy
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -20,6 +21,7 @@ from build_sgb_timing_fixture import build as old_build, timing_payload
 from check_sgb_gate_timing_reference import check_matrix, run
 from check_sgb_timing_reference import observe
 from probe_sgb_score_gates import CASES as PORTABLE_CASES, fixture as portable_fixture, timer_events, verify_reference
+from probe_sgb_tremolo import MODULATIONS, compare_timing, fixture as tremolo_fixture, gain_events, load_reference
 from check_sgb_portable_catalog_clock import REFERENCE as CATALOG_CLOCK_REFERENCE
 from schedule_sgb_score import schedule
 from sgb_timing_fixture_tests import trace
@@ -41,8 +43,58 @@ def matrix():
 
 
 class GateTimingFixtures(unittest.TestCase):
+    def test_tremolo_reference_rebuilds_every_witness(self):
+        path = ROOT / 'tests/fixtures/sgb/portable/tremolo-delay.json'
+        cases = {(row['model'], row['tempo'], row['paired']) for row in json.loads(path.read_text())['observations']}
+        self.assertEqual(cases, {('sgb1', 96, False), ('sgb1', 192, False), ('sgb2', 96, True)})
+        for model, tempo, paired in sorted(cases):
+            digest = hashlib.sha256(tremolo_fixture(tempo, paired)).hexdigest()
+            identity = {'model': model, 'tempo': tempo, 'paired': paired, 'cartridge_sha256': digest}
+            reference = load_reference(path, identity)
+            self.assertEqual(compare_timing(reference['notes'], reference['notes'])[1], [])
+            with self.assertRaisesRegex(ValueError, 'different tremolo score'):
+                load_reference(path, {**identity, 'cartridge_sha256': '0' * 64})
+
+    def test_tremolo_delay_control_and_gate(self):
+        solo = tremolo_fixture(96, False)
+        paired = tremolo_fixture(96, True)
+        self.assertNotEqual(solo, paired)
+        self.assertNotEqual(solo, tremolo_fixture(192, False))
+        for rom in (solo, paired):
+            self.assertEqual(len(rom), 32768)
+            self.assertEqual((sum(rom[0x134:0x14E]) + 25) & 255, 0)
+            self.assertEqual(int.from_bytes(rom[0x14E:0x150], 'big'), sum(rom[:0x14E] + rom[0x150:]) & 65535)
+        lines = ['kind,master_clock,spc_cycle,pcm_sample,address,value']
+
+        def write(clock, address, value):
+            lines.append(f'D,0,{clock},0,{address},{value}')
+
+        for index, effect in enumerate(MODULATIONS):
+            start = 100000 * index
+            for address, value in ((0x22, 32 + index), (0x23, 4), (0x20, 20), (0x24, 2), (0x4C, 4)):
+                write(start, address, value)
+            if effect:
+                write(start + 3000, 0x20, 20)
+                write(start + 5000, 0x20, 8)
+                write(start + 7000, 0x20, 20)
+        write(start + 25000, 0x5C, 4)
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'tremolo.csv'
+            path.write_text('\n'.join(lines) + '\n')
+            actual = gain_events(path)
+        timings, errors = compare_timing(actual, actual)
+        self.assertEqual(errors, [])
+        self.assertEqual([row['delay'] for row in timings], [0, 1, 2, 4, 8, 4, 4])
+        self.assertEqual((actual[0]['first_write'], actual[0]['first_change']), (3000, 5000))
+        self.assertEqual(actual[-1]['write_count'], 0)
+        shifted = deepcopy(actual)
+        shifted[2]['first_write'] += 2049
+        shifted[-1]['write_count'] = 1
+        _, errors = compare_timing(actual, shifted)
+        self.assertEqual(errors, ['note 3 first gain write differs by 2049 SPC clocks',
+                                  'gain writes continued after EC'])
+
     def test_paired_catalog_clock_reference_matches_owned_witnesses(self):
-        import hashlib
         reference = json.loads(CATALOG_CLOCK_REFERENCE.read_text())
         self.assertEqual(reference['format'], 'gbb-sgb-score-gates-v1')
         rows = reference['observations']

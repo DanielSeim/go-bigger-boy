@@ -86,7 +86,8 @@ local_poly_tremolo_voice:
     and a, $9E
     bne local_poly_tremolo_next
     mov a, $5C13+x
-    bne local_poly_tremolo_next
+    cmp a, #$02               ; Same onset step as the solo delay.
+    bcs local_poly_tremolo_next
     mov a, $5C14+x
     .byte $c5,$fb,$05
     mov a, $5C15+x

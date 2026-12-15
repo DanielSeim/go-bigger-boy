@@ -44,7 +44,8 @@ vendor_tremolo_pulse:
     mov a, $05FC
     beq local_tremolo_done
     mov a, $05FD
-    bne local_tremolo_done
+    cmp a, #$02               ; Note onset counts as the first delay step.
+    bcs local_tremolo_done
     mov a, $42
     cmp a, #$C9
     beq local_tremolo_done

@@ -71,7 +71,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The [paired score startup](#paired-score-startup) bundles are in
+The [tremolo delay](#tremolo-delay-on-note-onset) bundles are in
+`build-sgb-portable/tremolo-delay-sweep-v1/final/archives/`.
+Two firmware-only builds per region reproduce the archives byte for byte.
+All seven extracted images match the full test suite for their region.
+The NTSC and PAL full-suite manifests have SHA-256 values
+`0cdc705609745a78880c5a275dc1a79f67425d425593700baaded5b5168a2143`
+and `afe3c4cf095a7fd2962690d8dc22d3041fc8d6d6df8a70c31e5e775c3a4e7361`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ea1ae5c548ecdcf893d65b02c6a24c3a0903fbad37fd340c5d70f328d19299d7` |
+| `sgb-firmware-pal.tar.gz` | `4dde725ef263422bb8aaa97887d1b198e2839ec77e53e842c346f711c6a18bf4` |
+
+The preceding [paired score startup](#paired-score-startup) bundles are in
 `build-sgb-portable/paired-catalog-clock-v1/archives/`. The regional
 full-suite manifest SHA-256 values are
 `4a8bdcdc2e0b17e2ba15d73e793b4971323c18c9e398c553a10156da1621476b`
@@ -3843,6 +3856,46 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/paired-tremolo-observations --tremolo
 ```
 
+#### Tremolo delay on note onset
+
+The authored eight-note sweep varies only the delay for its first
+five notes. It then varies rate and depth independently of the delay
+and sends `EC` before the last pitched note. The paired variant adds
+an independently held and unmodulated voice. The observer distinguishes
+the first DSP volume write from the first value that differs from the
+key-on gain. The pinned references contain DSP observations and hashes
+from caller-owned SGB1 and SGB2 ROMs. The checker rebuilds each test
+cartridge and verifies the hash before using the matching reference.
+No original ROM is needed to run it. [N-SPC tremolo parameters](https://sneslab.net/wiki/N-SPC_Engine#Tremolo_On_(VCMD_$EB)).
+
+The previous solo and paired players wait until the entire delay has
+counted down after key-on. The new firmware counts note onset as the
+first delay step, so zero and one both permit the first modulator
+update after key-on. Rate and depth still control the existing
+oscillator. Ties continue the phase and the `EC` test stays steady.
+Across three NTSC traces, all 18 nonzero-delay first writes land
+within a timer pulse of the reference. The largest error falls from
+6,347 to 1,630 SPC clocks. The zero-delay first note still reflects
+startup preparation and timer phase. Its paired offset is about
+2,307 clocks in the tempo-96 trace. Exact wave shape is still open.
+The three matching PAL traces also pass, with a largest nonzero-delay
+offset of 1,630 clocks. The existing six-case centered, opposite-pan
+and steady DSP check passes on the byte-identical NTSC trial.
+An alternate trial moved the decrement to note setup and exceeded the
+available code gap. The shipped check fits the existing segment layout.
+The failed build, baseline, trial and final traces are in
+`build-sgb-portable/tremolo-delay-sweep-v1/`.
+
+```sh
+root=build-sgb-portable/tremolo-delay-sweep-v1
+trace=build/gameboy_snes_65c816_apu_trace
+ref=tests/fixtures/sgb/portable/tremolo-delay.json
+python3 -B scripts/probe_sgb_tremolo.py "$trace" "$ref" "$root/final/ntsc" \
+  tremolo-sgb1.json --model sgb1 --tempo 96 --verify
+python3 -B scripts/probe_sgb_tremolo.py "$trace" "$ref" "$root/final/pal" \
+  tremolo-sgb2-pal.json --model sgb2 --tempo 96 --paired --verify
+```
+
 An `F9` directly after a single-track pitched note starts a slide after its
 specified delay. The two counts use the score clock. The voice keeps playing
 while each tick moves its pitch toward the destination, which uses the same
@@ -5277,6 +5330,17 @@ Both bsnes board profiles also reached live gameplay via the Arcade mode
 and screen-type menus. The observed progression includes the one-player
 prompt, the opening player animation and a board with invaders, shields
 and the player ship. These are local captures of the caller-owned game.
+
+The later drawing slot reuse binaries run the same 22 input and wait
+steps on both boards in NTSC and PAL. All four reach the native
+full-screen Arcade sequence and continue changing pictures. The NTSC
+Start step reaches PCM peaks 17,348 and 17,443 by board. PAL reaches
+17,286 and 17,475 at the earlier Start step in that region's sequence.
+The preceding builds' exact picture hashes do not reproduce on this
+input schedule. The color counts and audio peaks corroborate progress
+through the takeover. A phase-aligned picture comparison is still open.
+The reports identify the core, firmware, cartridge and input schedule
+in `pixel-pair-packing-v1/checked/arcade/`.
 
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently
