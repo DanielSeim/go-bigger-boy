@@ -13,12 +13,14 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from build_sgb_vendor_music_fixture import compound_echo_score
 from check_sgb_portable_libretro import HEIGHT, WIDTH, verify_cartridge_labels, verify_picture
 from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame
 from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
+ECHO_MIX_TIMER = 0x4F8D
 CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
 EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
 
@@ -133,6 +135,32 @@ def verify_sound_replay(output, model):
     return evidence, passed and key_off is not None and traces['original'] == traces['restored']
 
 
+def verify_echo_replay(output, phase):
+    traces = []
+    for label in ('original', 'restored'):
+        rows = (output / f'echo-{label}.csv').read_text().splitlines()
+        if not 1 <= len(rows) <= 256:
+            raise ValueError(f'{label}: echo replay has an invalid number of DSP writes')
+        writes = []
+        for row in rows:
+            cycle, register, value = map(int, row.split(','))
+            if (cycle < 0 or (writes and cycle < writes[-1][0])
+                    or (not 0 <= register <= 0x7F and register != ECHO_MIX_TIMER)
+                    or not 0 <= value <= 0xFF):
+                raise ValueError(f'{label}: invalid echo replay write {row}')
+            writes.append((cycle, register, value))
+        traces.append(writes)
+    writes = traces[0]
+    mixer = ((0x4D, 4), (0x0D, 0x40), (0x2C, 0x30), (0x3C, 0x28))
+    # Mesen's SNES master clock can group multiple SPC writes at one
+    # timestamp. Use trace order within the group.
+    expected = ((ECHO_MIX_TIMER, 23), *mixer) if phase == 'guard' else mixer
+    passed = tuple((reg, val) for _, reg, val in writes) == expected and traces[0] == traces[1]
+    return {'echo_replay': {'checkpoint': phase, 'clock_domain': 'SNES master clocks',
+                            'writes': writes, 'identical_timed_writes': traces[0] == traces[1],
+                            'order_verified': passed}}, passed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
@@ -146,6 +174,8 @@ def main():
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
+    witness.add_argument('--echo-replay', choices=('guard', 'mixer'),
+                         help='restore the old-buffer guard or the new-buffer mixer wait')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
@@ -183,15 +213,18 @@ def main():
     witness_mode = ('all-rows' if args.all_rows else 'row-recovery' if args.row_recovery else
                     'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
+                    'echo-replay' if args.echo_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
+    if args.echo_replay:
+        env['GBB_MESEN_ECHO_PHASE'] = args.echo_replay
     if args.open_ipl:
         env['GBB_MESEN_OPEN_IPL'] = str(ipl)
     else:
         env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
-                         if (args.all_rows or args.apu_takeover or args.row_recovery)
+                         if (args.all_rows or args.apu_takeover or args.row_recovery or args.echo_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -206,6 +239,11 @@ def main():
         if args.apu_takeover:
             cart = portable / 'takeover.gb'
             image_data = takeover_cartridge()
+            cart.write_bytes(image_data)
+            cartridge_hash = hashlib.sha256(image_data).hexdigest()
+        elif args.echo_replay:
+            cart = portable / 'echo-resize.gb'
+            image_data = compound_echo_score('resize-send', old_delay=3, new_delay=4)
             cart.write_bytes(image_data)
             cartridge_hash = hashlib.sha256(image_data).hexdigest()
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
@@ -230,6 +268,11 @@ def main():
             evidence, passed = verify_reset(Path(captures), model)
         elif args.sound_replay:
             evidence, passed = verify_sound_replay(Path(captures), model)
+        elif args.echo_replay:
+            try:
+                evidence, passed = verify_echo_replay(Path(captures), args.echo_replay)
+            except (OSError, ValueError) as error:
+                evidence, passed = {'echo_replay_error': str(error)}, False
         elif args.apu_takeover:
             try:
                 lines = (Path(captures) / 'apu-ports.csv').read_text().splitlines()
@@ -273,6 +316,8 @@ def main():
         print(f'{args.model}: all viewport checkpoints passed before and after reset')
     elif args.sound_replay:
         print(f'{args.model}: identical viewport and timed DSP writes after state restore')
+    elif args.echo_replay:
+        print(f'{args.model}: identical DSP writes after restoring the echo {args.echo_replay} wait')
     elif args.apu_takeover:
         print(f'{args.model}: both uploaded SPC programs and the intervening IPL ran')
     else:

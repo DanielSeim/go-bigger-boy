@@ -15,7 +15,7 @@ import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
 from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
 from check_sgb_portable_video_rate import decode_frame
-from check_sgb_portable_mesen import verify_row_recovery
+from check_sgb_portable_mesen import verify_echo_replay, verify_row_recovery
 import prepare_sgb_portable_ares as ares
 
 
@@ -78,6 +78,30 @@ class ViewportRowRecoveryTests(unittest.TestCase):
             trace.write_text(row16 + row17)
             with self.assertRaisesRegex(ValueError, 'incomplete'):
                 verify_row_recovery(output)
+
+
+class EchoReplayTests(unittest.TestCase):
+    def test_requires_mixer_order_and_identical_restore(self):
+        first_tick = '100,20365,23\n'
+        mixer = '200,77,4\n200,13,64\n200,44,48\n200,60,40\n'
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            before, after = (output / f'echo-{label}.csv' for label in ('original', 'restored'))
+            for phase, trace in (('guard', first_tick + mixer), ('mixer', mixer)):
+                before.write_text(trace)
+                after.write_text(trace)
+                self.assertTrue(verify_echo_replay(output, phase)[1])
+                after.write_text(trace.replace('200,60,40', '201,60,40'))
+                self.assertFalse(verify_echo_replay(output, phase)[1])
+            before.write_text(first_tick + mixer)
+            after.write_text(first_tick + mixer)
+            self.assertFalse(verify_echo_replay(output, 'mixer')[1])
+            before.write_text('100,20365,22\n' + mixer)
+            after.write_text(before.read_text())
+            self.assertFalse(verify_echo_replay(output, 'guard')[1])
+            before.write_text(first_tick + '\n'.join(reversed(mixer.splitlines())) + '\n')
+            after.write_text(before.read_text())
+            self.assertFalse(verify_echo_replay(output, 'guard')[1])
 
 
 class QualificationResumeTests(unittest.TestCase):

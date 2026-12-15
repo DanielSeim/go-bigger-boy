@@ -78,6 +78,83 @@ local function onNextInstruction(action)
     end, event, first, last, cpu, memory)
 end
 
+if witness == "echo-replay" then
+    local phase = assert(os.getenv("GBB_MESEN_ECHO_PHASE"))
+    local echoRegisters = {[0x0D] = true, [0x2C] = true, [0x3C] = true,
+                           [0x4D] = true, [0x6C] = true, [0x7D] = true}
+    local resizeSeen, armed, savedFrame = false, false, nil
+    local events, count = nil, 0
+    local function startTrace(label)
+        soundClock = assert(emu.getState()["memoryManager.masterClock"])
+        soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
+        events = assert(io.open(outputDirectory .. "/echo-" .. label .. ".csv", "w"))
+        count = 0
+    end
+    local function saveEchoState()
+        armed = true
+        onNextInstruction(function()
+            savedFrame = frame
+            snapshot = assert(emu.createSavestate())
+            startTrace("original")
+        end)
+    end
+    emu.addMemoryCallback(function(address, value)
+        if address == 0xF2 then
+            soundRegister = value
+            return
+        end
+        if not echoRegisters[soundRegister] then return end
+        -- Use the mix-timer transition below for phase evidence. The
+        -- first FLG callback value can vary with SPC power-on RAM.
+        if events and soundRegister ~= 0x6C then
+            count = count + 1
+            assert(count <= 256, "echo replay exceeded its write bound")
+            local now = assert(emu.getState()["memoryManager.masterClock"])
+            events:write(string.format("%d,%d,%d\n", now - soundClock, soundRegister, value))
+        end
+        if not armed and soundRegister == 0x7D and value == 4 then
+            resizeSeen = true
+            if phase == "guard" then saveEchoState() end
+        end
+    end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
+    -- $4F8D starts at 24 for delay 4 and decrements only after the
+    -- old-buffer guard expires. Record or snapshot its first tick.
+    emu.addMemoryCallback(function(_, value)
+        if not resizeSeen or value ~= 23 then return end
+        if phase == "guard" and events then
+            local now = assert(emu.getState()["memoryManager.masterClock"])
+            events:write(string.format("%d,%d,%d\n", now - soundClock, 0x4F8D, value))
+        elseif not armed then
+            saveEchoState()
+        end
+    end, emu.callbackType.write, 0x4F8D, 0x4F8D, emu.cpuType.spc, emu.memType.spcMemory)
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes then return end
+        frame = frame + 1
+        assert(frame < 480, "echo resize checkpoint was not reached")
+        if not savedFrame then return end
+        if frame == savedFrame + 4 then timingStart = assert(emu.getState()["memoryManager.masterClock"]) end
+        if frame ~= savedFrame + 12 then return end
+        events:close()
+        events = nil
+        if not replaying then
+            onNextInstruction(function()
+                replaying = true
+                frame = savedFrame
+                emu.loadSavestate(assert(snapshot))
+                startTrace("restored")
+            end)
+            return
+        end
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        local timing = assert(io.open(outputDirectory .. "/frame-clocks.txt", "w"))
+        timing:write(string.format("%d\n", clock - timingStart))
+        timing:close()
+        emu.stop(0)
+    end, emu.eventType.endFrame)
+    return
+end
+
 if reset then
     emu.addEventCallback(function(cpu)
         if cpu ~= emu.cpuType.snes or not resetRequested then return end

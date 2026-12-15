@@ -6183,6 +6183,30 @@ python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-filter filter-order.jso
 ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_filter$' --output-on-failure
 ```
 
+#### Save and restore during an echo resize
+
+The Mesen checker can save after the changed EDL is written or after the
+first tick of the separate mixer wait. The authored 3 → 4 cartridge
+drives both checkpoints. Save and restore replay the send, feedback and
+both stereo returns in the same order and at the same recorded times.
+The guard checkpoint also replays the first mixer tick. Mesen can group
+several SPC accesses at one SNES timestamp, so equal timestamps retain
+the callback order. The test uses the firmware's mixer counter to select
+the checkpoint and compares the subsequent DSP mixer writes. The GBB
+DSP timing witness separately checks the write-inhibit bit and its timing.
+Both checkpoints pass on SGB1 and SGB2 in NTSC and PAL using the
+`2c2b6c9` images. The eight reports are under `due-filter/echo-replay-staged-*`
+in the resize evidence directory and include the firmware and script hashes.
+
+```sh
+suite=build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/due-filter/full-ntsc
+for phase in guard mixer; do
+  LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
+    python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+    "$suite" sgb2 "echo-replay-$phase" --open-ipl --echo-replay "$phase"
+done
+```
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/echo-ring-v4 \
