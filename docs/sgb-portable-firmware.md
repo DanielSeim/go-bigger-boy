@@ -7346,7 +7346,7 @@ text SHA-256 is
 The original SGB2 full-table comparison is still pending. Both configured
 `7369e9b` regional builds compile the complete SGB1 table and its 32
 presets. The measured values and configured images stay local.
-The first 500 independently measured SGB2 rows agree with all 2,000
+The first 600 independently measured SGB2 rows agree with all 2,400
 corresponding SGB1 shade words.
 
 The local password checker uses the installed table hash and verifies
@@ -7967,11 +7967,22 @@ markers per profile, including the end of the hook and both ends of a
 bank-`$7F` transfer. Mesen 2.1.1 passes startup, input and open IPL
 execution on all four. Exact-image bsnes runs also pass all eight raw
 cartridge ABI checks for capture, packet polling and the LCD-off alias.
-The all-open bsnes cadence runs keep all 180
-sampled frames coherent. They publish 142/155 distinct updates in NTSC
-and 174/177 in PAL over 179 intervals at the 250-field settle point,
-in board order. The draw changes also shorten initialization, so the
-counts include a different guest-to-host phase at startup.
+The detail brush, mixed-tile recovery and drawing/WRAM isolation
+checks pass on all four profiles. Cartridge battery write, read,
+erase and final empty-state checks pass across separate bsnes
+processes. Ares v147 with the open IPL restores the exact viewport
+and replays input on each profile.
+
+| Engine | NTSC SGB1/SGB2 updates | PAL SGB1/SGB2 updates |
+| --- | ---: | ---: |
+| All-open bsnes v115, settle 250 | 142/155 | 174/177 |
+| Mesen 2.1.1 with the open IPL, settle 279 | 126/134 | 177/173 |
+
+Each run compares all 180 coherent samples over 179 intervals.
+The drawing changes shorten initialization, so the counts include
+a different guest-to-host phase at startup. The hashes of the test
+reports and the reproducible archives are in
+`build-sgb-portable/pixel-pool-32-v1/milestone-0d8929e-validation.json`.
 The portable palette, sound-hook and staged-asset tests and the five
 selected native core contracts pass. The full-suite manifest SHA-256
 values are `e666d2578492a405010d4928a218c5113a91a30f11229bc5773dc2f1a4ff1c52`
