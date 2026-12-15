@@ -91,6 +91,16 @@ def press(key):
     subprocess.run(['xdotool', 'key', '--delay', '250', key], check=True, timeout=5)
 
 
+def hold_hotkey(key):
+    # ares samples keys while running frames. Keep the key down across
+    # a polling interval even if the host is slower than real time.
+    subprocess.run(['xdotool', 'keydown', key], check=True, timeout=5)
+    try:
+        time.sleep(0.5)
+    finally:
+        subprocess.run(['xdotool', 'keyup', key], check=True, timeout=5)
+
+
 def verify_replay(args, app, display, output, boot_model, origin):
     if not args.replay:
         return {}
@@ -103,7 +113,7 @@ def verify_replay(args, app, display, output, boot_model, origin):
         if len(shades) != 4 or all(max(shade) == min(shade) for shade in shades):
             raise ValueError('the gameplay palette has not changed')
 
-    press('F5')
+    hold_hotkey('F5')
     results = {}
     try:
         # A persistent color change distinguishes a successful load from
@@ -115,7 +125,7 @@ def verify_replay(args, app, display, output, boot_model, origin):
         finally:
             subprocess.run(['xdotool', 'keyup', 'i'], check=True, timeout=5)
         results['changed-palette'] = 'pass'
-        press('F8')
+        hold_hotkey('F8')
         check(app, display, output, boot_model, 'replay-cold', origin=origin)
         with Image.open(output / 'replay-cold.png') as restored:
             if restored.tobytes() != cold:

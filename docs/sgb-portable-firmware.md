@@ -92,6 +92,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `0d8929e` images include the
+[32-tile one-pixel drawing pool](#larger-one-pixel-character-pool).
+All seven images per region match the full validation suites after
+building from the extracted source. The binary archives include the
+regional manifest and member checksums. They are in
+`build-sgb-portable/pixel-pool-32-v1/archives-0d8929e/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `1b9816c6d3139e324bb4ee2af4b7266e096eaa63d144113818d19dda186bf3e0` |
+| `sgb-firmware-pal.tar.gz` | `16b224185ef3f2e33905ae7636a60bc410238cd2e82c614172e3f62ea4857858` |
+| `sgb-firmware-source-0d8929e.tar.gz` | `54fcd5e4a4b00f4746b6797129534a4a6eb98af1186484d08e3b23daa4575ed7` |
+
 The standard `5f2737e` standalone images include the
 [PAL viewport DMA schedule](#coherent-frames-and-missed-updates) and
 [solo and paired voice-fade fixes](#running-voice-fades-across-paired-patterns).
@@ -123,6 +136,11 @@ and LCD-off controls. bsnes on the new PAL images restores five
 framebuffer checkpoints and the audible effect on each board. The
 older PAL images and new images both differ in PCM from the first
 sample after state restore with this core.
+Both exported PAL images also pass fresh-process battery write, read,
+erase and final empty-state checks in all-open bsnes. Ares v147 restores
+the exact saved viewport and forwards all eight buttons on both PAL
+boards. The per-image reports are indexed by
+`build-sgb-portable/viewport-phase-comparison-v1/milestone-5f2737e-validation.json`.
 Both exported regions pass the native cable witness. SGB1 reads
 `FF` from its disconnected serial line. Each SGB2 profile
 exchanges the two distinct bytes with either peer supplying the
@@ -4576,7 +4594,7 @@ second voice clipped by its peer's end. They check the peer's constant
 gain, stereo routing and note order as well as the held gain.
 The exact NTSC and PAL images each pass all 20 paired gain checks in GBB.
 The NTSC control at `fb4c8d1` passes 12 of 20 on the same cartridges.
-The 12 carried-note, 12 pattern-boundary and 12 voice-fade checks
+The 10 carried-note, 12 pattern-boundary and 12 voice-fade checks
 also pass on the corrected NTSC images. Mesen 2.1.1 with the open
 IPL passes startup, viewport, input press and release for both
 images in both regions.
@@ -7328,7 +7346,7 @@ text SHA-256 is
 The original SGB2 full-table comparison is still pending. Both configured
 `7369e9b` regional builds compile the complete SGB1 table and its 32
 presets. The measured values and configured images stay local.
-The first 200 independently measured SGB2 rows agree with all 800
+The first 500 independently measured SGB2 rows agree with all 2,000
 corresponding SGB1 shade words.
 
 The local password checker uses the installed table hash and verifies
@@ -7643,6 +7661,15 @@ loading even when the emulator runs below real time. The reports are in
 `build-sgb-portable/ares-v148-qualification/replay-mapped-*/`.
 [ares v148 desktop video settings](https://github.com/ares-emulator/ares/blob/v148/desktop-ui/settings/settings.cpp).
 
+On the 32-tile drawing images, an ares v147 SGB2 NTSC run captures all
+eight buttons but reports a missing save slot when loading. A fresh run
+of the same binary saves and restores the slot. The checker now holds
+F5 and F8 through the emulator's keyboard polling. All four profiles
+restore the exact idle and A-button pictures and quit through the hotkey.
+The first PAL SGB2 process exited before boot. An isolated retry passes.
+Both original failure logs and the passing `ares-held-*` reports are
+under `build-sgb-portable/pixel-pool-32-v1/`.
+
 ```sh
 xvfb-run -a python3 scripts/check_sgb_portable_ares.py /path/to/ares \
   /path/to/Database build-sgb-portable/border-theme-word-v1/ntsc \
@@ -7918,8 +7945,41 @@ Stock bsnes passes boot, all eight forwarded inputs and reset on all
 four v2 profiles using its embedded boot images. These reports are in
 `stock/`.
 
+The next layout stores 32 one-pixel tiles. The host mirrors only the
+18 viewport rows of the normal tilemap in WRAM. Reset still initializes the
+entire VRAM tilemap, and the attribute commands upload only the rows they
+can change. That frees 896 bytes below cartridge WRAM. The lower pixel
+planes use 512 of these bytes and the two Undo tails use another 256.
+Moving the two-pixel tiles to the old lower pixel-plane area lets the
+upper pixel planes extend to 512 bytes as well. Assembly checks keep
+the allocation outside the cartridge hook and work RAM apertures.
+
+The expanded `--paint-pixel` witness checks all 32 live tiles across two
+screen rows, leaves the 33rd mark untouched, and checks clear, full
+recovery, end-slot reuse and Undo after folding back to a two-pixel tile.
+The preceding images fail the same witness at `(157,20)` in both regions.
+Both boards pass all 17 drawing checkpoints, plus cold boot and reset,
+in NTSC and PAL using all-open bsnes v115. The failing pixel captures
+and before/after reports are in `build-sgb-portable/pixel-pool-32-v1/`.
+The same four profiles pass direct attributes, stored attribute files,
+palette transfers and game borders. GBB verifies eight cartridge WRAM
+markers per profile, including the end of the hook and both ends of a
+bank-`$7F` transfer. Mesen 2.1.1 passes startup, input and open IPL
+execution on all four. Exact-image bsnes runs also pass all eight raw
+cartridge ABI checks for capture, packet polling and the LCD-off alias.
+The all-open bsnes cadence runs keep all 180
+sampled frames coherent. They publish 142/155 distinct updates in NTSC
+and 174/177 in PAL over 179 intervals at the 250-field settle point,
+in board order. The draw changes also shorten initialization, so the
+counts include a different guest-to-host phase at startup.
+The portable palette, sound-hook and staged-asset tests and the five
+selected native core contracts pass. The full-suite manifest SHA-256
+values are `e666d2578492a405010d4928a218c5113a91a30f11229bc5773dc2f1a4ff1c52`
+for NTSC and `346696aefc733cb6d72f07deb9a997092086163f9328086e928eabc68afe3e77`
+for PAL.
+
 ```sh
-suite=build-sgb-portable/pixel-pool-24-v2
+suite=build-sgb-portable/pixel-pool-32-v1
 python3 -B scripts/build_sgb_portable.py "$suite/ntsc"
 python3 -B scripts/build_sgb_portable.py "$suite/pal" --region pal
 for region in ntsc pal; do
