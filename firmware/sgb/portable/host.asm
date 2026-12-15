@@ -260,25 +260,27 @@ pending_sound = $03B2         ; One ordered SOUND packet waiting for our SPC boo
 vendor_ready_budget = $03B3   ; SNES VBlanks remaining for the SPC handshake.
 USER_PALETTE_COUNT = 32
 CUSTOM_PALETTE_ID = USER_PALETTE_COUNT + 1
-MAP_COPY   = $1000             ; CPU-visible mirror of the normal SNES tilemap
+MAP_COPY   = $1000             ; Mirror only tilemap rows occupied by the viewport.
+MAP_VIEWPORT_OFFSET = 5 * 32
+MAP_VIEWPORT_BYTES = ROWS * 32 * 2
 CARTRIDGE_HOOK = $0800
 CARTRIDGE_HOOK_END = $0B00     ; Includes the legacy SOU_TRN initialization workspace.
 LEGACY_COMMAND = $02C2
 LEGACY_ROW_DATA = $0284        ; Word. DATA_TRN intermediate area in bank $7E.
 LEGACY_PACKET = $0600
 paint_pixel = $0610            ; One-pixel brush selected.
-paint_pixel_used = $0611       ; Three bytes, one bit per character.
-paint_pixel_saved = $0614      ; Live slots at the start of Undo.
-paint_pixel_slot = $0617
-paint_pixel_span = $0618
-paint_pixel_mask = $0619
-paint_pixel_changed = $061A
+paint_pixel_used = $0611       ; One bit per character.
+paint_pixel_saved = $0615      ; Live slots at the start of Undo.
+paint_pixel_slot = $0619
+paint_pixel_span = $061A
+paint_pixel_mask = $061B
+paint_pixel_changed = $061C
 paint_pixel_planes = $0620     ; Scratch character in SNES 4bpp format.
-PAINT_PIXEL_LOW = $7E0640
+PAINT_DETAIL_CELLS = $7E0640
 PAINT_PIXEL_UNDO_LOW = $7E0C00 ; Between the high Undo plane and saved audio regions.
 PAINT_PIXEL_UNDO_HIGH = $7E0B00
-PAINT_PIXEL_UNDO_LOW_TAIL = $7ED880
-PAINT_PIXEL_UNDO_HIGH_TAIL = $7EE880
+PAINT_PIXEL_UNDO_LOW_MIDDLE = $7ED880
+PAINT_PIXEL_UNDO_HIGH_MIDDLE = $7EE880
 HOST_STACK_TOP = $0FFF
 HOST_STACK_FLOOR = $0E00
 vendor_saved_regions = $0D00  ; Previous transaction's records, below the native stack.
@@ -323,7 +325,7 @@ STARTUP_MAP = CREDITS_MAP      ; Credits can only open after startup.
 PAINT_MIXED_COUNT = (CREDITS_MAP - PAINT_MIXED_VRAM) / 16
 USER_BORDER_MAP = $6C00
 PAINT_MAP = $6800
-PAINT_CELLS = $7E3800          ; Two bytes per visible tile, one nibble per quadrant.
+PAINT_CELLS = $7E3880          ; Two bytes per visible tile, one nibble per quadrant.
 PAINT_ERASE = $7EAE00          ; Packed preview masks, one nibble per tile.
 PAINT_UNDO_BITS = $7EAB40      ; One bit per recorded tile.
 PAINT_UNDO = $7ED900           ; Four saved nibbles per tile, before the current edit.
@@ -336,15 +338,18 @@ PAINT_MIXED_CACHE = PAINT_MIXED_REFS + 2 * PAINT_MIXED_COUNT ; One slot per cach
 PAINT_DETAIL_SLOTS = 32
 PAINT_DETAIL_BYTES = PAINT_DETAIL_SLOTS * 8
 PAINT_DETAIL_BASE = $4400      ; Character data for detailed tiles and one cursor.
-PAINT_DETAIL_CELLS = $7E3F00
 PAINT_DETAIL_UNDO = $7EAD00
 PAINT_DETAIL_MARKER = $F000    ; Distinct from all four-quadrant color words.
 PAINT_PIXEL_MARKER = $F100
-PAINT_PIXEL_SLOTS = 24
+PAINT_PIXEL_SLOTS = 32
 PAINT_PIXEL_HALF = 16 * PAINT_PIXEL_SLOTS
 PAINT_PIXEL_UNDO_HEAD = $100
-PAINT_PIXEL_UNDO_TAIL = PAINT_PIXEL_HALF - PAINT_PIXEL_UNDO_HEAD
+PAINT_PIXEL_UNDO_MIDDLE = $80
+PAINT_PIXEL_UNDO_TAIL = PAINT_PIXEL_HALF - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE
 PAINT_PIXEL_HIGH = $7E0000 + FRAME + FRAME_SIZE
+PAINT_PIXEL_LOW = $7E0000 + MAP_COPY + MAP_VIEWPORT_BYTES
+PAINT_PIXEL_UNDO_LOW_TAIL = PAINT_PIXEL_LOW + PAINT_PIXEL_HALF
+PAINT_PIXEL_UNDO_HIGH_TAIL = PAINT_PIXEL_UNDO_LOW_TAIL + PAINT_PIXEL_UNDO_TAIL
 PAINT_PIXEL_BASE = PAINT_DETAIL_BASE + (PAINT_DETAIL_SLOTS + 1) * 16
 EMPTY_TILE = ROWS * COLS
 BLACK_TILE = EMPTY_TILE + 1
@@ -440,7 +445,7 @@ attribute_pending = $1F
 .assert WRAM_TRANSFER + TRANSFER_SIZE <= $10000, error, "screen transfer exceeds bank $7E"
 .assert COLS .mod 4 = 0, error, "packed attributes require whole bytes per row"
 .assert ATTRIBUTE_FILE_COUNT * ATTRIBUTE_FILE_SIZE <= TRANSFER_SIZE, error, "attribute files exceed transfer size"
-.assert MAP_COPY + MAP_SIZE <= $1800, error, "tilemap overlaps cartridge space"
+.assert PAINT_PIXEL_UNDO_HIGH_TAIL + PAINT_PIXEL_UNDO_TAIL <= $7E1800, error, "tilemap and drawing data overlap cartridge space"
 .assert vendor_region_table + VENDOR_REGION_BYTES <= paint_mouse_steps, error, "sample regions overlap drawing state"
 .assert vendor_saved_regions + VENDOR_REGION_BYTES <= HOST_STACK_FLOOR, error, "saved sample regions overlap stack"
 .assert .loword(PAINT_PIXEL_UNDO_LOW) + PAINT_PIXEL_UNDO_HEAD <= vendor_saved_regions, error, "saved sample regions overlap pixel Undo"
@@ -454,20 +459,18 @@ attribute_pending = $1F
 .assert PAINT_MIXED_TILES + 32 * 28 <= $7EF000, error, "drawing tiles overlap data transfer"
 .assert PAINT_MIXED_CACHE + PAINT_CACHE_COUNT <= $7EF000, error, "drawing character cache overlaps data transfer"
 .assert PAINT_MIXED_NEXT + PAINT_MIXED_COUNT <= PAINT_ERASE, error, "drawing free list overlaps erase marks"
-.assert PAINT_CELLS + 32 * 28 * 2 <= PAINT_DETAIL_CELLS, error, "detail pixels overlap the canvas"
-.assert PAINT_DETAIL_CELLS + PAINT_DETAIL_BYTES <= $7E0000 + SYSTEM_PALETTES, error, "detail pixels overlap palettes"
 .assert PAINT_MIXED_NEXT + PAINT_MIXED_COUNT <= PAINT_DETAIL_UNDO, error, "detail undo overlaps the free list"
 .assert PAINT_DETAIL_UNDO + PAINT_DETAIL_BYTES <= PAINT_ERASE, error, "detail undo overlaps erase marks"
 .assert PAINT_PIXEL_BASE + (PAINT_PIXEL_SLOTS + 1) * 16 <= USER_BORDER_TILES, error, "detail characters overlap user borders"
 .assert LEGACY_PACKET + 16 <= paint_pixel, error, "pixel brush overlaps packet"
-.assert paint_pixel_planes + 32 <= .loword(PAINT_PIXEL_LOW), error, "pixel scratch overlaps canvas"
-.assert .loword(PAINT_PIXEL_LOW) + PAINT_PIXEL_HALF <= CARTRIDGE_HOOK, error, "pixel canvas overlaps hook"
+.assert paint_pixel_planes + 32 <= .loword(PAINT_DETAIL_CELLS), error, "pixel scratch overlaps detail tiles"
+.assert .loword(PAINT_DETAIL_CELLS) + PAINT_DETAIL_BYTES <= CARTRIDGE_HOOK, error, "detail tiles overlap cartridge code"
 .assert .loword(PAINT_PIXEL_UNDO_HIGH) >= CARTRIDGE_HOOK_END, error, "pixel Undo overlaps cartridge code"
 .assert .loword(PAINT_PIXEL_UNDO_HIGH) + PAINT_PIXEL_UNDO_HEAD <= .loword(PAINT_PIXEL_UNDO_LOW), error, "pixel Undo planes overlap"
-.assert BORDER_PCT_DATA + BORDER_PCT_USED_BYTES <= .loword(PAINT_PIXEL_UNDO_LOW_TAIL), error, "pixel Undo overlaps border map"
-.assert .loword(PAINT_PIXEL_UNDO_LOW_TAIL) + PAINT_PIXEL_UNDO_TAIL <= .loword(PAINT_UNDO), error, "pixel Undo overlaps journal"
-.assert BORDER_PCT_SECOND + BORDER_PCT_USED_BYTES <= .loword(PAINT_PIXEL_UNDO_HIGH_TAIL), error, "pixel Undo overlaps alternate border map"
-.assert .loword(PAINT_PIXEL_UNDO_HIGH_TAIL) + PAINT_PIXEL_UNDO_TAIL <= .loword(PAINT_MIXED_TILES), error, "pixel Undo overlaps drawing tiles"
+.assert BORDER_PCT_DATA + BORDER_PCT_USED_BYTES <= .loword(PAINT_PIXEL_UNDO_LOW_MIDDLE), error, "pixel Undo overlaps border map"
+.assert .loword(PAINT_PIXEL_UNDO_LOW_MIDDLE) + PAINT_PIXEL_UNDO_MIDDLE <= .loword(PAINT_UNDO), error, "pixel Undo overlaps journal"
+.assert BORDER_PCT_SECOND + BORDER_PCT_USED_BYTES <= .loword(PAINT_PIXEL_UNDO_HIGH_MIDDLE), error, "pixel Undo overlaps alternate border map"
+.assert .loword(PAINT_PIXEL_UNDO_HIGH_MIDDLE) + PAINT_PIXEL_UNDO_MIDDLE <= .loword(PAINT_MIXED_TILES), error, "pixel Undo overlaps drawing tiles"
 .assert paint_pixel_saved + PAINT_PIXEL_SLOTS / 8 <= paint_pixel_slot, error, "pixel Undo bitmap overlaps edit state"
 .assert HOST_STACK_TOP < MAP_COPY, error, "host stack overlaps tilemap"
 .assert PAINT_PIXEL_HIGH + PAINT_PIXEL_HALF <= PAINT_CELLS, error, "pixel canvas overlaps drawing cells"
@@ -584,12 +587,19 @@ clear_second_empty:
 
     ldx #0
 copy_initial_map:
-    lda tilemap,x
+    lda tilemap + 2 * MAP_VIEWPORT_OFFSET,x
     sta MAP_COPY,x
     inx
-    cpx #MAP_SIZE
+    cpx #MAP_VIEWPORT_BYTES
     bne copy_initial_map
-    jsr publish_attributes
+    ldx #MAP
+    stx VMADD
+    ldx #tilemap
+    stx A1T
+    ldx #MAP_SIZE
+    stx DAS
+    stz A1B
+    jsr copy_vram
     ldx #BLACK_MAP
     stx VMADD
     ldx #black_tilemap

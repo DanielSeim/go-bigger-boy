@@ -1968,7 +1968,7 @@ def exercise_paint_detail(harness, output, boot_model):
 def exercise_paint_pixel(harness, output, boot_model):
     observed = []
     bounds = (24, 16, 234, 32)
-    capacity = 24
+    capacity = 32
 
     def run(name, *buttons, frames=8, mouse=None, verify=lambda _: None):
         harness.mouse = mouse or (0, 0, 0, 0)
@@ -2082,17 +2082,21 @@ def exercise_paint_pixel(harness, output, boot_model):
     open_paint('capacity')
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
     run('capacity-mouse-neutral')
+    x, y = 37, 28
     for advance in range(1, capacity):
         if advance == 15:
-            # Slots above 15 exercise the split undo buffers. Use yellow
-            # for these marks so their upper SNES color planes carry ink.
+            # Use yellow in the upper slots to check both color planes.
             key('high-slot-blue-ink', 'y')
             key('high-slot-yellow-ink', 'y')
-        run(f'capacity-move-{advance}', frames=1, mouse=(8, 0, 0, 0))
+        dx, dy = (0, -8) if advance == 23 else (8 if advance < 23 else -8, 0)
+        run(f'capacity-move-{advance}', frames=1, mouse=(dx, dy, 0, 0))
+        x += dx
+        y += dy
         run(f'capacity-ink-{advance}', frames=3, mouse=(0, 0, 1, 0))
         run(f'capacity-release-{advance}')
         if advance < capacity - 1:
-            drawing[(37 + 8 * advance, 28)] = RGB['y' if advance >= 15 else 'g']
+            drawing[(x, y)] = RGB['y' if advance >= 15 else 'g']
+    last_x, last_y = x, y
     key('capacity-close', 'b')
     expect('pixel-pool-full-preserves-art', drawing)
     open_paint('high-slots-clear')
@@ -2105,16 +2109,15 @@ def exercise_paint_pixel(harness, output, boot_model):
     key('close-restored-full-pool', 'b')
     expect('clear-undo-restores-all-pixel-tiles', drawing)
     open_paint('reuse')
-    run('reuse-move-left', frames=1, mouse=(-8, 0, 0, 0))
+    run('reuse-move-to-occupied-cell', frames=1, mouse=(8, 0, 0, 0))
     run('reuse-erase-last', frames=3, mouse=(0, 0, 0, 1))
     run('reuse-release-erase')
-    run('reuse-move-right', frames=1, mouse=(8, 0, 0, 0))
+    run('reuse-return-to-free-cell', frames=1, mouse=(-8, 0, 0, 0))
     run('reuse-ink', frames=3, mouse=(0, 0, 1, 0))
     run('reuse-release-ink')
     key('reuse-close', 'b')
-    last_x = 37 + 8 * (capacity - 1)
-    drawing.pop((last_x - 8, 28))
-    drawing[(last_x, 28)] = RGB['y']
+    drawing.pop((last_x + 8, last_y))
+    drawing[(last_x, last_y)] = RGB['y']
     expect('erasure-releases-a-pixel-character', drawing)
 
     # All slots are occupied again. Complete a two-by-two yellow
@@ -2129,8 +2132,8 @@ def exercise_paint_pixel(harness, output, boot_model):
     run('fold-release', frames=20)
     key('fold-close', 'b')
     separate = drawing.copy()
-    drawing.pop((last_x, 28))
-    drawing.update({(x, y): RGB['y'] for x in (last_x - 1, last_x) for y in (28, 29)})
+    drawing.pop((last_x, last_y))
+    drawing.update({(x, y): RGB['y'] for x in (last_x - 1, last_x) for y in (last_y, last_y + 1)})
     expect('complete-small-square-keeps-all-pixels', drawing)
     folded = harness.snapshot()
     open_paint('fold-undo')
@@ -2144,7 +2147,7 @@ def exercise_paint_pixel(harness, output, boot_model):
     run('fold-reuse-ink', frames=3, mouse=(0, 0, 1, 0))
     run('fold-reuse-release')
     key('fold-reuse-close', 'b')
-    drawing[(last_x + 7, 29)] = RGB['y']
+    drawing[(last_x + 7, last_y + 1)] = RGB['y']
     expect('completed-square-frees-one-pixel-slot', drawing)
     harness.core.retro_reset()
     run('reset', frames=150, verify=lambda picture: verify_picture(picture, boot_model))

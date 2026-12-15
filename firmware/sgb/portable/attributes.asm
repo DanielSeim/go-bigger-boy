@@ -437,7 +437,7 @@ apply_attribute_file:
     tax
     sep #$20
 .a8
-    ldy #2 * (5 * 32 + 6)
+    ldy #2 * 6
     lda #ROWS
     sta attr_y
 attribute_file_row:
@@ -517,11 +517,11 @@ write_palette_bits:
     rts
 
 publish_attributes:
-    ldx #MAP
+    ldx #MAP + MAP_VIEWPORT_OFFSET
     stx VMADD
     ldx #MAP_COPY
     stx A1T
-    ldx #MAP_SIZE
+    ldx #MAP_VIEWPORT_BYTES
     stx DAS
     stz A1B
     jsr copy_vram
@@ -531,7 +531,7 @@ publish_attributes:
 .segment "RODATA"
 map_rows:
     .repeat ROWS, row
-        .word 2 * ((row + 5) * 32 + 6)
+        .word 2 * (row * 32 + 6)
     .endrepeat
 attribute_file_offsets:
     .repeat ATTRIBUTE_FILE_COUNT, file
