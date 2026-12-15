@@ -123,6 +123,10 @@ and LCD-off controls. bsnes on the new PAL images restores five
 framebuffer checkpoints and the audible effect on each board. The
 older PAL images and new images both differ in PCM from the first
 sample after state restore with this core.
+Both exported regions pass the native cable witness. SGB1 reads
+`FF` from its disconnected serial line. Each SGB2 profile
+exchanges the two distinct bytes with either peer supplying the
+clock and replays the exchange from a three-bit snapshot.
 Bounded private cartridge runs of Donkey Kong v1.1 and Kirby's Dream
 Land 2 show changing viewports and audible output after input on all
 eight board, region and cartridge combinations. The reports contain
@@ -1148,6 +1152,8 @@ updates and 173/175 PAL updates after 250 settling fields, in
 SGB1/SGB2 order. An open-IPL Mesen rerun gives 176/174 PAL
 updates after 279 settling fields. See the `full-pixel-cadence-*`
 reports under `build-sgb-portable/viewport-phase-comparison-v1/`.
+The original two-row cartridge also passes the full-pixel checker
+on NTSC SGB2, with 149 distinct updates in the same window.
 
 The separate `video-rate-all-rows.gb` witness puts the counter in all 18
 tile rows. Four base-4 digits per row keep the cartridge's writes inside
@@ -7322,6 +7328,8 @@ text SHA-256 is
 The original SGB2 full-table comparison is still pending. Both configured
 `7369e9b` regional builds compile the complete SGB1 table and its 32
 presets. The measured values and configured images stay local.
+The first 200 independently measured SGB2 rows agree with all 800
+corresponding SGB1 shade words.
 
 The local password checker uses the installed table hash and verifies
 the exact RGB555 export digits after each import. It exercises index
