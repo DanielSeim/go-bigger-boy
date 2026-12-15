@@ -331,8 +331,14 @@ void SgbHost::set_button(Button button, bool pressed) noexcept {
 void SgbHost::import_battery_ram(const std::vector<std::uint8_t>& bytes) {
     impl_->icd.import_battery_ram(bytes);
 }
+void SgbHost::import_battery_save(const std::vector<std::uint8_t>& bytes) {
+    impl_->icd.import_battery_save(bytes);
+}
 void SgbHost::import_rtc_data(const std::vector<std::uint8_t>& bytes) {
     impl_->icd.import_rtc_data(bytes);
+}
+void SgbHost::set_camera_frame(const std::uint8_t* pixels, std::size_t size) noexcept {
+    impl_->icd.set_camera_frame(pixels, size);
 }
 std::uint64_t SgbHost::apu_half_clocks() const noexcept { return impl_->apu.cpu().half_cycles(); }
 std::uint64_t SgbHost::samples_produced() const noexcept {

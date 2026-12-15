@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gameboy/emulator.hpp"
+#include "gbb/core.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -21,8 +21,8 @@ class CameraCapture {
     CameraCapture& operator=(const CameraCapture&) = delete;
 
     void close() noexcept;
-    void configure(const gameboy::Emulator& emulator);
-    void update(gameboy::Emulator* emulator);
+    void configure(const EmulatorCore* core);
+    void update(EmulatorCore* core);
 
   private:
     SDL_Camera* camera_{};

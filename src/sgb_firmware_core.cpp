@@ -118,8 +118,8 @@ public:
         descriptor_.clock_rate = double(master_hz);
         descriptor_.nominal_cycles_per_frame = frame_clocks_;
         const auto& gb=host_.icd().emulator();
-        if (gb.has_camera() || gb.bus().cartridge().requires_cgb())
-            throw std::invalid_argument("Experimental SGB firmware playback does not support camera or CGB-only cartridges");
+        if (gb.bus().cartridge().requires_cgb())
+            throw std::invalid_argument("Experimental SGB firmware playback requires a monochrome-compatible cartridge");
         title_=gb.bus().cartridge().title();
         descriptor_.software_title=title_;
         descriptor_.rom_size=gb.bus().cartridge().rom_size();
@@ -129,6 +129,7 @@ public:
         if (gb.has_battery() && descriptor_.save_ram_size != 0)
             descriptor_.capabilities = descriptor_.capabilities | CoreCapability::persistent_memory;
         if (gb.has_rumble()) descriptor_.capabilities=descriptor_.capabilities | CoreCapability::rumble;
+        if (gb.has_camera()) descriptor_.capabilities = descriptor_.capabilities | CoreCapability::camera;
         if (gb.has_rtc()) {
             descriptor_.capabilities = descriptor_.capabilities | CoreCapability::rtc;
             if (!save_path_.empty()) {
@@ -140,10 +141,12 @@ public:
                 }
             }
         }
-        if (has_persistent_data(PersistentDataKind::battery_ram) && !save_path_.empty() &&
-            std::filesystem::exists(save_path_))
-            import_persistent_data(PersistentDataKind::battery_ram, read_image(save_path_, descriptor_.save_ram_size));
-        last_saved_ram_=gb.export_battery_ram();
+        last_saved_battery_ = gb.export_battery_save();
+        if (!last_saved_battery_.empty() && !save_path_.empty() && std::filesystem::exists(save_path_)) {
+            const auto bytes = read_image(save_path_, last_saved_battery_.size());
+            import_persistent_data(PersistentDataKind::battery_save, bytes);
+            last_saved_battery_ = bytes;
+        }
     }
     ~FirmwareCore() override {
         try { flush_persistent_data(); }
@@ -157,10 +160,10 @@ public:
     const CoreDescriptor& descriptor() const noexcept override { return descriptor_; }
     void reset() noexcept override {
         try {
-            const auto ram=host_.icd().emulator().export_battery_ram();
+            const auto battery=host_.icd().emulator().export_battery_save();
             const auto rtc=host_.icd().emulator().export_rtc_data();
             host_.reset();
-            if (descriptor_.has_battery && !ram.empty()) host_.import_battery_ram(ram);
+            if (!battery.empty()) host_.import_battery_save(battery);
             if (!rtc.empty()) host_.import_rtc_data(rtc);
             next_frame_=frame_clocks_; reset_failed_=false;
         } catch (...) { reset_failed_=true; }
@@ -201,6 +204,9 @@ public:
             if (inputs[n].id==input) host_.set_button(static_cast<gameboy::Button>(n),pressed);
     }
     bool rumble_active() const noexcept override { return host_.icd().emulator().rumble_active(); }
+    void set_camera_frame(const std::uint8_t* pixels, std::size_t size) noexcept override {
+        host_.set_camera_frame(pixels, size);
+    }
     std::vector<std::uint8_t> save_state() const override {
         auto state=host_.save_state();
         std::vector<std::uint8_t> result{'G','B','B','F','W','0','0','1'};
@@ -234,11 +240,16 @@ public:
     }
     std::vector<std::uint8_t> export_persistent_data(PersistentDataKind kind) const override {
         if (kind == PersistentDataKind::rtc) return host_.icd().emulator().export_rtc_data();
+        if (kind == PersistentDataKind::battery_save) return host_.icd().emulator().export_battery_save();
         return host_.icd().emulator().export_battery_ram();
     }
     void import_persistent_data(PersistentDataKind kind,const std::vector<std::uint8_t>& bytes) override {
         if (kind == PersistentDataKind::rtc) {
             host_.import_rtc_data(bytes);
+            return;
+        }
+        if (kind == PersistentDataKind::battery_save) {
+            host_.import_battery_save(bytes);
             return;
         }
         if(!has_persistent_data(kind) || bytes.size()!=descriptor_.save_ram_size)
@@ -247,10 +258,10 @@ public:
     }
     void flush_persistent_data() override {
         if (!descriptor_.has_battery || save_path_.empty()) return;
-        const auto ram = host_.icd().emulator().export_battery_ram();
-        if (ram != last_saved_ram_) {
-            write_persistent_file(save_path_, ram);
-            last_saved_ram_ = ram;
+        const auto battery = host_.icd().emulator().export_battery_save();
+        if (battery != last_saved_battery_) {
+            write_persistent_file(save_path_, battery);
+            last_saved_battery_ = battery;
         }
         if (!rtc_path_.empty()) {
             const auto rtc = host_.icd().emulator().export_rtc_data();
@@ -263,7 +274,7 @@ public:
 private:
     gameboy::SgbHost host_;
     std::filesystem::path save_path_, rtc_path_;
-    std::vector<std::uint8_t> last_saved_ram_, last_saved_rtc_;
+    std::vector<std::uint8_t> last_saved_battery_, last_saved_rtc_;
     std::string title_;
     mutable SceneSnapshot scene_;
     unsigned frame_clocks_{};

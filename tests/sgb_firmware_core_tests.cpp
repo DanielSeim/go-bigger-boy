@@ -156,6 +156,54 @@ void check_rtc(const gameboy::SgbHostConfig& config, gbb::CoreLoadOptions option
     check(std::filesystem::exists(ram_path) != rtc_only, "only the RAM mapper writes a model-specific save");
     check(!std::filesystem::exists(directory / (std::string(name) + ".rtc")), "ordinary RTC path is untouched");
 }
+void check_camera(const gameboy::SgbHostConfig& config, gbb::CoreLoadOptions options,
+                  const std::filesystem::path& directory) {
+    auto cartridge = config.game_rom;
+    cartridge[0x147] = 0xfc;
+    // Capture one image using unity exposure and three thresholds for
+    // the first sensor pixel. The guest then reads the first photo tile.
+    constexpr std::uint8_t program[]{
+        0x3e,0x0a,0xea,0x00,0x00,0x3e,0x10,0xea,0x00,0x40,
+        0x3e,0x04,0xea,0x01,0xa0,0x3e,0x10,0xea,0x02,0xa0,
+        0x3e,0x20,0xea,0x06,0xa0,0x3e,0x60,0xea,0x07,0xa0,
+        0x3e,0xa0,0xea,0x08,0xa0,0x3e,0x01,0xea,0x00,0xa0,
+        0xaf,0xea,0x00,0x40,0xfa,0x00,0xa1,0xea,0x00,0xa0,
+        0xfa,0x01,0xa1,0xea,0x01,0xa0,0x18,0xfe};
+    std::copy(std::begin(program), std::end(program), cartridge.begin() + 0x150);
+    options.source_path = directory / "camera.gb";
+    using Kind = gbb::PersistentDataKind;
+    auto core = gbb::create_core(cartridge, options);
+    check(gbb::has_capability(core->descriptor().capabilities, gbb::CoreCapability::camera),
+          "SGB adapter advertises Game Boy Camera input");
+    std::vector<std::uint8_t> pixels(gameboy::Cartridge::camera_width * gameboy::Cartridge::camera_height, 255);
+    pixels.front() = 0;
+    core->set_camera_frame(pixels.data(), pixels.size());
+    const auto seeded = core->save_state();
+    const auto run = [&] {
+        check(gbb::advance_to_frame(*core, core->descriptor().nominal_cycles_per_frame).frame_ready,
+              "camera cartridge reaches a frame");
+        core->consume_frame();
+        (void)core->take_audio_samples();
+    };
+    run();
+    const auto photo = core->export_persistent_data(Kind::battery_save);
+    const auto ram_size = core->descriptor().save_ram_size;
+    check(photo.size() == ram_size + 8 + 16 * 14 * 16 && photo[0] == 0x80 && photo[1] == 0x80,
+          "executing guest captures the provided dark pixel into both photo planes");
+    check(photo[ram_size + 8] == 0x80 && photo[ram_size + 9] == 0x80,
+          "battery export includes the captured camera image");
+    core->load_state(seeded);
+    run();
+    check(core->export_persistent_data(Kind::battery_save) == photo, "restored camera input repeats the capture");
+    core->reset();
+    check(core->export_persistent_data(Kind::battery_save) == photo, "reset preserves the captured photo");
+    core->flush_persistent_data();
+    core.reset();
+    auto reloaded = gbb::create_core(cartridge, options);
+    check(reloaded->export_persistent_data(Kind::battery_save) == photo,
+          "fresh firmware core loads the saved photo and SRAM");
+    check(!std::filesystem::exists(directory / "camera.sav"), "ordinary camera save remains separate");
+}
 void hash_word(std::uint64_t& hash,std::uint64_t value,unsigned bytes) {
     for(unsigned n=0;n<bytes;++n) { hash^=static_cast<std::uint8_t>(value>>(8*n)); hash*=1099511628211ULL; }
 }
@@ -368,9 +416,11 @@ int main(int argc,char** argv) {
             check(pal->frame_ready() && pal->save_state() == snapshot, "desktop PAL frame and audio restore");
             check_rumble(pal_config, options);
             check_rtc(pal_config, options, root / "pal-saves");
+            check_camera(pal_config, options, root / "pal-saves");
             write(path, cfg.program_rom);
             check_rumble(cfg, options);
             check_rtc(cfg, options, root / "ntsc-saves");
+            check_camera(cfg, options, root / "ntsc-saves");
         }
         options.hardware_model = "sgb";
         auto faulty=cfg.program_rom; faulty[0x104]=0xff;

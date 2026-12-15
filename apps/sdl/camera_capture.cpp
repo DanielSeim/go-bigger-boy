@@ -1,5 +1,6 @@
 #include "camera_capture.hpp"
 
+#include "core_capability.hpp"
 #include "gameboy/cartridge.hpp"
 #include "gbb/frontend_logging.hpp"
 
@@ -65,9 +66,9 @@ void CameraCapture::close() noexcept {
     back_facing_ = false;
 }
 
-void CameraCapture::configure(const gameboy::Emulator& emulator) {
+void CameraCapture::configure(const EmulatorCore* core) {
     close();
-    if (!emulator.has_camera()) return;
+    if (!supports(core, CoreCapability::camera)) return;
 
     if (!SDL_InitSubSystem(SDL_INIT_CAMERA)) {
         gbb::log_frontend_warning(
@@ -118,8 +119,8 @@ void CameraCapture::configure(const gameboy::Emulator& emulator) {
     }
 }
 
-void CameraCapture::update(gameboy::Emulator* emulator) {
-    if (emulator == nullptr || !emulator->has_camera() || camera_ == nullptr) {
+void CameraCapture::update(EmulatorCore* core) {
+    if (!supports(core, CoreCapability::camera) || camera_ == nullptr) {
         return;
     }
     const auto permission = SDL_GetCameraPermissionState(camera_);
@@ -236,7 +237,7 @@ void CameraCapture::update(gameboy::Emulator* emulator) {
     }
     if (needs_lock) SDL_UnlockSurface(frame);
     SDL_ReleaseCameraFrame(camera_, source);
-    emulator->set_camera_frame(grayscale.data(), grayscale.size());
+    core->set_camera_frame(grayscale.data(), grayscale.size());
 }
 
 } // namespace gbb::sdl

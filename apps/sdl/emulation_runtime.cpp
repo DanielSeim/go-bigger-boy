@@ -1738,11 +1738,7 @@ int run_emulation(int argc, char** argv) {
 #endif
                     sdl.audio.set_enabled(audio_enabled);
                     services = {core.get(), emulator};
-                    sdl.camera.close();
-                    if (const auto* camera_emulator =
-                            services.get(gbb::CoreCapability::camera)) {
-                        sdl.camera.configure(*camera_emulator);
-                    }
+                    sdl.camera.configure(core.get());
                     cycles_per_frame = core->descriptor().nominal_cycles_per_frame;
                     frame_pacer.set_timing(cycles_per_frame,
                                            core->descriptor().clock_rate);
@@ -1797,8 +1793,7 @@ int run_emulation(int argc, char** argv) {
                 fast_forward, rewind});
 #endif
 
-            sdl.camera.update(
-                services.get(gbb::CoreCapability::camera));
+            sdl.camera.update(core.get());
 #ifdef __ANDROID__
             remote_link.endpoint.set_suspended(
                 gbb::sdl::android_link_is_suspended());

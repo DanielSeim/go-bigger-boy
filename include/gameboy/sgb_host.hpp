@@ -63,7 +63,9 @@ public:
     void disconnect_serial_link() noexcept;
     void set_button(Button button, bool pressed) noexcept;
     void import_battery_ram(const std::vector<std::uint8_t>& bytes);
+    void import_battery_save(const std::vector<std::uint8_t>& bytes);
     void import_rtc_data(const std::vector<std::uint8_t>& bytes);
+    void set_camera_frame(const std::uint8_t* pixels, std::size_t size) noexcept;
     [[nodiscard]] std::uint64_t apu_half_clocks() const noexcept;
     [[nodiscard]] std::uint64_t samples_produced() const noexcept;
     [[nodiscard]] std::uint64_t snes_samples_produced() const noexcept;

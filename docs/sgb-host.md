@@ -188,8 +188,8 @@ or performance claims.
 Pause/resume, cold reset, and model/firmware-bound manual snapshots work through
 the generic core interface. A terminal host/APU/ICD fault stops playback with
 diagnostic status/address context rather than switching engines or lowering
-quality. Link, debugger, cheats, camera and background rewind remain
-unavailable through this adapter. It rejects camera and CGB-only cartridges.
+quality. Link, debugger, cheats and background rewind remain
+unavailable through this adapter. It accepts monochrome-compatible cartridges.
 Use the existing 2D presentation for firmware playback.
 
 GBB's firmware adapter exposes the MBC5 rumble bit to its existing gamepad
@@ -208,6 +208,15 @@ replays the write, resets and starts a fresh core from disk. A failed
 RTC file replacement preserves the previous clock file. The firmware
 snapshot format stays the same. Physical cartridge clocks and RTC
 behavior in external SNES cores remain unverified by this contract.
+
+Game Boy Camera input goes through the same SDL capture service as the
+ordinary core. The 128×112 grayscale frame reaches the cartridge through
+the firmware host. A deterministic guest writes the camera registers,
+captures a known sensor pixel and reads both photo bitplanes. Its four
+profiles verify snapshot replay, retention on reset and a fresh load of
+the complete battery save. Camera saves use the existing GBB image footer
+in the model-specific `.sav`. The core contract uses authored sensor
+input. Physical webcam acquisition and sensor timing remain unverified.
 
 Battery RAM uses separate `.sgb-firmware.sav` / `.sgb2-firmware.sav` files; it
 does not automatically read or overwrite the ordinary `.sav`. Quick states also
