@@ -92,6 +92,17 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `8257dff` standalone images are in
+`build-sgb-portable/spc-asset-order-v1/archives-8257dff/`. Building the
+extracted source reproduces all fourteen firmware files from the
+corresponding NTSC and PAL full suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `af619d4903e0919c412fd314e2c3f92e9d2d3cec618806e40979b2990d4e4352` |
+| `sgb-firmware-pal.tar.gz` | `54622f8e2d1d61134627ba63b4b44b4f9eb7351ebad488f28c3d202f922cb422` |
+| `sgb-firmware-source-8257dff.tar.gz` | `696e7c03ce2231960f9a418aca5227f86c82e959449692b91f3683dd064e0caa` |
+
 The standard `4299ab1` images and their source export are in
 `build-sgb-portable/spc-port-ownership-v1/archives-4299ab1/`. Building
 from the extracted source reproduces all seven images per region in
@@ -2630,6 +2641,16 @@ two-request control on all four profiles. Those cases improve from
 key-ons per corrected trace. Reports retain the before/after executable
 and cartridge hashes under
 `build-sgb-portable/spc-asset-order-v1/verified/boundary/`.
+GBB also passes all 20 full-order cases across the four profiles.
+Those reports are alongside the boundary checks in `full-asset-cases/`.
+Mesen with the open IPL passes both focused cases in all four profiles.
+The reduced reports in `verified/mesen/` record the guest marker and
+the SPC key-ons. The original programs' Mesen comparisons are in
+`reference/`.
+The new asset-order CTest passes alongside the legacy sound-hook,
+port-ownership and combined palette contracts. The witness expects a
+specific pitch, sample source and ADSR sequence. It does not compare the
+full rendered waveform or qualify further commands before the score.
 
 ```sh
 suite=build-sgb-portable/spc-asset-order-v1/verified/pal
