@@ -4,12 +4,36 @@
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from build_sgb_vendor_music_fixture import build
+from check_sgb_portable_duet import observe, verify_asset_redirect
+
+
+def verify_rapid_streams(trace, suite, work, model):
+    inputs = work / 'rapid-stream.input'
+    inputs.write_text('GBB SGB input v1\n0 none\n')
+    for case in ('asset-stream-rapid', 'asset-stream-capacity-rapid'):
+        cartridge = work / f'{case}.gb'
+        cartridge.write_bytes(build(case))
+        events = work / f'{suite.name}-{model}-{case}.csv'
+        result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
+                                 f'--sync-gb-{model}', cartridge, suite / f'{model}.boot.rom',
+                                 '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                                 '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit', '3300000',
+                                 '--sound-event-trace-output', events, '--sound-notes-only'],
+                                capture_output=True, timeout=180)
+        if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+            raise ValueError(f'{suite.name} {model} {case}: incomplete audio capture')
+        if not re.search(rb'\bSOU_TRN=4\b', result.stderr):
+            raise ValueError(f'{suite.name} {model} {case}: missing sound screen transfer')
+        verify_asset_redirect(observe(events), events, sparse=case == 'asset-stream-capacity-rapid')
 
 
 def main():
@@ -77,6 +101,7 @@ def main():
                                             '--trace', args.trace.resolve(), '--model', model,
                                             '--order', 'cache-overlap', '--require-match'],
                                            check=True, timeout=180)
+                        verify_rapid_streams(args.trace.resolve(), suite, work, model)
                         continue
                     for scenario, options in (('c573', ('--hook', 'c573')), ('c576', ('--hook', 'c576')),
                                               ('ownership', ('--port-ownership',))):
@@ -84,7 +109,7 @@ def main():
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_apu_takeover.py',
                                         args.trace.resolve(), suite, work / f'{region}-{model}-{scenario}.json',
                                         '--model', model, *options], check=True, timeout=90)
-    except (OSError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'portable SGB sound upload contract failed: {error}\n')
 
 

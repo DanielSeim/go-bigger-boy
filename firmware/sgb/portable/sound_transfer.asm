@@ -164,8 +164,8 @@ finish_sound_upload:
     lda vendor_bank_end
     ora vendor_bank_end+1
     beq restart_resident_after_preload
-    lda vendor_cache_valid
-    bne promote_vendor_cache
+    ; Leave IPL ready for the next screen. Cache promotion holds the
+    ; SPC for several fields and can miss the following transfer image.
     rts
 restart_resident_after_preload:
     jmp restart_resident_sound
@@ -288,12 +288,17 @@ resident_image_unchanged:
 
 .segment "CODE"
 begin_deferred_vendor_install:
+    lda vendor_cache_valid
+    bne deferred_cache_promote
     stz vendor_deferred_install
     lda vendor_cache_active
     bne start_promoted_vendor
     jsr finish_vendor_transfer
     bcc lose_sound_driver
     rts
+deferred_cache_promote:
+    ; Keep the queued SOUND and the descriptor until IPL returns.
+    jmp promote_vendor_cache
 start_promoted_vendor:
     stz vendor_cache_active
     jsr send_vendor_descriptor
