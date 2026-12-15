@@ -6536,8 +6536,9 @@ CTest contracts pass, including the expanded asset-order test. Six
 unchanged GBB CPU, DSP and SGB host contracts also pass in the ASan/UBSan
 build with leak detection disabled. All-open bsnes produces 180 coherent
 viewport samples per profile. Its distinct updates remain at 149/159
-in NTSC and 178/174 in PAL, in board order. The full exact-image suite
-has a separate checkpoint under `deferred-promotion-trial/qualification-b7fbd37/`.
+in NTSC and 178/174 in PAL, in board order. The four fresh-process battery
+stages pass on each profile. The full exact-image suite has a separate
+checkpoint under `deferred-promotion-trial/qualification-b7fbd37/`.
 
 ```sh
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
