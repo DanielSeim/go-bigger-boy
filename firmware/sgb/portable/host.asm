@@ -285,6 +285,7 @@ vendor_saved_regions = $0D00  ; Previous transaction's records, below the native
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
+PAL_TAIL_DEADLINE = 292        ; Leave at least 19 complete PAL blank lines.
 TRANSFER_SIZE = $1000
 TRANSFER_ROWS = (TRANSFER_SIZE + ROW_BYTES - 1) / ROW_BYTES
 SYSTEM_PALETTES = $4000        ; Bank $7E, 512 palettes of four RGB555 words
@@ -700,7 +701,13 @@ startup_display_ready:
     ; A plain viewport can start DMA before the menu and border work.
     ; Changes to those layers still use their regular ordered path.
     lda viewport_prepared
+    .if REGION = 2
+    bne prepared_viewport_layers
+    jmp update_display_layers
+prepared_viewport_layers:
+    .else
     beq update_display_layers
+    .endif
     lda palette_dirty
     ora attributes_dirty
     ora border_phase
@@ -735,11 +742,47 @@ begin_prepared_viewport:
     bcs prepared_first_half
     cmp #227
     bcs prepared_first_half
+    .if REGION = 2
+    ; PAL leaves enough VBlank to drain retained rows between halves.
+    lda STAT78
+    and #$10
+    bne publish_pal_interleaved
+    .endif
     stx VMADD
     lda viewport_prepared
     inc viewport_pad_due
     sta MDMAEN
     jmp viewport_commit
+    .if REGION = 2
+publish_pal_interleaved:
+    stx VMADD
+    ldx #FRAME
+    lda capture_stage
+    bne pal_first_source_ready
+    ldx #ALTERNATE_FRAME
+pal_first_source_ready:
+    ldy #HALF_FRAME
+    jsr prepare_display_chunk
+    lda #1
+    sta MDMAEN
+    inc frame_ready
+    stz viewport_prepared
+    jsr recover_viewport_rows
+    ; Tail payload plus setup needs fewer than 19 complete PAL lines.
+    jsr latch_scanline
+    bcc pal_tail_fits
+    cmp #PAL_TAIL_DEADLINE - 256
+    bcs pal_defer_tail
+pal_tail_fits:
+    ldx #0
+    lda tile_base
+    beq pal_publish_tail
+    ldx #SECOND_TILES
+pal_publish_tail:
+    jmp viewport_second_half
+pal_defer_tail:
+    jmp viewport_dma_done
+    .endif
 prepared_first_half:
     jmp viewport_first_half
 update_display_layers:

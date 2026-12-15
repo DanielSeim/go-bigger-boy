@@ -1322,6 +1322,48 @@ The original-program trace and the replacement experiments are under
 `build-sgb-portable/viewport-phase-comparison-v1/`.
 [SNES VRAM access window](https://snesdev.org/wiki/Reading_and_writing_PPU_memory).
 
+PAL gives the plain viewport enough blanking time to run the ICD
+receiver between the two 2,880-byte writes to the hidden tile set.
+The early prepared path checks the live PPU region, copies the
+first half, lets the bounded receiver drain retained rows, then
+checks the beam before the second half. It starts the tail only
+before line 292. At least 19 complete lines remain on a 312-line
+PAL field, with 25,156 master clocks available after refresh for a
+23,040-clock payload and setup. If that window closes, the existing
+split state keeps the old visible tiles until the next VBlank.
+NTSC does not use this path. Mouse and pending controller sequences
+keep their existing shorter transfer, and active screen transfers,
+settings and other display layers keep their usual ordering.
+
+| All-row capture | SGB1 control → interleaved | SGB2 control → interleaved |
+| --- | ---: | ---: |
+| bsnes v115, settle 250 | 164 → 173 | 155 → 175 |
+| bsnes v115, settle 650 | 164 → 176 | 160 → 177 |
+| Mesen 2.1.1 with the open IPL, settle 279 | 159 → 176 | 161 → 176 |
+
+Each run keeps 180 coherent scanout samples. In the corresponding
+120-field GBB timing window, fields with both viewport halves
+increase from 109 to 118 on SGB1 and from 109 to 114 on SGB2.
+The last observed tail request starts at line 256. The visible
+scanout still occasionally holds a guest frame, and the achievable
+rate depends on guest and host phase. Evidence is under
+`build-sgb-portable/viewport-phase-comparison-v1/pal-middle-*`.
+Both PAL boards pass the 170-update floor on the rebuilt images.
+The same images pass mouse, LCD disable/re-enable, valid and
+truncated six-frame score banks, and active upload in bsnes.
+Mesen reproduces the startup and button checkpoints after reset
+and replays the timed DSP writes on both boards. The NTSC suite
+rebuilds byte for byte with this change.
+
+```sh
+suite=build-sgb-portable/pal-viewport
+python3 -B scripts/build_sgb_portable.py "$suite" --region pal
+for model in sgb1 sgb2; do
+  python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+    "$suite" "$model" "$suite-$model-cadence" --all-rows --settle-frames 250 --min-updates 170
+done
+```
+
 ```sh
 for region in ntsc pal; do
   for model in sgb1 sgb2; do
@@ -7216,8 +7258,30 @@ rebuild byte for byte with the options omitted. The migration tool gives
 identical output from both original programs for these four indices.
 Entering `0012-5670-4999` directly on each original also produces the
 four shade values obtained by composing the separate index observations.
-The full 1,000-index retail UI sweep remains unverified. Local results and
-the authored test reports are in `build-sgb-portable/decimal-index-v1/`.
+The original SGB1 also completed the 1,000-index UI sweep. The local
+table contains all four shade observations for each index. The normalized
+text SHA-256 is
+`2d4bfad39fec9f7e389bbd7f8e85a82e9e21dfa2e25e10269c9b1a8a476e1b7f`.
+The original SGB2 full-table comparison is still pending. Both configured
+`7369e9b` regional builds compile the complete SGB1 table and its 32
+presets. The measured values and configured images stay local.
+
+The local password checker uses the installed table hash and verifies
+the exact RGB555 export digits after each import. It exercises index
+zero, index 999 and a mixed password, and verifies Undo. The checker
+does not retain palette screens or report the measured colors.
+
+```sh
+python3 -B scripts/build_sgb_portable.py build-sgb-portable/my-full-index-suite \
+  --palette-indices my-decimal-index-table.txt --palette-presets my-decimal-index-table.txt
+python3 -B scripts/check_sgb_portable_local_passwords.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/my-full-index-suite sgb1 my-decimal-index-table.txt index-check.json
+```
+
+The local 1,000-index reports are under
+`build-sgb-portable/spc-port-ownership-v1/full-password-local/`.
+The earlier authored tests and reports are in
+`build-sgb-portable/decimal-index-v1/`.
 
 For long measurements, `--index-checkpoint` saves batches of up to 100
 observations and resumes only with the same requested indices and
