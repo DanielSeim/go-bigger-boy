@@ -92,6 +92,21 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The [cartridge hook workspace](#cartridge-callable-snes-routines) exports
+are in `build-sgb-portable/sound-hook-extension-v1/archives/`. The source
+export for `ed536e7` reproduces both region archives byte for byte. All
+seven files match the full suite for each region.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `497067876f63a3cc2fa52d7b5ea334e4232c2027a068c545613d157a3a6fb6d4` |
+| `sgb-firmware-pal.tar.gz` | `4c2bfc338924b82d3f1d89fa103d48e85bc0aabd702e7b380606cc923daf5778` |
+| `sgb-firmware-source-ed536e7.tar.gz` | `31c2f497b790f98654ce02b4e933dc65779b0bb48a235fd042abaae13f32f926` |
+
+The NTSC and PAL full-suite manifests hash to
+`0b25a60d733e606228c9bcf24bce9a6f75f1d0af18734e3f302a588dbc5e6523`
+and `4f8aee76185d924d3580335e85fef5ddfe1ef889e81b909fc40cfb6cee8ad6d9`.
+
 The [30-region sample catalog](#thirty-disjoint-sample-regions) exports
 are in `build-sgb-portable/sparse-catalog-v1/archives/`. Two builds per
 region, including a build from the extracted source archive for
@@ -1917,7 +1932,11 @@ authored test programs make their requests directly. [SOU_TRN preparation](https
 | Two uploads | `7c58922796ac82ef8913828e314202dd442fbbf1d387b720a392ef0e01ff15c9` | First block's checked bytes present by fields 467 / 387 | Both programs run by fields 98 / 100 |
 | Single `$2A00` entry | `8274080050af0d5fc78aabefd08eb25def624f7d6ddeb3c6bed0a89cef42b8e5` | First instruction present by fields 466 / 387 | Program runs at fields 75 / 76 |
 
-The records are in `build-sgb-portable/sparse-catalog-v1/takeover-markers-*`.
+The initial records are in
+`build-sgb-portable/sparse-catalog-v1/takeover-markers-*`. The checked-in
+probe reproduces the same observations on both original programs and
+the workspace-fix images. Its reports are in
+`build-sgb-portable/sound-hook-extension-v1/handoff-*.json`.
 The single-program witness uses `build_cartridge` from
 `scripts/build_sgb_score_atomic_fixture.py` and `payload` from
 `scripts/build_sgb_vendor_music_fixture.py`. It starts the payload at

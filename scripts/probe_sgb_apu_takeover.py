@@ -52,6 +52,15 @@ def fixture():
     return build_cartridge((first, second), ((20, bytes((0x49,)), 1),))
 
 
+def single_program_fixture():
+    # Isolate transport and execution from the second request and the
+    # data block. The cartridge marks the end of its wait in GB HRAM.
+    entry = 0x2A00
+    program = assemble('mov $f7, #$a1\nhold:\n    bra hold\n', 'spc', entry)
+    first = payload(((entry, program),), entry=entry)
+    return build_cartridge((first,), ((35, None, None),), io_writes=(((0x80, 0x57),),))
+
+
 def measure_ports(events, *, ipl_pair_limit):
     observed = []
     for clock, port, value in events:
