@@ -92,6 +92,17 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The [255-event score](#long-event-sequences-and-ties) exports are in
+`build-sgb-portable/score-limits-v1/archives/`. The source archive for
+`0a794fb` reproduces both region archives byte for byte. The seven
+images in each archive match the full suite used in the emulator checks.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `c7d8bf310218e1221cebfabb5d260e3f8d20126722c92b8204e889c3948e5fc7` |
+| `sgb-firmware-pal.tar.gz` | `cf7d95dada2f0e0188dca152eab81a647b979c95acf435aeff6a4c89431465a9` |
+| `sgb-firmware-source-0a794fb.tar.gz` | `da6f94387addedf6fa1081b74273bb9db814f583f2fd62e34d7138371690c586` |
+
 The [cartridge hook workspace](#cartridge-callable-snes-routines) exports
 are in `build-sgb-portable/sound-hook-extension-v1/archives/`. The source
 export for `ed536e7` reproduces both region archives byte for byte. All
@@ -4498,6 +4509,7 @@ in all four profiles.
 Ares v147 passes cold boot, all eight forwarded inputs and viewport
 replay in each profile. The four Kirby's Dream Land 2 smoke runs
 reach changing game pictures and audible output with a local cartridge.
+The exact archived images pass 30/30 branch and repeat cases per region.
 
 The packed build's NTSC and PAL full suite manifest hashes are
 `b6d52168b6956ead799df9b46c3756b1e21154b037fceff3794a5ca6604651c8`
