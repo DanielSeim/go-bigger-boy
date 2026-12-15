@@ -97,6 +97,32 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `d1a319c` images include
+[viewport recovery across the ICD VBlank alias](#retained-rows-across-the-icd-vblank-alias).
+The archives are in `build-sgb-portable/viewport-row-deadlines-v1/archives-d1a319c/`.
+The source archive rebuilds all seven members for each region. They match
+the full suites used for qualification. The full-suite manifest SHA-256
+values are `666fe61d0050776a93f6bbd4ac700a3d9da0a09fdfda76ddf359df638455ab4f`
+for NTSC and `fe3761c3ec57a9418528aaf406d189d377ab3871aa3d27f79e566404182f5dec`
+for PAL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `7593418c7979bbb81690e03a567079ad0b4f77d22dc8add76d67a4c98771368a` |
+| `sgb-firmware-pal.tar.gz` | `323f11a548db02ef6f3fe03028bf495bc38520170834749c104ae7e2cf2d102f` |
+| `sgb-firmware-source-d1a319c.tar.gz` | `f4e8f187f2255dd751c96868b4890e03d3eeb55cf7530e0953a7eb1f518558f5` |
+
+Both extracted binary archives pass inventory verification and match the
+seven qualified images in their respective full suites. The exact
+standard images pass twenty all-open bsnes display checks and eight ICD
+ABI checks across both boards and regions. All four all-open ares runs
+pass cold start, eight controller inputs and save-state replay. The
+matching four Mesen runs reproduce the viewport and fifteen timed DSP
+writes after restore. Native GBB verifies its six serial cases, including
+the disconnected SGB1 line and SGB2 transfers under either clock source.
+Report and image hashes are indexed in
+`build-sgb-portable/viewport-row-deadlines-v1/milestone-d1a319c-validation.json`.
+
 The source export for `82caa02` includes
 [decimal password generation with a local shade table](#local-decimal-palette-passwords).
 The standard binary archives match the `0d8929e` builds byte for byte.
