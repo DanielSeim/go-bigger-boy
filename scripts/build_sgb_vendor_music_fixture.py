@@ -142,6 +142,10 @@ PATTERN_TAIL_GAIN_CASES = (
     'tail-gain-voice-first-fade-set',
     'tail-gain-voice-last-fade',
     'tail-gain-voice-first-cancel',
+    'tail-gain-voice-first-live',
+    'tail-gain-voice-first-replace',
+    'tail-gain-voice-last-live',
+    'tail-gain-voice-last-staggered',
     'tail-gain-song-first-fade',
 )
 SOLO_TAIL_GAIN_CASES = (
@@ -597,7 +601,7 @@ def build(case='complete', fault=None):
                 'set-fade': (assignment, 128, ramp, 12, 64),
                 'fade-set': (ramp, 12, 64, assignment, 128),
                 'cancel': (ramp, 0, 64),
-                'live': (), 'replace': (ramp, 12, 32)}[event]
+                'live': (), 'replace': (ramp, 12, 32), 'staggered': ()}[event]
         owned = bytearray(bank(echo=False))
         owned[0x60:0x100] = bytes(0xA0)
         struct.pack_into('<3H', owned, 0x10, 0x2B20, 0x2B30, 0)
@@ -609,10 +613,13 @@ def build(case='complete', fault=None):
             settings = (0xE0, 2, 0xE1, 20 * slot, 0xED, 224)
             if not slot:
                 settings += (0xE5, 224, 0xE7, 96)
-            live_fade = (ramp, 24, 64) if voice == owner and event in ('cancel', 'live', 'replace') else ()
+            owns_live_fade = voice == owner and event in ('cancel', 'live', 'replace', 'staggered')
+            live_fade = (ramp, 24, 64) if owns_live_fade else ()
+            # Voice 3 would still be sounding when the shorter peer ends.
+            second_length = (24, 127) if voice == owner and event == 'staggered' else ()
             pitch = 4 * slot
             track = bytes((*settings, 16, 127, 0x98 + pitch, *live_fade,
-                           0x99 + pitch, *(tail if voice == owner else ()), 0))
+                           *second_length, 0x99 + pitch, *(tail if voice == owner else ()), 0))
             next_track = bytes((8, 127, 0xA0 + pitch, 0xA1 + pitch, 0xA2 + pitch,
                                 16, 127, 0xA3 + pitch, 0))
             owned[first:first + len(track)] = track

@@ -1057,19 +1057,22 @@ def verify_pattern_tail_gain(events, trace, case):
                 not 0 < levels[-1] == levels[-2] < levels[1] < levels[0] < prefix[0]):
             raise ValueError(f'first terminator lost a shared song fade: {gains}')
     else:
-        levels = [right for right, left in returned if left == prefix[1]]
-        if len(levels) != 4 or second[1] != prefix[1]:
+        owner = 0 if order == 'first' else 1
+        peer = 1 - owner
+        levels = [pair[owner] for pair in returned if pair[peer] == prefix[peer]]
+        if len(levels) != 4 or second[peer] != prefix[peer]:
             raise ValueError(f'voice command affected the peer: {gains}')
-        if action == 'cancel':
-            target = 16
-            if not (levels[0] < second[0] < prefix[0]):
-                raise ValueError(f'cancellation did not hold an intermediate gain: {gains}')
+        running = action in ('cancel', 'live', 'replace', 'staggered')
+        if running:
+            target = 16 if action == 'cancel' else 19
+            if not (levels[0] < second[owner] < prefix[owner]):
+                raise ValueError(f'pattern did not hold an intermediate gain: {gains}')
         elif action == 'fade':
-            target = prefix[0]
+            target = prefix[owner]
         else:
             target = 22
         if (len(set(levels)) != 1 or abs(levels[0] - target) > 3 or
-                (action != 'cancel' and second != prefix)):
+                (not running and second != prefix)):
             raise ValueError(f'wrong retained gain after {order} voice terminator: {gains}')
     return {'volumes_at_keyon': gains}
 

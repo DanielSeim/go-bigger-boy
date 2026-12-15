@@ -8,8 +8,8 @@
 ; A nonzero $4F88 requests a gain refresh after the current song fade tick.
 vendor_clear_mixer_queue:
     mov a, #$00
-    .byte $c5,$85,$4f,$c5,$89,$4f,$c5,$8a,$4f
-    mov a, $4F86
+    ; New paired pattern: retain the committed gains and stop their ramps.
+    .byte $c5,$85,$4f,$c5,$89,$4f,$c5,$8a,$4f,$c5,$86,$4f
     mov $AF, a
     jmp vendor_clear_echo_queue
 

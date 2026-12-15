@@ -4407,6 +4407,28 @@ python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trac
   "$suite" solo-tail-gain-dsp --solo-tail-gain
 ```
 
+##### Running voice fades across paired patterns
+
+The original SGB programs hold a running per-voice fade when a paired
+pattern changes. For the staggered control, SGB2 also holds the fade on
+the longer voice when its peer ends the pattern. At paired-pattern
+initialization, the replacement now clears the active voice-fade mask
+alongside the queued gain controls. It keeps the committed voice gains.
+Timed events in the new pattern can still start a new ramp, and the
+shared song fade retains its separate state.
+
+The original programs held gain 19 on four returning notes in the
+measured passages. The preceding replacement dropped from 16 to 5 as
+the old ramp continued. The corrected mixer holds 16. The authored
+checks cover either owner, a new fade at the terminator, and a longer
+second voice clipped by its peer's end. They check the peer's constant
+gain, stereo routing and note order as well as the held gain.
+The exact NTSC and PAL images each pass all 20 paired gain checks in GBB.
+
+The reduced original and portable DSP traces are in
+`build-sgb-portable/score-tail-fades-v1/`. Rebuild both regions for
+`--pattern-tail-gain` using the command above for paired scores.
+
 #### Vibrato
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
