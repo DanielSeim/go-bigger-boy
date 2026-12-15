@@ -6791,6 +6791,18 @@ cache data out of active echo. The local `3a3fb21` archives are
 available for playback and focused qualification. They still have
 an open first-play compatibility regression.
 
+The shorter `stop` cartridge also reproduces on `3a3fb21`. In GBB
+`cd79f7a` consumes the play command at guest frame 40, keys on at
+PCM frame 51,362, and consumes stop at guest frame 52. The deferred
+build consumes play at guest frame 40 and stop at frame 60 while
+producing zero score key-ons. The two traces retain the same
+cartridge hash. A local control removes the retired-cache clear from
+promotion. It restores the repeat 1/1 PCM span and keeps the rapid
+stream audible, but `stop` still fails and the echo restart peaks
+diverge to 13,986 and 485. The control demonstrates that shortening
+the copy alone does not repair all first-play cases. Its patch and
+reports are under `resident-brr-trial/promotion-budget/`.
+
 ```sh
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
 suite=rapid-upload-firmware-ntsc
