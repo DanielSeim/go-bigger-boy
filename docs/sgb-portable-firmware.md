@@ -8745,6 +8745,20 @@ with its audio presentation disabled. The test samples the real
 program and boot exports but uses a synthetic cartridge and GBB's
 local cable. The logs are in `build-sgb-portable/portable-link-v1/`.
 
+The newer PAL witness initially missed its mid-byte checkpoint on both
+`b946fb8` and `af81753`. By the next SNES instruction boundary, both
+ports had shifted all eight bits and both IRQ handlers had stored the
+completion byte. A complete SNES viewport DMA can cover more time
+than an entire serial byte. The export witness now disables the guest LCD
+during guest VBlank before arming the exchange. This keeps the original
+three-bit replay check independent of an overlapping SNES viewport DMA.
+The host test still requires both transferred bytes, both interrupts and
+byte-exact replay of both snapshots. It passes for SGB1 and both SGB2 clock
+directions in each region on `af81753`. Results are in
+`build-sgb-portable/spc-handoff-phases-v1/functional/serial/`.
+Observation during an overlapping full SNES DMA remains a separate
+qualification case.
+
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
 cmake --build build --target gameboy_sgb_host_tests

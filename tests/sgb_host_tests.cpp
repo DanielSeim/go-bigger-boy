@@ -131,7 +131,8 @@ void board_serial_link() {
     }
 }
 void install_serial_exchange(std::vector<std::uint8_t>& rom,
-                             std::uint8_t send, bool internal, bool wait_for_a = false) {
+                             std::uint8_t send, bool internal, bool wait_for_a = false,
+                             bool lcd_off = false) {
     std::size_t entry = 0x150;
     if (wait_for_a) {
         const std::uint8_t wait[]{
@@ -140,6 +141,18 @@ void install_serial_exchange(std::vector<std::uint8_t>& rom,
         };
         std::copy(std::begin(wait), std::end(wait), rom.begin() + entry);
         entry += sizeof(wait);
+    }
+    if (lcd_off) {
+        // Wait for guest VBlank before disabling the LCD. The full host
+        // can then stop generating long viewport DMAs while the cable is
+        // in flight, so each host instruction is a viable checkpoint.
+        const std::uint8_t quiet_lcd[]{
+            0xf0, 0x40, 0xcb, 0x7f, 0x28, 0x09, // Skip if LCDC.7 is already clear.
+            0xf0, 0x44, 0xfe, 0x90, 0x38, 0xfa, // Wait for LY >= 144.
+            0xaf, 0xe0, 0x40,
+        };
+        std::copy(std::begin(quiet_lcd), std::end(quiet_lcd), rom.begin() + entry);
+        entry += sizeof(quiet_lcd);
     }
     const std::uint8_t game[]{
         // DI; establish a stack and clear the completion marker and IF.
@@ -307,7 +320,7 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
     std::copy(ipl.begin(), ipl.end(), cfg.spc_ipl.begin());
     cfg.game_rom = link_image(suite / "viewport.gb", 0x8000);
     auto peer_rom = cfg.game_rom;
-    install_serial_exchange(cfg.game_rom, 0xa6, guest_clocks, true);
+    install_serial_exchange(cfg.game_rom, 0xa6, guest_clocks, true, true);
     install_serial_exchange(peer_rom, 0x39, !guest_clocks);
     gameboy::Emulator peer(gameboy::Cartridge(std::move(peer_rom)), gameboy::HardwareModel::dmg);
     // The test observes serial and SNES PCM. Leave the unrelated DMG
