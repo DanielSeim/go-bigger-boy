@@ -1621,6 +1621,19 @@ upload 684 master clocks later and the row request 310 clocks later.
 The reduced setup time did not absorb the change in starting phase.
 Both trials remain outside the distributed firmware.
 
+A separate early VBlank dispatch trial checks for a completed picture
+before the ordinary host poll. It takes the early path only with no
+pending packet, sound transfer, display edit or manual input sequence.
+It preserves the normal upload and row validation. The 250-field
+settled bsnes samples rise from 148/156 to 151/161. At 650 fields
+they rise from 139/159 to 145/159. In the 48-field Mesen window,
+SGB1 requests 40 full uploads against 37 and the logged late row
+reads fall from five to two. The row-4 request in field 651 moves
+464 master clocks earlier and still encounters bank reuse. This supports
+reducing work before the full upload, with exact DMA and controller
+ordering still subject to qualification. The isolated patch, manifests,
+trace and cadence results are under `viewport-deadlines/early-vblank-dispatch/`.
+
 The bounded Mesen regression checks the consecutive 320-byte DMA
 requests for rows 16 and 17 on either side of the alias, using the
 unchanged counter cartridge. It also checks the selected banks.
