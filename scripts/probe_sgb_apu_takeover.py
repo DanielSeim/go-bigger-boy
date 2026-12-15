@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -118,6 +119,50 @@ def single_program_fixture(*, lead_frames=0, hook=None, entry=0x2A00, display=Fa
                            setup_packets=() if hook is None else sound_hook_packets(hook, display=display))
 
 
+def port_ownership_fixture():
+    # This cartridge owns the four ports. An arbitrary payload may expose
+    # the same byte values as the replacement's resident driver.
+    code = assemble('''
+        mov $f6, #$a7
+        mov $f5, #$c4
+        mov $f7, #$a5
+        mov $f4, #$5a
+    idle:
+        bra idle
+    ''', 'spc', 0x0400)
+    upload = payload(((0x0400, code),), entry=0x0400)
+    return build_cartridge((upload,), ((20, bytes((0x41, 5, 1, 0x20, 1)), None),),
+                           lead_frames=4, io_writes=(((0x80, 0x57),),))
+
+
+def measure_port_ownership(path):
+    rows = json.loads(path.read_text())
+    if (rows['format'] != 'gbb-apu-bus-v1' or rows.get('port_writes_from_reset') is not True
+            or not 1 <= len(rows['events']) <= 262144):
+        raise ValueError('incompatible APU bus trace')
+    expected = ((0xF6, 0xA7), (0xF5, 0xC4), (0xF7, 0xA5), (0xF4, 0x5A))
+    sequence = []
+    start = None
+    interference = []
+    for row in rows['events']:
+        if start is not None:
+            if row['kind'] == 'H':
+                interference.append({'half_clock': row['spc_half_clock'],
+                                     'address': row['address'], 'value': row['value']})
+            continue
+        if row['kind'] != 'W':
+            continue
+        pair = (row['address'], row['value'])
+        if pair == expected[len(sequence)]:
+            sequence.append(pair)
+            if len(sequence) == len(expected):
+                start = row['spc_half_clock']
+        else:
+            sequence = [pair] if pair == expected[0] else []
+    return {'authored_signature_half_clock': start, 'host_writes_after_signature': interference}, (
+        start is not None and not interference)
+
+
 def measure_ports(events, *, ipl_pair_limit):
     observed = []
     for clock, port, value in events:
@@ -170,8 +215,11 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     parser.add_argument('--original', action='store_true', help='use the caller-owned input names and clock profile')
-    parser.add_argument('--hook', choices=('c573', 'c576'),
-                        help='check a cartridge call to this synchronous sound-transfer entry')
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument('--hook', choices=('c573', 'c576'),
+                          help='check a cartridge call to this synchronous sound-transfer entry')
+    scenario.add_argument('--port-ownership', action='store_true',
+                          help='check that an external executable keeps exclusive access to the ports')
     args = parser.parse_args()
     try:
         if args.output.exists() or args.output.is_symlink():
@@ -179,8 +227,12 @@ def main():
         images = args.images.resolve()
         program, ipl = images / f'{args.model}.program.rom', images / 'spc700.rom'
         boot = images / ('sgb.boot.rom' if args.original and args.model == 'sgb1' else f'{args.model}.boot.rom')
-        witness = (single_program_fixture(lead_frames=4, hook=args.hook == 'c576')
-                   if args.hook else fixture())
+        if args.port_ownership:
+            witness = port_ownership_fixture()
+        elif args.hook:
+            witness = single_program_fixture(lead_frames=4, hook=args.hook == 'c576')
+        else:
+            witness = fixture()
         with TemporaryDirectory(prefix='gbb-sgb-apu-takeover-') as name:
             work = Path(name)
             game, schedule, bus = work / 'takeover.gb', work / 'input.txt', work / 'bus.json'
@@ -201,11 +253,18 @@ def main():
                 raise ValueError(f'{args.model}: trace stopped with {result.returncode}: {diagnostic}')
             if args.hook:
                 observations, passed = measure_hook(bus, memory)
+            elif args.port_ownership:
+                observations, passed = measure_port_ownership(bus)
+                sound = re.findall(rb'\bSOUND_delivered=(\d+)\b', result.stderr)
+                delivered = int(sound[-1]) if sound else 0
+                observations['sound_packets_delivered'] = delivered
+                passed &= delivered == 1
             else:
                 observations, passed = measure_ports(apu_events(bus), ipl_pair_limit=32)
         report = {'format': 'gbb-sgb-apu-takeover-v1', 'model': args.model, 'original': args.original,
                   'clock_domain': 'SPC700 half clocks',
                   'hook': args.hook,
+                  'port_ownership': args.port_ownership,
                   'cartridge_sha256': hashlib.sha256(witness).hexdigest(),
                   'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                     for image in (program, boot, ipl)},
@@ -214,6 +273,8 @@ def main():
             json.dump(report, stream, indent=2)
             stream.write('\n')
         if not passed:
+            if args.port_ownership:
+                raise ValueError('incorrect SOUND delivery or SPC port ownership after takeover')
             raise ValueError('missing hook return or unexpected authored program marker' if args.hook
                              else 'unexpected port writes or missing second program')
     except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as error:

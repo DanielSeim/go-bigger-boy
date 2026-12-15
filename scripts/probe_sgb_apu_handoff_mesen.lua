@@ -30,6 +30,54 @@ if ipl ~= "" then
     end, emu.callbackType.exec, reset, reset, emu.cpuType.spc, emu.memType.spcMemory)
 end
 
+if variant == "port-ownership" then
+    local signature = {{0xF6, 0xA7}, {0xF5, 0xC4}, {0xF7, 0xA5}, {0xF4, 0x5A}}
+    local nextByte = 1
+    local owned = false
+    local hostWrites = 0
+    emu.addMemoryCallback(function(address, value)
+        if owned then return end
+        local expected = signature[nextByte]
+        if address == expected[1] and value == expected[2] then
+            nextByte = nextByte + 1
+            if nextByte > #signature then
+                owned = true
+                output:write(string.format("owned-signature %d 5A\n", field))
+            end
+        else
+            nextByte = (address == 0xF6 and value == 0xA7) and 2 or 1
+        end
+    end, emu.callbackType.write, 0xF4, 0xF7, emu.cpuType.spc, emu.memType.spcMemory)
+    for bank = 0, 0x3F do
+        for _, mirror in ipairs({bank, bank + 0x80}) do
+            local first = (mirror << 16) | 0x2140
+            emu.addMemoryCallback(function(address, value)
+                if not owned then return end
+                hostWrites = hostWrites + 1
+                assert(hostWrites <= 64, "too many host writes after the authored signature")
+                output:write(string.format("host-after-signature %d %X\n",
+                                           field, ((address & 0xFFFF) << 8) | value))
+            end, emu.callbackType.write, first, first + 3, emu.cpuType.snes, emu.memType.snesMemory)
+        end
+    end
+    emu.addMemoryCallback(function(_, value)
+        if value == 0x57 then
+            output:write(string.format("guest-before-sound %d 57\n", field))
+            stopField = math.min(stopField, field + 10)
+        end
+    end, emu.callbackType.write, 0xFF80, 0xFF80, emu.cpuType.gameboy, emu.memType.gameboyMemory)
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes then return end
+        field = field + 1
+        if field == stopField then
+            output:write(string.format("complete %d %02X\n", field, hostWrites))
+            output:close()
+            emu.stop(0)
+        end
+    end, emu.eventType.endFrame)
+    return
+end
+
 if hook ~= "" then
     emu.addMemoryCallback(function(_, value)
         if value == 0x6D or value == 0x69 then

@@ -513,6 +513,7 @@ finish_vendor_transfer:
     bne begin_vendor_install
     jmp send_vendor_descriptor
 begin_vendor_install:
+    stz resident_image_valid
     stz APU2
     lda #2
     sta APU3

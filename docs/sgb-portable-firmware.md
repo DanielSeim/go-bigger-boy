@@ -1936,10 +1936,11 @@ python3 scripts/check_sgb_portable_duet.py \
 `SOU_TRN` captures the display block into WRAM and checks the entire
 size/destination list before asking the resident driver to return to IPL.
 The loader supports multiple blocks, byte-token rollover and a final
-zero-length entry. It re-arms a compatible driver when the new program
-advertises its mailbox. An external program that supplies no matching
-advertisement keeps the SPC ports. A later upload can proceed if that
-program returns to IPL. [Sound transfer format](https://eldred.fr/pandocs/SGB_Command_Sound.html#sgb-command-09--sou_trn).
+zero-length entry. It arms its own driver after a host-managed start or
+an ordinary upload that returns to the intact replacement driver. An
+external program keeps the SPC ports even if its output matches the
+replacement driver's mailbox signature. A later upload can proceed if
+that program returns to IPL. [Sound transfer format](https://eldred.fr/pandocs/SGB_Command_Sound.html#sgb-command-09--sou_trn).
 
 Use the `sound-transfers` build and pass `--sound-transfers` to the Libretro
 checker. The fixture uploads a 257-byte block followed by resident score
@@ -1961,6 +1962,44 @@ sixteen binaries byte for byte.
 | `sound-transfers.gb` | `6c083403d45a9ed05381280ec77df24112b3b291f2105c0c66c0139b73462a0a` |
 
 ### Cartridge-owned SPC programs
+
+The port-ownership witness uploads an authored executable at `$0400`.
+It writes `A7` to port 2 followed by the replacement driver's readiness
+values `C4`, `A5` and `5A`. An ordinary `SOUND` packet follows 20
+guest frames after the transfer request. The earlier portable firmware
+interpreted those values as its own driver's reply and wrote zero to all
+four ports to arm it. In GBB and Mesen 2.1.1, the exact same cartridge
+observes four unsolicited writes before the correction and zero after it
+on SGB1 and SGB2 in NTSC and PAL. GBB checks that it delivered one
+`SOUND` packet. Mesen marks the guest instruction immediately preceding
+that packet and observes the ports for another ten fields.
+
+The host uses the upload destination and the state of its own code to
+decide whether it should arm the mailbox. Upload blocks that intersect
+the replacement's resident image invalidate its known contents, with an
+exception for its writable sixteen-byte motif table. An intact resident
+image can still restart at `$0200` or `$0400`. The latter also supports
+the project's GBS score fixtures. The native-format score loader still
+arms the player it installs itself. Arbitrary external executables use
+the published upload and jump interface. Their private audio protocols
+belong to the cartridge.
+
+```sh
+suite=build-sgb-portable/spc-port-ownership-v1/final/pal
+python3 -B scripts/probe_sgb_apu_takeover.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" port-ownership-gbb.json --model sgb2 --port-ownership
+LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
+  python3 -B scripts/probe_sgb_apu_handoff_mesen.py /path/to/Mesen \
+  "$suite" port-ownership-mesen.json --model sgb2 --case port-ownership --open-ipl --region pal
+```
+
+The witness hashes to
+`c8f13f7d2fa6166e0a97ce300f9b087644158e75ed21c8fadc636ceaa8a4235f`.
+Before/after reports are in `build-sgb-portable/spc-port-ownership-v1/`
+under `gbb-exact/` and `mesen/`. The standalone CTest exercises the
+ownership witness alongside the two callable sound entries. The
+test demonstrates a property of the replacement's own mailbox rather
+than establishing the original firmware's port protocol.
 
 An authored Game Boy cartridge uploads an executable and a 257-byte
 data block through `SOU_TRN`. The program publishes its start and end
@@ -5835,8 +5874,9 @@ LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
 
 With cc65 and RGBDS available during CMake configuration,
 `ctest --test-dir build -R '^gameboy_sgb_portable_sound_hook$'`
-builds the two regional image sets and exercises all eight
-board, region and address combinations without original firmware.
+builds the two regional image sets, exercises all eight board, region
+and address combinations, and checks cartridge port ownership in all
+four profiles.
 
 In the private black-box controls, both original programs return through
 `$C573` and deliver all five authored SPC bytes. Neither emits the

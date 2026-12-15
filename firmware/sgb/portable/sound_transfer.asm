@@ -55,7 +55,10 @@ sound_ipl_ready:
 sound_ipl_block:
     jsr read_sound_header
     lda vendor_loading
-    beq sound_ipl_target
+    bne sound_ipl_vendor_block
+    jsr check_resident_image
+    bra sound_ipl_target
+sound_ipl_vendor_block:
     ldy sound_block_length
     beq sound_ipl_target
     rep #$20
@@ -159,6 +162,7 @@ finish_sound_upload:
     rts
 promote_vendor_cache:
     stz vendor_cache_valid
+    stz resident_image_valid
     stz APU1
     stz APU2
     lda #$4F
@@ -181,23 +185,59 @@ vendor_driver_starting:
     sta vendor_ready_budget
     bra complete_sound_upload
 finish_ordinary_upload:
-    stz vendor_deferred_install
-    stz vendor_staged_catalog
-    stz vendor_sample_staged   ; An external program may replace the staged sample bytes.
-    stz vendor_cache_valid
-    stz vendor_cache_active
+    jsr audio_offline         ; This list may replace both driver code and cached data.
+    stz audio_version
     stz APU1
     lda sound_upload_token
     sta APU0
     jsr wait_audio_echo
     bcc lose_sound_driver
+    ; Only start our mailbox when the transfer returns to an intact
+    ; resident entry. Port output alone cannot establish ownership.
+    lda resident_image_valid
+    beq external_sound_started
+    ldy sound_block_target
+    cpy #$0200
+    beq complete_sound_upload
+    cpy #$0400
+    beq complete_sound_upload
+external_sound_started:
+    rts
 complete_sound_upload:
     lda #2
-    sta audio_state            ; Observe a recognized driver signature if offered.
+    sta audio_state
 sound_transfer_done:
     rts
 lose_sound_driver:
     jmp audio_offline
+
+; A validated block can cross the start of the resident image. The
+; 16-byte legacy motif table is writable and does not contain code.
+check_resident_image:
+    ldy sound_block_length
+    beq resident_image_unchanged
+    rep #$20
+    .a16
+    lda sound_block_target
+    cmp #$0200 + (resident_spc_end - resident_spc)
+    bcs resident_image_checked
+    clc
+    adc sound_block_length
+    bcs resident_image_replaced
+    cmp #$0201
+    bcc resident_image_checked
+    cmp #$07E1
+    bcs resident_image_replaced
+    lda sound_block_target
+    cmp #$07D0
+    bcs resident_image_checked
+resident_image_replaced:
+    stz resident_image_valid
+resident_image_checked:
+    sep #$20
+    .a8
+resident_image_unchanged:
+    rts
 
 begin_deferred_vendor_install:
     stz vendor_deferred_install

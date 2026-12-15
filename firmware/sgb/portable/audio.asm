@@ -6,6 +6,7 @@ boot_audio:
     stz audio_state
     stz audio_token
     stz audio_version
+    stz resident_image_valid
     stz sound_transfer_ready
     stz sound_capture_budget
     stz pending_sound
@@ -93,6 +94,7 @@ upload_vendor_promote:
     sta APU0
     jsr wait_audio_echo
     bcc boot_audio_done
+    inc resident_image_valid
     lda #2
     sta audio_state            ; Driver starts on the SPC while the GB boots.
     inc vendor_cache_valid

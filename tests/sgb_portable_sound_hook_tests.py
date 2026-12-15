@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build standalone SGB images and verify both legacy sound entries in GBB."""
+"""Check portable SGB legacy sound entries and SPC port ownership in GBB."""
 
 import argparse
 from pathlib import Path
@@ -29,11 +29,12 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in ('sgb1', 'sgb2'):
-                    for entry in ('c573', 'c576'):
-                        print(f'{region} {model} {entry}', flush=True)
+                    for scenario, options in (('c573', ('--hook', 'c573')), ('c576', ('--hook', 'c576')),
+                                              ('ownership', ('--port-ownership',))):
+                        print(f'{region} {model} {scenario}', flush=True)
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_apu_takeover.py',
-                                        args.trace.resolve(), suite, work / f'{region}-{model}-{entry}.json',
-                                        '--model', model, '--hook', entry], check=True, timeout=90)
+                                        args.trace.resolve(), suite, work / f'{region}-{model}-{scenario}.json',
+                                        '--model', model, *options], check=True, timeout=90)
     except (OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f'portable SGB sound-hook contract failed: {error}\n')
 
