@@ -212,6 +212,11 @@ SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
 ASSET_TUNING_WORDS = (0x0001, 0x02B0, 0x0481, 0x1CE5, 0x1CE6, 0xFFFF)
 ASSET_RELOCATION_CASES = ('asset-relocated', 'asset-relocated-upper', 'asset-relocated-invalid')
+ACTIVE_CATALOG_ORDERS = {
+    'active-catalog-combined': ('sample', 'catalog'),
+    'active-catalog-directory-first': ('sample', 'directory', 'instrument'),
+    'active-catalog-instrument-first': ('sample', 'instrument', 'directory'),
+}
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
@@ -289,7 +294,28 @@ def late_voice_opcode_probe(case):
     return build_cartridge((payload(((0x2B00, data),)),), requests)
 
 
+def active_catalog_fixture(order):
+    score = bytearray(bank(echo=False))
+    setup = (0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 16, 127)
+    score[0x60:0x90] = bytes((0xE0, 2, *setup, 0x98, 0)).ljust(48, b'\0')
+    score[0x90:0xC0] = bytes((0xE0, 7, *setup, 0x98, 0x99, 0x9A, 0)).ljust(48, b'\0')
+    sample_address = 0x7200
+    directory = (0x4B10, struct.pack('<HH', sample_address, sample_address))
+    instrument = (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 6, 0)))
+    lists = {'directory': (directory,), 'instrument': (instrument,),
+             'catalog': (directory, instrument),
+             'sample': ((sample_address, bytes.fromhex('a311335577eeccaaff')),)}
+    chunks = (payload(((0x2B00, score),)), *(payload(lists[name]) for name in order))
+    commands = [(96, b'\x41\x00\x00\x00\x01', None)]
+    commands += [(18, b'\x49', index) for index in range(1, len(chunks))]
+    commands.append((35, b'\x41\x00\x00\x00\x02', None))
+    markers = [((0x80, 0x57),) if packet[0] == 0x41 else () for _, packet, _ in commands]
+    return build_cartridge(chunks, commands, lead_frames=4, io_writes=markers)
+
+
 def build(case='complete', fault=None):
+    if case in ACTIVE_CATALOG_ORDERS:
+        return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[case])
     if case in TRANSPOSE_OWNER_CASES:
         _, _, owner, phase = case.split('-')
         owner_voice = int(owner)

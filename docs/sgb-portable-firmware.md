@@ -3057,8 +3057,9 @@ loaded for the staged sample span. Once both kinds of records have arrived,
 the normal SPC validation checks each referenced sample and instrument
 before publishing the catalog. A single table stays unbound. The resident
 instruments can still play a valid score in that case. A new sample span
-or score discards the prior pending catalog. Later replacements of an
-active catalog still use the existing complete-list policy.
+or score discards the prior pending catalog. The later
+[installed-player check](#split-catalog-uploads-after-playback) covers
+each table order after playback has already started.
 
 The directory-first and instrument-first cartridges upload one sample,
 then the two tables through separate screens six guest frame waits apart.
@@ -3087,6 +3088,60 @@ viewport and eight-button cold-boot checks on both images with
 It first fails at `72b932b`, while the exact same cartridge passes with
 `b50a60f`. These results keep the narrower catalog fix qualified and the
 effect timing discrepancy open at that checkpoint.
+
+#### Split catalog uploads after playback
+
+Three authored cartridges play one note through the installed score
+driver, upload new BRR data, and then upload its directory and instrument
+records. The control sends both records on one screen. The other cases
+send them on separate screens in opposite orders. All three request a
+second score from the same score bank. Both privately supplied original
+programs in NTSC Mesen 2.1.1 observe pitch 1068 on the first request,
+then pitches 1602, 1698 and 1800 on the second, with SRCN 4 and
+ADSR/GAIN `8F/6F/40` for the uploaded notes.
+
+On `b7fbd37`, both `SOUND` packets reach the host. The combined upload
+plays all three requested notes, and each split upload plays only the
+opening note. The host already has the sample extent and can merge the
+catalog masks. It rejects the first partial table in
+`require_prior_vendor_bank` because the driver has left the deferred
+installation state. There is then no complete catalog at the second
+play request.
+
+The host now allows a partial table for the staged sample extent while
+the player is installed. It keeps both masks and the relocated sample
+records across the two uploads. The SPC still validates the complete
+catalog before allowing a score to select its instruments. The four GBB
+tests check both SOUND deliveries, the opening note, and the complete
+pitch, source and envelope sequence of the second score. The Libretro
+inventory checks that the second audible passage follows the first.
+GBB improves from one of three cases to three of three on each board
+in each region. The failed cases on the original replacement build
+still play and report the first note, so the defect is in the update
+path after that first successful play.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `active-catalog-combined` | `f2d46637996f42ab0799a3234d3f9a5edcbc991fb8ab49ecc63f266b55dd856c` |
+| `active-catalog-directory-first` | `b94d6cd1c39cd68d9ce92dcebc8fa32c4f19ef8001e9f80ad7688b5b916c40b1` |
+| `active-catalog-instrument-first` | `0e34b8ec742b652baadbe4cd84dc20196e8991164e334e052788f2a198410857` |
+
+The reports and their exact image hashes are under
+`build-sgb-portable/active-catalog-v1/`. The evidence covers staging a
+new catalog after playback. Updating selected slots of a catalog already
+bound to a sample set is a separate case.
+
+```sh
+suite=active-catalog-ntsc
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
+python3 -B scripts/probe_sgb_asset_order.py "$suite" active-catalog-gbb.json \
+  --trace "$trace" --model sgb1 --order active-catalog-combined \
+  --order active-catalog-directory-first --order active-catalog-instrument-first --require-match
+python3 -B scripts/probe_sgb_asset_order.py /path/to/local/reference-images active-catalog-original.json \
+  --mesen /path/to/Mesen --model sgb1 --original --order active-catalog-directory-first --require-match
+ctest --test-dir build -R '^gameboy_sgb_portable_active_catalog_' --output-on-failure
+```
 
 ### Pack disjoint sample uploads
 

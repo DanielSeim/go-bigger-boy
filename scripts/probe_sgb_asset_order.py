@@ -15,7 +15,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
-from build_sgb_vendor_music_fixture import bank, payload
+from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, active_catalog_fixture, bank, payload
 
 
 ORDERS = {
@@ -33,6 +33,11 @@ ECHO_ASSET_SCHEDULE = ('echo-score', 'score', 'sample-1', 'sample-2', 'sample-3-
 ECHO_SAMPLE_ADDRESS = 0x88A0
 ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
 ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
+SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
+             ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE, **ACTIVE_CATALOG_ORDERS}
+TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS)
+TRACE_LIMITS = {LARGE_ASSET_ORDER: '9600000', ECHO_ASSET_ORDER: '8600000',
+                **dict.fromkeys(ACTIVE_CATALOG_ORDERS, '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
@@ -41,6 +46,8 @@ SECOND = 0xEE00
 def fixture(order):
     if order == ECHO_ASSET_ORDER:
         return echo_overlap_fixture()
+    if order in ACTIVE_CATALOG_ORDERS:
+        return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[order])
     authored = bytearray(bank(echo=False))
     notes = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
                    0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
@@ -51,7 +58,7 @@ def fixture(order):
                (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 6, 0, 5, 0x8E, 0xAF, 0x60, 6, 0))))
     lists = {'score': ((0x2B00, authored),), 'sample': sample,
              'catalog': catalog, 'assets': catalog + sample}
-    schedule = LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS[order]
+    schedule = SCHEDULES[order]
     if order == LARGE_ASSET_ORDER:
         # Five screens of documented samples occupy packed RAM past
         # $A000, where the optimized install keeps an SPC code cache.
@@ -160,7 +167,7 @@ def observe_mesen(args, order, work, game, program, boot, ipl):
                          f'last probe line {log.splitlines()[-1:]}, diagnostic {diagnostics[-350:]}')
     if not args.original and '\nopen-ipl-reset,0,65472,0\n' not in log:
         raise ValueError(f'{order}: Mesen did not execute the open IPL reset vector')
-    requested = 2 if order == 'early-sound' else 1
+    requested = 2 if order in TWO_PLAYS else 1
     requests = [int(line.split(',')[1]) for line in log.splitlines() if line.startswith('play,')]
     return trace, (args.mesen, script), len(requests) == requested, requests
 
@@ -185,13 +192,13 @@ def run(args, order, work):
         command = [args.trace.resolve(), program.resolve(), ipl.resolve(), f'--sync-gb-{args.model}',
                    game, boot.resolve(), '--native-gb-input', '--input-script', schedule,
                    '--ppu-dma-timing', '--fractional-apu-sync', '--host-bus-timing',
-                   '--instruction-limit', '11500000' if args.original else
-                   ('9600000' if order == LARGE_ASSET_ORDER else
-                    '8600000' if order == ECHO_ASSET_ORDER else '4000000'),
+                   '--instruction-limit', '11500000' if args.original else TRACE_LIMITS.get(order, '4000000'),
                    '--sound-event-trace-output', trace]
         if order == ECHO_ASSET_ORDER:
             ram = work / 'echo-overlap-aram.bin'
-            command.extend(('--sound-notes-only', '--apu-ram-output', ram))
+            command.extend(('--apu-ram-output', ram))
+        if order == ECHO_ASSET_ORDER or order in ACTIVE_CATALOG_ORDERS:
+            command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
         result = subprocess.run(command, capture_output=True, timeout=360)
@@ -202,7 +209,7 @@ def run(args, order, work):
             if not args.allow_trace_fault:
                 raise ValueError(f'{order}: {trace_error}')
         delivered = re.findall(rb'\bSOUND_delivered=(\d+)\b', result.stderr)
-        requests = 2 if order in ('early-sound', ECHO_ASSET_ORDER) else 1
+        requests = 2 if order in TWO_PLAYS else 1
         score_requested = bool(delivered and int(delivered[-1]) == requests)
         requests = [int(value) for value in re.findall(
             rb'^host SOUND delivery index=\d+ GB_frame=\d+ GB_cycle=\d+ '
@@ -210,7 +217,7 @@ def run(args, order, work):
             result.stdout, re.MULTILINE)]
         tools = (args.trace,)
         if trace_error:
-            return {'order': list(LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS[order]),
+            return {'order': list(SCHEDULES[order]),
                     'cartridge_sha256': hashlib.sha256(image).hexdigest(),
                     'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                      for path in (program, ipl, boot, *tools)},
@@ -238,10 +245,17 @@ def run(args, order, work):
     images = (program, boot, *tools)
     if not args.mesen or not args.original:
         images += (ipl,)
-    order_steps = LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS.get(order)
     extra = {}
-    if order == ECHO_ASSET_ORDER:
-        order_steps = ECHO_ASSET_SCHEDULE
+    if order in ACTIVE_CATALOG_ORDERS:
+        opening, uploaded = [], []
+        if len(requests) == 2:
+            start, replace = requests
+            opening = [note['pitch'] for note in notes if start <= note['time'] < replace]
+            uploaded = [(note['pitch'], note['sample'], note['envelope'])
+                        for note in notes if replace <= note['time']]
+        expected = [(pitch, 4, [0x8F, 0x6F, 0x40]) for pitch in expected_pitches]
+        matched = score_requested and opening == [1068] and uploaded == expected
+    elif order == ECHO_ASSET_ORDER:
         observed_notes = [(note['pitch'], note['sample']) for note in notes]
         replacement_observed = observed_notes == ECHO_SCORE_NOTES
         if args.mesen:
@@ -253,7 +267,7 @@ def run(args, order, work):
         matched = played and sample_bytes == ECHO_SAMPLE
         extra = {'sample_address': ECHO_SAMPLE_ADDRESS, 'sample_bytes': sample_bytes.hex(),
                  'replacement_score_observed': replacement_observed}
-    return {'order': list(order_steps), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+    return {'order': list(SCHEDULES[order]), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images},
             'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes,
             'resident_key_ons': resident_key_ons, 'resident_before_score': resident_before_score,
@@ -271,7 +285,7 @@ def main():
     parser.add_argument('--region', choices=('ntsc', 'pal'), default='ntsc',
                         help='Mesen video region; GBB instead follows the image region byte')
     parser.add_argument('--original', action='store_true', help='use caller-owned original images and clock profile')
-    parser.add_argument('--order', choices=(*ORDERS, LARGE_ASSET_ORDER, ECHO_ASSET_ORDER), action='append')
+    parser.add_argument('--order', choices=SCHEDULES, action='append')
     parser.add_argument('--require-match', action='store_true', help='fail if any upload-order contract fails')
     parser.add_argument('--require-resident', action='store_true',
                         help='require an observable resident note during early-sound')

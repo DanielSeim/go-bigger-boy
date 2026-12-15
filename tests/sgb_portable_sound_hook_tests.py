@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from build_sgb_vendor_music_fixture import build
+from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, build
 from check_sgb_portable_duet import observe, verify_asset_redirect
 
 
@@ -41,6 +41,7 @@ def main():
     parser.add_argument('trace', type=Path)
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
+    witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
@@ -65,6 +66,14 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
+                    if args.active_catalog:
+                        subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
+                                        suite, work / f'{region}-{model}-active-catalog.json',
+                                        '--trace', args.trace.resolve(), '--model', model,
+                                        *(arg for case in ACTIVE_CATALOG_ORDERS for arg in ('--order', case)),
+                                        '--require-match'],
+                                       check=True, timeout=360)
+                        continue
                     if args.echo_restart:
                         print(f'{region} {model} echo restart', flush=True)
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_echo_order.py',

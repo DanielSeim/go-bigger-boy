@@ -385,13 +385,10 @@ load_prior_vendor_bank:
     ldy vendor_sample_end
     lda vendor_asset_flags
     beq restore_vendor_extent
-    cmp #VENDOR_ASSET_CATALOG
-    beq bind_staged_catalog
     and #VENDOR_ASSET_SAMPLES
     bne qualify_vendor_assets
-    lda vendor_deferred_install
-    beq invalid_vendor_list
-bind_staged_catalog:
+    ; Bind only after the directory and instruments have both arrived.
+    ; An installed driver can accept partial tables for staged samples.
     lda vendor_sample_staged
     beq invalid_vendor_list
     jsr restore_vendor_extent_metadata
