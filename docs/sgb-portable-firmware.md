@@ -97,6 +97,24 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `f12316c` images include
+[uploaded scores with up to 1,280 timed events](#extended-timed-event-history).
+The two regional binary archives and their corresponding source archive
+are in `build-sgb-portable/score-extension-v1/archives-f12316c/`.
+Each firmware-only build from the source archive reproduces all seven
+images used in its regional qualification suite. Both binary archives
+extract with matching member checksums. The full-pixel bsnes cadence
+sample still gives 146 and 159 distinct updates in NTSC and 174 and 178
+in PAL across 179 intervals, in SGB1 and SGB2 order. The exact-image
+reports and checksums are indexed in
+`build-sgb-portable/score-extension-v1/milestone-f12316c-validation.json`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ce396ffcc9c9b77138f75642a8beaf9f3eba478b723986d8615fede43914fe86` |
+| `sgb-firmware-pal.tar.gz` | `3bf192910ad8eca8e4df12f718c33e8870a421e03ebf35c83748c1fe7eac53a7` |
+| `sgb-firmware-source-f12316c.tar.gz` | `673b52e60d3be672f39d004326f203122f648d848d7b408d814b3e26c3ada461` |
+
 The standard `d1a319c` images include
 [viewport recovery across the ICD VBlank alias](#retained-rows-across-the-icd-vblank-alias).
 The archives are in `build-sgb-portable/viewport-row-deadlines-v1/archives-d1a319c/`.
@@ -5307,6 +5325,12 @@ All four profiles pass the page-crossing loop check, including the
 absence of a premature key-off after each loop restart. The two selected
 Mesen runs, NTSC SGB2 and PAL SGB1, still replay the same fifteen timed
 resident DSP writes after restore.
+The 10 mixer-slide cases, 12 solo-gain cases, palette build contract,
+sound-hook and upload-order contracts, GBB host contract and 65C816 trace
+contract also pass. Four selected native ASan/UBSan audio contracts pass with
+leak detection disabled. That sanitizer selection covers the host code.
+The uploaded SPC sequence is exercised by the firmware and external-core
+checks above.
 The long tied cartridge SHA-256 is
 `dc3d17ff85575aed960a2927e897da5d98f83ecc939fdbb0abc1e12b3766f188`.
 The full suite manifests hash to
