@@ -97,6 +97,29 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The `2c2b6c9` images add [pre-key-on filter updates](#filter-changes-precede-the-due-note).
+The binary and source archives are stored locally under
+`build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/due-filter/archives-2c2b6c9/`.
+Extracted source reproduces all fourteen regional firmware images.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `67433f4a275b5e1f2fcd9dd5ac1c7a4c397c7b55f6d3f7bf8a549954d15ee7d1` |
+| `sgb-firmware-pal.tar.gz` | `8a2ee7fbb08c2073ca59ff3045f8c896fc89f776fa6fa8596768a516cf4bf7cc` |
+| `sgb-firmware-source-2c2b6c9.tar.gz` | `a3d161248c7917e6a2ad3e53c1890a50b5ca1aaf57c1b82b703b4fd224c8d307` |
+
+All four profiles pass the twelve filter-order cases and eight extra
+filter-ID controls in the GBB diagnostic host. Ares v147 with the
+open IPL passes eight inputs and viewport replay on all four. Mesen
+2.1.1 with the open IPL replays all 15 timed DSP writes on each
+profile. All-open bsnes renders 180 coherent viewport samples per
+profile, with distinct updates of 148 and 156 in NTSC and 177 each
+in PAL across 179 intervals. Its paired echo resize and inhibit
+playback checks pass on NTSC SGB2 and PAL SGB1. Five native emulator
+contracts pass with ASan and UBSan, with leak detection disabled.
+Run reports and hashes are in `due-filter/milestone-2c2b6c9-validation.json`
+in the same evidence directory.
+
 The `5ae2a6c` images include [the two-stage echo resize](#restoring-the-mixer-after-a-buffer-resize).
 The two regional binary archives and corresponding source are in
 `build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/archives-5ae2a6c/`.
@@ -120,7 +143,10 @@ in PAL, in board order. The exact-image runs are indexed in
 `guarded-inhibit/milestone-5ae2a6c-validation.json` under the same evidence
 directory. The complete 786-case all-open inventory per region is a
 separate qualification. The all-effects runner reached its wall limit
-under concurrent load and requires a separate result.
+under concurrent load. A separate exact-image NTSC SGB1 run completed
+all 73 effects, the combined effect and retrigger checks in 606 seconds
+of wall time and 227 seconds of CPU time. The PAL all-effects timeout
+and the full inventory remain open.
 
 The standard `520293a` images include
 [echo sends during a pending or active return fade](#echo-send-while-a-return-fade-is-pending-or-active).
