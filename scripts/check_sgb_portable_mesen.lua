@@ -8,7 +8,8 @@ local apuTakeover = witness == "apu-takeover"
 local replay = witness == "replay" or soundReplay
 local reset = witness == "reset"
 local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] = "released"}
-local finalFrame = rowRecovery and 698 or allRows and 459 or 260
+local settle = allRows and assert(tonumber(os.getenv("GBB_MESEN_SETTLE_FIELDS") or "279"))
+local finalFrame = rowRecovery and 698 or allRows and settle + 180 or 260
 local outputDirectory = assert(os.getenv("GBB_MESEN_CAPTURE"))
 local iplPath = os.getenv("GBB_MESEN_OPEN_IPL")
 local timingStart
@@ -248,7 +249,7 @@ emu.addEventCallback(function(cpu)
         timingStart = assert(emu.getState()["memoryManager.masterClock"])
     end
     if allRows then
-        if frame >= 280 then
+        if frame > settle then
             saveFrame(string.format("frame-%03d", frame))
         end
     elseif not apuTakeover and not rowRecovery and checkpoints[frame] then

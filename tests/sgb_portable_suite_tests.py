@@ -15,7 +15,7 @@ import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
 from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH
 from check_sgb_portable_video_rate import decode_frame
-from check_sgb_portable_mesen import verify_echo_replay, verify_row_recovery
+from check_sgb_portable_mesen import verify_counters, verify_echo_replay, verify_row_recovery
 import prepare_sgb_portable_ares as ares
 
 
@@ -37,6 +37,21 @@ class AresIplResourceTests(unittest.TestCase):
 
 
 class CadenceScanoutTests(unittest.TestCase):
+    def test_mesen_samples_exactly_180_fields_after_settling(self):
+        samples = []
+
+        def capture(path):
+            samples.append(path.name)
+            return (int(path.stem.split('-')[1]) // 2) % 256
+
+        with (patch('check_sgb_portable_mesen.read_picture', side_effect=capture),
+              patch('check_sgb_portable_mesen.decode_frame', side_effect=lambda counter, **_: counter)):
+            report, passed = verify_counters(Path('unused'), model=2, minimum=90, settle=650)
+        self.assertEqual(samples, [f'frame-{field:03d}.ppm' for field in range(651, 831)])
+        self.assertEqual(report['settle_frames'], 650)
+        self.assertEqual(report['new_frames'], 90)
+        self.assertTrue(passed)
+
     def test_detects_partial_overwrite_away_from_tile_center(self):
         shades = [bytes((value,) * 3) for value in (255, 176, 88, 0)]
         counter, model = 0xA6, 2

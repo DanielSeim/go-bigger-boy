@@ -49,17 +49,18 @@ def verify_viewport(output, model, *, button='a', witness='viewport'):
     return {'checks': results}, all(value == 'pass' for value in results.values())
 
 
-def verify_counters(output, model, minimum):
+def verify_counters(output, model, minimum, settle=279):
     counters = []
     try:
-        for frame in range(280, 460):
+        for frame in range(settle + 1, settle + 181):
             picture = read_picture(output / f'frame-{frame:03d}.ppm')
             counters.append(decode_frame(picture, model=model, all_rows=True))
     except (OSError, ValueError) as error:
         return {'frame': frame, 'error': str(error), 'counters': counters}, False
     advances = Counter((after - before) % 256 for before, after in zip(counters, counters[1:]))
     updates = len(counters) - 1 - advances[0]
-    return {'new_frames': updates, 'min_updates': minimum, 'frame_advances': dict(advances),
+    return {'new_frames': updates, 'min_updates': minimum, 'settle_frames': settle,
+            'frame_advances': dict(advances),
             'counters': counters}, updates >= minimum
 
 
@@ -183,11 +184,16 @@ def main():
                         help='retain the sampled images when measuring all rows')
     parser.add_argument('--min-updates', type=int, default=80,
                         help='minimum distinct updates with --all-rows')
+    parser.add_argument('--settle-frames', type=int,
+                        help='fields before the 180 all-row samples (default: 279)')
     parser.add_argument('--timeout', type=int, default=120,
                         help='Mesen runner wall-clock limit in seconds (default: 120)')
     args = parser.parse_args()
     if not 1 <= args.min_updates <= 179:
         parser.error('--min-updates must be between 1 and 179')
+    if args.settle_frames is not None and (not args.all_rows or not 1 <= args.settle_frames <= 3000):
+        parser.error('--settle-frames must be between 1 and 3000 and requires --all-rows')
+    settle = args.settle_frames if args.settle_frames is not None else 279
     if not 1 <= args.timeout <= 600:
         parser.error('--timeout must be between 1 and 600 seconds')
     mesen, suite, output = (path.resolve() for path in (args.mesen, args.suite, args.output))
@@ -216,6 +222,8 @@ def main():
                     'echo-replay' if args.echo_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
+    if args.all_rows:
+        env['GBB_MESEN_SETTLE_FIELDS'] = str(settle)
     if args.echo_replay:
         env['GBB_MESEN_ECHO_PHASE'] = args.echo_replay
     if args.open_ipl:
@@ -256,7 +264,7 @@ def main():
             result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
                                     timeout=args.timeout + 15, check=False)
         if args.all_rows:
-            evidence, passed = verify_counters(Path(captures), model, args.min_updates)
+            evidence, passed = verify_counters(Path(captures), model, args.min_updates, settle)
         elif args.row_recovery:
             try:
                 evidence, passed = verify_row_recovery(Path(captures))
