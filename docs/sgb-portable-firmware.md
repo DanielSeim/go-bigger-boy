@@ -5876,15 +5876,11 @@ All 54 NTSC boundary-control cases pass on the same program bytes.
 Both orders of the authored passage are audible on all four profiles in
 all-open bsnes after subtraction of the idle startup audio.
 
-The F6/F8 and F7/F5 measurements remain separate. On both originals,
-F6 inhibits writes and the fade still advances in either order. The
-first right return after inhibit is `06` when F6 precedes F8 and `FC`
-when F8 precedes F6. Both sequences reach `48/90`. In the portable
-images, F6 then F8 loses the inhibit and F8 then F6 loses the fade.
-Both orders of F7/F5 reach the same original endpoint. The replacement
-restores audio earlier. The local `echo-compound-v1` reports preserve
-these comparisons and the intermediate trial that reached the F5/F8
-endpoint with identical slopes in both orders.
+The [combined send, inhibit and fade witnesses](#echo-write-inhibit-and-return-fades)
+extend this check to F6. The F7/F5 measurements remain separate. Both
+orders of F7/F5 reach the same original endpoint, with distinct times for
+releasing write inhibit and restoring the mixer. The replacement restores
+audio earlier.
 
 ```sh
 root=build-sgb-portable/echo-compound-v1
@@ -5903,6 +5899,87 @@ python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-ima
   "$root/repro-original-fade-send.json" --model sgb2 --case fade-send --original --verify
 ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_' --output-on-failure
 ```
+
+#### Echo write inhibit and return fades
+
+The original SGB1 and SGB2 programs keep the write inhibit and the return
+fade when F6 and F8 share one due note. With the echo ring already active,
+both inhibit writes 42 SPC clocks after the second key-on. The first
+right return is `06` when F6 precedes F8 and `FC` in the reverse order.
+The same cartridge input reaches `48/90` after roughly 122,000 clocks
+in both orders. The replacement at `520293a` drops the inhibit in the
+first order and drops the fade in the second.
+
+All six orders of F5, F6 and F8 on the same voice also produce three
+shared key-ons on both original programs. The final assignment sets
+the send mask and the levels from which the interpolation will step.
+The preceding assignment at the point where F8 occurs sets the slope.
+The newest F5 or F6 determines whether writes are inhibited. Observed
+register values are hexadecimal.
+
+| Commands | Write inhibit after key-on | First interpolated right return | Final left/right |
+| --- | --- | --- | --- |
+| Send, fade, inhibit | Set | `04` | `48/90` |
+| Send, inhibit, fade | Set | `06` | `48/90` |
+| Fade, send, inhibit | Set | `FC` | `48/90` |
+| Fade, inhibit, send | Clear | `24` | `48/90` |
+| Inhibit, send, fade | Clear | `2C` | `48/90` |
+| Inhibit, fade, send | Clear | `2E` | `48/90` |
+
+The earlier two-command fix still disagreed on all six compound orders
+on the NTSC SGB2 control. It could also leave a pending disable through
+the due note when the send path took ownership of the fade. The revised
+renderer stores separate pending masks and the origin of the fade at
+prefetch. The due voice derives a slope from either the previous
+levels, the earlier send levels or zero. A second F5 can change the
+assignment before the note without replacing the fade origin.
+It commits the mixer action after KON
+and clears that voice's records as it consumes them. At a track-table
+boundary it resolves the departing voices in order and defers the
+visible assignment until the next KON. Without a running fade, a send
+followed by F6 can briefly zero the DSP returns while retaining the
+send levels for the next refresh. The checked IPL allocations keep the
+caller-owned directory, score and sample regions separate from the
+player below the phrase histories at `$5A70`.
+
+The tests distinguish the final level from the first interpolation
+step and require the send mask, write inhibit and note onsets as
+applicable. The replacement can publish the assigned levels before the
+first interpolation. The original measurements keep an earlier
+sub-tick DSP update and reach the endpoint sooner. The two-command
+cartridge hashes are
+`d11d0ecd3ab4ccf71222b8111fb040fc177d218806dc5aa7b177cc2bb4b811cc`
+for `off-fade` and
+`f540bc1bd07748ef0a61a9ebc2c8e72c01ffc94c1509e0a69c22961927c660a5`
+for `fade-off`. Local JSON reports record each cartridge's hash and
+the timed DSP observations under `build-sgb-portable/echo-compound-v1/`.
+The original programs and bootstrap images are caller supplied.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-build --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-build echo-portable.json \
+  --model sgb2 --case off-fade-send --verify
+python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-images echo-original.json \
+  --model sgb2 --case off-fade-send --original --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_' --output-on-failure
+```
+
+In the repeated-send witness, the first right step is `29` when the
+fade takes its slope from the earlier `68` level and starts stepping
+from the final `28` assignment. It is `6C` in the reverse assignment
+order. Both originals reproduced these steps. The first implementation
+of the three-command correction used the final assignment in both
+calculations and produced `2C` and `69`. Storing the earlier return
+bytes fixes both cases. The owned cartridge SHA-256 values are
+`18658c749932cda30c62dc7282e54b1a08bb2b2a265223fe8f028cf325c1741c`
+and `d0653e646d7b02b82a6e73e2a5c081063af24344790764ca1491b6a75758a885`.
+The 16 targeted all-open bsnes PCM checks pass and the four Mesen
+sound replay checks reproduce the viewport and 15 timed DSP writes.
+All 180 sampled fields remain coherent in each bsnes run. Distinct
+updates over 179 intervals are 148 and 155 in NTSC and 176 and 176 in
+PAL, in SGB1 and SGB2 order. The preceding `520293a` comparison was
+149 and 157 in NTSC and 175 and 176 in PAL.
 
 On the paired `F7` buffer-change witness, both originals cleared the
 send and return registers and set the DSP write-inhibit bit before changing
@@ -5927,6 +6004,25 @@ trial. The witness SHA-256 is
 `1c2bafc8f0d87f3fcc98061680b9af2feb544ca3c436e9d7972c199c5dc1caa0`.
 The original filter bank, precise mute and return timing, and combinations
 of multiple pending buffer commands remain open.
+
+The separate delay sweep changes the old and new EDL while preserving
+the due chord and its send. With a change from delay 3 to 1 or 4,
+the original SGB1 re-enables writes at roughly +41,900 SPC clocks and
+the original SGB2 at +46,139. The send and feedback return about
+10,300–12,300 clocks after the write enable at new delay 1 and
+46,500–47,800 clocks later at new delay 4. With old delay 0 and
+new delay 3, the write-enable edge occurs at +7,654/+8,685 on SGB1/SGB2.
+This distinguishes the old-buffer guard from suppression of the mixer
+while the replacement buffer fills.
+
+When the due F7 keeps EDL at 3 and only changes feedback from `20`
+to `40`, both originals keep writes enabled. They publish the send at
++92 and feedback at +142 relative to KON. The preceding portable
+path inhibits writes at −716 and holds feedback and sends until
+roughly +50,600. An isolated same-delay trial keeps writes enabled and
+restores the new returns promptly on all four profiles, but publishes
+feedback at −652 before KON. That early write does not reproduce the
+original event order. The trial remains outside the firmware.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \

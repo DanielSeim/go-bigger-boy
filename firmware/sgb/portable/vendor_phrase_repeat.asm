@@ -42,10 +42,10 @@ vendor_check_counted_target:
     and a, #$01
     bne vendor_bad
     mov a, $3D
-    bne vendor_record_phrase_done
+    bne local_record_phrase_done
     mov x, $45
-    beq vendor_record_phrase_done
-vendor_check_channel_overlap:
+    beq local_record_phrase_done
+local_check_channel_overlap:
     ; A previously visited channel table contains eight two-byte pointers.
     ; Its null channels cannot also serve as phrase-list terminators.
     mov a, $43
@@ -53,16 +53,16 @@ vendor_check_channel_overlap:
     .byte $2D                 ; PUSH A
     mov a, $44
     .byte $B5,$5F,$5B         ; SBC A,!$5B5F+X
-    bne vendor_check_previous_channel
+    bne local_check_previous_channel
     .byte $AE                 ; POP A
     cmp a, #$10
     bcc vendor_bad
     bra vendor_next_channel_check
-vendor_check_previous_channel:
+local_check_previous_channel:
     .byte $AE                 ; POP A
 vendor_next_channel_check:
     .byte $1D                 ; DEC X
-    bne vendor_check_channel_overlap
+    bne local_check_channel_overlap
     ret
 
 ; Five 80-entry histories occupy $5A70–$5BFF. The remainder
@@ -70,7 +70,7 @@ vendor_next_channel_check:
 ; X starts at one, just past each indexed operand.
 vendor_record_phrase:
     mov a, $3D
-    bne vendor_record_phrase_done
+    bne local_record_phrase_done
     mov x, $45
     mov a, $43
     .byte $D5,$6F,$5A         ; Channel table address low, $5A70–$5ABF.
@@ -93,31 +93,31 @@ vendor_record_phrase:
     xcn a
     or a, $71
     .byte $D5,$8F,$4F         ; Both upper counters, $4F90–$4FDF.
-vendor_record_phrase_done:
+local_record_phrase_done:
     ret
 
 vendor_counted_loop:
     call vendor_check_counted_target
     mov a, $3D
-    beq vendor_validate_counted_loop
+    beq local_validate_counted_loop
     mov a, $B2
-    beq vendor_repeat_not_cyclic
+    beq local_repeat_not_cyclic
     cmp a, $B4
-    bne vendor_repeat_not_cyclic
+    bne local_repeat_not_cyclic
     mov a, $4FEE
     cmp a, $43
-    bne vendor_repeat_not_cyclic
+    bne local_repeat_not_cyclic
     mov a, $4FEF
     cmp a, $44
-    bne vendor_repeat_not_cyclic
+    bne local_repeat_not_cyclic
     ; Only the second and later arrivals renew the loop budget.
     mov a, $B3
-    bne vendor_replay_terminal_loop
+    bne local_replay_terminal_loop
     inc $B3
     jmp vendor_branch_phrase
-vendor_validate_counted_loop:
+local_validate_counted_loop:
     call vendor_find_phrase_state
-    bcc vendor_repeat_not_cyclic
+    bcc local_repeat_not_cyclic
     call vendor_require_loop_progress
     mov a, $43
     .byte $C5,$ee,$4f
@@ -126,7 +126,7 @@ vendor_validate_counted_loop:
     mov a, $B4
     mov $B2, a
     bra vendor_save_loop_cursor
-vendor_repeat_not_cyclic:
+local_repeat_not_cyclic:
     jmp vendor_branch_phrase
 
 vendor_terminal_loop:
@@ -136,17 +136,17 @@ vendor_terminal_loop:
     or a, $71
     beq vendor_bad
     mov a, $3D
-    bne vendor_replay_terminal_loop
+    bne local_replay_terminal_loop
     mov a, $43
     cmp a, $B5
-    bne vendor_lookup_loop_target
+    bne local_lookup_loop_target
     mov a, $44
     cmp a, $B6
-    bne vendor_lookup_loop_target
+    bne local_lookup_loop_target
     mov a, #$00               ; The root can begin with a branch command.
     .byte $C5,$f0,$4f         ; Loop cursor high byte.
     bra vendor_save_loop_low
-vendor_lookup_loop_target:
+local_lookup_loop_target:
     call vendor_find_phrase_state
     bcc vendor_bad
     ; Reject loops where only the introduction contained timed events.
@@ -160,26 +160,26 @@ vendor_save_loop_cursor:
 
 vendor_find_phrase_state:
     mov x, $45
-    beq vendor_no_loop_target
-vendor_find_loop_target:
+    beq local_no_loop_target
+local_find_loop_target:
     mov a, $5B0F+x
     cmp a, $B4
-    bne vendor_previous_loop_entry
+    bne local_previous_loop_entry
     mov a, $5C9F+x
     cmp a, $44
-    bne vendor_previous_loop_entry
+    bne local_previous_loop_entry
     mov a, $5BAF+x
     cmp a, $43
-    bne vendor_previous_loop_entry
+    bne local_previous_loop_entry
     .byte $80                 ; SETC
     ret
-vendor_previous_loop_entry:
+local_previous_loop_entry:
     .byte $1D                 ; DEC X
-    bne vendor_find_loop_target
-vendor_no_loop_target:
+    bne local_find_loop_target
+local_no_loop_target:
     clrc
     ret
-vendor_replay_terminal_loop:
+local_replay_terminal_loop:
     call vendor_reset_loop_budget
     jmp vendor_branch_phrase
 

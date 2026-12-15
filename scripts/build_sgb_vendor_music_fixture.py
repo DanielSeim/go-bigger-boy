@@ -72,19 +72,25 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit')
 
 
-def compound_echo_score(case):
+def compound_echo_score(case, *, old_delay=1, new_delay=2):
     send = (0xF5, 0x04, 0x30, 0x28)
+    assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
+    off = (0xF6,)
+    resize = (0xF7, new_delay, 64, 0)
     initial = fade if case == 'active-fade-send' else ()
-    due = {'send': send, 'fade': fade, 'send-fade': send + fade,
-           'fade-send': fade + send, 'active-fade-send': send}[case]
+    commands = {'send': send, 'assign': assign, 'fade': fade, 'off': off, 'resize': resize}
+    due = tuple(byte for command in case.removeprefix('active-fade-').split('-')
+                for byte in commands[command])
     score = bytearray(bank(echo=False))
     struct.pack_into('<H', score, 0x26, 0x2B90)
     owner = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
-                   0xF7, 1, 32, 0, 0xF5, 0x0C, 0x20, 0xE8, *initial,
+                   0xF7, old_delay, 32, 0, 0xF5, 0x0C, 0x20, 0xE8, *initial,
                    16, 127, 0x98, *due, 32, 127, 0x99, 0x9A, 0))
     peer = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, 16, 127, 0xA0,
                   32, 127, 0xA1, 0xA2, 0))
+    if len(owner) > 48:
+        raise ValueError('compound echo fixture overlaps the second track')
     score[0x60:0x90] = owner.ljust(48, b'\0')
     score[0x90:0xC0] = peer.ljust(48, b'\0')
     return build_cartridge((payload(((0x2B00, bytes(score)),)),),

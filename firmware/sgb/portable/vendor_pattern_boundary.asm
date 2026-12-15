@@ -148,13 +148,9 @@ vendor_wait_after_boundary_echo:
 
 .org $235C
 vendor_key_with_boundary_echo:
-    mov a, $C3
-    bne local_key_boundary_echo
-    jmp vendor_key_with_echo_send
-local_key_boundary_echo:
-    call vendor_key_with_echo
+    call vendor_duet_key_pending
     call vendor_flush_boundary_echo
-    jmp vendor_apply_due_echo_send
+    jmp vendor_apply_due_echo
 
 vendor_flush_boundary_echo:
     mov a, $C3

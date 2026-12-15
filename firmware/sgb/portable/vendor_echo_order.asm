@@ -1,25 +1,14 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Preserve the relative order of F5 and F8 for a due voice. F5 assigns
-; the raw returns and send mask. F8 takes its slope from the returns
-; current at its command, then keeps that slope if F5 assigns new levels.
-; The voice slot at $4E1C records whether its pending F8 followed F5.
-
-.org $0793
-vendor_apply_following_echo_slide:
-    mov a, $AC
-    and a, $9E
-    beq local_echo_after_send_done
-    call vendor_clear_due_echo_motion
-    jmp vendor_apply_echo_slide
-local_echo_after_send_done:
-    ret
+; A voice can assign new levels after starting a fade. Keep the two
+; return bytes captured at F8 separate from the most recent F5 values.
+; $4E1C is set for an explicit F8 source. $4E1D/$4E1E hold its levels.
 
 .org $1485
-vendor_clear_due_echo_motion:
-    mov a, $9E
-    .byte $48,$FF             ; EOR A,#$FF
-    and a, $AC
-    mov $AC, a
+vendor_load_echo_send_returns:
+    mov a, $4E15+x
+    mov $38, a
+    mov a, $4E16+x
+    mov $39, a
     ret
 
 .org $1FB4
@@ -35,24 +24,55 @@ vendor_echo_slide_targets:
     mov $0C, a
     jmp vendor_start_echo_slide
 
+.org $0E5C
+vendor_reset_echo_off_queue:
+    mov a, #$00
+    .byte $c5,$8b,$4f
+    ret
 ; ECHO_ORDER_EXTENSION
 vendor_queue_ordered_echo_slide:
     mov a, $B1
+    .byte $05,$8b,$4f         ; OR A,!$4F8B.
     and a, $9E
-    .byte $d5,$1c,$4e
-    mov a, #$F8
-    jmp local_echo_queue
+    .byte $d5,$1c,$4e         ; Zero means to sample live levels when due.
+    beq local_echo_queue_fade
+    mov a, $4E1B+x
+    bne local_echo_queue_zero
+    mov a, $4E15+x
+    .byte $d5,$1d,$4e
+    mov a, $4E16+x
+    bra local_echo_queue_right
+local_echo_queue_zero:
+    mov a, #$00
+    .byte $d5,$1d,$4e
+local_echo_queue_right:
+    .byte $d5,$1e,$4e
+local_echo_queue_fade:
+    mov a, $AC
+    or a, $9E
+    mov $AC, a
+    jmp vendor_track
 
-vendor_hold_fade_after_send:
-    mov a, $B1
+vendor_apply_due_echo_slide:
+    mov a, $AC
     and a, $9E
-    beq local_ordered_echo_ready
+    beq local_echo_slide_not_due
+    mov a, $AC
+    .byte $44,$9E
+    mov $AC, a
+    .byte $ba,$38,$6d,$2d     ; MOVW YA,$38 / PUSH Y / PUSH A.
     mov a, $4E1C+x
-local_ordered_echo_ready:
-    ret
-
-vendor_apply_echo_slide:
+    beq local_echo_slope_ready
+    mov a, $4E1D+x
+    mov $38, a
+    mov a, $4E1E+x
+    mov $39, a
+local_echo_slope_ready:
     mov a, $4E11+x
     mov $10, a
     mov a, $4E12+x
-    jmp vendor_echo_slide_targets
+    call vendor_echo_slide_targets
+    .byte $ae,$ee,$da,$38     ; POP A / POP Y / MOVW $38,YA.
+    mov x, $9A
+local_echo_slide_not_due:
+    ret

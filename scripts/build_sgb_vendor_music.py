@@ -617,7 +617,7 @@ local_pitch_slide_tick_done:
             source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
         echo_order = (effects / 'vendor_echo_order.asm').read_text()
         echo_helpers, echo_extension = echo_order.split('; ECHO_ORDER_EXTENSION\n', 1)
-        echo_order_gaps = {'1485': '1494', '0793': '07A0', '2979': '2984', '1FB4': '1FBD'}
+        echo_order_gaps = {'1485': '1494', '2979': '2984', '1FB4': '1FBD', '0E5C': '0E64'}
         for part in echo_helpers.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${echo_order_gaps[position]}\n'

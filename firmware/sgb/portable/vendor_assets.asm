@@ -82,37 +82,37 @@ vendor_compare_mask:
 
 vendor_locate_sample:
     mov a, $0524
-    beq vendor_legacy_sample
+    beq local_legacy_sample
     mov $53, a
     .byte $cd,$00            ; MOV X,#0
-vendor_find_sample_region:
+local_find_sample_region:
     mov a, $FF08+x
     mov $6A, a
     mov a, $FF09+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
-    bcc vendor_next_sample_region
+    bcc local_next_sample_region
     mov a, $FF0A+x
     mov $6A, a
     mov a, $FF0B+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a
-    bcc vendor_found_sample_region
-vendor_next_sample_region:
+    bcc local_found_sample_region
+local_next_sample_region:
     mov a, x
     clrc
     adc a, #$06
     mov x, a
     dec $53
-    bne vendor_find_sample_region
+    bne local_find_sample_region
     jmp vendor_bad
-vendor_found_sample_region:
+local_found_sample_region:
     mov a, $FF0C+x
     mov $68, a
     mov a, $FF0D+x
     mov $69, a
     ret
-vendor_legacy_sample:
+local_legacy_sample:
     mov $68, #$00
     mov $69, #$00
     mov a, $0522

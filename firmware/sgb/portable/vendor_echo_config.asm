@@ -2,60 +2,12 @@
 ; An F5 after the first voice event belongs to that voice's lookahead
 ; event. Its return levels and send mask become live after key-on.
 .org $5000                   ; Above the uploaded instruments and voice data.
-; The boundary handlers queue one DSP update after KON. Resolve F5/F6
-; precedence before they clear the per-voice pending commands.
+; Resolve the departing voices before the pattern clears their records.
+; Their DSP update is published after the next KON.
 vendor_queue_boundary_echo:
     mov $C1, #$01
-    call vendor_boundary_echo_order
-    .byte $2d                 ; PUSH A
-    call vendor_apply_due_echo_motion
-    call vendor_apply_due_echo_send
-    .byte $ae                 ; POP A
-    cmp a, #$00
-    beq local_deferred_echo_ready
-    mov $C3, a
-local_deferred_echo_ready:
+    call vendor_apply_due_echo
     mov $C1, #$00
-    ret
-
-vendor_boundary_echo_order:
-    .byte $8d,$00             ; MOV Y,#0
-    mov a, $AC
-    and a, $A9
-    beq local_echo_order_done
-    mov a, $B1
-    and a, $A9
-    beq local_echo_order_done
-    call vendor_rewind_voices
-    bcc local_echo_order_done
-local_echo_order_voice:
-    mov a, $9E
-    and a, $A9
-    beq local_echo_order_next
-    and a, $AC
-    beq local_echo_order_send
-    mov a, $4E10+x
-    cmp a, #$F6
-    bne local_echo_order_send
-    mov a, $9E
-    and a, $B1
-    beq local_echo_order_disable
-    mov a, $4E1B+x
-    beq local_echo_order_enable
-local_echo_order_disable:
-    .byte $8d,$02             ; MOV Y,#2
-    bra local_echo_order_next
-local_echo_order_send:
-    mov a, $9E
-    and a, $B1
-    beq local_echo_order_next
-local_echo_order_enable:
-    .byte $8d,$00             ; MOV Y,#0
-local_echo_order_next:
-    call vendor_next_pattern_voice
-    bcs local_echo_order_voice
-local_echo_order_done:
-    .byte $dd                 ; MOV A,Y
     ret
 
 vendor_dispatch_echo_send:
@@ -80,34 +32,68 @@ vendor_dispatch_echo_send:
 local_echo_send_initial:
     jmp vendor_echo_send_initial
 
-vendor_key_with_echo_send:
-    mov a, $B1
-    beq vendor_key_with_echo
-    call vendor_key_with_echo
-vendor_apply_due_echo_send:
-    call vendor_rewind_voices
-local_echo_send_voice:
-    mov a, $B1
+vendor_apply_due_echo:
+    mov a, $AC
+    or a, $B1
+    .byte $05,$8b,$4f         ; OR A,!$4F8B. Pending write inhibit.
     and a, $A9
+    beq local_echo_due_done
+    call vendor_rewind_voices
+local_echo_due_voice:
+    mov a, $9E
+    and a, $A9
+    beq local_echo_due_next
+    call vendor_apply_due_echo_slide
+    call vendor_apply_due_echo_assignment
+local_echo_due_next:
+    call vendor_next_pattern_voice
+    bcs local_echo_due_voice
+local_echo_due_done:
+    ret
+
+vendor_apply_due_echo_assignment:
+    mov a, $4F8B
     and a, $9E
-    beq local_echo_send_next
+    beq local_echo_only_send
+    mov a, $4F8B
+    .byte $44,$9E,$c5,$8b,$4f ; Consume this voice's inhibit.
+    mov a, $B1
+    and a, $9E
+    bne local_echo_send_and_off
+    jmp vendor_disable_or_defer_echo
+local_echo_only_send:
+    mov a, $B1
+    and a, $9E
+    beq local_echo_due_done
+    call vendor_apply_echo_send
+    jmp vendor_publish_or_defer_echo
+local_echo_send_and_off:
+    call vendor_apply_echo_send
+    mov a, $4E1B+x
+    beq local_echo_publish_send
+    ; A running fade steps from the cleared returns. With no fade, the
+    ; zero-return pulse is temporary and the send levels stay available.
+    mov a, $10
+    bne local_echo_clear_fading_returns
+    mov a, $C1
+    bne local_echo_defer_off
+    jmp vendor_mute_boundary_echo
+local_echo_clear_fading_returns:
+    mov $38, #$00
+    mov $39, #$00
+local_echo_defer_off:
+    jmp vendor_disable_or_defer_echo
+local_echo_publish_send:
+    jmp vendor_publish_or_defer_echo
+
+vendor_apply_echo_send:
     mov a, $B1
     .byte $44,$9E             ; EOR A,$9E. This bit was just tested above.
     mov $B1, a
     mov a, $4E14+x
     call vendor_echo_mask
     mov $37, a
-    mov a, $4E15+x
-    mov $38, a
-    mov a, $4E16+x
-    mov $39, a
-    ; A return assignment preserves a fade's existing step and deadline.
-    call vendor_publish_or_defer_echo
-    call vendor_apply_following_echo_slide
-local_echo_send_next:
-    call vendor_next_pattern_voice
-    bcs local_echo_send_voice
-    ret
+    jmp vendor_load_echo_send_returns
 
 vendor_publish_echo_send:
     mov a, $4F80
@@ -236,7 +222,7 @@ local_echo_enable_done:
 
 vendor_tick_echo_ring:
     mov a, $4F80
-    beq vendor_restore_boundary_returns
+    beq local_restore_boundary_returns
     .byte $9c,$c5,$80,$4f     ; DEC A / MOV !$4F80,A
     bne local_echo_enable_done
     mov a, $4F82
@@ -279,7 +265,7 @@ vendor_disable_or_defer_echo:
 local_disable_echo_now:
     jmp vendor_apply_echo_off
 
-vendor_restore_boundary_returns:
+local_restore_boundary_returns:
     mov a, $4F84
     beq local_echo_volume_held
     mov a, #$00
