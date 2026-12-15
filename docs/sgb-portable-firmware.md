@@ -6381,7 +6381,12 @@ establishes consistent levels for this witness. Original-board waveform
 and loudness remain open. All 14 selected GBB CTests pass, including the
 large preload fallback, sound upload hooks, echo resize and restart.
 Eight Mesen asset-order cases also pass, including the early resident
-note before the cartridge uploads its score.
+note before the cartridge uploads its score. ares v147 with the open
+IPL passes cold boot, all eight input press and release pairs,
+pixel-exact viewport replay and clean quit on the four profiles.
+The initial ares run could not connect to Xvfb from the workspace
+sandbox. The independent replay reports come from the rerun with
+an isolated local Xvfb display outside that sandbox.
 
 The all-row bsnes witness records 149 and 159 distinct updates in NTSC
 and 178 and 174 in PAL after 650 settling fields, in SGB1 and SGB2 order.
