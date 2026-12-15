@@ -6813,6 +6813,13 @@ period therefore does not reliably separate a completed upload
 sequence from one with more data coming. The isolated patch and
 results are under `promotion-budget/idle-window/`.
 
+Preloading the extension at its executable address during cold boot
+removes that block from the first-play copy. This separate trial
+still fails the NTSC SGB1 short stop and repeat 1/1 checks while
+retaining the short rapid stream. Its patch and reports are under
+`promotion-budget/preload-extension/`. The remaining copy of the
+main player still occupies the SPC during the initial request.
+
 ```sh
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
 suite=rapid-upload-firmware-ntsc
