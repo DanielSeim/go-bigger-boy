@@ -6301,7 +6301,11 @@ peak of 236–258 per profile in the updated playback run. The older
 images show much larger restart transients. Those PCM results do
 not establish correct restart loudness or timbre. The 18 selected
 GBB CTests pass, covering the restart, feedback, resize delays,
-resize fades, the DSP renderer and configured palettes.
+resize fades, the DSP renderer and configured palettes. All eight
+bsnes paired echo setup and inhibit witnesses pass on the same images.
+Mesen also restores the guard or mixer checkpoint and replays the
+same DSP writes on each of the four profiles. These reports are in
+`score-restart-v2/independent/`.
 
 Reproduction and scalar reports are under
 `build-sgb-portable/echo-compound-v1/score-restart-v2/`.
