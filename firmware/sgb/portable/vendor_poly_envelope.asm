@@ -28,7 +28,7 @@ local_poly_use_envelope:
     call vendor_prepare_pitch_envelope
 local_poly_envelope_prepared:
     mov a, $15
-    beq vendor_poly_envelope_idle
+    beq local_poly_envelope_idle
     mov a, $4F87
     or a, $9E
     .byte $c5,$87,$4f
@@ -36,6 +36,7 @@ vendor_save_poly_envelope:
     mov x, $9A
     ; STORE_FIELDS
 vendor_poly_envelope_idle:
+local_poly_envelope_idle:
     ret
 
 vendor_poly_pitch_now:
@@ -46,7 +47,7 @@ vendor_poly_pitch_now:
     call vendor_tick_poly_envelopes
 local_poly_vibrato:
     mov a, $5B
-    beq vendor_poly_envelope_idle
+    beq local_poly_envelope_idle
     jmp vendor_poly_vibrato_now
 
 vendor_tick_poly_envelopes:
@@ -87,10 +88,12 @@ vendor_publish_poly_envelope:
     mov a, $0549+x
     beq local_poly_envelope_publish
     mov a, $054B+x
-    beq vendor_poly_envelope_idle
+    beq local_slide_idle
 local_poly_envelope_publish:
     jmp vendor_write_slide_pitch
 
+local_slide_idle:
+    ret
 vendor_prefetch_poly_slide:
     mov x, $9A
     mov a, #$00
@@ -98,14 +101,14 @@ vendor_prefetch_poly_slide:
     mov a, $21
     cmp a, $27
     bcc local_poly_slide_peek
-    bne vendor_poly_envelope_idle
+    bne local_slide_idle
     mov a, $20
     cmp a, $26
-    bcs vendor_poly_envelope_idle
+    bcs local_slide_idle
 local_poly_slide_peek:
     .byte $8d,$00,$f7,$20      ; MOV Y,#0 / MOV A,[$20]+Y
     cmp a, #$F9
-    bne vendor_poly_envelope_idle
+    bne local_slide_idle
     call vendor_read
     call vendor_read
     mov x, $9A

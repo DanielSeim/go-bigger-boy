@@ -2802,6 +2802,14 @@ if(GAMEBOY_BUILD_TESTS)
                                 --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                                 --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                     set_tests_properties(${score_test} PROPERTIES TIMEOUT 420 LABELS "sgb")
+                    set(echo_test gameboy_sgb_portable_echo_order_${region}_${model})
+                    add_test(NAME ${echo_test}
+                        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py
+                                $<TARGET_FILE:gameboy_snes_65c816_apu_trace> --echo-order
+                                --region ${region} --model ${model}
+                                --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
+                                --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
+                    set_tests_properties(${echo_test} PROPERTIES TIMEOUT 600 LABELS "sgb")
                 endforeach()
             endforeach()
             set_tests_properties(gameboy_sgb_portable_sound_hook gameboy_sgb_portable_asset_order

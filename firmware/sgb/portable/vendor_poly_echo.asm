@@ -13,8 +13,7 @@ vendor_queue_echo_slide:
     mov a, $49
     beq local_echo_queue_done
     .byte $d5,$11,$4e
-    mov a, #$F8
-    bra local_echo_queue
+    jmp vendor_queue_ordered_echo_slide
 vendor_queue_echo_off:
     mov x, $9A
     mov a, #$F6
@@ -39,22 +38,17 @@ local_echo_due_voice:
     and a, $A9
     and a, $9E
     beq local_next_echo_voice
-    mov a, $9E
-    .byte $48,$ff
-    and a, $AC
-    mov $AC, a
     mov a, $4E10+x
     cmp a, #$F6
     beq local_echo_due_off
-    mov a, $4E11+x
-    mov $10, a
-    mov a, $4E12+x
-    mov $08, a
-    mov a, $4E13+x
-    mov $0C, a
-    call vendor_start_echo_slide
+    ; A fade parsed after this voice's send uses the new return levels.
+    call vendor_hold_fade_after_send
+    bne local_next_echo_voice
+    call vendor_clear_due_echo_motion
+    call vendor_apply_echo_slide
     bra local_next_echo_voice
 local_echo_due_off:
+    call vendor_clear_due_echo_motion
     call vendor_disable_or_defer_echo
 local_next_echo_voice:
     call vendor_next_pattern_voice

@@ -615,6 +615,13 @@ local_pitch_slide_tick_done:
             position, body = part.split('\n', 1)
             marker = f'.org ${tempo_gaps[position]}\n'
             source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
+        echo_order = (effects / 'vendor_echo_order.asm').read_text()
+        echo_helpers, echo_extension = echo_order.split('; ECHO_ORDER_EXTENSION\n', 1)
+        echo_order_gaps = {'1485': '1494', '0793': '07A0', '2979': '2984', '1FB4': '1FBD'}
+        for part in echo_helpers.split('.org $')[1:]:
+            position, body = part.split('\n', 1)
+            marker = f'.org ${echo_order_gaps[position]}\n'
+            source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
@@ -624,7 +631,7 @@ local_pitch_slide_tick_done:
                                           + '\n' + voice_gain + '\nvendor_publish_held_peers:\n'
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
-                                          + solo_voice_extension),
+                                          + solo_voice_extension + '\n' + echo_extension),
                             'spc', 0x0200)
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')

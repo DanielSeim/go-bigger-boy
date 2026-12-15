@@ -18,6 +18,7 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
+    witness.add_argument('--echo-order', action='store_true', help='check send and fade ordering')
     parser.add_argument('--region', choices=('ntsc', 'pal'))
     parser.add_argument('--model', choices=('sgb1', 'sgb2'))
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
@@ -36,6 +37,13 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
+                    if args.echo_order:
+                        for case in ('send-fade', 'fade-send', 'active-fade-send'):
+                            print(f'{region} {model} {case}', flush=True)
+                            subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_echo_order.py',
+                                            args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',
+                                            '--model', model, '--case', case, '--verify'], check=True, timeout=180)
+                        continue
                     if args.score_limits:
                         for case in ('notes-1280-tie', 'notes-1281-limit'):
                             print(f'{region} {model} {case}', flush=True)

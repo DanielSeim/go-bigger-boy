@@ -2,11 +2,6 @@
 ; An F5 after the first voice event belongs to that voice's lookahead
 ; event. Its return levels and send mask become live after key-on.
 .org $5000                   ; Above the uploaded instruments and voice data.
-vendor_queue_echo_send_order:
-    mov a, #$00
-    .byte $d5,$1b,$4e
-    jmp vendor_track
-
 ; The boundary handlers queue one DSP update after KON. Resolve F5/F6
 ; precedence before they clear the per-voice pending commands.
 vendor_queue_boundary_echo:
@@ -106,8 +101,9 @@ local_echo_send_voice:
     mov $38, a
     mov a, $4E16+x
     mov $39, a
-    mov $10, #$00             ; Replace any older echo-return interpolation.
+    ; A return assignment preserves a fade's existing step and deadline.
     call vendor_publish_or_defer_echo
+    call vendor_apply_following_echo_slide
 local_echo_send_next:
     call vendor_next_pattern_voice
     bcs local_echo_send_voice

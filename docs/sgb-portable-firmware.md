@@ -5823,6 +5823,65 @@ The cartridge SHA-256 is
 The `echo-directory-fixed` manifest SHA-256 is
 `9e65c5e498a347064ecc6e4a09b1cd3273aefd6ffd92beaabe5fb4c5b464ddd4`.
 
+#### Echo send while a return fade is pending or active
+
+An authored two-voice score queues F5 and F8 for the same note in each
+order. A third variant starts the fade one note earlier. The local
+SGB1 and SGB2 programs publish send mask `04` after the due key-on,
+retain their write-enabled ring, and reach returns `48/90` in all three
+variants. With F5 first, the first changed right return is `2C`, rising
+from the assigned `28`. With F8 first or already active, the first
+changed value is `24` because the slope was calculated from the
+previous `E8`. The old portable player cancels the fade after assigning
+`30/28` in all three cases. Its individual F5 and F8 controls pass.
+
+The portable player now preserves an existing return fade when the send
+replaces the levels. Within a due voice, it starts a fade that followed
+its send only after applying that send. One byte in the existing
+per-voice echo record retains the relative order. The new routines fit
+inside checked program sections. The directory, phrase histories,
+1,280-event gate history, sample and echo allocations keep their bounds.
+
+All four portable profiles reproduce both same-note fade trajectories,
+their endpoints and the earlier active-fade control. Each passes the
+three named cases in the new CTest, with a combined wall time of 275
+seconds on four workers. In the retained GBB traces the return finishes at
+about +128,300 SPC clocks. The original programs finish around
++122,500. The originals publish the first interpolated right return at
++192. The portable builds first publish the assignment and start the
+interpolation about 3,600 clocks after the due note. This qualifies the
+command ordering and endpoints while leaving sub-tick timing open.
+The six solo echo, ten paired echo, eight pitch-envelope, sixteen
+pitch-slide and six vibrato-fade controls pass against the same program
+bytes. Mesen also reproduces the viewport and fifteen timed DSP writes
+after restore on NTSC SGB1 and PAL SGB2 with the open IPL.
+
+The F6/F8 and F7/F5 measurements remain separate. On SGB2, F6 inhibits
+writes and the fade still advances in either order. The portable player
+currently loses one of those actions. Both orders of F7/F5 reach the
+same original endpoint, while the replacement restores audio earlier.
+The local `echo-compound-v1` reports preserve these comparisons and
+the intermediate trial that reached the F5/F8 endpoint with identical
+slopes in both orders.
+
+```sh
+root=build-sgb-portable/echo-compound-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="$root/repro-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --firmware-only --region "$region"
+  for board in sgb1 sgb2; do
+    for case in send-fade fade-send active-fade-send; do
+      python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" \
+        "$root/repro-$region-$board-$case.json" --model "$board" --case "$case" --verify
+    done
+  done
+done
+python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-images \
+  "$root/repro-original-fade-send.json" --model sgb2 --case fade-send --original --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_' --output-on-failure
+```
+
 On the paired `F7` buffer-change witness, both originals cleared the
 send and return registers and set the DSP write-inhibit bit before changing
 the delay from 1 to 2. They set the echo base page to `EF`. The inhibit

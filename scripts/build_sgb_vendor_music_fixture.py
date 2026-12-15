@@ -72,6 +72,25 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit')
 
 
+def compound_echo_score(case):
+    send = (0xF5, 0x04, 0x30, 0x28)
+    fade = (0xF8, 24, 0x48, 0x90)
+    initial = fade if case == 'active-fade-send' else ()
+    due = {'send': send, 'fade': fade, 'send-fade': send + fade,
+           'fade-send': fade + send, 'active-fade-send': send}[case]
+    score = bytearray(bank(echo=False))
+    struct.pack_into('<H', score, 0x26, 0x2B90)
+    owner = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                   0xF7, 1, 32, 0, 0xF5, 0x0C, 0x20, 0xE8, *initial,
+                   16, 127, 0x98, *due, 32, 127, 0x99, 0x9A, 0))
+    peer = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, 16, 127, 0xA0,
+                  32, 127, 0xA1, 0xA2, 0))
+    score[0x60:0x90] = owner.ljust(48, b'\0')
+    score[0x90:0xC0] = peer.ljust(48, b'\0')
+    return build_cartridge((payload(((0x2B00, bytes(score)),)),),
+                           ((96, bytes((0x41, 0, 0, 0, 1)), None),))
+
+
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
     # Keep the original 80-pattern probe's upload extent.
