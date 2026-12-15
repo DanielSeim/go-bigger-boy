@@ -97,13 +97,26 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `0d3ce15` standard archives protect
+The current `b7fbd37` standard archives restore
+[rapid sound uploads](#rapid-uploads-during-the-cache-promotion) while
+retaining both echo fixes. The archives and checksum list are in
+`build-sgb-portable/echo-compound-v1/descriptor-echo-inhibit-v1/rapid-bsnes/deferred-promotion-trial/archives-b7fbd37/`.
+The extracted source reproduces all seven images for each region. Every
+image matches the manifest used for the focused emulator checks.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `440f05b9bf4ffd10ba373715915a7e65346c137352320960054c7170e90ea151` |
+| `sgb-firmware-pal.tar.gz` | `ce1bd78a219895d808f43504513a753d67d12909b6fa60354447f09be27c3f4e` |
+| `sgb-firmware-source-b7fbd37.tar.gz` | `b004ce20e9c13133df665efc3ef8568545890f899e96256727fdf05bd36c1166` |
+
+The preceding `0d3ce15` standard archives protect
 [sample uploads from the previous echo ring](#sample-uploads-into-the-previous-echo-ring).
 The archives and checksum list are in
 `build-sgb-portable/echo-compound-v1/descriptor-echo-inhibit-v1/archives-0d3ce15/`.
 The extracted source reproduces all seven images for each region.
-The focused checks pass. Two short-interval sample uploads remain
-silent on NTSC SGB1 in the broader qualification.
+The focused checks pass. Two short-interval sample uploads were
+silent on NTSC SGB1 in the broader qualification of these images.
 [Rapid-upload investigation](#rapid-uploads-during-the-cache-promotion).
 
 | Archive | SHA-256 |
@@ -3434,13 +3447,15 @@ done
 ### Prepare the uploaded-score player at boot
 
 The host now loads its own score player into unused SPC RAM at `$A000`
-while the Game Boy is held in reset. After the first recognized score list
-arrives, a small SPC routine at `$4F00` copies the player to its execution
-addresses and returns to IPL. The SNES host continues polling the ICD during
-the copy. It can capture the next screen while the SPC is busy and send its
-data when the IPL responds. The first valid `SOUND` publishes the latest
+while the Game Boy is held in reset. In the first implementation, a small
+SPC routine at `$4F00` copied the player to its execution addresses after
+the first recognized score list. The SNES host continued polling the ICD
+while the SPC was busy. The current build starts that copy when the first
+valid `SOUND` requests playback. That leaves earlier screen uploads free
+to share an uninterrupted IPL session. The host then publishes the latest
 asset descriptor and starts the player. Ordinary uploads can replace any
 of these RAM areas, so they invalidate the cache and retain the IPL path.
+[Rapid-upload investigation](#rapid-uploads-during-the-cache-promotion).
 
 The resident effects and score driver keeps DSP echo writes disabled.
 The portable score player's caller assets occupy `$2B00–4DB0` and
@@ -6476,9 +6491,12 @@ python3 -B scripts/probe_sgb_asset_order.py echo-upload-ntsc echo-upload-mesen.j
 The all-open bsnes qualification of `cd79f7a` finds two silent NTSC
 SGB1 cases, `asset-stream-rapid` and `asset-stream-capacity-rapid`.
 They pass at `2c2b6c9` and `d759486` on the same core and cartridges,
-and still fail at `0d3ce15`. The capacity cartridge hash is
-`8697f8744818055923ff5b73c9a8b2ab637600ba1a0f68c37e08d898ed01fe74`.
-The reports identify the other cartridge by hash as well.
+and still fail at `0d3ce15`.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-asset-stream-rapid.gb` | `b6c840627658dfd45c021bf6939c3945e7a91f9e75f77b054c259bc0fe40e7b2` |
+| `uploaded-music-asset-stream-capacity-rapid.gb` | `8697f8744818055923ff5b73c9a8b2ab637600ba1a0f68c37e08d898ed01fe74` |
 
 On the short stream, GBB records the same first two screen commands
 before and after the cache clear change. The old build consumes the
@@ -6492,18 +6510,42 @@ A control keeps the shorter copy routine and pads it to the same boot
 upload length as the clearing routine. Both rapid cases still play.
 Removing the clear also brings back the loud echo transient. The
 failure follows the longer promotion while the cartridge sends data.
-The first SOUND request provides a separate opportunity to promote
-the cache after the earlier screen uploads have completed. An isolated
-trial moves promotion there and retains cache clearing. Its patch and
-the before/after evidence are under `descriptor-echo-inhibit-v1/rapid-bsnes/`
-and `descriptor-echo-inhibit-v1/rapid-gbb/`.
+The host now starts promotion when the first valid queued SOUND needs
+the score driver. Earlier data screens share an uninterrupted IPL
+session, and the queued SOUND waits for the IPL return and descriptor
+handshake. The cache is still cleared during promotion. If uploaded
+sample data has already reached the cache, the existing incremental
+installer supplies the driver instead. The same test records DSP
+pitch, source and envelope, and checks delivery of all four screens.
+It fails with `0d3ce15` on NTSC SGB1 because it observes zero notes.
+The patch and before/after reports are under
+`descriptor-echo-inhibit-v1/rapid-bsnes/` and
+`descriptor-echo-inhibit-v1/rapid-gbb/`.
+
+All 20 targeted bsnes checks pass with `b7fbd37`, covering the two
+rapid streams, the six-field score bank, echo restart and simultaneous
+effects on each profile. Mesen retains the uploaded BRR marker and
+plays all four expected notes in the echo-overlap test on each profile.
+It also plays all three expected pitches and uses the expected sample
+sources in all eight rapid-stream runs. The large allocation fallback,
+staged sparse catalog and malformed six-field score checks pass in
+all 12 additional bsnes runs.
+ares v147 passes cold boot, eight inputs, pixel-exact viewport replay
+and clean shutdown on both boards in both regions. All six focused GBB
+CTest contracts pass, including the expanded asset-order test. Six
+unchanged GBB CPU, DSP and SGB host contracts also pass in the ASan/UBSan
+build with leak detection disabled. All-open bsnes produces 180 coherent
+viewport samples per profile. Its distinct updates remain at 149/159
+in NTSC and 178/174 in PAL, in board order. The full exact-image suite
+has a separate checkpoint under `deferred-promotion-trial/qualification-b7fbd37/`.
 
 ```sh
-root=build-sgb-portable/echo-compound-v1
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
-python3 -B scripts/check_sgb_portable_libretro.py "$core" \
-  "$root/cleared-cache-v1/qualification/suite-ntsc" sgb1 rapid-upload-check \
-  --uploaded-music asset-stream-rapid
+suite=rapid-upload-firmware-ntsc
+python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 \
+  rapid-upload-check --uploaded-music asset-stream-rapid
+ctest --test-dir build -R '^gameboy_sgb_portable_asset_order$' --output-on-failure
 ```
 
 The DSP checks cover both same-note F5/F7 orders at 1 → 2 and a delay sweep
