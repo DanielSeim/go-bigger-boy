@@ -97,6 +97,15 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+Source archive `sgb-firmware-source-1b43c8b.tar.gz` includes the
+[override-aware decimal export](#local-decimal-palette-passwords).
+It is stored under
+`build-sgb-portable/decimal-export-v1/override-aware-verified/archives-1b43c8b/`
+and hashes to `8e58531329852b81124365e07d412780dfd7ea025676d89f64a4f79809d23dac`.
+The extracted source produces both standard archives byte for byte
+against the `2c2b6c9` archive hashes below. Configured builds compile
+local mappings supplied by the user.
+
 The `2c2b6c9` images add [pre-key-on filter updates](#filter-changes-precede-the-due-note).
 The binary and source archives are stored locally under
 `build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/due-filter/archives-2c2b6c9/`.
@@ -119,6 +128,11 @@ playback checks pass on NTSC SGB2 and PAL SGB1. Five native emulator
 contracts pass with ASan and UBSan, with leak detection disabled.
 Run reports and hashes are in `due-filter/milestone-2c2b6c9-validation.json`
 in the same evidence directory.
+
+The full PAL SGB1 effect sweep also passes all 73 effects, the combined
+effect and retrigger on these exact images. Both SGB1 regional effect
+sweeps and attribute-file witnesses pass in the current batch. The full
+regional inventories continue separately.
 
 The `5ae2a6c` images include [the two-stage echo resize](#restoring-the-mixer-after-a-buffer-resize).
 The two regional binary archives and corresponding source are in
@@ -1581,6 +1595,19 @@ separate write-bank deadline. For example, on the old portable image
 in field 650, row 4 becomes the active write bank during its read and
 the receiver rightly discards it. Resolving the alias leaves that
 deadline and the blanking schedule in place.
+
+With the later `2c2b6c9` images, the same Mesen trace sees 37 SGB1 and
+43 SGB2 full-upload requests over fields 650–697. The private SGB1
+reference requests 48. In portable SGB1 field 651, row 4 is still
+pending when the DMA request selects bank 2 at master clock 232,646,200.
+The next status read, at 232,648,888, shows bank 2 being written. The
+receiver leaves the row pending and discards the incomplete stage. The
+reference requests the matching bank at 232,644,420. Other observed
+late requests affect four rows on SGB1 and three on SGB2 in this
+window. These are emulator observations of DMA requests and status
+reads. They do not measure an exact latch edge on the physical ICD2.
+Compressed traces and the input hashes are under
+`due-filter/viewport-deadlines/` beside the archive evidence.
 
 The bounded Mesen regression checks the consecutive 320-byte DMA
 requests for rows 16 and 17 on either side of the alias, using the
@@ -7773,14 +7800,14 @@ after a successful import. For a PAL export, add `--region pal`.
 The installed images can look up those passwords without the original
 firmware or a separate table file. The ordinary firmware export uses
 the four-word RGB555 panel. The firmware ships with no retail color table.
-With a local shade table and no whole-password overrides, X in the
-decimal panel generates a code for the current custom palette if all
-four colors have exact matches in their respective shade columns. Each
-shade uses its lowest matching index. If a color has no match, the panel
-displays **CODE NOT SET** and preserves the previous digits. Use the
-RGB555 panel to export any custom color exactly. Builds with explicit
-whole-password overrides keep decimal input only because those mappings
-can give the generated digits a different meaning.
+Press X in the decimal panel to export the current custom palette.
+When several exact password mappings describe the same palette, the
+panel uses the first in digit order. It otherwise searches the local
+shade tables for the lowest combination of matching indices that
+survives the override lookup. When no code can restore all four colors,
+the panel displays **CODE NOT SET** and preserves the previous digits,
+cursor and palette. Use the RGB555 panel to export any custom color
+exactly.
 With a port-2 mouse, right-click while moving down in the RGB editor
 to open the code panel. Repeat the gesture in the panel to switch
 formats. Horizontal motion selects the digit, vertical motion changes
@@ -7948,6 +7975,35 @@ The earlier authored tests and reports are in
 `build-sgb-portable/decimal-index-v1/`.
 The generated-code reports, authored controls and build checks are in
 `build-sgb-portable/decimal-export-v1/`.
+
+The override-aware export searches the sorted exact mappings first.
+If none describes the current palette, each retry advances to the
+next decimal combination and consumes one distinct overriding code.
+The installed table limit bounds the search to 256 rejected combinations.
+The builder links repeated shade values in the optional ROM data so
+retries never need to rescan a shade for its next alias.
+An override-only build can export explicit mappings using the same X
+shortcut. The firmware needs no access to the original program or mapping
+file at runtime.
+
+All-open bsnes v115 verifies the combined tables on both boards in NTSC
+and PAL. The witness checks exact aliases, candidates blocked by overrides,
+carry into an earlier shade, and preservation of the entered code after a
+failed search. It reapplies each generated code and checks all four RGB555
+words. The `0900d0c` control fails at the first export. All 14 parser and
+build contracts pass, including the 1,000-row shade table, 256 overrides,
+32 presets and a custom palette in one build. The reports are under
+`build-sgb-portable/decimal-export-v1/override-aware-verified/`.
+
+```sh
+fixture=tests/fixtures/sgb/portable
+suite=build-sgb-portable/decimal-export-v1/override-aware-pal
+python3 -B scripts/build_sgb_portable.py "$suite" --region pal \
+  --palette-indices "$fixture/palette-export-indices.txt" \
+  --palette-passwords "$fixture/palette-export-overrides.txt"
+python3 -B scripts/check_sgb_portable_palette_export.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-sgb2.json"
+```
 
 For long measurements, `--index-checkpoint` saves batches of up to 100
 observations and resumes only with the same requested indices and
@@ -9910,6 +9966,14 @@ are in `build-sgb-portable/pan-score-clock-v2/commercial/`.
 These runs establish startup and audibility for the sampled titles
 and operating modes. Full playthroughs and synchronized video and
 waveform comparisons remain open.
+
+The `2c2b6c9` archives pass the same smoke sequence with four more
+caller-owned cartridges on both boards in NTSC and PAL. The sample
+covers Bomberman GB, Kirby's Block Ball, Donkey Kong Land III (revision
+1.1) and Pokémon Red. All 16 runs present changing viewport pixels
+and audible PCM through the final release. The reports retain only the
+cartridge, program and core hashes, field counts and audio peaks under
+`due-filter/commercial/` beside the archive evidence.
 
 The bounded smoke check can be repeated with a locally supplied cartridge.
 It verifies the firmware hash from the suite, runs from a temporary
