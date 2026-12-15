@@ -92,6 +92,15 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The source export for `82caa02` includes
+[decimal password generation with a local shade table](#local-decimal-palette-passwords).
+The standard binary archives match the `0d8929e` builds byte for byte.
+Both regions rebuild from the extracted source. The directory
+`build-sgb-portable/decimal-export-v1/archives-82caa02/` contains the
+two regional binary archives, the source archive, and `SHA256SUMS`.
+The source archive SHA-256 is
+`5f0cfa43c8491d91eb1b089dec3fa83a806e1f5d5c76f34511b4d90b80b8e285`.
+
 The standard `0d8929e` images include the
 [32-tile one-pixel drawing pool](#larger-one-pixel-character-pool).
 All seven images per region match the full validation suites after
