@@ -3,13 +3,14 @@
 """Compare long authored SGB scores without storing licensed images or raw traces."""
 
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import LONG_SCORE_CASES, long_score
+from build_sgb_vendor_music_fixture import LONG_SCORE_CASES, LONG_SCORE_TIES, long_score
 from check_sgb_portable_duet import observe
 
 
@@ -26,10 +27,16 @@ def run(args):
         game, inputs, trace = work / 'score.gb', work / 'input.txt', work / 'events.csv'
         game.write_bytes(long_score(args.case))
         inputs.write_text('GBB SGB input v1\n0 none\n')
+        maximum = LONG_SCORE_CASES[args.case][1]
+        instruction_limit = (12_500_000 if args.original else 7_100_000)
+        if maximum >= 1024 and not args.case.endswith('-invalid'):
+            instruction_limit = 34_000_000 if args.original else 26_000_000
+        elif args.case == 'notes-page-loop':
+            instruction_limit = 18_000_000 if args.original else 12_500_000
         command = [args.trace, firmware, ipl, f'--sync-gb-{args.model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
                    '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
-                   '12500000' if args.original else '7100000',
+                   str(instruction_limit),
                    '--sound-event-trace-output', trace]
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -43,12 +50,18 @@ def run(args):
         report = {'case': args.case, 'model': args.model, 'original': args.original,
                   'keyons': events, 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                              for image in (game, firmware, boot, ipl)}}
+        if args.case == 'notes-page-loop':
+            with trace.open() as stream:
+                report['voice2_keyoffs'] = [int(row['spc_cycle']) for row in csv.DictReader(stream)
+                                           if row['kind'] == 'D' and int(row['address']) == 0x5C
+                                           and int(row['value']) & 4]
         if not args.original:
             memory = ram.read_bytes()
             if len(memory) != 0x10000:
                 raise ValueError('incomplete SPC RAM observation')
             report['player_state'] = {'read_budget': int.from_bytes(memory[0x28:0x2A], 'little'),
-                                      'patterns': memory[0x45], 'events': memory[0x46],
+                                      'patterns': memory[0x45], 'events_low': memory[0x46],
+                                      'events_high_at_71': memory[0x71],
                                       'status': memory[0xD6]}
     return report
 
@@ -57,21 +70,38 @@ def verify(report):
     patterns, notes = LONG_SCORE_CASES[report['case']]
     keyons = report['keyons']
     expected = [PITCHES[index % len(PITCHES)] for index in range(notes)] * patterns
-    if report['case'] == 'notes-256-invalid':
+    if report['case'] == 'notes-page-loop':
+        if len(keyons) < 260:
+            raise ValueError(f'expected the 256-note introduction and at least two loops, got {len(keyons)} notes')
+        suffix = (PITCHES[9], PITCHES[10])
+        expected = expected[:notes] + [suffix[index % 2] for index in range(len(keyons) - notes)]
+        for tied, following in zip(keyons[notes::2], keyons[notes+1::2]):
+            # A spurious key-off inside the first half breaks the tie even
+            # when the next KON occurs on the correct event.
+            length = following[0] - tied[0]
+            if not 127_000 <= length <= 135_000 or any(
+                    tied[0] < off < tied[0] + length // 2 for off in report['voice2_keyoffs']):
+                raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
+    if report['case'].endswith('-invalid') and not report['original']:
         expected = []
-    elif report['case'] == 'notes-upper-tie':
+    ties = LONG_SCORE_TIES.get(report['case'], ())
+    if report['case'] == 'notes-upper-tie':
         expected[127] = PITCHES[0]
-        expected = [pitch for index, pitch in enumerate(expected) if index not in (128, 129, 135, 136)]
+    expected = [(index, pitch) for index, pitch in enumerate(expected) if index not in ties]
     if len(keyons) != len(expected):
         raise ValueError(f'expected {len(expected)} key-ons, observed {len(keyons)}')
-    for index, ((_, mask, pitches), pitch) in enumerate(zip(keyons, expected)):
-        if mask != 4 or pitches.keys() != {2} or abs(pitches[2] - pitch) > 5:
+    for index, ((_, mask, pitches), (_, pitch)) in enumerate(zip(keyons, expected)):
+        # JSON report keys are strings. Admit the saved report as well as
+        # the in-memory result without changing the voice or pitch contract.
+        voice_pitch = pitches.get(2, pitches.get('2'))
+        if mask != 4 or len(pitches) != 1 or voice_pitch is None or abs(voice_pitch - pitch) > 5:
             raise ValueError(f'key-on {index + 1} has voice mask {mask:#x} and pitches {pitches}')
-    if report['case'] == 'notes-upper-tie':
-        for before in (127, 132):
-            interval = keyons[before + 1][0] - keyons[before][0]
-            if not 48_800 <= interval <= 49_500:
-                raise ValueError(f'two ties after key-on {before + 1} lasted {interval} clocks')
+    for index, ((before, _), (after, _)) in enumerate(zip(expected, expected[1:])):
+        if after - before > 1:
+            interval = keyons[index + 1][0] - keyons[index][0]
+            steps = after - before
+            if not 16_225 * steps <= interval <= 16_500 * steps:
+                raise ValueError(f'{after - before - 1} ties after key-on {index + 1} lasted {interval} clocks')
 
 
 def main():

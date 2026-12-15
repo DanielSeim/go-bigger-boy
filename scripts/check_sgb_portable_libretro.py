@@ -2938,7 +2938,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
         frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
-                  'notes-255': 550}.get(variant, 340)
+                  'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
+                  'notes-page-loop': 750, 'notes-1024': 1400}.get(variant, 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -2966,7 +2967,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     with (output / 'uploaded-music.pcm').open('wb') as stream:
         samples.tofile(stream)
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'call-recursive-invalid',
-                   'long-form-invalid', 'notes-256-invalid', 'poly-tie-invalid', 'repeat-invalid',
+                   'long-form-invalid', 'notes-1025-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'loop-offset-empty-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',

@@ -62,7 +62,11 @@ def payload(chunks, entry=0x0400):
 
 LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
-                    'notes-256-invalid': (1, 256), 'notes-upper-tie': (1, 147)}
+                    'notes-256': (1, 256), 'notes-upper-tie': (1, 147),
+                    'notes-page-tie': (1, 270), 'notes-1024': (1, 1024),
+                    'notes-1025-invalid': (1, 1025), 'notes-page-loop': (2, 256)}
+LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
+                   'notes-page-tie': (255, 256, 257, 263, 264)}
 
 
 def long_score(case):
@@ -78,14 +82,26 @@ def long_score(case):
     timed = bytearray(0x98 + index % 12 for index in range(notes))
     if case == 'notes-upper-tie':
         timed[127] = 0x98          # Tie into the first packed flag.
-        timed[128] = 0xC8
-        timed[129] = 0xC8          # Tie whose predecessor uses a packed flag.
-        timed[135] = 0xC8          # Last event in the first packed mask byte.
-        timed[136] = 0xC8          # First event in the next packed mask byte.
+    for index in LONG_SCORE_TIES.get(case, ()):
+        timed[index] = 0xC8
     events += timed + b'\0'
     score[0x160:0x160 + len(events)] = events
+    requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
+    if case == 'notes-page-loop':
+        # A long prefix leaves cursor $0100. The loop's first note ties to
+        # its next event. Rewinding to $0000 causes an early key-off instead.
+        struct.pack_into('<4H', score, 0x20, 0x2C40, 0x2B40, 0xFF, 0x2B22)
+        struct.pack_into('<H', score, 0x44, 0x2B60)
+        score[0x60:0x67] = bytes((12, 0x7F, 0xA1, 0xC8, 0xA2, 0xC9, 0))
+        stop = (128, bytes((0x41, 0, 0, 0, 0x80)), None)
+        # HRAM writes give the cartridge an instruction to run between the
+        # bounded waits. They do not interact with the SNES or its sound.
+        requests += ((128, None, None),) * 3 + (stop,)
+        return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests,
+                               io_writes=((), ((0x80, 1),), ((0x80, 2),),
+                                          ((0x80, 3),), ()))
     return build_cartridge((payload(((0x2B00, bytes(score)),)),),
-                           ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+                           requests)
 
 
 def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x22,))*8,

@@ -4455,6 +4455,7 @@ The original-program measurements use the caller's local images.
 ```sh
 root=build-sgb-portable/score-limits-v1
 trace=./build/gameboy_snes_65c816_apu_trace
+checker=/path/to/gbb-at-0a794fb
 for region in ntsc pal; do
   suite="$root/corrected-$region"
   python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
@@ -4477,10 +4478,9 @@ The original SGB1 and SGB2 programs play all 129 and 255 notes in the
 single-pattern controls. The 128-note control establishes that the
 previous replacement's rejection starts at event 129. Its validator
 still had 1,887 reads available, separately identifying the event limit.
-The portable player now supports up to 255 timed events per traversal.
-The 256th event triggers a silent validation failure before playback.
-Both original board programs play that same 256-event cartridge, so
-the new limit still constrains larger valid scores.
+That player supported up to 255 timed events per traversal and rejected
+the 256th event before playback. Both original board programs play that
+same 256-event cartridge.
 
 The first 128 solo events keep the existing gate flags. The upper 127
 use 16 packed bytes at `$5D90–5D9F`, above the pending mixer and loop
@@ -4522,10 +4522,61 @@ trace=./build/gameboy_snes_65c816_apu_trace
 for region in ntsc pal; do
   for model in sgb1 sgb2; do
     for case in notes-128 notes-129 notes-255 notes-256-invalid notes-upper-tie; do
-      python3 -B scripts/probe_sgb_score_limits.py "$trace" "$root/packed-$region" \
+      python3 -B "$checker/scripts/probe_sgb_score_limits.py" "$trace" "$root/packed-$region" \
         "$root/gbb-$region-$model-$case.json" --model "$model" --case "$case" --verify
     done
   done
+done
+```
+
+Use the scripts from `0a794fb` for the historical command above. The
+current probe calls the identical 256-note ROM `notes-256`.
+
+#### Wide event counts and loop replay
+
+The portable player now tracks up to 1,024 timed events in one validated
+traversal. The solo player's packed gate history occupies `$5D00–5D7F`.
+A separate cursor tracks solo notes across polyphonic passages. The
+phrase history stores the high bits of both counters in `$4F90–4FDF`
+so branches can distinguish a full-page traversal from an empty loop.
+On playback a proven loop restores the full solo cursor. The sample,
+catalog and echo allocation boundaries are unchanged.
+
+The 256-note cartridge has SHA-256
+`803cb6095633bb120a952c39ccdb48d8e8791dc6f594d6ebeea5052199295c8c`.
+It produced zero key-ons on the 255-event build and now produces 256 in
+pitch order on both boards and regions. The page-crossing tie cartridge
+produces 265 key-ons from 270 events on both original board programs and
+the four portable profiles. All four profiles also play 1,024 notes in
+pitch order. The 1,025-event control reaches the event bound with more
+than 7,000 checked reads left and rejects before key-on.
+This is a portable player limit. The hardware format may allow longer
+scores.
+
+The loop starts after a 256-note introduction. Its first note spans a
+tie on every repeat. An intermediate build replayed the same pitches but
+issued an early key-off about 51,000 SPC clocks after the note started.
+The corrected loop skips that early release. Across the four profiles
+the first key-off is 116,448–116,984 clocks after key-on. The original
+programs give 117,815–117,943 clocks in the bounded loop observation.
+
+GBB passes all twenty score and loop checks on the final images. Mesen
+2.1.1 with the open IPL reproduces the viewport and all fifteen timed
+DSP writes after restore in all four profiles. The NTSC and PAL full
+test suite manifests hash to
+`3709f0b49a76a64d9a620e4afd60b8fde3a2c8d91014524218aabb1732ac6798`
+and `7a12630e0e6fb890787352ea35b11e8ff1a00ccdc4c5f1744b583c015185cec4`.
+Reports are in `build-sgb-portable/score-width-v1/`.
+
+```sh
+root=build-sgb-portable/score-width-v1
+region=pal
+model=sgb2
+python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
+for case in notes-256 notes-page-tie notes-page-loop notes-1024 notes-1025-invalid; do
+  python3 -B scripts/probe_sgb_score_limits.py ./build/gameboy_snes_65c816_apu_trace \
+    "$root/repro-$region" "$root/repro-$region-$model-$case.json" \
+    --model "$model" --case "$case" --verify
 done
 ```
 

@@ -255,7 +255,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $96\n    bne vendor_duet_track_end\n'
                          '    jmp vendor_end_solo_pattern\nvendor_resume_call:\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
-                         '    mov $9a, #$00\n    mov $AD, #$00\n    mov $AE, #$00\n'
+                         '    mov $9a, #$00\n    mov $AD, #$00\n    call vendor_reset_event_cursors\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
                          '    mov $C0, #$00\n    mov $C1, #$00\n    mov $C3, #$00\n    mov $9B, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
@@ -281,10 +281,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
                          '    cmp a, #$51\n    bcs vendor_bad\n    call vendor_record_phrase\n')
-        # Reject the wrap to zero before a 256th timed event can reuse the
-        # first event's validation data. The diagnostic player keeps its limit.
+        # Bound the parser independently of the 16-bit solo gate cursor.
+        # The diagnostic player keeps its older, separate bound.
         source = replace(source, '    inc $46\n    mov a, $46\n    cmp a, #$81\n    bcs vendor_bad\n',
-                         '    inc $46\n    beq vendor_bad\n')
+                         '    call vendor_count_timed_event\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -499,7 +499,10 @@ def build_payload(*, selection_wait=False, portable=False):
                                 '\n.org $1000\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
+        counted_target, wide_loop = counted_target.split('\n.org $1460\n', 1)
+        wide_loop, rewind_loop = wide_loop.split('\n.org $14E6\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
+        poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
         poly_tempo, tempo_set = poly_tempo.split('.org $07D8\n', 1)
         pending_controls, tempo_helpers = pending_controls.split('; TEMPO_HELPERS\n', 1)
         source = replace(source, '.org $0800\n', '.org $07D8\n' + tempo_set + '\n.org $0800\n')
@@ -512,7 +515,8 @@ def build_payload(*, selection_wait=False, portable=False):
         pan_queue, pan_cancel = (effects / 'vendor_queue_pan.asm').read_text().split('\n.org $16EC', 1)
         pan_origin, pan_bound = (effects / 'vendor_render_pan.asm').read_text().split('\n.org $2132', 1)
         source = source.replace('.org $1700\n',
-                                '\n'.join((poly_tempo, phrase_repeat, '.org $1550\n' + handoff,
+                                '\n'.join((poly_tempo, '.org $14E6\n' + rewind_loop,
+                                           phrase_repeat, '.org $1550\n' + handoff,
                                            (effects / 'vendor_save_pan.asm').read_text(),
                                            tremolo_control, '.org $1600\n' + envelope_offset,
                                            pan_phase, inheritance, '.org $16EC' + pan_cancel, '.org $1700\n')))
@@ -547,13 +551,15 @@ local_pitch_slide_tick_done:
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_setup_solo_modulation\n    call vendor_play\n')
         tie_flags, tie = tie.split('\n.org $2230\n', 1)
-        tie, solo_entry = tie.split('\n.org $0E3A\n', 1)
+        tie, event_cursors = tie.split('\n.org $1400\n', 1)
+        event_cursors, solo_entry = event_cursors.split('\n.org $0E3A\n', 1)
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
         convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
         source = replace(source, '.org $0E4C\n', tie_flags + '\n.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
         source += '\n.org $2230\n' + tie
+        source = replace(source, '.org $1440\n', '.org $1400\n' + event_cursors + '\n.org $1440\n')
         source = replace(source, '.org $1240\n', '.org $1240\n' +
                          (effects / 'vendor_gate.asm').read_text() + '\n')
         source += '\n.org $229B\n' + tempo_key

@@ -85,10 +85,14 @@ vendor_record_phrase:
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
     .byte $D5,$9F,$5C         ; Phrase-list address high, $5CA0–$5CEF.
-    mov a, $AE
+    mov a, $72
     .byte $D5,$8F,$5A         ; Solo event cursor, $5A90–$5ADF.
     mov a, $46
     .byte $D5,$FF,$4E         ; Timed events so far, $4F00–$4F4F.
+    mov a, $73
+    xcn a
+    or a, $71
+    .byte $D5,$8F,$4F         ; Both upper counters, $4F90–$4FDF.
 vendor_record_phrase_done:
     ret
 
@@ -114,17 +118,14 @@ vendor_counted_loop:
 vendor_validate_counted_loop:
     call vendor_find_phrase_state
     bcc vendor_repeat_not_cyclic
-    mov a, $4EFF+x
-    cmp a, $46
-    beq vendor_bad
+    call vendor_require_loop_progress
     mov a, $43
     .byte $C5,$8E,$5D
     mov a, $44
     .byte $C5,$8F,$5D
     mov a, $B4
     mov $B2, a
-    mov a, $5A8F+x
-    jmp vendor_save_loop_cursor
+    bra vendor_save_loop_cursor
 vendor_repeat_not_cyclic:
     jmp vendor_branch_phrase
 
@@ -132,6 +133,7 @@ vendor_terminal_loop:
     mov a, $B4
     bne vendor_bad
     mov a, $46                ; Each traversal must reach a timed event.
+    or a, $71
     beq vendor_bad
     mov a, $3D
     bne vendor_replay_terminal_loop
@@ -142,18 +144,19 @@ vendor_terminal_loop:
     cmp a, $B6
     bne vendor_lookup_loop_target
     mov a, #$00               ; The root can begin with a branch command.
-    bra vendor_save_loop_cursor
+    .byte $C5,$90,$5D         ; Loop cursor high byte.
+    bra vendor_save_loop_low
 vendor_lookup_loop_target:
     call vendor_find_phrase_state
     bcc vendor_bad
     ; Reject loops where only the introduction contained timed events.
-    mov a, $4EFF+x
-    cmp a, $46
-    beq vendor_bad
-    mov a, $5A8F+x
-vendor_save_loop_cursor:
+    call vendor_require_loop_progress
+    bra vendor_save_loop_cursor
+vendor_save_loop_low:
     .byte $C5,$8D,$5D         ; Retained solo loop cursor, after the pending fades.
     ret
+vendor_save_loop_cursor:
+    jmp vendor_save_wide_loop_cursor
 
 vendor_find_phrase_state:
     mov x, $45
@@ -179,12 +182,38 @@ vendor_no_loop_target:
 vendor_replay_terminal_loop:
     call vendor_reset_loop_budget
     jmp vendor_branch_phrase
+
+.org $1460
+vendor_require_loop_progress:
+    mov a, $4EFF+x
+    cmp a, $46
+    bne local_loop_progressed
+    mov a, $4F8F+x
+    and a, #$0F
+    cmp a, $71
+    beq vendor_bad
+local_loop_progressed:
+    ret
+
+vendor_save_wide_loop_cursor:
+    mov a, $4F8F+x
+    xcn a
+    and a, #$0F
+    .byte $C5,$90,$5D
+    mov a, $5A8F+x
+    jmp vendor_save_loop_low
+
+.org $14E6
 vendor_reset_loop_budget:
-    mov $28, #$00
+    mov a, #$00
+    mov $28, a
+    mov $45, a
+    mov $46, a
+    mov $71, a
     mov $29, #$20             ; Same 8 KiB read budget as a fresh score.
-    mov $45, #$00
-    mov $46, #$00
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
     mov a, $5D8D
-    mov $AE, a                ; Reuse only the loop's solo gate masks.
+    mov $72, a                ; Reuse only the loop's solo gate masks.
+    mov a, $5D90
+    mov $73, a
     ret

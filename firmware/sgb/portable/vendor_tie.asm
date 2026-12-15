@@ -2,57 +2,43 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; The low 128 indices each retain a flag byte in $5D00–$5D7F.
-; Pack the high indices into 16 bytes at $5D90–$5D9F. X is
-; preserved, and all eight flags in the byte can be edited independently.
+; Packed masks at $5D00–$5D7F cover 1024 solo events without taking space
+; from the uploaded samples or the pending mixer actions. $72:$73 is the
+; next solo event, $AE its current high byte. $46/$71 counts all events.
 .org $0DF8
-vendor_write_upper_tie:
+vendor_write_tie_flag:
     .byte $4D                 ; PUSH X
     .byte $2D                 ; PUSH A
-    call vendor_upper_tie_index
+    call vendor_tie_index
     .byte $AE                 ; POP A
     or a, #$00                ; POP leaves flags unchanged.
-    beq local_clear_upper_tie
-    mov a, $5D90+x
+    beq local_clear_tie
+    mov a, $5D00+x
     or a, $4a
-    bra local_store_upper_tie
-local_clear_upper_tie:
+    bra local_store_tie
+local_clear_tie:
     mov a, $4a
     .byte $48,$FF             ; EOR A,#$FF
     mov $4a, a
-    mov a, $5D90+x
+    mov a, $5D00+x
     and a, $4a
-local_store_upper_tie:
-    .byte $D5,$90,$5D         ; MOV !$5D90+X,A
+local_store_tie:
+    .byte $D5,$00,$5D         ; MOV !$5D00+X,A
     .byte $CE                 ; POP X
     ret
-vendor_read_upper_tie:
+vendor_read_tie_flag:
     .byte $4D                 ; PUSH X
-    call vendor_upper_tie_index
-    mov a, $5D90+x
+    call vendor_tie_index
+    mov a, $5D00+x
     and a, $4a
     .byte $CE
     ret
-vendor_upper_tie_index:
-    ; Bits 6–3 select one of the 16 upper-history bytes.
-    mov a, x
-    .byte $2D                 ; PUSH A
-    and a, #$07
-    mov x, a
-    mov a, vendor_voice_bits+x
-    mov $4a, a
-    .byte $AE                 ; POP A
-    lsr a
-    lsr a
-    lsr a
-    and a, #$0F
-    mov x, a
-    ret
-
 .org $2230
 vendor_single_index_event:
-    mov x, $AE
-    inc $AE
+    mov x, $72
+    mov a, $73
+    mov $AE, a
+    .byte $3A,$72             ; INCW $72
     mov a, $3d
     bne vendor_single_play_event
     mov a, #$00
@@ -71,18 +57,12 @@ vendor_single_rest:
 vendor_single_tie:
     mov a, $AF
     beq vendor_bad
-    .byte $1d                 ; DEC X
+    call vendor_previous_solo_event
     mov a, #$01
     call vendor_write_tie_flag
     jmp vendor_track
 vendor_single_play_event:
-    cmp x, #$80
-    bcs local_read_upper_flag
-    mov a, $5D00+x
-    bra local_tie_flag_ready
-local_read_upper_flag:
-    call vendor_read_upper_tie
-local_tie_flag_ready:
+    call vendor_read_tie_flag
     mov $AD, a
     call vendor_play
     jmp vendor_track
@@ -93,13 +73,46 @@ vendor_play_tie:
     call vendor_gate_length
     jmp vendor_wait
 
-vendor_write_tie_flag:
-    cmp x, #$80
-    bcs local_write_upper_tie
-    .byte $D5,$00,$5D         ; MOV !$5D00+X,A
+.org $1400
+vendor_reset_event_cursors:
+    mov $71, #$00
+    mov $72, #$00
+    mov $73, #$00
     ret
-local_write_upper_tie:
-    jmp vendor_write_upper_tie
+vendor_count_timed_event:
+    mov a, $71
+    cmp a, #$04               ; Allow exactly 1024 events in each traversal.
+    bcs vendor_bad
+    inc $46
+    bne local_count_accepted
+    inc $71
+local_count_accepted:
+    ret
+vendor_previous_solo_event:
+    mov a, x
+    bne local_previous_index
+    dec $AE
+local_previous_index:
+    .byte $1D                 ; DEC X
+    ret
+vendor_tie_index:
+    mov a, x
+    .byte $2D                 ; PUSH A
+    and a, #$07
+    mov x, a
+    mov a, vendor_voice_bits+x
+    mov $4a, a
+    .byte $AE                 ; POP A
+    lsr a
+    lsr a
+    lsr a
+    mov $2B, a
+    mov a, $AE
+    xcn a
+    asl a
+    or a, $2B
+    mov x, a
+    ret
 
 .org $0E3A
 vendor_single_event:
