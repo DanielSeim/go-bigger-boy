@@ -92,6 +92,22 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The [30-region sample catalog](#thirty-disjoint-sample-regions) exports
+are in `build-sgb-portable/sparse-catalog-v1/archives/`. Two builds per
+region, including a build from the extracted source archive for
+`c6fda7c`, produce identical archives. All seven files per region match
+the corresponding full suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `773d3efc81e4bee1d3765575a11703d5a5646b9075f04babccee3caf91f72e61` |
+| `sgb-firmware-pal.tar.gz` | `d402a858e06a0e6555aa24051c8dc2e2bbc56f8070a11d195b9896707dfd5b86` |
+| `sgb-firmware-source-c6fda7c.tar.gz` | `bedca35669ede3eb060b7ee71a8fb4032803d15d5add86b44a32567d421146e9` |
+
+The NTSC and PAL full-suite manifests hash to
+`4bf0586d66faa1053c7ef6e23faacf46df169f40ac542fc3255016eae718cfa7`
+and `49ce63146837a5114b5a5f81e9e3ec976cc2d7c2b437d7483860d41723aa4afb`.
+
 The [high-gain stereo pan](#high-gain-stereo-panning) exports are in
 `build-sgb-portable/pan-soft-knee-v1/final/archives/`. The source archive
 for `684c7d0` reproduces both region archives byte for byte. All seven
@@ -1880,6 +1896,42 @@ the marker. The replacement emits the marker at `$0400` and later enters
 program and cannot establish the exact retail upload handshake.
 The controls and input hashes are under
 `build-sgb-portable/spc-takeover-v1/retail-upload-tokens/`.
+
+A read-only Mesen 2.1.1 probe compares selected SPC RAM bytes to the
+authored bytes after each field. It stores only equality flags and
+the two authored port markers. Both original programs receive the
+first list's two data markers at `$0600` and `$0700`. Neither emits a
+start marker by field 600. A separate cartridge loads only a small
+program at `$2A00` and asks to enter there. Its first three instruction
+bytes arrive on both originals, also without a marker. The replacement
+executes both lists and emits the markers with the same Mesen IPL.
+The probe uses zero-filled power-on RAM and the bootstrap belonging to
+each program. These results separate delivery of the checked bytes from
+execution, and leave the original handoff unresolved. The manual's
+SOU_TRN preparation sequence uses the `$0900` hook workspace. The
+authored test programs make their requests directly. [SOU_TRN preparation](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=179) ·
+[Mesen memory observation API](https://github.com/SourMesen/Mesen2/blob/master/UI/Debugger/Documentation/LuaDocumentation.json).
+
+| Witness | SHA-256 | Original SGB1 / SGB2 | Replacement SGB1 / SGB2 |
+| --- | --- | --- | --- |
+| Two uploads | `7c58922796ac82ef8913828e314202dd442fbbf1d387b720a392ef0e01ff15c9` | First block's checked bytes present by fields 467 / 387 | Both programs run by fields 98 / 100 |
+| Single `$2A00` entry | `8274080050af0d5fc78aabefd08eb25def624f7d6ddeb3c6bed0a89cef42b8e5` | First instruction present by fields 466 / 387 | Program runs at fields 75 / 76 |
+
+The records are in `build-sgb-portable/sparse-catalog-v1/takeover-markers-*`.
+The single-program witness uses `build_cartridge` from
+`scripts/build_sgb_score_atomic_fixture.py` and `payload` from
+`scripts/build_sgb_vendor_music_fixture.py`. It starts the payload at
+`$2A00`, writes `A1` to SPC port 3 and loops on itself. The Game Boy
+writes `57` to HRAM `$FF80` after 35 guest frames without issuing another
+SOU_TRN. The probes check the two bytes of each data marker pair for
+the two-upload cartridge and the first three instruction bytes at
+`$2A00` for the one-program cartridge.
+
+```sh
+LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
+  python3 -B scripts/probe_sgb_apu_handoff_mesen.py /path/to/Mesen \
+  /path/to/local/reference-images sgb1-handoff.json --model sgb1 --case single --original
+```
 
 ```sh
 suite=build-sgb-portable/tremolo-delay-sweep-v1/final/pal
@@ -5418,7 +5470,7 @@ startup and audio witness still passes with these binaries.
 ## Cartridge-callable SNES routines
 
 The cartridge can install the command hook at `$00:0800` and place its
-routine anywhere in `$00:0800–08FF` or `$00:0A00–0AFF`. The hook receives the command ID at `$02C2`
+routine anywhere in `$00:0800–0AFF`. The hook receives the command ID at `$02C2`
 and the first packet at `$0600`. It can return normally or discard
 its return address to suppress dispatch. Original software also calls
 the packet poll entry points at `$BBED/$BBF0` and the synchronous screen
@@ -5431,6 +5483,53 @@ The authored `--wram` case now installs a hook, observes the command ID
 and verifies cartridge execution, near and far returns, and transfer
 markers on both boards in bsnes and GBB. Its previous version did not
 exercise the hook.
+
+The `$0900–09FF` page now belongs to the cartridge hook window. This
+admits the executable workspace used by the documented SOU_TRN
+preparation sequence. The replacement's own sound-transfer handler
+continues to accept direct requests. The one-pixel Undo plane formerly
+in that page moves to `$7E:0C00–0CFF`, below the saved audio regions
+and native stack. The write guard rejects a range that crosses `$0B00`
+and checks the WRAM mirror bank before accepting any bytes.
+[SOU_TRN initialization workspace](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=179).
+
+In the updated `--wram` witness, independently authored hook code jumps
+through `$0900`, stores `39` at `$1821` and preserves the command ID.
+It also verifies that a two-byte transfer at `$0AFF` leaves the existing
+boundary byte intact. Both preceding images stop at `$80:0900`. Both
+updated models reach all seven native WRAM markers in NTSC and PAL.
+The graphics check uses the red backdrop from the hook, followed by
+palette and cartridge upload controls. Reports are in
+`build-sgb-portable/sound-hook-extension-v1/`.
+
+```sh
+root=build-sgb-portable/sound-hook-extension-v1
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py "$root/repro-pal" --region pal
+python3 -B scripts/check_sgb_portable_gbb.py "$trace" "$root/repro-pal" \
+  "$root/repro-wram-pal" --wram
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$root/repro-pal" sgb2 "$root/repro-bsnes-wram-pal" --wram
+```
+
+The Game Boy test cartridge hashes to
+`10defcc889db82adc46e8deb5dccf86a4180b7fd939629fcc62b11c65986309e`.
+GBB and Mesen 2.1.1 still execute both cartridge-owned SPC programs
+and observe the intervening IPL on all four profiles. The fresh-process
+bsnes battery check passes all sixteen stages.
+Ares v147 completes the eight WRAM operations and shuts down with the
+quit hotkey in each profile.
+All twelve all-open bsnes checks pass across the four profiles for
+cartridge WRAM execution, its isolation from drawing, and one-pixel
+Clear and Undo across the full character pool.
+The 180-field all-row cadence samples match the 30-region milestone
+at the same settle point. The GBB SGB2 cable reproduces its exchanged
+bytes after restoring mid-byte in both directions and regions. The
+SGB1 controls still see the disconnected serial line.
+All four bsnes save-state runs reproduce their five framebuffer
+checkpoints and the expected audible effect. PCM differs after restore
+in these bsnes runs. Mesen's separate timed DSP replay checks remain the
+evidence for exact DSP register timing on qualified images.
 
 The privately supplied North American Battle Arena Toshinden sends eight
 `DATA_SND` packets for an extended code upload in the low hook page. In
@@ -8056,6 +8155,16 @@ It verifies the firmware hash from the suite, runs from a temporary
 cartridge copy, and records the input sequence, viewport hashes and PCM
 peaks. The report identifies the cartridge by hash and stores no ROM,
 save, screenshot or PCM data.
+
+A Wario Land II NTSC/PAL smoke check on the 30-region images reports
+several changing viewport hashes and audible output through the 130-field
+interval after A. Its final two intervals are quiet on all four profiles.
+The immediately preceding images produce the same seven viewport hashes,
+PCM frame counts and peaks on each profile. The strict final-interval
+check still reports a failure. The comparison establishes that this
+sequence's quiet tail precedes the sample catalog change. A phase-aligned
+playthrough is still needed to classify the silence. The reports are in
+`build-sgb-portable/sparse-catalog-v1/commercial/wario-*.json`.
 
 ```sh
 python3 scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \

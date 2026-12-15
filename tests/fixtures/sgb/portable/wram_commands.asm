@@ -35,6 +35,8 @@ send_near_code:
     call send_and_wait
     ld hl, send_hook_tail
     call send_and_wait
+    ld hl, send_hook_extension
+    call send_and_wait
     ld hl, send_hook_code
     call send_and_wait
     ld hl, near_code_1
@@ -107,28 +109,35 @@ send_hook_code:
     command_address $800A00    ; Lower WRAM mirror, read by the hook in bank $00.
     db 11
     db $AD, $C2, $02, $C9, $12  ; Check current command for JUMP.
-    db $D0, $03, $4C, $60, $08  ; Continue in the low WRAM hook page on JUMP.
+    db $D0, $03, $4C, $00, $09  ; Continue in the extension page on JUMP.
     db $60
 send_hook_tail:
     db $79
     command_address $BF0860    ; Last mirrored bank, executed through bank $00.
     db 11
-    db $AE, $FF, $08, $E0, $A6  ; Check the last permitted byte in the hook page.
+    db $AE, $FF, $0A, $E0, $A6  ; Check the last permitted byte in the hook window.
     db $D0, $03, $8D, $20, $18  ; Record command only when the overrun was rejected.
     db $60
+send_hook_extension:
+    db $79
+    command_address $000900    ; Documented SOU_TRN initialization workspace.
+    db 10
+    db $48, $A9, $39, $8D, $21, $18, $68 ; Preserve A across the marker store.
+    db $4C, $60, $08
+    ds 1, 0
 send_hook_boundary:
     db $79
-    command_address $3F08FF    ; Last mirror before the non-WRAM bank $40.
+    command_address $3F0AFF    ; Last mirror before the non-WRAM bank $40.
     db 1, $A6
     ds 10, 0
 reject_hook_overrun:
     db $79
-    command_address $0008FF
+    command_address $000AFF
     db 2, $00, $00
     ds 9, 0
 reject_non_wram_bank:
     db $79
-    command_address $4008FF    ; An adjacent bank that does not mirror low WRAM.
+    command_address $400AFF    ; An adjacent bank that does not mirror low WRAM.
     db 1, $00
     ds 10, 0
 install_hook:

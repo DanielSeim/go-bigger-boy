@@ -79,8 +79,6 @@ validate_data_target:
     bcs span_border_wram
     cpx #$1800
     bcs span_high_mirror
-    cpx #CARTRIDGE_CODE
-    bcs span_cartridge_code
     ldx #CARTRIDGE_HOOK
     bra check_span_start
 span_border_wram:
@@ -89,8 +87,6 @@ span_border_wram:
 span_high_mirror:
     ldx #$1800
     bra check_span_start
-span_cartridge_code:
-    ldx #CARTRIDGE_CODE
 check_span_start:
     rep #$20
 .a16
@@ -122,10 +118,6 @@ check_low_address:
     cpx #CARTRIDGE_HOOK
     bcc invalid_wram_region
     cpx #CARTRIDGE_HOOK_END
-    bcc valid_wram_region
-    cpx #CARTRIDGE_CODE
-    bcc invalid_wram_region
-    cpx #CARTRIDGE_CODE + $100
     bcc valid_wram_region
     cpx #$1800
     bcc invalid_wram_region
