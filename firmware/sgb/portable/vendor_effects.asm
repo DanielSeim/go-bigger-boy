@@ -269,7 +269,9 @@ vendor_fade_initial_target:
     mov $f2, #$5d
     mov $f3, #$06
     mov $f2, #$6c
-    mov a, #$00
+    ; A descriptor may install samples in the previous score's ring.
+    ; Keep echo writes inhibited until the score has configured a safe ring.
+    mov a, #$20
     call vendor_write_flg
     mov $f2, #$55
     mov $f3, #$00

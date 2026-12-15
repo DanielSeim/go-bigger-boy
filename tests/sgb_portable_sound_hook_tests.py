@@ -69,6 +69,7 @@ def main():
                                         suite, work / f'{region}-{model}-asset-order.json',
                                         '--trace', args.trace.resolve(), '--model', model,
                                         '--order', 'sample-first', '--order', 'early-sound',
+                                        '--order', 'echo-overlap',
                                         '--require-match', '--require-resident'], check=True, timeout=180)
                         if model == 'sgb1':
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',

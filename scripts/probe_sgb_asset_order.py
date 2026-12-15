@@ -28,12 +28,19 @@ ORDERS = {
 LARGE_ASSET_ORDER = 'cache-overlap'
 LARGE_ASSET_SCHEDULE = ('sample', 'sample-1', 'sample-2', 'sample-3',
                         'sample-4', 'sample-5', 'catalog', 'score')
+ECHO_ASSET_ORDER = 'echo-overlap'
+ECHO_ASSET_SCHEDULE = ('echo-score', 'score', 'sample-1', 'sample-2', 'sample-3-with-catalog')
+ECHO_SAMPLE_ADDRESS = 0x88A0
+ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
+ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
 
 
 def fixture(order):
+    if order == ECHO_ASSET_ORDER:
+        return echo_overlap_fixture()
     authored = bytearray(bank(echo=False))
     notes = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
                    0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
@@ -62,6 +69,29 @@ def fixture(order):
                            io_writes=markers)
 
 
+def echo_overlap_fixture():
+    opening = bytearray(bank())
+    opening[0x60:0x90] = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                              0xF7, 15, 32, 0, 0xF5, 4, 16, 24, 112, 127, 0x98, 0)).ljust(48, b'\0')
+    score = bytearray(bank(echo=False))
+    score[0x60:0x90] = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                            16, 127, 0x98, 0x99, 0x9A, 0)).ljust(48, b'\0')
+    original_address = 0x4DB0
+    marker_offset = ECHO_SAMPLE_ADDRESS - 0x5DB0
+    samples = bytearray(0x2C00)
+    samples[marker_offset:marker_offset + len(ECHO_SAMPLE)] = ECHO_SAMPLE
+    first, second, third = ((original_address + offset, samples[offset:offset + 0xFF8])
+                             for offset in range(0, len(samples), 0xFF8))
+    pointer = original_address + marker_offset
+    catalog = ((0x4B10, struct.pack('<HH', pointer, pointer)),
+               (0x4C5A, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
+    chunks = (payload(((0x2B00, opening),)), payload(((0x2B00, score),)),
+              payload((first,)), payload((second,)), payload(catalog + (third,)))
+    play = bytes((0x41, 0, 0, 0, 1))
+    return build_cartridge(chunks, ((96, play, None), (12, b'\x49', 1), (20, b'\x49', 2),
+                                    (20, b'\x49', 3), (20, b'\x49', 4), (35, play, None)))
+
+
 def observations(path, *, clock_field):
     registers = {}
     notes = []
@@ -86,6 +116,16 @@ def observations(path, *, clock_field):
     return notes
 
 
+def mesen_sample_bytes(trace):
+    with trace.open() as stream:
+        observations = [(int(row['address']), int(row['value'])) for row in csv.DictReader(stream)
+                        if row['kind'] == 'S' and int(row['field']) == OBSERVATION_FIELDS]
+    expected_addresses = range(ECHO_SAMPLE_ADDRESS, ECHO_SAMPLE_ADDRESS + len(ECHO_SAMPLE))
+    if [address for address, _ in observations] != list(expected_addresses):
+        raise ValueError('incomplete Mesen audio RAM observation')
+    return bytes(value for _, value in observations)
+
+
 def observe_mesen(args, order, work, game, program, boot, ipl):
     executable = work / 'Mesen'
     source_script = Path(__file__).with_suffix('.lua').resolve()
@@ -102,7 +142,10 @@ def observe_mesen(args, order, work, game, program, boot, ipl):
     trace = work / f'{order}.csv'
     env = dict(os.environ, GBB_ORDER_TRACE=str(trace),
                GBB_ORDER_IPL='' if args.original else str(ipl.resolve()),
-               GBB_ORDER_FIELDS=str(OBSERVATION_FIELDS))
+               GBB_ORDER_FIELDS=str(OBSERVATION_FIELDS),
+               GBB_ORDER_SAMPLE_START='', GBB_ORDER_SAMPLE_SIZE='')
+    if order == ECHO_ASSET_ORDER:
+        env.update(GBB_ORDER_SAMPLE_START=str(ECHO_SAMPLE_ADDRESS), GBB_ORDER_SAMPLE_SIZE=str(len(ECHO_SAMPLE)))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     expected_end = f'complete,{OBSERVATION_FIELDS},0,0\n'
     command = [executable, '--testRunner', '--timeout=120', f'--snes.region={args.region.capitalize()}',
@@ -132,16 +175,23 @@ def run(args, order, work):
     ipl = args.images / 'spc700.rom'
     image = fixture(order)
     game.write_bytes(image)
+    sample_bytes = None
     if args.mesen:
         trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl)
+        if order == ECHO_ASSET_ORDER:
+            sample_bytes = mesen_sample_bytes(trace)
     else:
         schedule.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program.resolve(), ipl.resolve(), f'--sync-gb-{args.model}',
                    game, boot.resolve(), '--native-gb-input', '--input-script', schedule,
                    '--ppu-dma-timing', '--fractional-apu-sync', '--host-bus-timing',
                    '--instruction-limit', '11500000' if args.original else
-                   ('9600000' if order == LARGE_ASSET_ORDER else '4000000'),
+                   ('9600000' if order == LARGE_ASSET_ORDER else
+                    '8600000' if order == ECHO_ASSET_ORDER else '4000000'),
                    '--sound-event-trace-output', trace]
+        if order == ECHO_ASSET_ORDER:
+            ram = work / 'echo-overlap-aram.bin'
+            command.extend(('--sound-notes-only', '--apu-ram-output', ram))
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
         result = subprocess.run(command, capture_output=True, timeout=360)
@@ -152,7 +202,7 @@ def run(args, order, work):
             if not args.allow_trace_fault:
                 raise ValueError(f'{order}: {trace_error}')
         delivered = re.findall(rb'\bSOUND_delivered=(\d+)\b', result.stderr)
-        requests = 2 if order == 'early-sound' else 1
+        requests = 2 if order in ('early-sound', ECHO_ASSET_ORDER) else 1
         score_requested = bool(delivered and int(delivered[-1]) == requests)
         requests = [int(value) for value in re.findall(
             rb'^host SOUND delivery index=\d+ GB_frame=\d+ GB_cycle=\d+ '
@@ -165,6 +215,11 @@ def run(args, order, work):
                     'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                      for path in (program, ipl, boot, *tools)},
                     'matched': False, 'trace_error': trace_error}
+        if order == ECHO_ASSET_ORDER:
+            contents = ram.read_bytes()
+            if len(contents) != 65536:
+                raise ValueError('incomplete audio RAM capture')
+            sample_bytes = contents[ECHO_SAMPLE_ADDRESS:ECHO_SAMPLE_ADDRESS + len(ECHO_SAMPLE)]
     key_ons = observations(trace, clock_field='field' if args.mesen else 'pcm_sample')
     notes = [note for note in key_ons if note['voice'] == 2]
     expected_pitches = (1602, 1698, 1800)
@@ -183,12 +238,26 @@ def run(args, order, work):
     images = (program, boot, *tools)
     if not args.mesen or not args.original:
         images += (ipl,)
-    order_steps = LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS[order]
+    order_steps = LARGE_ASSET_SCHEDULE if order == LARGE_ASSET_ORDER else ORDERS.get(order)
+    extra = {}
+    if order == ECHO_ASSET_ORDER:
+        order_steps = ECHO_ASSET_SCHEDULE
+        observed_notes = [(note['pitch'], note['sample']) for note in notes]
+        replacement_observed = observed_notes == ECHO_SCORE_NOTES
+        if args.mesen:
+            # Mesen observes score playback directly through DSP key-ons.
+            score_requested = None
+            played = replacement_observed
+        else:
+            played = score_requested and replacement_observed
+        matched = played and sample_bytes == ECHO_SAMPLE
+        extra = {'sample_address': ECHO_SAMPLE_ADDRESS, 'sample_bytes': sample_bytes.hex(),
+                 'replacement_score_observed': replacement_observed}
     return {'order': list(order_steps), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images},
             'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes,
             'resident_key_ons': resident_key_ons, 'resident_before_score': resident_before_score,
-            'marked_request_times': requests}
+            'marked_request_times': requests, **extra}
 
 
 def main():
@@ -202,8 +271,8 @@ def main():
     parser.add_argument('--region', choices=('ntsc', 'pal'), default='ntsc',
                         help='Mesen video region; GBB instead follows the image region byte')
     parser.add_argument('--original', action='store_true', help='use caller-owned original images and clock profile')
-    parser.add_argument('--order', choices=(*ORDERS, LARGE_ASSET_ORDER), action='append')
-    parser.add_argument('--require-match', action='store_true', help='fail if any order misses the expected notes')
+    parser.add_argument('--order', choices=(*ORDERS, LARGE_ASSET_ORDER, ECHO_ASSET_ORDER), action='append')
+    parser.add_argument('--require-match', action='store_true', help='fail if any upload-order contract fails')
     parser.add_argument('--require-resident', action='store_true',
                         help='require an observable resident note during early-sound')
     parser.add_argument('--allow-trace-fault', action='store_true',
@@ -213,6 +282,8 @@ def main():
         parser.error('--allow-trace-fault requires a GBB observation without strict result checks')
     if args.require_resident and 'early-sound' not in (args.order or ORDERS):
         parser.error('--require-resident requires the early-sound case')
+    if ECHO_ASSET_ORDER in (args.order or ()) and (args.original or args.allow_trace_fault):
+        parser.error('echo-overlap requires a portable image and audio RAM capture')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
@@ -230,7 +301,7 @@ def main():
                        'cases': results}, stream, indent=2)
             stream.write('\n')
         if args.require_match and not all(case['matched'] for case in results.values()):
-            raise ValueError(f'uploaded assets did not play in every order; see {args.output}')
+            raise ValueError(f'upload-order contract failed; see {args.output}')
         if args.require_resident and not results['early-sound']['resident_before_score']:
             raise ValueError(f'resident playback did not precede the score upload; see {args.output}')
     except (OSError, ValueError, subprocess.SubprocessError) as error:

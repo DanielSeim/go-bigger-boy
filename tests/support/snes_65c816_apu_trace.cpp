@@ -148,6 +148,7 @@ int main(int argc, char** argv) {
     std::filesystem::path sound_event_trace_path;
     std::filesystem::path apu_ram_output_path;
     bool sound_keys_only = false;
+    bool sound_notes_only = false;
     unsigned requested_instruction_limit = 0;
     if (sync_gb) {
         for (int index = 6; index < argc; ++index) {
@@ -248,6 +249,8 @@ int main(int argc, char** argv) {
                     host_serial_passthrough == 0) return 2;
             } else if (option == "--sound-keys-only" && !sound_keys_only) {
                 sound_keys_only = true;
+            } else if (option == "--sound-notes-only" && !sound_notes_only) {
+                sound_notes_only = true;
             } else if (option == "--sound-event-trace-output" &&
                        sound_event_trace_path.empty() && index + 1 < argc) {
                 sound_event_trace_path = argv[++index];
@@ -277,6 +280,10 @@ int main(int argc, char** argv) {
         std::cerr << "--sound-keys-only requires a sound event trace without envelope tracing\n";
         return 2;
     }
+    if (sound_notes_only && (sound_event_trace_path.empty() || sound_keys_only || voice_envelope_trace)) {
+        std::cerr << "--sound-notes-only requires its own sound event trace\n";
+        return 2;
+    }
     if (!snes_pad_script_path.empty() && (!input_script_path.empty() || native_gb_input)) {
         std::cerr << "SNES pad scripting requires the firmware's Game Boy input path\n";
         return 2;
@@ -285,7 +292,7 @@ int main(int argc, char** argv) {
         std::cerr << "voice envelope trace requires fractional sync and sound event output\n";
         return 2;
     }
-    if (echo_ring_trace && (!fractional_apu_sync || core_apu_engine || sound_keys_only ||
+    if (echo_ring_trace && (!fractional_apu_sync || core_apu_engine || sound_keys_only || sound_notes_only ||
                             voice_envelope_trace || sound_event_trace_path.empty())) {
         std::cerr << "echo ring trace requires fractional sync with the trace DSP and full sound event output\n";
         return 2;
@@ -327,7 +334,7 @@ int main(int argc, char** argv) {
                      " [--icd-packet-trace]"
                      " [--icd-control-trace]"
                      " [--host-serial-after-frame N]"
-                     " [--sound-event-trace-output CSV] [--sound-keys-only]"
+                     " [--sound-event-trace-output CSV] [--sound-keys-only|--sound-notes-only]"
                      " [--voice-envelope-trace|--echo-ring-trace]"
                      " [--clocked-dsp]"
                      " [--core-apu-engine]"
@@ -625,7 +632,16 @@ int main(int argc, char** argv) {
             unsigned state_checkpoints{};
             std::vector<SoundTraceEvent>* sound_trace{};
             bool keys_only{};
-            bool key_trace_overflow{};
+            bool notes_only{};
+            bool filtered_trace_overflow{};
+            bool filtered_sound_trace() const noexcept { return keys_only || notes_only; }
+            bool sound_register_selected() const noexcept {
+                if (!filtered_sound_trace()) return true;
+                const auto voice_register = address & 0x0F;
+                if (notes_only && address < 0x80 && voice_register >= 2 && voice_register <= 7)
+                    return true;
+                return (address == 0x4C || address == 0x5C) && value != 0;
+            }
             bool envelope_trace{};
             std::vector<SoundTraceEvent>* echo_ring_snapshots{};
             std::array<std::optional<std::uint8_t>, 128> echo_ring_registers{};
@@ -712,6 +728,7 @@ int main(int argc, char** argv) {
                 dsp_observation.echo_ring_snapshots = &echo_ring_snapshots;
             }
             dsp_observation.keys_only = sound_keys_only;
+            dsp_observation.notes_only = sound_notes_only;
             dsp_observation.history_window = history_window;
             dsp_observation.boot_timeline = boot_timeline.enabled ? &boot_timeline : nullptr;
             dsp_observation.cpu = &cpu;
@@ -760,7 +777,7 @@ int main(int argc, char** argv) {
                     }
                     observed.pending_ram[observed.pending_ram_count++] =
                         {address, value};
-                    if (observed.sound_trace != nullptr && !observed.keys_only && !observed.envelope_trace &&
+                    if (observed.sound_trace != nullptr && !observed.filtered_sound_trace() && !observed.envelope_trace &&
                         observed.first_keyon_sample &&
                         observed.pcm_samples >=
                             *observed.first_keyon_sample + 22400 &&
@@ -815,7 +832,7 @@ int main(int argc, char** argv) {
                                         observed.pcm_samples, static_cast<std::uint16_t>(16*voice+8),
                                         observed.pcm_bus->dsp_register(static_cast<std::uint8_t>(16*voice+8))});
                             }
-                            if (observed.sound_trace != nullptr && !observed.envelope_trace &&
+                            if (observed.sound_trace != nullptr && !observed.notes_only && !observed.envelope_trace &&
                                 observed.first_keyon_sample &&
                                 observed.state_checkpoints < 3) {
                                 constexpr std::array<std::uint64_t, 2> offsets{
@@ -919,16 +936,15 @@ int main(int argc, char** argv) {
                             }
                             if (observed.sound_trace != nullptr &&
                                 observed.icd->audible_sound_packets_delivered() != 0 &&
-                                (!observed.keys_only || (observed.address == 0x4c && observed.value != 0) ||
-                                 (observed.address == 0x5c && observed.value != 0)) &&
+                                observed.sound_register_selected() &&
                                 (!observed.envelope_trace || !observed.first_keyon_sample ||
                                  observed.pcm_samples <= *observed.first_keyon_sample + 12000)) {
                                 if (observed.sound_trace->size() < 32768)
                                     observed.sound_trace->push_back({
                                         'D', 0, cycle, observed.pcm_samples,
                                         observed.address, observed.value});
-                                else if (observed.keys_only)
-                                    observed.key_trace_overflow = true;
+                                else if (observed.filtered_sound_trace())
+                                    observed.filtered_trace_overflow = true;
                             }
                             if (observed.echo_ring_snapshots != nullptr &&
                                 observed.icd->audible_sound_packets_delivered() != 0 &&
@@ -957,7 +973,7 @@ int main(int argc, char** argv) {
                                     observed.pcm->write_dsp(observed.address, observed.value);
                             }
                             if (observed.clock != nullptr &&
-                                observed.sound_trace != nullptr && !observed.keys_only &&
+                                observed.sound_trace != nullptr && !observed.filtered_sound_trace() &&
                                 observed.address == 0x4c && observed.value != 0 &&
                                 observed.icd->audible_sound_packets_delivered() != 0 &&
                                 (!observed.envelope_trace || !observed.first_keyon_sample ||
@@ -1137,7 +1153,7 @@ int main(int argc, char** argv) {
                     recent_apu_next = (recent_apu_next + 1) % recent_apu_writes.size();
                     if (recent_apu_count < recent_apu_writes.size())
                         ++recent_apu_count;
-                    if (!sound_event_trace_path.empty() && !sound_keys_only &&
+                    if (!sound_event_trace_path.empty() && !dsp_observation.filtered_sound_trace() &&
                         icd->audible_sound_packets_delivered() != 0 &&
                         sound_trace.size() < 32768) {
                         sound_trace.push_back({'H', cpu.timing().clocks(), 0,
@@ -1521,8 +1537,8 @@ int main(int argc, char** argv) {
             }
         }
         if (!sound_event_trace_path.empty()) {
-            if (dsp_observation.key_trace_overflow)
-                throw std::runtime_error("sound key trace exceeded its event capacity");
+            if (dsp_observation.filtered_trace_overflow)
+                throw std::runtime_error("filtered sound trace exceeded its event capacity");
             if (dsp_observation.echo_ring_overflow)
                 throw std::runtime_error("echo ring trace exceeded its snapshot capacity");
             if (std::filesystem::exists(sound_event_trace_path))
