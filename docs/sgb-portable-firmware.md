@@ -84,6 +84,29 @@ and `afe3c4cf095a7fd2962690d8dc22d3041fc8d6d6df8a70c31e5e775c3a4e7361`.
 | `sgb-firmware-ntsc.tar.gz` | `ea1ae5c548ecdcf893d65b02c6a24c3a0903fbad37fd340c5d70f328d19299d7` |
 | `sgb-firmware-pal.tar.gz` | `4dde725ef263422bb8aaa97887d1b198e2839ec77e53e842c346f711c6a18bf4` |
 
+A local distribution set in `build-sgb-portable/distribution-v1/`
+pairs these binaries with `sgb-firmware-source-60f9e67.tar.gz`, the
+build scripts, source and license for firmware commit `60f9e67`.
+The source archive SHA-256 is
+`828b3e5ec997c1edcc918080e4957f83bdd001e582a95b1d93d0682303266579`.
+Builds from the extracted source tree reproduce the two firmware
+archives and all seven member checksums. The verification used
+Python 3.14.4, cc65 Ubuntu `2.19-2build1`, and RGBDS `1.0.1`.
+
+```sh
+git archive --prefix=gbb-sgb-firmware-source/ 60f9e67 LICENSE firmware scripts \
+  tests/fixtures/sgb/portable docs/sgb-portable-firmware.md \
+  | gzip -n > sgb-firmware-source-60f9e67.tar.gz
+tar -xzf sgb-firmware-source-60f9e67.tar.gz
+for region in ntsc pal; do
+  python3 -B gbb-sgb-firmware-source/scripts/build_sgb_portable.py \
+    "$region" --firmware-only --region "$region"
+  (cd "$region" && sha256sum -c SHA256SUMS)
+  tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+    -C "$region" -cf - . | gzip -n > "sgb-firmware-$region.tar.gz"
+done
+```
+
 The preceding [paired score startup](#paired-score-startup) bundles are in
 `build-sgb-portable/paired-catalog-clock-v1/archives/`. The regional
 full-suite manifest SHA-256 values are

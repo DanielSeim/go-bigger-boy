@@ -131,6 +131,10 @@ rumble, local and TCP link sessions, and a clean-room Super Game Boy adapter.
 Platform-specific support and limitations are described above and in the
 [platform guide](docs/platforms.md).
 
+The independent [SGB1 and SGB2 firmware](docs/sgb-portable-firmware.md#build-and-load)
+builds as standalone NTSC and PAL images for compatible SNES emulators.
+The guide lists the boot files, emulator setup and validation limits.
+
 ## Experimental presentation
 
 Voxel diorama is an optional scene-based rendering mode alongside the regular
