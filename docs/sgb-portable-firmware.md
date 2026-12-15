@@ -3276,10 +3276,15 @@ when each interval fits inside one existing run. Other lists follow
 the ordinary staging and overlap checks. Restart still checks the
 BRR chain before playback.
 
-The NTSC SGB1 Mesen and GBB runs retain the updated sample at `$5DB0` and
-key on for the second request with either overwrite. All-open bsnes
-also confirms that the two notes have distinct waveforms. The cartridge
-hashes below are identical between the original and portable runs.
+GBB improves from 0/8 to 8/8 across both boards and regions, and the
+open-IPL Mesen runs pass 8/8. Both engines retain the updated sample
+at `$5DB0` and key on for the second request with either overwrite.
+All-open bsnes confirms the changed waveform. A bounded Donkey Kong
+v1.1 smoke check on the same images produces four distinct viewport
+samples and audible output after the final input release on each
+profile. Ares v147 passes cold boot, all eight controls and viewport
+save-state replay across all four profiles with the open IPL.
+The cartridge hashes are identical between the original and portable runs.
 The reports are in
 `build-sgb-portable/active-catalog-v1/bound-replacement-probe/`, with
 the candidate comparisons in `resident-brr-trial/`.
