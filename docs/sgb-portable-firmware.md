@@ -19,7 +19,7 @@ behavior.
 
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
-| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images) and [Mesen](#mesen-211-viewport-and-input) cover NTSC and PAL. [ares](#implementation-and-external-validation) checks both builds with matching region preferences. Individual emulator paths differ in which boot images they load. |
+| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [Mesen](#mesen-211-viewport-and-input), and [ares with the open IPL](#ares-with-all-three-replacement-images) cover NTSC and PAL. |
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
@@ -91,6 +91,18 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The [cartridge sound-entry](#cartridge-callable-snes-routines) archives
+are in `build-sgb-portable/spc-handoff-phases-v1/archives/`. The regional
+archives reproduce the seven firmware images from the full
+`af81753` suites. The source export builds the same seven images in
+each region with cc65 and RGBDS.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e750be41ef7bdfb535037835295f51ddc309ce47d055b57109e0503440547929` |
+| `sgb-firmware-pal.tar.gz` | `75a6a3625950556ceb1f00f1994277c23edf048abb91f93ed0d0942d5712c890` |
+| `sgb-firmware-source-af81753.tar.gz` | `9129a3c0624d0df66c9e4f4f75facdbed9e54d42c6f2bfd4a09a9ccc6d6666fb` |
 
 The [1,024-event score](#wide-event-counts-and-loop-replay) exports are in
 `build-sgb-portable/score-width-v1/archives/`. The source archive for
@@ -681,6 +693,62 @@ eight button press/release pairs for both images. Its Xvfb teardown required
 forced termination. The same images show 104 and 112 coherent updates in
 Mesen 2.1.1 at its 250-field settle point. The GBB timed host checks the same
 IPL, GB bootstrap and SNES program through one audible SOUND packet per board.
+
+## ares with all three replacement images
+
+The ares v147 desktop reads the Game Boy bootstrap from the `.sfc`
+trailer. It loads the SNES audio IPL from the system resource, then
+reads the reset vector from the final two bytes. When building ares
+from source, replace `mia/Firmware/Super Famicom/ipl.rom` with
+`spc700.rom` before compiling. The checker below handles the two verified
+executables from Debian's `ares_147+dfsg-3_amd64.deb`. It validates the
+firmware manifest, checks the exact executable and resource hashes,
+and creates a fresh local executable with only the 64-byte resource
+substituted. The patched executable is for local qualification.
+[ares v147 resource declaration](https://github.com/ares-emulator/ares/blob/v147/mia/resource/resource.bml) ·
+[ares v147 SMP reset](https://github.com/ares-emulator/ares/blob/v147/ares/sfc/smp/smp.cpp).
+
+```sh
+suite="$PWD/build-sgb-portable/spc-handoff-phases-v1/checked-pal"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+python3 -B scripts/prepare_sgb_portable_ares.py \
+  /path/to/ares-simd "$suite" "$scratch/ares"
+xvfb-run -a -s '-screen 0 1280x720x24' \
+  python3 -B scripts/check_sgb_portable_ares.py "$scratch/ares" \
+  /path/to/ares/Database "$suite" sgb2 "$scratch/replay" --replay --boot-timeout 60
+```
+
+The exact `af81753` firmware passes cold boot, all eight pressed and
+released buttons, pixel-exact restore and clean quit under Xvfb on both
+boards and both regions. These runs use the open IPL, the open Game Boy
+boot trailer and the open SNES program. The SIMD executable after
+substitution hashes to
+`1b2fde81ce1fa80e995d7b14d14b5109553f191974cb7f3c1788b3c19924a324`.
+Reports are under
+`build-sgb-portable/spc-handoff-phases-v1/functional/ares-open-ipl/`.
+Four independent battery tests write, relaunch and read, erase, then
+relaunch to check empty storage. All 16 stages pass using the same
+patched ares executable and the same firmware. The reports are in the
+sibling `ares-battery/` directory.
+
+The cartridge sound check builds a separate authored Game Boy ROM.
+Its SNES hook calls the selected sound entry, waits for the uploaded
+SPC program's port marker, and displays a green backdrop only after
+the marker arrives. The ares checker prepares and removes its
+temporary executable automatically. It verifies the full green
+256×224 picture at 2× and quits through ares.
+
+```sh
+xvfb-run -a -s '-screen 0 1280x720x24' \
+  python3 -B scripts/check_sgb_portable_ares_takeover.py \
+  /path/to/ares-simd /path/to/ares/Database "$suite" sgb2 "$scratch/takeover.json" --alias
+```
+
+In the four open-IPL ares runs, SGB1 calls `$C573` and SGB2 calls
+`$C576` in each region. The completion backdrop covers 229,376 pixels
+at 2×. The JSON reports are in `functional/ares-takeover-final/` under
+the same build.
 
 ## Implementation and external validation
 
@@ -5794,6 +5862,12 @@ for NTSC and
 `6a6913183c80830c9ce6be5aa95d6218e42c4154e59dff91b2b82fc81de5c8e4`
 for PAL. All authored cartridge, GB bootstrap and IPL checksums match the
 preceding suite.
+The same binaries pass 16 earlier packet-poll and capture cases each
+in GBB and all-open bsnes, including the LCD-off timeout and stale-data
+checks. The 16 additional bsnes checks cover cartridge WRAM, exactly
+1,024 elapsed score events, loop state across an event page, and whole
+console replay. Mesen also reproduces 15 timed DSP writes after restore
+on all four profiles.
 
 The `$0900–09FF` page now belongs to the cartridge hook window. This
 admits the executable workspace used by the documented SOU_TRN

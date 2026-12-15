@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Verify the SGB standalone qualification runner's report identity checks."""
 
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -12,6 +13,24 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
+import prepare_sgb_portable_ares as ares
+
+
+class AresIplResourceTests(unittest.TestCase):
+    def test_only_the_verified_ipl_slot_changes(self):
+        prefix, suffix = b'ELF header', b'executable tail'
+        original = bytes(range(64))
+        replacement = bytes(62) + b'\xC0\xFF'
+        image = prefix + original + suffix
+        with patch.dict(ares.IPL_SLOTS, {hashlib.sha256(image).hexdigest(): len(prefix)}, clear=True):
+            with patch.object(ares, 'BUILTIN_IPL_SHA256', hashlib.sha256(original).hexdigest()):
+                self.assertEqual(ares.patch_ipl(image, replacement), prefix + replacement + suffix)
+                with self.assertRaisesRegex(ValueError, 'unsupported ares'):
+                    ares.patch_ipl(image + b'!', replacement)
+                with self.assertRaisesRegex(ValueError, '64-byte'):
+                    ares.patch_ipl(image, bytes(64))
+            with self.assertRaisesRegex(ValueError, 'original IPL'):
+                ares.patch_ipl(image, replacement)
 
 
 class QualificationResumeTests(unittest.TestCase):

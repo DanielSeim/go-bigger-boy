@@ -53,7 +53,7 @@ def fixture():
     return build_cartridge((first, second), ((20, bytes((0x49,)), 1),))
 
 
-def sound_hook_packets(alias):
+def sound_hook_packets(alias, *, display=False):
     """Install an authored cartridge caller for one legacy sound-transfer entry."""
     routine = 0xC576 if alias else 0xC573
     hook = assemble(f'''
@@ -69,11 +69,32 @@ def sound_hook_packets(alias):
         jsr ${routine:04x}
         lda #$69
         sta $182f
+        .if display
+    verify_port:
+        lda $2143
+        cmp #$a1
+        bne verify_port
+        lda #$80
+        sta $2100
+        stz $212c
+        stz $212d
+        stz $2130
+        stz $2131
+        stz $2121
+        lda #$e0
+        sta $2122
+        lda #$03
+        sta $2122
+        lda #$0f
+        sta $2100
+    finished:
+        bra finished
+        .endif
         lda #$31
         sta $4200
         .byte $68, $68
         rts
-    ''', 'host', 0x900)
+    ''', 'host', 0x900, features=('display',) if display else ())
     packets = []
     for offset in range(0, len(hook), 11):
         data = hook[offset:offset + 11]
@@ -83,16 +104,18 @@ def sound_hook_packets(alias):
     return tuple(packets)
 
 
-def single_program_fixture(*, lead_frames=0, hook=None, entry=0x2A00):
+def single_program_fixture(*, lead_frames=0, hook=None, entry=0x2A00, display=False):
     # Isolate transport and execution from the second request and the
     # data block. The cartridge marks the end of its wait in GB HRAM.
     if entry not in (0x0400, 0x2A00):
         raise ValueError('unsupported single program observation address')
+    if display and hook is None:
+        raise ValueError('the host-side display requires a cartridge hook')
     program = assemble('mov $f7, #$a1\nhold:\n    bra hold\n', 'spc', entry)
     first = payload(((entry, program),), entry=entry)
     return build_cartridge((first,), ((35, None, None),), io_writes=(((0x80, 0x57),),),
                            lead_frames=lead_frames,
-                           setup_packets=() if hook is None else sound_hook_packets(hook))
+                           setup_packets=() if hook is None else sound_hook_packets(hook, display=display))
 
 
 def measure_ports(events, *, ipl_pair_limit):
