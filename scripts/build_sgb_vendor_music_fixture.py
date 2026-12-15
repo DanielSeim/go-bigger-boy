@@ -61,8 +61,8 @@ def payload(chunks, entry=0x0400):
 
 
 LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
-                    'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255)}
-LONG_PATTERN_CASES = tuple(case for case in LONG_SCORE_CASES if case.startswith('patterns-'))
+                    'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
+                    'notes-256-invalid': (1, 256), 'notes-upper-tie': (1, 147)}
 
 
 def long_score(case):
@@ -75,7 +75,14 @@ def long_score(case):
         struct.pack_into('<H', score, 0x20 + index * 2, 0x2C40)
     struct.pack_into('<H', score, 0x144, 0x2C60)
     events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 0x7F))
-    events += bytes(0x98 + index % 12 for index in range(notes)) + b'\0'
+    timed = bytearray(0x98 + index % 12 for index in range(notes))
+    if case == 'notes-upper-tie':
+        timed[127] = 0x98          # Tie into the first packed flag.
+        timed[128] = 0xC8
+        timed[129] = 0xC8          # Tie whose predecessor uses a packed flag.
+        timed[135] = 0xC8          # Last event in the first packed mask byte.
+        timed[136] = 0xC8          # First event in the next packed mask byte.
+    events += timed + b'\0'
     score[0x160:0x160 + len(events)] = events
     return build_cartridge((payload(((0x2B00, bytes(score)),)),),
                            ((35, bytes((0x41, 0, 0, 0, 1)), None),))

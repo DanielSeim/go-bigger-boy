@@ -56,12 +56,22 @@ def run(args):
 def verify(report):
     patterns, notes = LONG_SCORE_CASES[report['case']]
     keyons = report['keyons']
-    if len(keyons) != patterns * notes:
-        raise ValueError(f'expected {patterns * notes} key-ons, observed {len(keyons)}')
-    for index, (_, mask, pitches) in enumerate(keyons):
-        pitch = PITCHES[index % notes % len(PITCHES)]
+    expected = [PITCHES[index % len(PITCHES)] for index in range(notes)] * patterns
+    if report['case'] == 'notes-256-invalid':
+        expected = []
+    elif report['case'] == 'notes-upper-tie':
+        expected[127] = PITCHES[0]
+        expected = [pitch for index, pitch in enumerate(expected) if index not in (128, 129, 135, 136)]
+    if len(keyons) != len(expected):
+        raise ValueError(f'expected {len(expected)} key-ons, observed {len(keyons)}')
+    for index, ((_, mask, pitches), pitch) in enumerate(zip(keyons, expected)):
         if mask != 4 or pitches.keys() != {2} or abs(pitches[2] - pitch) > 5:
             raise ValueError(f'key-on {index + 1} has voice mask {mask:#x} and pitches {pitches}')
+    if report['case'] == 'notes-upper-tie':
+        for before in (127, 132):
+            interval = keyons[before + 1][0] - keyons[before][0]
+            if not 48_800 <= interval <= 49_500:
+                raise ValueError(f'two ties after key-on {before + 1} lasted {interval} clocks')
 
 
 def main():

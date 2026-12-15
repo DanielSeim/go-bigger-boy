@@ -281,6 +281,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
                          '    cmp a, #$51\n    bcs vendor_bad\n    call vendor_record_phrase\n')
+        # Reject the wrap to zero before a 256th timed event can reuse the
+        # first event's validation data. The diagnostic player keeps its limit.
+        source = replace(source, '    inc $46\n    mov a, $46\n    cmp a, #$81\n    bcs vendor_bad\n',
+                         '    inc $46\n    beq vendor_bad\n')
         table_start = source.index('    mov $47, #$00\nvendor_table:\n')
         table_end = source.index('    mov a, $24\n    or a, $25\n    beq vendor_pattern_done\n', table_start)
         source = source[:table_start] + '    jmp vendor_portable_table\nvendor_single_start:\n' \
@@ -542,13 +546,14 @@ local_pitch_slide_tick_done:
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_setup_solo_modulation\n    call vendor_play\n')
+        tie_flags, tie = tie.split('\n.org $2230\n', 1)
         tie, solo_entry = tie.split('\n.org $0E3A\n', 1)
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
         convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
-        source = replace(source, '.org $0E4C\n', '.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
+        source = replace(source, '.org $0E4C\n', tie_flags + '\n.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
-        source += '\n' + tie
+        source += '\n.org $2230\n' + tie
         source = replace(source, '.org $1240\n', '.org $1240\n' +
                          (effects / 'vendor_gate.asm').read_text() + '\n')
         source += '\n.org $229B\n' + tempo_key

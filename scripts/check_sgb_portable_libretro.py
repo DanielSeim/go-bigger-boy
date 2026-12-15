@@ -19,7 +19,7 @@ from build_sgb_vendor_music_fixture import (
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
-    SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_PATTERN_CASES)
+    SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -552,7 +552,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'vibrato-paired', 'vibrato-paired-steady',
                                                           'vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired',
                                                           'tremolo',
-                                                          'long-form', 'long-form-invalid', *LONG_PATTERN_CASES,
+                                                          'long-form', 'long-form-invalid', *LONG_SCORE_CASES,
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
                                                           'repeat-two', 'repeat-loop', 'repeat-invalid',
                                                           'pan-phase', 'pan-phase-paired',
@@ -2937,7 +2937,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     try:
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
-        frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500}.get(variant, 340)
+        frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
+                  'notes-255': 550}.get(variant, 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -2965,7 +2966,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     with (output / 'uploaded-music.pcm').open('wb') as stream:
         samples.tofile(stream)
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'call-recursive-invalid',
-                   'long-form-invalid', 'poly-tie-invalid', 'repeat-invalid',
+                   'long-form-invalid', 'notes-256-invalid', 'poly-tie-invalid', 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'loop-offset-empty-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',

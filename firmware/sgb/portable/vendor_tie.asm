@@ -2,7 +2,53 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; At most 128 events occupy $5D00–$5D7F below the sample storage.
+; The low 128 indices each retain a flag byte in $5D00–$5D7F.
+; Pack the high indices into 16 bytes at $5D90–$5D9F. X is
+; preserved, and all eight flags in the byte can be edited independently.
+.org $0DF8
+vendor_write_upper_tie:
+    .byte $4D                 ; PUSH X
+    .byte $2D                 ; PUSH A
+    call vendor_upper_tie_index
+    .byte $AE                 ; POP A
+    or a, #$00                ; POP leaves flags unchanged.
+    beq local_clear_upper_tie
+    mov a, $5D90+x
+    or a, $4a
+    bra local_store_upper_tie
+local_clear_upper_tie:
+    mov a, $4a
+    .byte $48,$FF             ; EOR A,#$FF
+    mov $4a, a
+    mov a, $5D90+x
+    and a, $4a
+local_store_upper_tie:
+    .byte $D5,$90,$5D         ; MOV !$5D90+X,A
+    .byte $CE                 ; POP X
+    ret
+vendor_read_upper_tie:
+    .byte $4D                 ; PUSH X
+    call vendor_upper_tie_index
+    mov a, $5D90+x
+    and a, $4a
+    .byte $CE
+    ret
+vendor_upper_tie_index:
+    ; Bits 6–3 select one of the 16 upper-history bytes.
+    mov a, x
+    .byte $2D                 ; PUSH A
+    and a, #$07
+    mov x, a
+    mov a, vendor_voice_bits+x
+    mov $4a, a
+    .byte $AE                 ; POP A
+    lsr a
+    lsr a
+    lsr a
+    and a, #$0F
+    mov x, a
+    ret
+
 .org $2230
 vendor_single_index_event:
     mov x, $AE
@@ -10,7 +56,7 @@ vendor_single_index_event:
     mov a, $3d
     bne vendor_single_play_event
     mov a, #$00
-    .byte $d5,$00,$5d          ; MOV !$5D00+X,A
+    call vendor_write_tie_flag
     mov a, $42
     cmp a, #$C9
     beq vendor_single_rest
@@ -27,10 +73,16 @@ vendor_single_tie:
     beq vendor_bad
     .byte $1d                 ; DEC X
     mov a, #$01
-    .byte $d5,$00,$5d          ; MOV !$5D00+X,A
+    call vendor_write_tie_flag
     jmp vendor_track
 vendor_single_play_event:
+    cmp x, #$80
+    bcs local_read_upper_flag
     mov a, $5D00+x
+    bra local_tie_flag_ready
+local_read_upper_flag:
+    call vendor_read_upper_tie
+local_tie_flag_ready:
     mov $AD, a
     call vendor_play
     jmp vendor_track
@@ -40,6 +92,14 @@ vendor_play_tie:
     ; the decoder, pitch, instrument, or voice envelope registers.
     call vendor_gate_length
     jmp vendor_wait
+
+vendor_write_tie_flag:
+    cmp x, #$80
+    bcs local_write_upper_tie
+    .byte $D5,$00,$5D         ; MOV !$5D00+X,A
+    ret
+local_write_upper_tie:
+    jmp vendor_write_upper_tie
 
 .org $0E3A
 vendor_single_event:

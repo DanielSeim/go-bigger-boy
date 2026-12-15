@@ -4429,8 +4429,15 @@ and score counters are in `build-sgb-portable/score-limits-v1/`. The
 80-pattern cartridge hash is
 `1e848630f82a37aa044f4c679cfe47c5af6969a53c7851ecb262e34d786530ba`.
 The NTSC and PAL full suite manifest hashes are
-`a78da21cafaff4f6e00e2d020894c481b4d9d22bf62dc203c6a28cb4859dc85a`
-and `fecaa3b0ad376e86b92c402dbee198782b3a10529d10346a9fd73d2f2a54229c`.
+`902dc3b1c1c40e38f81579d05ce9232079dd9ba9c1991481244915b48754ac89`
+and `d2a0a90e6ce58c34e209d5c4de97f1701af955b75ab85584d0bf0fab6cb247eb`.
+The original extended-history build stored the target and channel
+table addresses in the wrong histories, leaving 20 failures in the
+30-case NTSC branch sweep. The corrected build records the channel
+table from the decoded word and the incoming phrase position from
+the cursor after subtracting two. The initial result is retained in
+`repeat-ntsc.log`. Both corrected region builds pass all 30 branch
+and repetition checks, including silence for invalid targets.
 The original-program measurements use the caller's local images.
 [Published phrase format](https://sneslab.net/wiki/N-SPC_Engine#Phrase_Format).
 
@@ -4438,7 +4445,7 @@ The original-program measurements use the caller's local images.
 root=build-sgb-portable/score-limits-v1
 trace=./build/gameboy_snes_65c816_apu_trace
 for region in ntsc pal; do
-  suite="$root/final-$region"
+  suite="$root/corrected-$region"
   python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
   for model in sgb1 sgb2; do
     for case in patterns-64 patterns-65 patterns-80; do
@@ -4451,6 +4458,63 @@ for region in ntsc pal; do
 done
 python3 -B scripts/probe_sgb_score_limits.py "$trace" /path/to/reference-images \
   "$root/original-sgb2-patterns-80.json" --model sgb2 --case patterns-80 --original --verify
+```
+
+#### Long event sequences and ties
+
+The original SGB1 and SGB2 programs play all 129 and 255 notes in the
+single-pattern controls. The 128-note control establishes that the
+previous replacement's rejection starts at event 129. Its validator
+still had 1,887 reads available, separately identifying the event limit.
+The portable player now supports up to 255 timed events per traversal.
+The 256th event triggers a silent validation failure before playback.
+Both original board programs play that same 256-event cartridge, so
+the new limit still constrains larger valid scores.
+
+The first 128 solo events keep the existing gate flags. The upper 127
+use 16 packed bytes at `$5D90–5D9F`, above the pending mixer and loop
+state and below sample storage. The existing 41,296-byte sample span
+and 30-region catalog checks pass on both boards and regions, including
+the case that also uses the maximum echo delay. The change retains the
+current upload and echo layout.
+
+All four GBB profiles play the 128-, 129- and 255-note controls and
+reject the 256-event control before a key-on. A 147-event passage
+includes four ties at the start and across the first two packed bytes.
+Both original board programs and all four replacement profiles give
+143 key-ons in the expected pitch order. The two tied intervals range
+from 49,147 to 49,155 SPC clocks on the originals, and from 49,162 to
+49,229 on the replacement. All sixteen all-open bsnes checks pass
+the audible controls and silent rejection. The solo tie suite and
+mixer slide suite pass 6/6 and 10/10 per region. The twelve-pattern
+checks pass 4/4 per region, including the malformed last pattern.
+Mesen 2.1.1 with the
+open IPL repeats its 15 timed DSP writes after save/load in all four
+profiles. The four coherent scanout samples still give 143/151 NTSC
+and 158/159 PAL updates over 179 intervals.
+All four bsnes profiles pass four fresh-process battery stages, and
+the GBB custom-SPC replacement probe still runs both uploaded programs
+in all four profiles.
+Ares v147 passes cold boot, all eight forwarded inputs and viewport
+replay in each profile. The four Kirby's Dream Land 2 smoke runs
+reach changing game pictures and audible output with a local cartridge.
+
+The packed build's NTSC and PAL full suite manifest hashes are
+`b6d52168b6956ead799df9b46c3756b1e21154b037fceff3794a5ca6604651c8`
+and `f24b59d214afdaca481a700c35e27cff78697a487219c6de133608bd277a60d2`.
+Reports and logs are under `build-sgb-portable/score-limits-v1/`.
+
+```sh
+root=build-sgb-portable/score-limits-v1
+trace=./build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  for model in sgb1 sgb2; do
+    for case in notes-128 notes-129 notes-255 notes-256-invalid notes-upper-tie; do
+      python3 -B scripts/probe_sgb_score_limits.py "$trace" "$root/packed-$region" \
+        "$root/gbb-$region-$model-$case.json" --model "$model" --case "$case" --verify
+    done
+  done
+done
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch

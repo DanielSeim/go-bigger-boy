@@ -22,7 +22,7 @@ from build_sgb_vendor_music_fixture import (
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES,
-    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES, LONG_PATTERN_CASES, long_score,
+    BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES, LONG_SCORE_CASES, long_score,
     build as build_vendor_fixture)
 from build_sgb_subroutine_fixture import build as build_subroutine_fixture, build_nested
 from build_sgb_phrase_fixture import build as build_phrase_fixture
@@ -248,7 +248,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
         files['uploaded-music-effects-allocation.gb'] = build_vendor_fixture('effects-allocation')
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
-        for variant in LONG_PATTERN_CASES:
+        for variant in LONG_SCORE_CASES:
             files[f'uploaded-music-{variant}.gb'] = long_score(variant)
         for variant in (LIVE_TEMPO_CASES + TEMPO_ORDER_CASES + SONG_GAIN_ORDER_CASES + VOICE_GAIN_ORDER_CASES
                         + SOLO_GAIN_CASES + PAN_CANCEL_CASES + PAN_ASSIGN_CASES

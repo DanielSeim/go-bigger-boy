@@ -49,10 +49,10 @@ vendor_check_channel_overlap:
     ; A previously visited channel table contains eight two-byte pointers.
     ; Its null channels cannot also serve as phrase-list terminators.
     mov a, $43
-    .byte $80,$B5,$2F,$5B     ; SETC / SBC A,!$5B2F+X
+    .byte $80,$B5,$3F,$5A     ; SETC / SBC A,!$5A3F+X
     .byte $2D                 ; PUSH A
     mov a, $44
-    .byte $B5,$9F,$5C         ; SBC A,!$5C9F+X
+    .byte $B5,$2F,$5B         ; SBC A,!$5B2F+X
     bne vendor_check_previous_channel
     .byte $AE                 ; POP A
     cmp a, #$10
@@ -73,20 +73,20 @@ vendor_record_phrase:
     bne vendor_record_phrase_done
     mov x, $45
     mov a, $43
-    .byte $D5,$3F,$5A         ; Phrase-list address low, $5A40–$5A8F.
+    .byte $D5,$3F,$5A         ; Channel table address low, $5A40–$5A8F.
     mov a, $44
-    .byte $D5,$8F,$5A         ; Phrase-list address high, $5A90–$5ADF.
+    .byte $D5,$2F,$5B         ; Channel table address high, $5B30–$5B7F.
     mov a, $B4
     .byte $D5,$DF,$5A         ; Countdown, $5AE0–$5B2F.
     mov a, $22                ; Address just past the pattern's pointer.
     .byte $80                 ; SETC
     .byte $A8,$02             ; SBC A,#$02
-    .byte $D5,$2F,$5B         ; Channel table address low, $5B30–$5B7F.
+    .byte $D5,$7F,$5B         ; Phrase-list address low, $5B80–$5BCF.
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
-    .byte $D5,$9F,$5C         ; Channel table address high, $5CA0–$5CEF.
+    .byte $D5,$9F,$5C         ; Phrase-list address high, $5CA0–$5CEF.
     mov a, $AE
-    .byte $D5,$7F,$5B         ; Solo event cursor, $5B80–$5BCF.
+    .byte $D5,$8F,$5A         ; Solo event cursor, $5A90–$5ADF.
     mov a, $46
     .byte $D5,$FF,$4E         ; Timed events so far, $4F00–$4F4F.
 vendor_record_phrase_done:
@@ -123,7 +123,7 @@ vendor_validate_counted_loop:
     .byte $C5,$8F,$5D
     mov a, $B4
     mov $B2, a
-    mov a, $5B7F+x
+    mov a, $5A8F+x
     jmp vendor_save_loop_cursor
 vendor_repeat_not_cyclic:
     jmp vendor_branch_phrase
@@ -150,7 +150,7 @@ vendor_lookup_loop_target:
     mov a, $4EFF+x
     cmp a, $46
     beq vendor_bad
-    mov a, $5B7F+x
+    mov a, $5A8F+x
 vendor_save_loop_cursor:
     .byte $C5,$8D,$5D         ; Retained solo loop cursor, after the pending fades.
     ret
@@ -162,10 +162,10 @@ vendor_find_loop_target:
     mov a, $5ADF+x
     cmp a, $B4
     bne vendor_previous_loop_entry
-    mov a, $5A8F+x
+    mov a, $5C9F+x
     cmp a, $44
     bne vendor_previous_loop_entry
-    mov a, $5A3F+x
+    mov a, $5B7F+x
     cmp a, $43
     bne vendor_previous_loop_entry
     .byte $80                 ; SETC
