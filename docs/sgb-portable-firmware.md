@@ -97,7 +97,22 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The current `cd79f7a` standard archives clear the
+The `0d3ce15` standard archives protect
+[sample uploads from the previous echo ring](#sample-uploads-into-the-previous-echo-ring).
+The archives and checksum list are in
+`build-sgb-portable/echo-compound-v1/descriptor-echo-inhibit-v1/archives-0d3ce15/`.
+The extracted source reproduces all seven images for each region.
+The focused checks pass. Two short-interval sample uploads remain
+silent on NTSC SGB1 in the broader qualification.
+[Rapid-upload investigation](#rapid-uploads-during-the-cache-promotion).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `677926c685e66308562328abc8c9490584abaa24a673ba6d290285c20f7d260e` |
+| `sgb-firmware-pal.tar.gz` | `5e5904c08268cc940e380fcb33b78d59a0dc4d8607a0a18c670156ba12542f00` |
+| `sgb-firmware-source-0d3ce15.tar.gz` | `ae73a543e7e5886b86b14696c1a04dd3e44e5d46d3010e0cbb7cb402c4ec92c9` |
+
+The preceding `cd79f7a` standard archives clear the
 [retired SPC driver cache before echo can use it](#retired-driver-cache-in-echo-ram).
 The archives and checksum list are in
 `build-sgb-portable/echo-compound-v1/cleared-cache-v1/archives-cd79f7a/`.
@@ -6403,6 +6418,92 @@ insufficient to qualify small throughput changes.
 python3 -B scripts/build_sgb_portable.py echo-cache-suite --region ntsc
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   echo-cache-suite sgb2 echo-cache-playback --uploaded-music echo-restart
+```
+
+##### Sample uploads into the previous echo ring
+
+An authored cartridge plays a score with a 30 KiB echo ring starting at
+`$8700`. It replaces the score and sends three sample chunks covering
+packed RAM through `$89AF`. The new instrument points to nine BRR bytes
+at `$88A0`, inside the previous ring. The cartridge SHA-256 is
+`3e8e1ef85769bd87c96dd772b351416745a55fe8ad86820ed52e746f588e09f9`.
+
+The upload path inhibits DSP echo writes when it enters the IPL. The
+previous effect initialization cleared that inhibit at every return to
+the descriptor mailbox, while the DSP could still be using the old
+ring. DSP register traces identify that write before the next score's
+ring setup. All four GBB profiles and all four Mesen 2.1.1 profiles
+read nine zero bytes at the sample address with the previous firmware.
+The players still issue the requested key-ons with the damaged data,
+so counting notes alone misses this defect.
+
+Effect initialization now unmutes the DSP with echo writeback inhibited.
+The existing score configuration and ring guard control when writeback
+resumes. All eight corrected runs retain `A3445566778899AABB`. Mesen
+also observes the opening note and all three notes that use the new
+sample on both boards in both regions. The initial GBB NTSC SGB1
+report missed the replacement key-ons because its general-purpose trace
+filled with host upload events before the second play. The audio RAM
+still held the intended score and directory, and the SPC reported all
+four notes. The key-only trace recovered the three missing key-ons.
+The probe now uses a bounded note trace that retains voice pitch,
+sample, envelope and key writes throughout the upload. The GBB and Mesen
+contracts both check the four notes and the nine audio RAM bytes.
+
+The focused GBB sound hooks, upload ordering, echo resize and restart
+selection passes all 14 cases. All-open bsnes also passes the two-play
+PCM witness on each profile. Mesen reproduces the timed DSP writes after
+restoring a guard or mixer checkpoint on all four profiles. ares v147
+with the open IPL cold boots and passes all eight inputs, pixel-exact
+viewport replay and clean shutdown on both boards and regions.
+
+The before/after reports are in
+`build-sgb-portable/echo-compound-v1/descriptor-echo-inhibit-v1/`.
+Run the probe with each region's images and model. The same commands
+with the previous images produce a failing report.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-upload-ntsc --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_asset_order.py echo-upload-ntsc echo-upload-gbb.json \
+  --trace "$trace" --model sgb1 --order echo-overlap --require-match
+python3 -B scripts/probe_sgb_asset_order.py echo-upload-ntsc echo-upload-mesen.json \
+  --mesen /path/to/Mesen --model sgb1 --region ntsc --order echo-overlap --require-match
+```
+
+##### Rapid uploads during the cache promotion
+
+The all-open bsnes qualification of `cd79f7a` finds two silent NTSC
+SGB1 cases, `asset-stream-rapid` and `asset-stream-capacity-rapid`.
+They pass at `2c2b6c9` and `d759486` on the same core and cartridges,
+and still fail at `0d3ce15`. The capacity cartridge hash is
+`8697f8744818055923ff5b73c9a8b2ab637600ba1a0f68c37e08d898ed01fe74`.
+The reports identify the other cartridge by hash as well.
+
+On the short stream, GBB records the same first two screen commands
+before and after the cache clear change. The old build consumes the
+third at master clock 34,841,090, while the newer one consumes it at
+37,407,830. The saved sample extent stops at `$81F8` instead of `$8206`.
+The driver rejects the missing sample continuation with status `E2`
+and publishes no key-ons. The capacity witness also loses sample
+data and reports `E2`.
+
+A control keeps the shorter copy routine and pads it to the same boot
+upload length as the clearing routine. Both rapid cases still play.
+Removing the clear also brings back the loud echo transient. The
+failure follows the longer promotion while the cartridge sends data.
+The first SOUND request provides a separate opportunity to promote
+the cache after the earlier screen uploads have completed. An isolated
+trial moves promotion there and retains cache clearing. Its patch and
+the before/after evidence are under `descriptor-echo-inhibit-v1/rapid-bsnes/`
+and `descriptor-echo-inhibit-v1/rapid-gbb/`.
+
+```sh
+root=build-sgb-portable/echo-compound-v1
+core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
+python3 -B scripts/check_sgb_portable_libretro.py "$core" \
+  "$root/cleared-cache-v1/qualification/suite-ntsc" sgb1 rapid-upload-check \
+  --uploaded-music asset-stream-rapid
 ```
 
 The DSP checks cover both same-note F5/F7 orders at 1 → 2 and a delay sweep
