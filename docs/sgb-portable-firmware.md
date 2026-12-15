@@ -1634,6 +1634,38 @@ reducing work before the full upload, with exact DMA and controller
 ordering still subject to qualification. The isolated patch, manifests,
 trace and cadence results are under `viewport-deadlines/early-vblank-dispatch/`.
 
+The candidate retains the ordinary poll whenever the SPC handshake,
+attribute work, a packet or a display operation is pending. The 25
+observed early-path requests on SGB1 use a complete 5,760-byte stage
+and commit the tile base after the DMA. The same candidate trace has
+39 full requests and three late rows across 48 fields. At 250 and 650
+settling fields in bsnes, SGB1 reaches 151 and 145 updates. Its matched
+control reaches 148 and 139. SGB2 reaches 160 and 159 against 156 and 159.
+All samples have 18 coherent rows. The PAL suite is byte-identical.
+
+The longer Mesen run finds a phase-dependent regression. After 279
+settling fields SGB1 moves from 120 to 133 updates and SGB2 moves from
+130 to 129. After 650 fields SGB1 moves from 121 to 104 and SGB2 moves
+from 106 to 100. Every sampled frame remains coherent.
+The early-dispatch patch stays outside the production source. Eight
+Libretro functional checks still pass on the candidate, including
+input, mouse, LCD recovery, display and cartridge transfers, and audio.
+The GBB serial witness completes on both boards and replays the
+SGB2 exchange with each clock owner. Those checks establish
+functionality for these cases. They leave the cadence regression visible.
+The exact candidate patch and reports are in
+`viewport-deadlines/early-vblank-candidate/`.
+
+```sh
+trace_dir=build-sgb-portable/echo-compound-v1/post-enable-mixer/guarded-inhibit/due-filter/viewport-deadlines/early-vblank-candidate
+python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  "$suite" sgb1 cadence-650 --all-rows --settle-frames 650
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  "$suite" sgb1 mesen-cadence-650 --all-rows --open-ipl --settle-frames 650 --timeout 420
+python3 -B scripts/check_sgb_portable_vblank_path.py \
+  "$trace_dir/sgb1-mesen-path.csv.gz"
+```
+
 The bounded Mesen regression checks the consecutive 320-byte DMA
 requests for rows 16 and 17 on either side of the alias, using the
 unchanged counter cartridge. It also checks the selected banks.
