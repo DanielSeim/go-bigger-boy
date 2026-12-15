@@ -2778,6 +2778,18 @@ if(GAMEBOY_BUILD_TESTS)
         tests/support/snes_65c816_trace_cpu.cpp)
     target_include_directories(gameboy_snes_65c816_apu_trace PRIVATE tests/support scripts)
     target_link_libraries(gameboy_snes_65c816_apu_trace PRIVATE gameboy_core)
+    if(Python3_Interpreter_FOUND AND GBB_RGBASM AND GBB_RGBLINK)
+        find_program(GBB_CA65 ca65)
+        find_program(GBB_LD65 ld65)
+        if(GBB_CA65 AND GBB_LD65)
+            add_test(NAME gameboy_sgb_portable_sound_hook
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py
+                        $<TARGET_FILE:gameboy_snes_65c816_apu_trace>
+                        --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
+                        --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
+            set_tests_properties(gameboy_sgb_portable_sound_hook PROPERTIES TIMEOUT 900 LABELS "sgb")
+        endif()
+    endif()
     add_executable(gameboy_sgb_score_table_read_tests tests/sgb_score_table_read_tests.cpp)
     target_link_libraries(gameboy_sgb_score_table_read_tests PRIVATE gameboy_core)
     if(Python3_Interpreter_FOUND)
