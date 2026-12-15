@@ -1609,6 +1609,18 @@ reads. They do not measure an exact latch edge on the physical ICD2.
 Compressed traces and the input hashes are under
 `due-filter/viewport-deadlines/` beside the archive evidence.
 
+Two local trials retained all 18 rows in every sampled bsnes picture.
+Moving recovery before the tile-base switch changed the 650-field
+settled update counts from 139 to 139 on SGB1 and from 159 to 158 on
+SGB2. A shorter first-row path gave 146 and 161 in that window,
+and 153 and 157 after 250 fields, against 148 and 156. In Mesen,
+the shortened path requests 36 full SGB1 uploads in the matched trace
+window against 37 on the current firmware. Its slowest first recovery
+still misses row 4 in field 651. The trial moves that particular full
+upload 684 master clocks later and the row request 310 clocks later.
+The reduced setup time did not absorb the change in starting phase.
+Both trials remain outside the distributed firmware.
+
 The bounded Mesen regression checks the consecutive 320-byte DMA
 requests for rows 16 and 17 on either side of the alias, using the
 unchanged counter cartridge. It also checks the selected banks.
@@ -7994,6 +8006,8 @@ words. The `0900d0c` control fails at the first export. All 14 parser and
 build contracts pass, including the 1,000-row shade table, 256 overrides,
 32 presets and a custom palette in one build. The reports are under
 `build-sgb-portable/decimal-export-v1/override-aware-verified/`.
+The hash index in that directory covers 48 screen-level scenarios across
+12 builds, including index-only and override-only configurations.
 
 ```sh
 fixture=tests/fixtures/sgb/portable
