@@ -5833,6 +5833,11 @@ LD_PRELOAD="$(c++ -print-file-name=libstdc++.so.6)" \
   --lead-frames 4 --hook c576 --phases --open-ipl --region pal
 ```
 
+With cc65 and RGBDS available during CMake configuration,
+`ctest --test-dir build -R '^gameboy_sgb_portable_sound_hook$'`
+builds the two regional image sets and exercises all eight
+board, region and address combinations without original firmware.
+
 In the private black-box controls, both original programs return through
 `$C573` and deliver all five authored SPC bytes. Neither emits the
 port marker with entry `$2A00` or `$0400`. Calling `$C576` directly
@@ -6798,6 +6803,36 @@ that the other three palette words remain stable. The ordinary
 The grouped route gives the same four rows as the ordinary route on
 both caller-owned original programs for `001,256,704,999`. No original
 palette measurements are stored in the repository.
+
+To supply the 32 standard menu presets from your own observations,
+build with `--palette-presets`. This option accepts rows 704–735 of
+the same local table format. Those indices represent the four groups
+of eight presets at their default intensity. The firmware uses the
+installed colors for manual selection and for titles it maps to a
+specific preset on startup. It keeps the independent default palette
+for unmatched titles. The manifest records a hash of the installed
+256-byte table. [Published preset index numbering](https://gamefaqs.gamespot.com/snes/588731-super-game-boy/faqs/58647).
+
+```sh
+python3 -B scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
+  /path/to/your/sgb1.program.rom /path/to/viewport.gb \
+  --indices 704-735 --grouped-indices > my-presets.txt
+python3 -B scripts/build_sgb_portable.py build-sgb-portable/my-presets \
+  --firmware-only --palette-presets my-presets.txt
+```
+
+With an authored table of 32 distinct presets, all-open bsnes selects
+all four colors of each menu preset and applies preset 6 to the full
+Super Mario Land header witness viewport. Both checks pass on SGB1 and
+SGB2 in NTSC and PAL. The standard seven images in each region remain
+byte-identical to the exports without this option. The checker uses a
+full suite built with the same option and records only hashes and
+checkpoint counts.
+
+```sh
+python3 -B scripts/check_sgb_portable_local_presets.py /path/to/bsnes_libretro.so \
+  /path/to/configured/full-suite sgb2 my-presets.txt preset-check.json
+```
 
 The authored test exercises a mixed code spanning indices `001`, `256`,
 `704` and `999`, rejection after three valid lookups, Undo, and exact

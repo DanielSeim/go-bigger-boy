@@ -441,6 +441,9 @@ write_cursor_cell:
 
 .segment "RODATA"
 user_palettes:
+.if .defined(LOCAL_PALETTE_PRESETS)
+    .incbin "palette-presets.bin"
+.else
     .word $7FFF,$03FF,$03E0,$001F
     .word $7FFF,$7FE0,$7C1F,$7C00
     .word $03FF,$7FFF,$4210,$0000
@@ -473,6 +476,7 @@ user_palettes:
     .word $7FFF,$79F6,$44CE,$2487
     .word $7FFF,$46F7,$1134,$0841
     .word $7FFB,$6FD6,$4D0A,$2883
+.endif
 .assert * - user_palettes = USER_PALETTE_COUNT * 8, error, "preset table size"
 menu_cursor_addresses:
     .repeat 4, item

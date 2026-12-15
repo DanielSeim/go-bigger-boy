@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from build_sgb_portable import read_palette_indices, read_palette_passwords
+from build_sgb_portable import read_palette_indices, read_palette_passwords, read_palette_presets
 import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
 
@@ -80,6 +80,19 @@ class PalettePasswordTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
                 index_selection(value)
 
+    def test_preset_bank_requires_every_row_and_orders_each_shade(self):
+        rows = [f'{704 + index:03} {index:04X}-23A0-7C00-001F' for index in range(32)]
+        with TemporaryDirectory() as name:
+            path = Path(name) / 'presets.txt'
+            path.write_text('\n'.join(reversed(rows)))
+            presets = read_palette_presets(path)
+            self.assertEqual(len(presets), 256)
+            self.assertEqual(presets[:8], bytes.fromhex('0000a023007c1f00'))
+            self.assertEqual(presets[-8:], bytes.fromhex('1f00a023007c1f00'))
+            path.write_text('\n'.join(rows[1:]))
+            with self.assertRaisesRegex(ValueError, 'missing preset index 704'):
+                read_palette_presets(path)
+
     def test_rejects_bad_migration_requests_before_launch(self):
         with TemporaryDirectory() as name:
             path = Path(name) / 'requested.txt'
@@ -133,7 +146,7 @@ class PalettePasswordTests(unittest.TestCase):
                     result = subprocess.run(
                         [sys.executable, '-B', root / 'scripts/build_sgb_portable.py', directory / region,
                          '--region', region, '--firmware-only', '--palette-passwords', path,
-                         '--palette-indices', indices,
+                         '--palette-indices', indices, '--palette-presets', indices,
                          '--custom-palette', '001F-03E0-7C00-7FFF'], capture_output=True, text=True, timeout=60)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     for model in ('sgb1', 'sgb2'):
