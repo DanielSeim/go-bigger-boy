@@ -6380,6 +6380,19 @@ guard or mixer checkpoint on each board and region. The reports are under
 establishes consistent levels for this witness. Original-board waveform
 and loudness remain open. All 14 selected GBB CTests pass, including the
 large preload fallback, sound upload hooks, echo resize and restart.
+Eight Mesen asset-order cases also pass, including the early resident
+note before the cartridge uploads its score.
+
+The all-row bsnes witness records 149 and 159 distinct updates in NTSC
+and 178 and 174 in PAL after 650 settling fields, in SGB1 and SGB2 order.
+All 180 samples per profile contain coherent frames. A control added
+20 unused bytes to the old promotion program so its initial IPL upload
+had the same length as the new one. The control produces the identical
+180-field sequence on each profile. The observed bsnes cadence changes
+between the unpadded and new images therefore follow startup phase.
+Mesen shows variation across repeated cold launches of the same image
+even with zero-filled RAM requested. A single Mesen capture is
+insufficient to qualify small throughput changes.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py echo-cache-suite --region ntsc
