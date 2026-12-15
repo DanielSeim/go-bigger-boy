@@ -108,6 +108,8 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid',
                       'asset-stream-sparse-reverse', 'asset-stream-sparse-separate',
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
+                      'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
+                      'asset-stream-sparse-catalog-echo',
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full')
 TRANSPOSE_OWNER_CASES = tuple(f'transpose-owner-{voice}-{phase}'
@@ -337,6 +339,27 @@ def build(case='complete', fault=None):
                                         (35, bytes((0x41, 0, 0, 0, 1)), None)))
             if case.startswith('asset-stream-sparse-'):
                 start = 0x4DB0
+                if '-catalog' in case:
+                    # The complete uploaded catalog uses the thirty nonresident
+                    # source slots, with a different region for each sample.
+                    samples = tuple((start + index * 0x100, bytes((0xA3, index + 1)) + b'\x11' * 7)
+                                    for index in range(30))
+                    echo = (0xF7, 15, 32, 0, 0xF5, 4, 16, 24) if case.endswith('-echo') else ()
+                    events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                                    0xE7, 96, *echo, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
+                    owned[0x60:0x90] = events.ljust(48, b'\0')
+                    directory = b''.join(struct.pack('<HH', address, address) for address, _ in samples)
+                    catalog = ((0x4B08, directory), (0x4C5A, bytes((2, 0x8F, 0x6F, 0x40, 6, 0,
+                                                                  31, 0x8E, 0xAF, 0x60, 6, 0))))
+                    blocks = (catalog + samples,)
+                    if case == 'asset-stream-sparse-staged-catalog':
+                        # The second transfer extends the saved region table
+                        # out of address order. Bind its catalog on a third screen.
+                        blocks = (samples[15:], samples[:15], catalog)
+                    return build_cartridge((payload(((0x2B00, bytes(owned)),)),
+                                            *(payload(group) for group in blocks)),
+                                           (*((16, bytes((0x49,)), index) for index in range(1, len(blocks) + 1)),
+                                            (35, bytes((0x41, 0, 0, 0, 1)), None)))
                 second = 0x4DD0 if case.endswith('-close') else 0xEE00
                 if case.endswith('-overlap-invalid'):
                     second = start + 8

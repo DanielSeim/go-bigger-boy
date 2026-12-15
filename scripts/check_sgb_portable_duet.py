@@ -129,11 +129,11 @@ def verify_voice(events, voice):
         raise ValueError(f'wrong elapsed time between voice {voice} notes: {events}')
 
 
-def verify_asset_redirect(events, trace, *, second_source=None, extended=False, sparse=False):
+def verify_asset_redirect(events, trace, *, second_source=None, extended=False, sparse=False, catalog=False):
     reference = [{2: pitch} for pitch in (1602, 1698, 1800)]
-    primary = [17 if extended else 4, 0x8F, 0x6F, 0x40]
+    primary = [2 if catalog else (17 if extended else 4), 0x8F, 0x6F, 0x40]
     expected_setups = [[primary]] * len(reference)
-    if extended:
+    if extended or catalog:
         expected_setups[1:] = [[[31, 0x8E, 0xAF, 0x60]]] * 2
     elif sparse:
         expected_setups[1:] = [[[5, 0x8E, 0xAF, 0x60]]] * 2
@@ -158,13 +158,32 @@ def verify_asset_redirect(events, trace, *, second_source=None, extended=False, 
     return {'voice_setups': setups}
 
 
+def verify_sparse_catalog_storage(path, *, staged):
+    ram = path.read_bytes()
+    order = (*range(15, 30), *range(15)) if staged else range(30)
+    expected = bytearray()
+    if len(ram) != 0x10000 or ram[0x0524] != 30:
+        raise ValueError('sparse catalog did not admit all thirty sample regions')
+    for slot, sample in enumerate(order):
+        start = 0x4DB0 + 0x100 * sample
+        packed = 0x5DB0 + 9 * slot
+        entry = struct.unpack_from('<3H', ram, 0xFF08 + 6 * slot)
+        directory = struct.unpack_from('<2H', ram, 0x0608 + 4 * sample)
+        if entry != (start, start + 9, (packed - start) & 0xFFFF) or directory != (packed, packed):
+            raise ValueError(f'wrong packed sample extent or DSP directory for sample {sample + 2}')
+        expected.extend(bytes((0xA3, sample + 1)) + b'\x11' * 7)
+    if ram[0x5DB0:0x5DB0 + len(expected)] != expected:
+        raise ValueError('one or more packed sample blocks differ from the upload')
+    return {'sparse_sample_runs': len(order), 'packed_sample_bytes': len(expected)}
+
+
 def verify_full_sample_storage(path):
     ram = path.read_bytes()
     if len(ram) != 0x10000:
         raise ValueError('incomplete SPC RAM snapshot')
     # One admitted region must cover the whole caller span. A partial set
     # could still key on the same samples if a rejected chunk contained zeros.
-    region = struct.unpack_from('<3H', ram, 0x5C90)
+    region = struct.unpack_from('<3H', ram, 0xFF08)
     if (ram[0x0524] != 1 or region != (0x4DB0, 0xEF00, 0x1000) or
             struct.unpack_from('<4H', ram, 0x0610) != (0x5DB0, 0x5DB0, 0xFEF7, 0xFEF7)):
         raise ValueError('full sample upload did not preserve the complete contiguous region')
@@ -1925,6 +1944,7 @@ def main():
             name = f'{model}-{rom.stem.removeprefix("uploaded-music-")}'
             output = args.output / f'{name}.csv'
             full = cartridge.endswith('-capacity-full.gb')
+            catalog = '-sparse-' in cartridge and '-catalog' in cartridge
             instruction_limit = steps
             if full:
                 instruction_limit = '6100000'
@@ -1939,7 +1959,7 @@ def main():
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
-            if full:
+            if full or catalog:
                 command.extend(('--apu-ram-output', str(ram)))
             if args.pattern_final:
                 command.append('--voice-envelope-trace')
@@ -2061,10 +2081,15 @@ def main():
                     report[name].update(verify_asset_redirect(
                         events, output, second_source=second_source,
                         extended=cartridge == 'uploaded-music-asset-extended.gb',
-                        sparse='-sparse-' in cartridge or capacity))
-                    if capacity:
-                        echo = cartridge.endswith('-echo.gb')
-                        expected = (0x8F, 14) if echo else (0xFF, 0)
+                        sparse='-sparse-' in cartridge or capacity, catalog=catalog))
+                    if catalog:
+                        report[name].update(verify_sparse_catalog_storage(
+                            ram, staged=cartridge.endswith('-staged-catalog.gb')))
+                    if capacity or cartridge.endswith('-catalog-echo.gb'):
+                        if catalog:
+                            expected = (0x87, 15)
+                        else:
+                            expected = (0x8F, 14) if cartridge.endswith('-echo.gb') else (0xFF, 0)
                         echo_regs = {}
                         with output.open() as stream:
                             for row in csv.DictReader(stream):

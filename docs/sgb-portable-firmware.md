@@ -2496,6 +2496,61 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-sgb2-full" --uploaded-music asset-stream-capacity-full
 ```
 
+#### Thirty disjoint sample regions
+
+Both privately supplied original programs play an authored score with
+30 disjoint BRR blocks, one for each nonresident source slot. They
+produce pitches 1602, 1698 and 1800 when the catalog and samples arrive
+together, and when the two halves arrive in descending address order on
+separate screens before the catalog. The preceding portable images
+produce no key-ons in either case. Their validator rejects the
+seventeenth disjoint region before sending any bytes for that transfer.
+
+The host now keeps up to thirty six-byte translation records. The live
+table stays in low WRAM. The saved table occupies `$7E:0D00–0DB3`, with
+the native stack above `$0E00`. The SPC table occupies `$FF08–FFBB`,
+above the highest echo write and below the `$FFC0` IPL window. The
+packed sample budget and the source and instrument slot counts stay
+the same. An eight-bit SPC index covers all six-byte records. The
+existing overlap and BRR extent checks still apply. A looping sample
+must fit in one admitted run. [SPC RAM and IPL memory map](https://snes.nesdev.org/wiki/S-SMP).
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `sparse-catalog` | `de2595d263f5235e14a52215050d872505e8ccb5f3e342e6df74aaf43af42ac0` |
+| `sparse-staged-catalog` | `697aa92b56f10e8fb2417f43c8d8f6a86d385ceeb868d7cf44b17fe3f3022d9d` |
+| `sparse-catalog-echo` | `e93688570d20259212ca6abac923965cb06d6effab678048feff770f89c339ca` |
+
+The native witness checks all thirty extents, DSP directory entries
+and BRR blocks as well as key-ons through the first and last sources.
+The echo variant plays with `EDL=15` and `ESA=$87` in the original
+programs and the replacement. The replacement leaves the entire table
+and all sample bytes intact. All twelve combinations of
+board, region and cartridge pass in GBB and produce audible PCM in
+all-open bsnes v115. All four bsnes controls with the existing 11 KiB
+echo fixture pass as well. Mesen 2.1.1 uses all three open images for
+both boards and regions and reproduces all fifteen timed DSP writes
+after restoring the live effect. Full upload and comparison reports are in
+`build-sgb-portable/sparse-catalog-v1/`.
+
+Each regional native streamed-asset selection passes 46 cases with the
+same firmware images. Those runs use the manifests before adding the
+echo cartridge, which was run separately on all four profiles. The
+final suites change only that cartridge and the inventory files. Ten
+native CPU, audio, link, firmware and boot contracts also pass, along
+with the native two-program SPC takeover on all four profiles. The
+180-field viewport sequences match the 24-tile milestone exactly at
+the same 250-field settle point on all four profiles.
+
+```sh
+root=build-sgb-portable/sparse-catalog-v1
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+    "$root/repro-$region" "$root/repro-observed-$region" --asset-stream
+done
+```
+
 ### Prepare the uploaded-score player at boot
 
 The host now loads its own score player into unused SPC RAM at `$A000`
