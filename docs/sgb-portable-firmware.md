@@ -1734,6 +1734,40 @@ sixteen binaries byte for byte.
 | `sgb2.sfc` | `dcda6ddbae98434ca56a3b69bad6352b4ab9c79e5a379e7b89afcfd7a1012771` |
 | `sound-transfers.gb` | `6c083403d45a9ed05381280ec77df24112b3b291f2105c0c66c0139b73462a0a` |
 
+### Cartridge-owned SPC programs
+
+An authored Game Boy cartridge uploads an executable and a 257-byte
+data block through `SOU_TRN`. The program publishes its start and end
+markers and reads both ends of the block. It then returns to the IPL.
+A second `SOU_TRN` changes the entry address and replaces the data with
+different markers. The witness verifies the ordered SPC port writes,
+including `AA BB` between the two runs. An `AA` echo during byte transfer
+is distinct from the IPL signature. [SOU_TRN data and jump blocks](https://eldred.fr/pandocs/SGB_Command_Sound.html#sgb-command-09--sou_trn).
+
+Both board programs pass with the exact tremolo-delay exports in GBB
+and Mesen 2.1.1 in NTSC and PAL. Mesen also checks the open IPL's reset
+instructions and the regional field clocks. Its port callback reports
+the SNES clock at the synchronization point, so several ordered SPC
+writes can have the same timestamp. GBB records SPC half clocks.
+The generated cartridge SHA-256 is
+`7c58922796ac82ef8913828e314202dd442fbbf1d387b720a392ef0e01ff15c9`.
+The reports use only port observations and input hashes. The temporary
+cartridge and raw traces are removed at exit.
+
+In GBB's black-box runs with the two caller-owned originals, the
+first list reaches the requested address ports, but neither program
+publishes the authored start marker before the instruction limit.
+Those reports are in `build-sgb-portable/spc-takeover-v1/original-diagnostic/`.
+They leave the originals' handoff and timing for this fixture unverified.
+
+```sh
+suite=build-sgb-portable/tremolo-delay-sweep-v1/final/pal
+python3 -B scripts/probe_sgb_apu_takeover.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" sgb2-takeover.json --model sgb2
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen "$suite" sgb2 \
+  sgb2-takeover-mesen --apu-takeover --open-ipl
+```
+
 ### Game-uploaded music
 
 The portable programs now provide an initial native-format music path.
@@ -3881,6 +3915,13 @@ startup preparation and timer phase. Its paired offset is about
 The three matching PAL traces also pass, with a largest nonzero-delay
 offset of 1,630 clocks. The existing six-case centered, opposite-pan
 and steady DSP check passes on the byte-identical NTSC trial.
+Two additional tempo-77 passages switch which board plays solo and
+which plays paired. Both pass the same onset bound. All eight selected
+bsnes tremolo and paired-tremolo checks pass across both regions and
+boards. Mesen 2.1.1 uses the open IPL and passes the four viewport,
+input and live-effect replay profiles. Each replay repeats 15 timed
+DSP writes. The exact reports are in `final/native`, `final/bsnes` and
+`final/mesen` beside the archive checksums.
 An alternate trial moved the decrement to note setup and exceeded the
 available code gap. The shipped check fits the existing segment layout.
 The failed build, baseline, trial and final traces are in

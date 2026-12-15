@@ -3,6 +3,7 @@ local frame = 0
 local witness = os.getenv("GBB_MESEN_WITNESS")
 local allRows = witness == "all-rows"
 local soundReplay = witness == "sound-replay"
+local apuTakeover = witness == "apu-takeover"
 local replay = witness == "replay" or soundReplay
 local reset = witness == "reset"
 local checkpoints = {[25] = "startup", [140] = "cold", [200] = "pressed", [260] = "released"}
@@ -102,6 +103,22 @@ if soundReplay then
     end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
 end
 
+if apuTakeover then
+    local ports = assert(io.open(outputDirectory .. "/apu-ports.csv", "w"))
+    local count = 0
+    local markers = {[0xF4] = {[0xAA] = true}, [0xF5] = {[0xBB] = true},
+                     [0xF6] = {[0x3C] = true, [0xC3] = true, [0x5D] = true, [0xD5] = true},
+                     [0xF7] = {[0xA1] = true, [0xA2] = true, [0xB1] = true, [0xB2] = true}}
+    emu.addMemoryCallback(function(address, value)
+        if not markers[address][value] then return end
+        count = count + 1
+        assert(count <= 512, "APU port marker limit")
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        ports:write(string.format("%d,%d,%d\n", clock, address, value))
+        ports:flush()
+    end, emu.callbackType.write, 0xF4, 0xF7, emu.cpuType.spc, emu.memType.spcMemory)
+end
+
 local function beginSoundCapture(label)
     if not soundReplay then return end
     assert(liveSoundProof, "sustained effect did not begin before the checkpoint")
@@ -110,7 +127,7 @@ local function beginSoundCapture(label)
     soundOutput = assert(io.open(outputDirectory .. "/sound-" .. label .. ".csv", "w"))
 end
 
-if not allRows then
+if not allRows and not apuTakeover then
     emu.addEventCallback(function()
         if soundReplay then
             emu.setInput({right = frame >= 120 and frame < 130,
@@ -133,7 +150,7 @@ emu.addEventCallback(function(cpu)
         if frame >= 280 then
             saveFrame(string.format("frame-%03d", frame))
         end
-    elseif checkpoints[frame] then
+    elseif not apuTakeover and checkpoints[frame] then
         local prefix = replaying and "replay-" or resetObserved and "reset/" or ""
         saveFrame(prefix .. checkpoints[frame])
     end

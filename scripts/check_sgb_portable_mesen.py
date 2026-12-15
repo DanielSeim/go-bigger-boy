@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from check_sgb_portable_libretro import HEIGHT, WIDTH, verify_cartridge_labels, verify_picture
 from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame
+from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
 CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
@@ -121,6 +122,7 @@ def main():
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
+    witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
     parser.add_argument('--keep-captures', action='store_true',
@@ -153,7 +155,8 @@ def main():
         (output / 'reset').mkdir()
     script = Path(__file__).with_suffix('.lua').resolve()
     witness_mode = ('all-rows' if args.all_rows else 'replay' if args.replay else
-                    'reset' if args.reset else 'sound-replay' if args.sound_replay else 'viewport')
+                    'reset' if args.reset else 'sound-replay' if args.sound_replay else
+                    'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     if args.open_ipl:
         env['GBB_MESEN_OPEN_IPL'] = str(ipl)
@@ -161,7 +164,8 @@ def main():
         env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
-                         if args.all_rows and not args.keep_captures else nullcontext(output))
+                         if (args.all_rows or args.apu_takeover) and not args.keep_captures else nullcontext(output))
+    cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
         env['GBB_MESEN_CAPTURE'] = str(captures)
         portable = Path(name)
@@ -171,6 +175,11 @@ def main():
         (portable / 'settings.json').write_text('{}\n')
         app = portable / 'Mesen'
         shutil.copy2(mesen, app)
+        if args.apu_takeover:
+            cart = portable / 'takeover.gb'
+            image_data = takeover_cartridge()
+            cart.write_bytes(image_data)
+            cartridge_hash = hashlib.sha256(image_data).hexdigest()
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
         shutil.copyfile(boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
         command = [str(app), '--testRunner', f'--timeout={args.timeout}', f'--snes.region={region.capitalize()}',
@@ -188,6 +197,16 @@ def main():
             evidence, passed = verify_reset(Path(captures), model)
         elif args.sound_replay:
             evidence, passed = verify_sound_replay(Path(captures), model)
+        elif args.apu_takeover:
+            try:
+                lines = (Path(captures) / 'apu-ports.csv').read_text().splitlines()
+                if not 1 <= len(lines) <= 512:
+                    raise ValueError('invalid APU port marker count')
+                events = (tuple(map(int, line.split(','))) for line in lines)
+                ports, passed = measure_ports(events, ipl_pair_limit=336)
+                evidence = {'apu_takeover': {'clock_domain': 'SNES master clocks', 'writes': ports}}
+            except (OSError, ValueError) as error:
+                evidence, passed = {'apu_takeover': {'error': str(error)}}, False
         else:
             evidence, passed = verify_viewport(Path(captures), model)
         clock_path = Path(captures) / 'frame-clocks.txt'
@@ -202,11 +221,12 @@ def main():
             expected = [f'{pc:04X} {image[pc - 0xFFC0]:02X}' for pc in (0xFFC0, 0xFFC2, 0xFFC4)]
             evidence['ipl_execution'] = operations
             passed = passed and operations == expected
-    images = (mesen, program, boot, cart, script) + ((ipl,) if args.open_ipl else ())
+    images = (mesen, program, boot, script) + ((ipl,) if args.open_ipl else ())
+    hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images}
+    hashes[cart.name] = cartridge_hash if cartridge_hash is not None else hashlib.sha256(cart.read_bytes()).hexdigest()
     report = {'model': args.model, 'region': region, 'master_clocks_over_eight_fields': field_clocks,
               'timeout_seconds': args.timeout, 'exit': result.returncode, **evidence,
-              'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                         for path in images}}
+              'sha256': hashes}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     if result.returncode or not passed:
         raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')
@@ -218,6 +238,8 @@ def main():
         print(f'{args.model}: all viewport checkpoints passed before and after reset')
     elif args.sound_replay:
         print(f'{args.model}: identical viewport and timed DSP writes after state restore')
+    elif args.apu_takeover:
+        print(f'{args.model}: both uploaded SPC programs and the intervening IPL ran')
     else:
         print(f'{args.model}: all viewport checkpoints passed')
 

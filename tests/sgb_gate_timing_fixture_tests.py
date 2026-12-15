@@ -20,6 +20,7 @@ from build_sgb_gate_timing_fixture import CASES, build, score_payload
 from build_sgb_timing_fixture import build as old_build, timing_payload
 from check_sgb_gate_timing_reference import check_matrix, run
 from check_sgb_timing_reference import observe
+from probe_sgb_apu_takeover import PORT_SEQUENCE, fixture as takeover_fixture, measure_ports
 from probe_sgb_score_gates import CASES as PORTABLE_CASES, fixture as portable_fixture, timer_events, verify_reference
 from probe_sgb_tremolo import MODULATIONS, compare_timing, fixture as tremolo_fixture, gain_events, load_reference
 from check_sgb_portable_catalog_clock import REFERENCE as CATALOG_CLOCK_REFERENCE
@@ -43,6 +44,23 @@ def matrix():
 
 
 class GateTimingFixtures(unittest.TestCase):
+    def test_spc_takeover_requires_ordered_program_and_ipl_markers(self):
+        rom = takeover_fixture()
+        self.assertEqual(len(rom), 32768)
+        self.assertEqual((sum(rom[0x134:0x14E]) + 25) & 255, 0)
+        self.assertEqual(struct.unpack_from('<HH', rom, 0x4000), (257, 0x0600))
+        self.assertEqual((rom[0x4004], rom[0x4104]), (0x3C, 0xC3))
+        writes = [(index * 10, *pair) for index, pair in enumerate(PORT_SEQUENCE)]
+        writes.insert(6, (55, 0xF4, 0xAA))  # Ordinary upload-token echo.
+        measured, passed = measure_ports(writes, ipl_pair_limit=32)
+        self.assertTrue(passed)
+        self.assertEqual([(row['port'], row['value']) for row in measured], list(PORT_SEQUENCE))
+        self.assertFalse(measure_ports(writes[:-1], ipl_pair_limit=32)[1])
+        self.assertFalse(measure_ports(writes[:3] + writes[4:], ipl_pair_limit=32)[1])
+        mesen_writes = [(clock // 40 * 40 + (100 if clock >= 60 else 0), port, value)
+                        for clock, port, value in writes]
+        self.assertTrue(measure_ports(mesen_writes, ipl_pair_limit=336)[1])
+
     def test_tremolo_reference_rebuilds_every_witness(self):
         path = ROOT / 'tests/fixtures/sgb/portable/tremolo-delay.json'
         cases = {(row['model'], row['tempo'], row['paired']) for row in json.loads(path.read_text())['observations']}
