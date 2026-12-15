@@ -28,8 +28,9 @@ reset_paint:
     stz paint_detail_saved+1
     stz paint_detail_saved+2
     stz paint_detail_saved+3
-    stz paint_pixel_saved
-    stz paint_pixel_saved+1
+    .repeat PAINT_PIXEL_SLOTS / 8, group
+        stz paint_pixel_saved + group
+    .endrepeat
     ldx #FINE_PAINT_TILES
     stx VMADD
     ldx #fine_paint_tiles
@@ -695,8 +696,9 @@ clear_paint_detail_slots:
     stz paint_detail_used+1
     stz paint_detail_used+2
     stz paint_detail_used+3
-    stz paint_pixel_used
-    stz paint_pixel_used+1
+    .repeat PAINT_PIXEL_SLOTS / 8, group
+        stz paint_pixel_used + group
+    .endrepeat
     rts
 
 calculate_paint_position:

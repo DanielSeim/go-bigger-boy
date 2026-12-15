@@ -28,7 +28,28 @@ behavior.
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport save and input replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
+| Cartridge peripherals in GBB | Mapper contracts pass | [Firmware playback](sgb-host.md#experimental-desktop-playback) covers MBC3 clocks, MBC5 rumble and Game Boy Camera. Physical accessories and equivalent external-core coverage remain open. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
+
+### Cartridge command coverage
+
+| ID | Command | Qualification |
+| --- | --- | --- |
+| `00–03` | `PAL01`, `PAL23`, `PAL03`, `PAL12` | [Direct colors and shared backdrop](#display-command-qualification) |
+| `04–07` | `ATTR_BLK`, `ATTR_LIN`, `ATTR_DIV`, `ATTR_CHR` | [Attribute placement, including continuation packets](#tile-attribute-qualification) |
+| `08–09` | `SOUND`, `SOU_TRN` | [Resident scores and effects](#resident-music-selections), [uploaded data and executables](#spc700-screen-transfers). Uploaded music still has timing and mix differences. |
+| `0A–0B` | `PAL_SET`, `PAL_TRN` | [Stored palettes](#stored-palette-transfers) |
+| `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
+| `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
+| `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code) |
+| `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
+| `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
+| `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
+| `17` | `MASK_EN` | [Freeze, blanking, color zero and resume](#display-command-qualification) |
+
+The table covers the documented retail IDs. The linked observations give
+the tested payloads and profiles for each command. [SGB command list](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=132).
 
 ## Build and load
 
@@ -70,6 +91,19 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The [24-tile drawing](#larger-one-pixel-character-pool) exports are in
+`build-sgb-portable/pixel-pool-24-v1/archives/`.
+Two firmware-only builds per region produce identical archives, and
+all seven members match the corresponding full suite.
+The NTSC and PAL full-suite manifests hash to
+`d89748c045798a6bef4869c79ec7187a16511056a79be3e80bd0004eb2fbb417`
+and `d27b58dc402c61f3cd30d075f04f7e0bf3c387b70b9422bb223fefef3a53710d`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `0a6199f9e3638de5fa7028f2e5704685976b4d50d1a0f0a978d92fe6bd7b9333` |
+| `sgb-firmware-pal.tar.gz` | `9d025ee64b40978853ee8a005d4a84b250fc78b9adff91f015b0596384f6b353` |
 
 The [tremolo delay](#tremolo-delay-on-note-onset) bundles are in
 `build-sgb-portable/tremolo-delay-sweep-v1/final/archives/`.
@@ -645,6 +679,15 @@ python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
   --merge "$root"/qualification-ntsc-{1,2,3,4,5,6,7,8}
 ```
 
+The eight shards per region for `pixel-pair-packing-v1/checked` cover
+718 cases, and all 718 pass in each region on the all-open bsnes core. The first
+merge rejected the LCD lifecycle report because the CLI selects it
+as `lcd-lifecycle` and the report records `lcd`. The corrected merger
+verifies that report's actual identity and all hashes without modifying
+the completed reports. The merged files are `qualified-all-ntsc-canonical.json`
+and `qualified-all-pal-canonical` in the same directory.
+The later sound revisions have separate qualification runs.
+
 The `sample-order-v2` bsnes v115 run passed 361 of 362 cases. Its
 SGB1 effect sweep reached the 600-second runner limit and passed on a
 dedicated rerun with the same firmware, cartridge and core hashes.
@@ -997,6 +1040,17 @@ run at both 250 and 650 settling fields.
 
 The firmware retains its earlier schedule. The patch and matched reports are in
 `build-sgb-portable/viewport-inactive-half-v1/`.
+
+A separate trial split an early upload into two parts within one VBlank
+and let the ICD receiver recover rows between those parts. The tail
+falls back to the next field when the remaining budget is too small.
+The samples after 250 settling fields keep all 18 rows coherent.
+Complete updates fall from 140 to 92 on NTSC SGB1, 152 to 89 on
+NTSC SGB2, 158 to 92 on PAL SGB1 and 162 to 93 on PAL SGB2.
+A 150-field SGB1 trace in GBB finds both halves in
+one field only twice, with no ICD row DMA between them. The trial
+usually falls back to two fields and stays outside the firmware.
+Its patch and reports are in `build-sgb-portable/viewport-interleaved-v1/`.
 
 The cadence checker now verifies the library's reported video
 region and field rate against the program's header, then records
@@ -1782,6 +1836,14 @@ first list reaches the requested address ports, but neither program
 publishes the authored start marker before the instruction limit.
 Those reports are in `build-sgb-portable/spc-takeover-v1/original-diagnostic/`.
 They leave the originals' handoff and timing for this fixture unverified.
+
+An independent Mesen 2.1.1 run with its built-in IPL and all-zero host and
+guest power-on RAM also observes no authored start marker on either
+caller-owned original through 720 NTSC fields. Its reduced port reports and
+input hashes are in `build-sgb-portable/spc-takeover-v1/original-mesen-runtime/`.
+Both replacement boards complete the end-to-end witness with the open
+IPL. The original measurements do not identify which part of the retail
+transfer or handoff differs.
 
 ```sh
 suite=build-sgb-portable/tremolo-delay-sweep-v1/final/pal
@@ -3945,6 +4007,14 @@ boards. Mesen 2.1.1 uses the open IPL and passes the four viewport,
 input and live-effect replay profiles. Each replay repeats 15 timed
 DSP writes. The exact reports are in `final/native`, `final/bsnes` and
 `final/mesen` beside the archive checksums.
+Ares v147 passes cold boot, all eight forwarded inputs, pixel-exact
+viewport replay and clean quit on the four profiles in `final/ares`.
+Stock bsnes v115 passes startup, all eight press/release pairs and reset
+on the four profiles in `final/stock-bsnes`, using its embedded boot
+images. The same regional program exports pass eight bounded commercial
+smoke runs in all-open bsnes with caller-owned Game Boy Camera and
+Pokémon Pinball cartridges. The reports in `final/commercial` verify
+viewport progression and audio.
 An alternate trial moved the decrement to note setup and exceeded the
 available code gap. The shipped check fits the existing segment layout.
 The failed build, baseline, trial and final traces are in
@@ -6478,6 +6548,59 @@ The `paint-pixel-v4` images pass on SGB1 and SGB2 in NTSC and PAL using
 all-open bsnes v115. The test operates on the same `viewport.gb` in
 all four runs. Its SHA-256 is
 `6308294368d7eebdd535a7a80a36563fec9874fb927e747cd321523663287597`.
+
+#### Larger one-pixel character pool
+
+The pool holds 24 tiles with arbitrary one-pixel detail. Eight new live
+slots fit in existing private WRAM, and the corresponding Undo planes
+fit between each border-transfer buffer and the next drawing structure.
+Each border transfer still collects only its defined map and colors.
+Assembly guards keep both tails outside the cartridge and other drawing
+memory. The allocator keeps the previous canvas slots reserved during a
+stroke so a newly freed slot cannot overwrite that stroke's Undo data.
+The detail packing path still recovers slots when all pixels in every
+aligned 2×2 square agree.
+
+The extended witness fills the pool with isolated marks, leaves the
+next cell unchanged, clears and restores all 24, erases and reuses a
+high slot, and folds a 2×2 mark to free room for another. It replays
+Undo across that conversion. The extra slots use yellow ink so the
+upper tile planes contain data. The previous firmware loses the mark
+at `(157,28)`, where it reaches its 16-tile limit.
+The same cartridge passes every checkpoint in all four all-open
+bsnes profiles. The before/after runs are in `pixel-pool-24-v1/colored/`.
+Two bsnes drawing and cartridge-memory isolation controls also pass,
+on NTSC SGB1 and PAL SGB2.
+
+The regional GBB WRAM witnesses retain all six cartridge markers on
+both boards. All six SGB1 and SGB2 cable cases pass, including the
+SGB1 disconnected cases and SGB2 replay after three shifted bits.
+Both regions also pass the measured solo and paired tremolo timing
+controls. Mesen 2.1.1 passes viewport, input and live-effect replay on
+all four profiles using the open IPL. Ares v147 passes all eight
+press/release pairs and pixel-exact restore on all four, including a
+fresh NTSC SGB2 run after one load left the changed palette visible.
+The failed and successful reports are retained.
+The native boot, firmware, timer fixture, link and SNES execution
+selection passes all ten CTest entries. The firmware-core contract,
+including the adapter's RTC, rumble and camera fixtures, separately passes
+ASan and UBSan with leak detection disabled. SDL dummy camera launches
+using a caller-owned Game Boy Camera cartridge reach 240 frames in all
+four profiles. These launches exercise the fallback image and audio
+initialization at below real time. An attached webcam remains untested.
+The reports are in `build-sgb-portable/firmware-camera-v1/`.
+
+```sh
+suite=build-sgb-portable/pixel-pool-24-v1
+python3 -B scripts/build_sgb_portable.py "$suite/ntsc"
+python3 -B scripts/build_sgb_portable.py "$suite/pal" --region pal
+for region in ntsc pal; do
+  for model in sgb1 sgb2; do
+    python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite/$region" "$model" "$suite/check-$region-$model" --paint-pixel
+  done
+done
+```
 
 ```sh
 suite=build-sgb-portable/paint-pixel-v4-ntsc

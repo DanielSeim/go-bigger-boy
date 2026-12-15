@@ -176,33 +176,35 @@ save_pixel_edit:
     lda paint_cell_pixels
     bra edit_pixel_slot_ready
 claim_pixel_slot:
+    phx
+    ldx #0
+find_pixel_bitmap:
     lda paint_undo_stroke
     bne exclude_saved_pixels
-    rep #$20
-    .a16
-    lda paint_pixel_used
-    bra scan_pixel_pool
-    .a8
+    lda paint_pixel_used,x
+    bra scan_pixel_bitmap
 exclude_saved_pixels:
-    rep #$20
-    .a16
-    lda paint_pixel_used
-    ora paint_pixel_saved
-scan_pixel_pool:
+    lda paint_pixel_used,x
+    ora paint_pixel_saved,x
+scan_pixel_bitmap:
+    cmp #$FF
+    bne scan_pixel_bits
+    inx
+    cpx #PAINT_PIXEL_SLOTS / 8
+    bcc find_pixel_bitmap
+    plx
+    rts
+scan_pixel_bits:
     ldy #0
 scan_pixel_slot:
     lsr a
     bcc take_pixel_slot
     iny
-    cpy #PAINT_PIXEL_SLOTS
-    bcc scan_pixel_slot
-    sep #$20
-    .a8
-    rts
+    bra scan_pixel_slot
 take_pixel_slot:
-    sep #$20
-    .a8
-    tya
+    jsr paint_bitmap_tile
+    txa
+    plx
 edit_pixel_slot_ready:
     sta paint_pixel_slot
     jsr remember_paint_cell
@@ -211,16 +213,13 @@ edit_pixel_slot_ready:
     bne :+
     jsr release_paint_detail_cell
 :
+    phx
     lda paint_pixel_slot
-    rep #$20
-    .a16
-    and #$00FF
-    asl a
-    tay
-    lda paint_pixel_bit,y
-    tsb paint_pixel_used
-    sep #$20
-    .a8
+    jsr paint_bitmap_position_from_slot
+    lda paint_dirty_masks,y
+    ora paint_pixel_used,x
+    sta paint_pixel_used,x
+    plx
     jsr write_pixel_planes
     lda paint_pixel_slot
     sta paint_cell_value
@@ -296,37 +295,45 @@ read_pixel_pair_color:
     rts
 
 release_paint_pixel_slot:
+    phx
     lda paint_cell_pixels
-    rep #$20
-    .a16
-    and #$00FF
-    asl a
-    tay
-    lda paint_pixel_bit,y
-    trb paint_pixel_used
-    sep #$20
-    .a8
+    jsr paint_bitmap_position_from_slot
+    lda paint_dirty_masks,y
+    eor #$FF
+    and paint_pixel_used,x
+    sta paint_pixel_used,x
+    plx
     rts
 
 save_paint_pixel_undo:
-    rep #$20
-    .a16
-    lda paint_pixel_used
-    sta paint_pixel_saved
+    .repeat PAINT_PIXEL_SLOTS / 8, group
+        lda paint_pixel_used + group
+        sta paint_pixel_saved + group
+    .endrepeat
+    ora paint_pixel_used
+    ora paint_pixel_used+1
     beq save_empty_pixel_undo
     phb
+    rep #$20
+    .a16
     ldx #.loword(PAINT_PIXEL_LOW)
     ldy #.loword(PAINT_PIXEL_UNDO_LOW)
-    lda #PAINT_PIXEL_HALF - 1
+    lda #PAINT_PIXEL_UNDO_HEAD - 1
+    mvn #$7E,#$7E
+    ldy #.loword(PAINT_PIXEL_UNDO_LOW_TAIL)
+    lda #PAINT_PIXEL_UNDO_TAIL - 1
     mvn #$7E,#$7E
     ldx #.loword(PAINT_PIXEL_HIGH)
     ldy #.loword(PAINT_PIXEL_UNDO_HIGH)
-    lda #PAINT_PIXEL_HALF - 1
+    lda #PAINT_PIXEL_UNDO_HEAD - 1
+    mvn #$7E,#$7E
+    ldy #.loword(PAINT_PIXEL_UNDO_HIGH_TAIL)
+    lda #PAINT_PIXEL_UNDO_TAIL - 1
     mvn #$7E,#$7E
     plb
-save_empty_pixel_undo:
     sep #$20
     .a8
+save_empty_pixel_undo:
     rts
 
 restore_paint_pixel_tile:
@@ -334,10 +341,22 @@ restore_paint_pixel_tile:
     lda paint_cell_value
     jsr paint_pixel_offset
     .a16
+    cpx #PAINT_PIXEL_UNDO_HEAD
+    bcc :+
+    jmp restore_tail_pixel_tile
+:
     .repeat 8, word
         lda f:PAINT_PIXEL_UNDO_LOW + 2 * word,x
         sta f:PAINT_PIXEL_LOW + 2 * word,x
         lda f:PAINT_PIXEL_UNDO_HIGH + 2 * word,x
+        sta f:PAINT_PIXEL_HIGH + 2 * word,x
+    .endrepeat
+    jmp finish_pixel_copy
+restore_tail_pixel_tile:
+    .repeat 8, word
+        lda f:PAINT_PIXEL_UNDO_LOW_TAIL - PAINT_PIXEL_UNDO_HEAD + 2 * word,x
+        sta f:PAINT_PIXEL_LOW + 2 * word,x
+        lda f:PAINT_PIXEL_UNDO_HIGH_TAIL - PAINT_PIXEL_UNDO_HEAD + 2 * word,x
         sta f:PAINT_PIXEL_HIGH + 2 * word,x
     .endrepeat
     jmp finish_pixel_copy
@@ -513,7 +532,3 @@ paint_pixel_row_masks:
     .byte $00,$F0,$0F,$FF
 paint_pixel_widths:
     .byte 0,$80,$C0,0,$F0,0,0,0,$FF
-paint_pixel_bit:
-    .repeat PAINT_PIXEL_SLOTS, slot
-        .word 1 << slot
-    .endrepeat
