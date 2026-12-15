@@ -159,7 +159,10 @@ def saved_pass(output, name, model, core_hash, manifest):
     try:
         result = json.loads((output / f'{name}.json').read_text())
         hashes = result['sha256']
-        witness = name.removeprefix(f'{model}-')
+        case = name.removeprefix(f'{model}-')
+        # The CLI's --lcd-lifecycle selector records its internal name
+        # in the witness report. Keep the public case name in the inventory.
+        witness = {'lcd-lifecycle': 'lcd'}.get(case, case)
         expected = {f'{model}.sfc', core_hash[0], witness_cartridge(witness)}
         return (result['model'] == model
                 and result['region'] == manifest['region']

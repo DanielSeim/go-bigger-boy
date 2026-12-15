@@ -63,6 +63,23 @@ class QualificationResumeTests(unittest.TestCase):
             self.assertFalse(saved_pass(output, case, 'sgb1', core, manifest))
             self.assertEqual(list(output.iterdir()), [path])
 
+    def test_lcd_lifecycle_report_uses_the_canonical_lcd_witness(self):
+        case = 'sgb2-lcd-lifecycle'
+        core = ('core.so', 'core')
+        manifest = {'region': 'pal', 'files': {
+            'sgb2.sfc': {'sha256': 'program'}, 'lcd-lifecycle.gb': {'sha256': 'lcd'},
+        }}
+        report = {'model': 'sgb2', 'region': 'pal', 'cold_boot': 'pass', 'witness': 'lcd',
+                  'sha256': {'sgb2.sfc': 'program', 'core.so': 'core', 'lcd-lifecycle.gb': 'lcd'}}
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            path = output / f'{case}.json'
+            write_complete(path, json.dumps(report))
+            self.assertTrue(saved_pass(output, case, 'sgb2', core, manifest))
+            report['sha256']['lcd-lifecycle.gb'] = 'different'
+            write_complete(path, json.dumps(report))
+            self.assertFalse(saved_pass(output, case, 'sgb2', core, manifest))
+
     def test_removes_only_interrupted_capture_directories(self):
         with tempfile.TemporaryDirectory() as name:
             output = Path(name)
