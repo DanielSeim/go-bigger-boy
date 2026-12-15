@@ -7600,6 +7600,15 @@ does not persist across inputs. They leave the title's visual, gameplay
 and waveform agreement unquantified. Only viewport hashes, color counts
 and PCM peaks are retained in `toshinden-viewport-input-offsets.json`.
 
+In PAL, a fixed title smoke sequence still ends with two quiet stages on
+both `d759486` and `b7fbd37`. Earlier stages in those runs have audible
+output. Repeating the sixteen Start and A pulses with the `b7fbd37`
+archives gives 17 and 18 distinct post-settle pictures and PCM peaks of
+8,607 and 8,757 on SGB1 and SGB2 in all-open bsnes. The ROM and emulator
+hashes are retained in `deferred-promotion-trial/toshinden-*.json`.
+The strict final-interval result remains recorded. The pulse check
+establishes activity after input and leaves longer gameplay unqualified.
+
 The North American Space Invaders cartridge with SHA-256
 `1d272eb5ea816c24a6dc8a6c09e3068f1948a636bd9a7e4b7f9cb23aab609d79`
 exercised the extra entry points. The previous firmware reached an absent
