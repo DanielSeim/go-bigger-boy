@@ -1231,7 +1231,7 @@ def exercise_palette_chart(harness, output, boot_model):
 
 
 def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, decimal=False,
-                          indices=False, local_codes=()):
+                          indices=False, local_codes=(), local_export=None):
     results = []
     glyphs = {
         '0': (56, 68, 76, 84, 100, 68, 56), '1': (16, 48, 16, 16, 16, 16, 56),
@@ -1327,6 +1327,19 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, 
                 action('export-local-index-color', 'l', code=rgb555)
                 action('close-local-index-color', 'b')
                 action('undo-local-index-color', 'select', colors=swatches)
+            if local_export is not None:
+                # Set a known palette, then reopen the empty decimal
+                # panel and ask it to describe the current colors.
+                rgb555, code = local_export
+                action('open-local-export-rgb', 'l', code=original)
+                action('open-local-export-decimal', 'r', code=zero, alternate=True)
+                enter(local_codes[1][0])
+                action('set-local-export-colors', 'a')
+                action('reopen-local-export-rgb', 'l', code=rgb555)
+                action('reopen-local-export-decimal', 'r', code=zero, alternate=True)
+                action('generate-local-export', 'x', code=code, alternate=True, unknown=False)
+                action('apply-generated-local-export', 'a')
+                action('reopen-exported-colors', 'l', code=rgb555)
             return results
 
         # The final index is deliberately absent. Earlier colors must not

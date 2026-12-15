@@ -25,6 +25,19 @@ def expected_export(table, password):
     return '-'.join(f'{word:04X}' for word in words)
 
 
+def canonical_password(table, rgb555):
+    indices = []
+    for shade, word in enumerate(rgb555.split('-')):
+        color = int(word, 16)
+        index = next((index for index in range(1000)
+                      if struct.unpack_from('<H', table, 2 * (shade * 1000 + index))[0] == color), None)
+        if index is None:
+            return None
+        indices.append(f'{index:03}')
+    digits = ''.join(indices)
+    return '-'.join(digits[start:start + 4] for start in range(0, 12, 4))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('core', type=Path)
@@ -32,6 +45,8 @@ def main():
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('table', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--check-export', action='store_true',
+                        help='also round-trip the generated decimal password')
     args = parser.parse_args()
     try:
         verify_inventory(args.suite)
@@ -45,6 +60,12 @@ def main():
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
         codes = tuple((password, expected_export(table, password)) for password in PASSWORDS)
+        local_export = None
+        if args.check_export:
+            exported = canonical_password(table, codes[1][1])
+            if exported is None or exported == PASSWORDS[0]:
+                raise ValueError('the export witness requires a nonzero canonical password')
+            local_export = codes[1][1], exported
         firmware = (args.suite / f'{args.model}.sfc').resolve()
         cartridge = (args.suite / 'viewport.gb').resolve()
         with TemporaryDirectory(prefix='gbb-sgb-local-passwords-') as name:
@@ -54,7 +75,8 @@ def main():
             try:
                 harness.load(firmware, cartridge)
                 try:
-                    steps = exercise_palette_code(harness, work, int(args.model[-1]), local_codes=codes)
+                    steps = exercise_palette_code(harness, work, int(args.model[-1]), local_codes=codes,
+                                                  local_export=local_export)
                 finally:
                     harness.core.retro_unload_game()
             finally:
@@ -63,6 +85,8 @@ def main():
                   'passwords_verified': PASSWORDS, 'checkpoints': len(steps),
                   'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in (args.core, firmware, cartridge)}}
+        if local_export is not None:
+            report['generated_password_reimports_exact_colors'] = True
         with args.output.open('x') as stream:
             json.dump(report, stream, indent=2)
             stream.write('\n')

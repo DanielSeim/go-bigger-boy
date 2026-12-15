@@ -7216,6 +7216,14 @@ after a successful import. For a PAL export, add `--region pal`.
 The installed images can look up those passwords without the original
 firmware or a separate table file. The ordinary firmware export uses
 the four-word RGB555 panel. The firmware ships with no retail color table.
+With a local shade table and no whole-password overrides, X in the
+decimal panel generates a code for the current custom palette if all
+four colors have exact matches in their respective shade columns. Each
+shade uses its lowest matching index. If a color has no match, the panel
+displays **CODE NOT SET** and preserves the previous digits. Use the
+RGB555 panel to export any custom color exactly. Builds with explicit
+whole-password overrides keep decimal input only because those mappings
+can give the generated digits a different meaning.
 With a port-2 mouse, right-click while moving down in the RGB editor
 to open the code panel. Repeat the gesture in the panel to switch
 formats. Horizontal motion selects the digit, vertical motion changes
@@ -7346,7 +7354,7 @@ text SHA-256 is
 The original SGB2 full-table comparison is still pending. Both configured
 `7369e9b` regional builds compile the complete SGB1 table and its 32
 presets. The measured values and configured images stay local.
-The first 600 independently measured SGB2 rows agree with all 2,400
+The first 700 independently measured SGB2 rows agree with all 2,800
 corresponding SGB1 shade words.
 
 The local password checker uses the installed table hash and verifies
@@ -7354,18 +7362,31 @@ the exact RGB555 export digits after each import. It exercises index
 zero, index 999 and a mixed password, and verifies Undo. All four
 board and region runs with the SGB1 table pass 175 checkpoints each
 in all-open bsnes. The checker retains hashes and checkpoint counts.
+With `--check-export`, the checker also generates a decimal code from
+a known palette, verifies every displayed digit, applies the generated
+code and verifies the four resulting RGB555 words. That run passes
+257 checkpoints per board and region with the locally measured SGB1
+table. The control image stops at the generated-code check. All fourteen
+standard firmware files rebuild byte for byte with the options omitted.
+An authored table with unique index/color pairs verifies that generated
+passwords preserve all three digits in each shade and reimport the exact
+RGB555 words. A sparse authored table verifies that a palette with no
+match leaves the entered digits and all four colors intact.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py build-sgb-portable/my-full-index-suite \
   --palette-indices my-decimal-index-table.txt --palette-presets my-decimal-index-table.txt
 python3 -B scripts/check_sgb_portable_local_passwords.py /path/to/bsnes_libretro.so \
-  build-sgb-portable/my-full-index-suite sgb1 my-decimal-index-table.txt index-check.json
+  build-sgb-portable/my-full-index-suite sgb1 my-decimal-index-table.txt index-check.json \
+  --check-export
 ```
 
 The local 1,000-index reports are under
 `build-sgb-portable/spc-port-ownership-v1/full-password-local/`.
 The earlier authored tests and reports are in
 `build-sgb-portable/decimal-index-v1/`.
+The generated-code reports, authored controls and build checks are in
+`build-sgb-portable/decimal-export-v1/`.
 
 For long measurements, `--index-checkpoint` saves batches of up to 100
 observations and resumes only with the same requested indices and

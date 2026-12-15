@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_portable import read_palette_indices, read_palette_passwords, read_palette_presets
-from check_sgb_portable_local_passwords import expected_export
+from check_sgb_portable_local_passwords import canonical_password, expected_export
 import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
 
@@ -205,6 +205,15 @@ class PaletteExportTests(unittest.TestCase):
         table = b''.join((shade * 1000 + index).to_bytes(2, 'little')
                          for shade in range(4) for index in range(1000))
         self.assertEqual(expected_export(table, '0012-5670-4999'), '0001-04E8-0A90-0F9F')
+
+    def test_selects_first_exact_index_per_shade_and_rejects_missing_colors(self):
+        table = bytearray(b'\xFF\xFF' * 4000)
+        for shade, index in enumerate((1, 256, 704, 999)):
+            offset = 2 * (shade * 1000 + index)
+            table[offset:offset + 2] = (shade + 1).to_bytes(2, 'little')
+        table[32:34] = b'\x01\0'
+        self.assertEqual(canonical_password(table, '0001-0002-0003-0004'), '0012-5670-4999')
+        self.assertIsNone(canonical_password(table, '0001-0002-0003-0005'))
 
 
 if __name__ == '__main__':

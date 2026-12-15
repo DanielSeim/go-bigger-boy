@@ -241,6 +241,13 @@ read_decimal_palette_code:
     bpl decimal_code_check_apply
     jmp cancel_palette_code
 decimal_code_check_apply:
+.if .defined(LOCAL_PALETTE_INDICES) .and (.not .defined(LOCAL_PALETTE_PASSWORD_OVERRIDES))
+    lda menu_pad_edges
+    and #$40                    ; X describes the current custom palette.
+    beq :+
+    jmp export_local_palette_indices
+:
+.endif
     lda menu_pad_edges
     bmi apply_decimal_palette_code
     lda menu_pad_edges+1
@@ -420,6 +427,99 @@ palette_index_stack_ready:
     sep #$20
     .a8
     jmp decimal_palette_missing
+
+.ifndef LOCAL_PALETTE_PASSWORD_OVERRIDES
+export_local_palette_indices:
+    ; Find the lowest exact index for each shade. Keep the candidate
+    ; indices on the stack, so a missing color cannot change the digits.
+    rep #$20
+    .a16
+    ldy #0
+export_index_shade:
+    lda palette_index_offsets,y
+    tax
+    clc
+    adc #2000
+    sta palette_code_index
+    lda a:CUSTOM_PALETTE,y
+    sta palette_code_cursor_byte
+export_index_search:
+    lda f:$020000 + palette_index_colors,x
+    cmp palette_code_cursor_byte
+    beq export_index_found
+    inx
+    inx
+    cpx palette_code_index
+    bcc export_index_search
+    jmp missing_palette_index
+export_index_found:
+    txa
+    sec
+    sbc palette_index_offsets,y
+    lsr a
+    pha
+    iny
+    iny
+    cpy #8
+    bcc export_index_shade
+
+    ; Convert the stacked indices to packed decimal in reverse order.
+    ; Within each three-digit index write units, tens and hundreds.
+    stz palette_code_words
+    stz palette_code_words+2
+    stz palette_code_words+4
+    stz palette_code_words+6
+    sep #$20
+    .a8
+    lda #11
+    sta palette_code_render
+export_index_digits:
+    rep #$20
+    .a16
+    pla
+    ldy #0
+    sec
+export_index_hundreds:
+    sbc #100
+    bcc export_index_tens_start
+    iny
+    bra export_index_hundreds
+export_index_tens_start:
+    adc #100
+    sty palette_code_mask
+    ldy #0
+    sec
+export_index_tens:
+    sbc #10
+    bcc export_index_units
+    iny
+    bra export_index_tens
+export_index_units:
+    adc #10
+    sty palette_code_shift
+    sep #$20
+    .a8
+    jsr write_exported_palette_digit
+    lda palette_code_shift
+    jsr write_exported_palette_digit
+    lda palette_code_mask
+    jsr write_exported_palette_digit
+    lda palette_code_render
+    bpl export_index_digits
+    stz palette_code_digit
+    inc palette_code_dirty
+    rts
+
+write_exported_palette_digit:
+    pha
+    lda palette_code_render
+    jsr palette_code_field
+    pla
+    cpy #0
+    jsr insert_palette_digit
+    dec palette_code_render
+    rts
+.endif
 .endif
 
 .segment "CODE"
