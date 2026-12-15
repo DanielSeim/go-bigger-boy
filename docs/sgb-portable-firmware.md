@@ -6633,9 +6633,18 @@ board and region. Both board and region builds accept a synthetic
 1,000-row table, 256 exact overrides and a preloaded custom palette in
 the same build. All fourteen standard firmware images across both regions
 rebuild byte for byte with the options omitted. The migration tool gives
-identical output from both original programs for these four indices. The
-full 1,000-index retail UI sweep remains unverified. Local results and
+identical output from both original programs for these four indices.
+Entering `0012-5670-4999` directly on each original also produces the
+four shade values obtained by composing the separate index observations.
+The full 1,000-index retail UI sweep remains unverified. Local results and
 the authored test reports are in `build-sgb-portable/decimal-index-v1/`.
+
+The source archive in `build-sgb-portable/decimal-index-v1/archives/`
+includes the index-table support from `4f48447`. Its SHA-256 is
+`9f50ad2beb957ef9164ab6a90d35e29997950939f4bed2e50faa2c4b15f36ec5`.
+Building from the extracted archive with no options reproduces the
+standard NTSC and PAL binary archives listed above. The archive excludes
+local measured data and configured images.
 
 ## User borders and attraction mode
 
