@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Convert one retail palette password through the caller's local firmware."""
+"""Convert retail palette passwords through the caller's local firmware."""
 
 import argparse
 import hashlib
@@ -24,6 +24,27 @@ def password(text):
     if not re.fullmatch(r'(?:[0-9]{12}|[0-9]{4}-[0-9]{4}-[0-9]{4})', text):
         raise argparse.ArgumentTypeError('enter twelve digits as XXXX-XXXX-XXXX')
     return text.replace('-', '')
+
+
+def read_passwords(path):
+    requested = {}
+    with path.open(encoding='utf-8') as source:
+        for line_number, line in enumerate(source, 1):
+            value = line.split('#', 1)[0].strip()
+            if not value:
+                continue
+            try:
+                key = password(value)
+            except argparse.ArgumentTypeError as error:
+                raise ValueError(f'{path}:{line_number}: {error}') from error
+            if key in requested:
+                raise ValueError(f'{path}:{line_number}: duplicate decimal palette password')
+            requested[key] = None
+            if len(requested) > 256:
+                raise ValueError(f'{path}: expected 1–256 decimal palette passwords')
+    if not requested:
+        raise ValueError(f'{path}: expected 1–256 decimal palette passwords')
+    return list(requested)
 
 
 def move(harness, frames, *keys):
@@ -82,7 +103,7 @@ def calibrate(harness, initial):
     return digits
 
 
-def convert(harness, requested):
+def prepare(harness):
     for frames, keys in ((655, ()), (4, ('l', 'r')), (4, ()), (56, ('down',)), (4, ()),
                          (52, ('right',)), (4, ()), (4, ('a',)), (300, ()), (106, ('up',)), (4, ())):
         move(harness, frames, *keys)
@@ -93,6 +114,12 @@ def convert(harness, requested):
     move(harness, 1)
     if rendered_password(harness, digits) != INITIAL:
         raise ValueError('initial retail password differs from the verified editor layout')
+    return top, initial, digits
+
+
+def convert(harness, prepared, requested):
+    top, initial, digits = prepared
+    harness.restore(top)
     shown = list(INITIAL)
     colors = list(initial)
     # Work right to left. At the top edge the cursor can always be returned
@@ -149,32 +176,39 @@ def main():
     parser.add_argument('core', type=Path, help='the documented bsnes 115 Libretro build')
     parser.add_argument('original', type=Path, help='your local SGB1 or SGB2 program image')
     parser.add_argument('viewport', type=Path, help='the authored portable suite viewport.gb')
-    parser.add_argument('password', type=password)
+    parser.add_argument('password', type=password, nargs='?')
+    parser.add_argument('--password-file', type=Path, help='convert up to 256 passwords into builder mapping lines')
     parser.add_argument('--mapping-line', action='store_true',
                         help='print a line for the portable builder’s --palette-passwords file')
     args = parser.parse_args()
-    if hashlib.sha256(args.core.read_bytes()).hexdigest() != CORE_SHA256:
-        parser.error('this reader requires the documented bsnes state layout')
-    if hashlib.sha256(args.viewport.read_bytes()).hexdigest() != VIEWPORT_SHA256:
-        parser.error('use the unmodified portable viewport input witness')
+    if (args.password is None) == (args.password_file is None):
+        parser.error('supply one password or --password-file')
     try:
+        requested = read_passwords(args.password_file) if args.password_file else [args.password]
+        if hashlib.sha256(args.core.read_bytes()).hexdigest() != CORE_SHA256:
+            raise ValueError('this reader requires the documented bsnes state layout')
+        if hashlib.sha256(args.viewport.read_bytes()).hexdigest() != VIEWPORT_SHA256:
+            raise ValueError('use the unmodified portable viewport input witness')
         with tempfile.TemporaryDirectory(prefix='gbb-sgb-palette-') as name:
             harness = Harness(args.core.resolve(), Path(name))
             harness.core.retro_init()
             try:
                 harness.load(args.original.resolve(), args.viewport.resolve())
                 try:
-                    code = convert(harness, args.password)
-                    if args.mapping_line:
-                        legacy = '-'.join(args.password[index:index + 4] for index in (0, 4, 8))
-                        print(legacy, code)
-                    else:
-                        print(code)
+                    prepared = prepare(harness)
+                    lines = []
+                    for key in requested:
+                        code = convert(harness, prepared, key)
+                        if args.password_file or args.mapping_line:
+                            legacy = '-'.join(key[index:index + 4] for index in (0, 4, 8))
+                            code = f'{legacy} {code}'
+                        lines.append(code)
                 finally:
                     harness.core.retro_unload_game()
             finally:
                 harness.core.retro_deinit()
-    except (RuntimeError, ValueError) as error:
+        print('\n'.join(lines))
+    except (OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f'{error}\n')
 
 

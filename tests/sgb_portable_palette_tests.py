@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_portable import read_palette_passwords
+from migrate_sgb_palette_password import read_passwords
 
 
 class PalettePasswordTests(unittest.TestCase):
@@ -41,6 +42,23 @@ class PalettePasswordTests(unittest.TestCase):
         self.assertEqual(len(self.parse(''.join(lines[:-1]))), 256 * 14)
         with self.assertRaisesRegex(ValueError, '1–256'):
             self.parse(''.join(lines))
+
+    def test_reads_migration_requests_in_order(self):
+        with TemporaryDirectory() as name:
+            path = Path(name) / 'requested.txt'
+            path.write_text('# palettes\n9999-9999-9999 # first\n\n000000000001\n', encoding='utf-8')
+            self.assertEqual(read_passwords(path), ['999999999999', '000000000001'])
+
+    def test_rejects_bad_migration_requests_before_launch(self):
+        with TemporaryDirectory() as name:
+            path = Path(name) / 'requested.txt'
+            cases = [('# empty\n', '1–256'), ('0000-0000-0001\n000000000001\n', 'duplicate'),
+                     ('0000-0000-000G\n', 'twelve digits'),
+                     (''.join(f'{index:012}\n' for index in range(257)), '1–256')]
+            for contents, error in cases:
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    path.write_text(contents, encoding='utf-8')
+                    read_passwords(path)
 
     @unittest.skipUnless(all(shutil.which(tool) for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink')),
                          'requires the portable firmware build tools')

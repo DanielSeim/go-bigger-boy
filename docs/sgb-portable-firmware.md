@@ -92,6 +92,22 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The [high-gain stereo pan](#high-gain-stereo-panning) exports are in
+`build-sgb-portable/pan-soft-knee-v1/final/archives/`. The source archive
+for `684c7d0` reproduces both region archives byte for byte. All seven
+images per region match the full suites used for the emulator checks.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `2dfd0fa6c5173c6a9b4cac3c73a80492db869fef4dfa99041919b1f54749186e` |
+| `sgb-firmware-pal.tar.gz` | `d061a0d8a6b167d6e5d7d7d504f8abd768c2b3173abcba521f5040804c714e0d` |
+| `sgb-firmware-source-684c7d0.tar.gz` | `6cdd38fba2d54d8179a22e20861fd214519ccc097788eb02d4a53c407325c1ae` |
+
+The NTSC full-suite manifest hashes to
+`36be03daa04ed96ffdc8689e9f6f057027a39ea2f3d74629fe3c566dff0f985c`.
+The PAL full-suite manifest hashes to
+`229d77eccf968f59bd98b2186b5cd9c2863e942fb463f199ec98a4e69f09fd96`.
+
 The [24-tile drawing](#larger-one-pixel-character-pool) exports with the
 compact Undo routine are in `build-sgb-portable/pixel-pool-24-v2/archives/`.
 Two firmware-only builds per region produce identical archives, and
@@ -6049,6 +6065,24 @@ python3 scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
 python3 scripts/build_sgb_portable.py build-sgb-portable/my-palettes \
   --firmware-only --palette-passwords my-palettes.txt
 ```
+
+For several passwords, write one per line in `requested-palettes.txt`.
+Batch mode accepts grouped or ungrouped digits, blank lines and `#`
+comments. It starts the original program once and restores the verified
+editor state before each entry. It rejects duplicate or malformed
+passwords and writes the mapping only after every entry is verified.
+
+```sh
+python3 -B scripts/migrate_sgb_palette_password.py /path/to/bsnes_libretro.so \
+  /path/to/your/sgb1.program.rom /path/to/viewport.gb \
+  --password-file requested-palettes.txt > my-palettes.txt
+```
+
+The three individual conversions for the default, mixed and blue
+passwords above agree byte for byte with the batch output on both
+original programs. The resulting three-row table builds successfully
+and all seven file checksums verify. Six automated palette checks cover
+the input parsers and the full 256-row optional build on both regions.
 
 In the RGB editor, press L to open the code panel and R to switch to
 decimal entry. Left and Right select one of twelve digits, and Up and
