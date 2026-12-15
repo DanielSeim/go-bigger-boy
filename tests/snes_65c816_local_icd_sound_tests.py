@@ -39,7 +39,8 @@ def main() -> int:
     )
     synthetic_output = substituted.stdout + substituted.stderr
     samples = re.search(r"post_SOUND_nonzero=(\d+)", synthetic_output)
-    if substituted.returncode != 3 or \
+    if substituted.returncode != 4 or \
+            "SNES CPU trace reached instruction bound" not in synthetic_output or \
             "SYNTHETIC SOUND payload substitution enabled" not in synthetic_output or \
             "SOUND_delivered=1" not in synthetic_output or \
             "first SOUND packet= 41 03 80 00 00" not in synthetic_output or \

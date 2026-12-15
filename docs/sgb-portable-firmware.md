@@ -5868,6 +5868,23 @@ checks. The 16 additional bsnes checks cover cartridge WRAM, exactly
 1,024 elapsed score events, loop state across an event page, and whole
 console replay. Mesen also reproduces 15 timed DSP writes after restore
 on all four profiles.
+The continuous all-row bsnes witness keeps all 18 rows coherent through
+180 samples per profile. Its 179 adjacent intervals contain 145 and
+148 distinct updates in NTSC and 164 and 161 in PAL, in board order.
+The same counts are observed on the previous images after the same
+250-field settle.
+
+The optional GBB test with a caller-owned original SGB2 program and
+Donkey Kong exercises a stock mute packet and a separately substituted
+audible packet. The old synthetic assertion expected an unsupported
+instruction to stop the trace. The current trace completes at its
+instruction bound and reports 88,880 nonzero PCM samples after the
+substituted packet. The test now requires the bounded completion and
+retains all packet and PCM checks. It passes in
+`functional/local-original-handoff-corrected.log`. The separate
+original-firmware title playback diagnostics hit their 180-second
+wall-clock limits under shared load, including an isolated-job retry
+of the basic title PCM case. Those timeouts leave their results open.
 
 The `$0900–09FF` page now belongs to the cartridge hook window. This
 admits the executable workspace used by the documented SOU_TRN
