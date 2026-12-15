@@ -97,7 +97,36 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The current `b7fbd37` standard archives restore
+The `04c3893` standard archives add
+[catalog edits without a sample upload](#updating-a-catalog-without-reloading-samples).
+They are in `build-sgb-portable/active-catalog-v1/bound-replacement-probe/archives-04c3893/`.
+The source archive reproduces all seven images for each region. Each
+binary archive matches the images used by the catalog checks.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `59ec8ce46bcc07003b6d962fcf2e264bf511ad11ac461fc98ac21228fbbc855c` |
+| `sgb-firmware-pal.tar.gz` | `e7e3672fe9800ae0d1f90f7b175e1d2a9271d36fbc6be48e3881690e0c7da96d` |
+| `sgb-firmware-source-04c3893.tar.gz` | `75d1d2989748d1be05f86b258200392cbad7e8a71744a7ab45f8f804db8caafe` |
+
+The preceding `67ebbb2` standard archives add
+[split sound catalogs after the first playback](#split-catalog-uploads-after-playback).
+They are in `build-sgb-portable/active-catalog-v1/archives-67ebbb2/`.
+Each regional archive matches all seven images rebuilt from the extracted
+source. All four ares v147 profiles boot with the open IPL, accept all
+eight inputs and reproduce the viewport after loading a save state. The
+all-open bsnes viewport check keeps 180 coherent samples per profile
+after a 650-field settle, with 149/159 distinct NTSC updates and 178/174
+PAL updates in SGB1/SGB2 order. The older `b7fbd37` packages have a
+separate qualification run.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `56515c3ccee7116d38b190b7d2fe1586923d21464400af20e22d67257b0059c4` |
+| `sgb-firmware-pal.tar.gz` | `6bd3b37fb31b9335d7914342b07fd663a2372d8f372473b6b552cb667f79c00f` |
+| `sgb-firmware-source-67ebbb2.tar.gz` | `f57f6459e5645a29472459d4734f17eedcbd59484c975a4447127c7ece193d11` |
+
+The preceding `b7fbd37` standard archives restore
 [rapid sound uploads](#rapid-uploads-during-the-cache-promotion) while
 retaining both echo fixes. The archives and checksum list are in
 `build-sgb-portable/echo-compound-v1/descriptor-echo-inhibit-v1/rapid-bsnes/deferred-promotion-trial/archives-b7fbd37/`.
@@ -3119,6 +3148,11 @@ GBB improves from one of three cases to three of three on each board
 in each region. The failed cases on the original replacement build
 still play and report the first note, so the defect is in the update
 path after that first successful play.
+All-open bsnes also improves from 4/12 to 12/12 across the four
+profiles. The corrected images pass all 12 Mesen cases. The first
+PAL SGB2 Mesen attempt hit the host time limit after the three notes.
+The reduced observation window retains both requests and all required
+key-ons and completes in the rerun.
 
 | Authored cartridge suffix | SHA-256 |
 | --- | --- |
@@ -3127,9 +3161,9 @@ path after that first successful play.
 | `active-catalog-instrument-first` | `0e34b8ec742b652baadbe4cd84dc20196e8991164e334e052788f2a198410857` |
 
 The reports and their exact image hashes are under
-`build-sgb-portable/active-catalog-v1/`. The evidence covers staging a
-new catalog after playback. Updating selected slots of a catalog already
-bound to a sample set is a separate case.
+`build-sgb-portable/active-catalog-v1/`. [Updating selected slots of a
+catalog already bound to samples](#updating-a-catalog-without-reloading-samples)
+has separate fixtures.
 
 ```sh
 suite=active-catalog-ntsc
@@ -3141,6 +3175,68 @@ python3 -B scripts/probe_sgb_asset_order.py "$suite" active-catalog-gbb.json \
 python3 -B scripts/probe_sgb_asset_order.py /path/to/local/reference-images active-catalog-original.json \
   --mesen /path/to/Mesen --model sgb1 --original --order active-catalog-directory-first --require-match
 ctest --test-dir build -R '^gameboy_sgb_portable_active_catalog_' --output-on-failure
+```
+
+#### Updating a catalog without reloading samples
+
+These cartridges upload one score and two distinct, looping BRR blocks
+in a single transfer. They establish playback at pitch 1602 with
+SRCN 4 and envelope `8F/6F/40`. Each then replaces one record without
+uploading sample bytes again. The instrument case assigns SRCN 5 and
+envelope `8E/AF/60` to instrument 7. The directory case moves both
+pointers for SRCN 4 from `$7200` to `$7209`, leaving the instrument and
+pitch intact.
+
+Both original board programs in NTSC Mesen 2.1.1 select the new source
+and envelope in the instrument case. In the directory case both
+programs retain SRCN 4 on replay and contain the newly uploaded address
+words in their catalog at `$4B10`. The open images use a relocated DSP
+directory at `$0610`. The preceding `67ebbb2` images replay the stale
+instrument and retain the relocated `$5DB0` pointers. The revised
+loader uses the retained sample extent to qualify a table-only upload.
+It merges the changed catalog slots with the existing masks and keeps
+the sample relocation metadata. The SPC's existing instrument and BRR
+pointer checks still apply before it can key on the next score.
+
+The corrected trace replays with the newly assigned instrument or the
+new `$5DB9` pointers. The PCM witness compares loud windows in the two
+notes at the same pitch, using the energy of successive sample
+differences divided by signal energy to distinguish the two authored
+waveforms independent of their envelopes. A malformed control points
+immediately past the loaded BRR data. The replacement accepts the
+first play and rejects the second without publishing the invalid
+pointer. This is a validation control for the open player.
+
+All four board and region profiles pass the three GBB CTest cases
+per profile. Against the older images the two positive cases still
+play the first note and replay with the old waveform. On the exact
+NTSC SGB1 archives, bsnes reports normalized difference energy near
+0.020 for both notes with `67ebbb2` and near 0.020 then 0.105 with
+`04c3893`. The malformed control produces only the first passage on
+the new image.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `catalog-update-instrument` | `e31c46cc53ef9b9d11976d40b45e09c47119c701e03f706333c7054a36cd7e91` |
+| `catalog-update-directory` | `a1c7f225b409609ca240e6e17f5d61da61d2ec6638e840a5d62ea0b5c0c3fbe4` |
+| `catalog-update-directory-invalid` | `74572e53e5cb07868f80426b422bbfab86bf5e1cb0c2ad3743124e272f2ad905` |
+
+The reports, firmware and emulator hashes are in
+`build-sgb-portable/active-catalog-v1/bound-replacement-probe/`.
+The original aggregate asset-order test exceeded its 900-second
+limit under concurrent validation. Its completed traces are retained
+in `aggregate-timeout-reports/`. The same assertions now run in four
+independently bounded CTests, one for each board and region.
+
+```sh
+suite=build-sgb-portable/bound-catalog-ntsc
+python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
+python3 -B scripts/probe_sgb_asset_order.py "$suite" catalog-update-mesen.json \
+  --mesen /path/to/Mesen --model sgb1 --order catalog-update-instrument \
+  --order catalog-update-directory --require-match
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb1 catalog-update-bsnes --uploaded-music catalog-update-directory
+ctest --test-dir build -R '^gameboy_sgb_portable_bound_catalog_' --output-on-failure
 ```
 
 ### Pack disjoint sample uploads
@@ -3229,7 +3325,7 @@ With the correction, the checked traces show pitches
 `8F/6F, 8E/AF, 8E/AF`. The two-request control produces one
 three-note score after the real score upload.
 
-The focused CTest `gameboy_sgb_portable_asset_order` rebuilds both
+The four CTests matching `^gameboy_sgb_portable_asset_order_` rebuild both
 regional image pairs, tests sample-before-score, and exercises the
 two-request control on all four profiles. Those cases improve from
 0/8 to 8/8 in GBB with identical input hashes and exactly three
@@ -6603,7 +6699,7 @@ suite=rapid-upload-firmware-ntsc
 python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
 python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 \
   rapid-upload-check --uploaded-music asset-stream-rapid
-ctest --test-dir build -R '^gameboy_sgb_portable_asset_order$' --output-on-failure
+ctest --test-dir build -R '^gameboy_sgb_portable_asset_order_' --output-on-failure
 ```
 
 The DSP checks cover both same-note F5/F7 orders at 1 → 2 and a delay sweep
