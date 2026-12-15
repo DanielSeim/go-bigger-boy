@@ -1231,7 +1231,7 @@ def exercise_palette_chart(harness, output, boot_model):
 
 
 def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, decimal=False,
-                          indices=False):
+                          indices=False, local_codes=()):
     results = []
     glyphs = {
         '0': (56, 68, 76, 84, 100, 68, 56), '1': (16, 48, 16, 16, 16, 16, 56),
@@ -1280,7 +1280,8 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, 
                                  if at(80 + x, y) == RGB['w']) for y in range(81, 88))
                 if rows != glyphs['C' if unknown else 'D']:
                     raise ValueError(f'{name}: wrong decimal status label: {rows}')
-        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify)
+        harness.exercise(output, boot_model, name, frames, pads=(keys,), verifier=verify,
+                         capture=not local_codes)
         results.append(name)
 
     original = '7FFF-56B5-294A-0842'
@@ -1293,7 +1294,7 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, 
 
     capture('cold', frames=150)
     action('settings', 'l', 'r')
-    if indices:
+    if indices or local_codes:
         action('index-editor', 'y', colors=swatches)
         action('index-open-code', 'l', code=original)
         zero = '0000-0000-0000'
@@ -1315,6 +1316,18 @@ def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, 
                 if position < 11:
                     action(f'index-{password}-advance-{position}', 'right', code=show(),
                            cursor=position+1, alternate=True)
+
+        if local_codes:
+            for index, (password, rgb555) in enumerate(local_codes):
+                if index:
+                    action('index-reopen-code', 'l', code=original)
+                    action('index-reopen', 'r', code=zero, alternate=True)
+                enter(password)
+                action('import-local-index-shades', 'a')
+                action('export-local-index-color', 'l', code=rgb555)
+                action('close-local-index-color', 'b')
+                action('undo-local-index-color', 'select', colors=swatches)
+            return results
 
         # The final index is deliberately absent. Earlier colors must not
         # be applied or destroy the entered code.

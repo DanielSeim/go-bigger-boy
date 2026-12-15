@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_portable import read_palette_indices, read_palette_passwords, read_palette_presets
+from check_sgb_portable_local_passwords import expected_export
 import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
 
@@ -197,6 +198,13 @@ class PalettePasswordTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     for model in ('sgb1', 'sgb2'):
                         self.assertTrue((directory / region / f'{model}.program.rom').is_file())
+
+
+class PaletteExportTests(unittest.TestCase):
+    def test_decodes_the_four_contiguous_decimal_indices(self):
+        table = b''.join((shade * 1000 + index).to_bytes(2, 'little')
+                         for shade in range(4) for index in range(1000))
+        self.assertEqual(expected_export(table, '0012-5670-4999'), '0001-04E8-0A90-0F9F')
 
 
 if __name__ == '__main__':
