@@ -92,6 +92,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `4299ab1` images and their source export are in
+`build-sgb-portable/spc-port-ownership-v1/archives-4299ab1/`. Building
+from the extracted source reproduces all seven images per region in
+the corresponding full suites. The binary archives include the
+manifest and member checksums. The source export includes instructions
+for supplying local palettes. Private palette tables and original
+firmware are absent from these archives.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `62c2314b1e6440de4fcbcf895179bffaffcbbd8591f5b83299183b6b1b0648fb` |
+| `sgb-firmware-pal.tar.gz` | `e20a635de64390ca7ba41c91689878e5fab3378bf4be74a4954f9cde3f068ed5` |
+| `sgb-firmware-source-4299ab1.tar.gz` | `36b30d77e5aba299a5ee550c88a351b70cc504b60cd6771e5600e00da9d74a4c` |
+
 The [cartridge sound-entry](#cartridge-callable-snes-routines) archives
 are in `build-sgb-portable/spc-handoff-phases-v1/archives/`. The regional
 archives reproduce the seven firmware images from the full
