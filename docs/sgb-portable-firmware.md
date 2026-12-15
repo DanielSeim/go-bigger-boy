@@ -6032,8 +6032,8 @@ right return levels at +894 and +934. Both command orders pass on the
 four profiles. A real delay change still protects the previous buffer.
 The early trial and resize controls have separate reports in
 `build-sgb-portable/echo-compound-v1/captured-origin-traces/`.
-The post-inhibit mixer delay on real resizes and exact filter
-coefficients remain open.
+The resize path below handles the separate post-inhibit mixer delay.
+Exact filter coefficients remain open.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
@@ -6041,6 +6041,61 @@ python3 -B scripts/build_sgb_portable.py echo-feedback --firmware-only --region 
 python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-feedback feedback-order.json \
   --model sgb2 --group feedback --verify
 ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_feedback$' --output-on-failure
+```
+
+#### Restoring the mixer after a buffer resize
+
+Both original boards restore the mixer in the order send, feedback, and
+returns. They keep all four registers muted after clearing write inhibit.
+In the paired notes, the write-enable-to-send intervals depend on the new
+delay even when the previous delay is held constant. The same cartridge
+with the preceding portable driver changes feedback and send within
+71 SPC clocks of write enable, with feedback first.
+
+| Delay change | Original write-enable to send, SPC clocks | Portable write-enable to send, SPC clocks across NTSC and PAL |
+| --- | ---: | ---: |
+| 3 → 0 | 50 | 50 |
+| 1 → 2 | 24,026–25,226 | 24,610 |
+| 0 → 3 | 34,264–37,510 | 36,122–36,250 |
+| 3 → 4 | 46,556–47,756 | 49,122–49,186 |
+
+The driver leaves the old-buffer guard in place and counts six Timer 2
+ticks per unit of the new delay after that guard. The two counters are
+separate so a due send can enable writes without unmuting the mixer early.
+The timer service publishes the current send, feedback and returns once.
+This is a bounded approximation of the observed mixer delay. For example,
+the 0 → 3 guard is 2,657 clocks in the replacement and 11,494–12,525 in the
+original traces. The old-guard phase and exact delay timing remain open.
+
+A short third note tests a second command during the wait. In both
+original programs, a send changes the mask and levels eventually
+restored, and a feedback change with the same delay keeps the existing
+deadline. A second resize changes the deadline and retains protection
+for the old buffer. A write inhibit during either part of the wait
+keeps writes inhibited when the mixer returns. The first portable trial
+cleared the queued stereo returns on that inhibit, leaving them at zero.
+The final path inhibits writes while preserving the pending levels.
+The follow-up cartridges and observations are reproducible through the
+`resize-follow` and `resize-inhibit` groups. Two onset offsets exercise
+a second resize during the old guard. The original SGB2 release clocks
+are about +105,534 and +105,543 relative to the first resize's chord.
+The replacement uses the later of the outstanding guard and the new
+protection interval. Its exact timing still differs from the original.
+
+The DSP checks cover both same-note F5/F7 orders at 1 → 2 and a delay sweep
+including zero on either side of the change. All sixteen original-board
+traces pass the same ordering and timing envelope. The preceding portable
+driver fails both 1 → 2 controls. All twenty cases pass on the new builds,
+five on each of SGB1 and SGB2 in NTSC and PAL. Observations from both boards
+and the exact-image portable reports are in `assigned-traces/` and
+`post-enable-mixer/` under `build-sgb-portable/echo-compound-v1/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py echo-resize --firmware-only --region ntsc
+python3 -B scripts/probe_sgb_echo_order.py "$trace" echo-resize resize-delays.json \
+  --model sgb2 --group resize-delays --verify
+ctest --test-dir build -R '^gameboy_sgb_portable_echo_order_.*_resize(-delays)?$' --output-on-failure
 ```
 
 ```sh

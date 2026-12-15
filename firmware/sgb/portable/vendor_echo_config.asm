@@ -100,7 +100,7 @@ vendor_apply_echo_send:
     jmp vendor_load_echo_send_returns
 
 vendor_publish_echo_send:
-    mov a, $4F80
+    call vendor_echo_mixer_pending
     bne local_echo_send_held
     mov $f2, #$4D
     mov a, $37
@@ -110,9 +110,8 @@ vendor_publish_echo_send:
 local_echo_send_held:
     ret
 
-; Live F7 is queued per voice. Before the due key-on, inhibit the old
-; ring and change both parameters. The old delay bounds the time before
-; the S-DSP can adopt the new ring length.
+; Live F7 is queued per voice. A changed delay inhibits the old ring
+; before key-on and keeps the mixer muted after writes are enabled.
 vendor_dispatch_echo_setup:
     mov a, $96
     beq local_echo_setup_initial
@@ -177,6 +176,7 @@ local_echo_setup_voice:
     .byte $c5,$8c,$4f         ; Publish feedback and FIR after KON.
     bra local_echo_setup_next
 local_echo_resize_ring:
+    call vendor_delay_echo_mixer
     call vendor_configure_echo_ring
 local_echo_setup_next:
     call vendor_next_pattern_voice
@@ -208,7 +208,10 @@ vendor_configure_echo_ring:
     .byte $1c,$1c,$1c
     clrc
     adc a, #$03
+    .byte $65,$80,$4f         ; CMP A,!$4F80. Preserve protection if resized again.
+    bcc local_write_echo_delay
     .byte $c5,$80,$4f
+local_write_echo_delay:
     mov a, $3A
     mov $f3, a
     ; One guard page below the reserved IPL page after the ring.
@@ -237,7 +240,7 @@ local_echo_enable_done:
 
 vendor_tick_echo_ring:
     mov a, $4F80
-    beq local_restore_boundary_returns
+    beq local_echo_tick_mixer
     .byte $9c,$c5,$80,$4f     ; DEC A / MOV !$4F80,A
     bne local_echo_enable_done
     mov a, $4F82
@@ -246,14 +249,16 @@ vendor_tick_echo_ring:
     mov a, #$00
     call vendor_write_flg
 local_echo_return_levels:
-    mov $f2, #$0D
-    mov a, $3B
-    mov $f3, a
+    mov a, #$01
+    .byte $c5,$8c,$4f         ; Restore feedback when the mixer becomes audible.
     jmp vendor_publish_echo_send
+local_echo_tick_mixer:
+    jmp vendor_tick_echo_mix
 
 vendor_reset_echo_runtime:
     mov a, #$00
     .byte $c5,$80,$4f,$c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f,$c5,$8c,$4f
+    .byte $c5,$8d,$4f
     ret
 
 vendor_reset_echo_queue:
@@ -266,7 +271,7 @@ vendor_echo_clock:
     jmp vendor_effect_tick
 
 vendor_echo_volume_if_ready:
-    mov a, $4F80
+    call vendor_echo_mixer_pending
     bne local_echo_volume_held
     jmp vendor_echo_volume
 local_echo_volume_held:
@@ -278,14 +283,12 @@ vendor_disable_or_defer_echo:
     mov $C3, #$02
     ret
 local_disable_echo_now:
+    ; During a resize, inhibit writes but retain the pending return levels.
+    call vendor_echo_mixer_pending
+    beq local_disable_echo_returns
+    jmp vendor_mute_boundary_echo
+local_disable_echo_returns:
     jmp vendor_apply_echo_off
-
-local_restore_boundary_returns:
-    mov a, $4F84
-    beq local_echo_volume_held
-    mov a, #$00
-    .byte $c5,$84,$4f
-    jmp vendor_echo_volume
 
 ; A departing F6 inhibits writes and momentarily clears the DSP returns.
 ; Reserve the last 48 bytes before the per-voice pan records at $0480.
@@ -299,7 +302,7 @@ vendor_mute_boundary_echo:
     mov $f2, #$6C
     mov a, #$20
     call vendor_write_flg
-    mov a, $4F80
+    call vendor_echo_mixer_pending
     bne local_echo_mute_done
     mov $f2, #$4D
     mov a, $37

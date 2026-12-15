@@ -28,7 +28,7 @@ local_echo_queue_done:
 vendor_publish_echo_parameters:
     mov a, $4F8C
     beq local_echo_parameters_wait
-    mov a, $4F80
+    call vendor_echo_mixer_pending
     bne local_echo_parameters_wait
     mov a, #$00
     .byte $c5,$8c,$4f
@@ -38,6 +38,37 @@ vendor_publish_echo_parameters:
     jmp vendor_echo_write_filter
 local_echo_parameters_wait:
     ret
+
+vendor_echo_mixer_pending:
+    mov a, $4F80
+    .byte $05,$8d,$4f         ; OR A,!$4F8D
+    ret
+
+; Both originals resume echo sends about 12,000 SPC clocks per unit of
+; the new delay after clearing write inhibit. Use six Timer 2 ticks per
+; unit. Delay zero can restore the mixer with the write-enable edge.
+vendor_delay_echo_mixer:
+    mov a, $3A
+    asl a
+    mov $4B, a
+    asl a
+    clrc
+    adc a, $4B
+    .byte $c5,$8d,$4f
+    ret
+
+vendor_tick_echo_mix:
+    mov a, $4F8D
+    beq local_restore_boundary_returns
+    .byte $9c,$c5,$8d,$4f     ; DEC A / MOV !$4F8D,A
+    bne local_echo_parameters_wait
+    jmp vendor_publish_echo_send
+local_restore_boundary_returns:
+    mov a, $4F84
+    beq local_echo_parameters_wait
+    mov a, #$00
+    .byte $c5,$84,$4f
+    jmp vendor_echo_volume
 
 .org $06D4
 vendor_clear_echo_queue:

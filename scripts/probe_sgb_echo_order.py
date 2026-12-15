@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import compound_echo_score
+from build_sgb_vendor_music_fixture import ECHO_RESIZE_FOLLOW, compound_echo_score
 from check_sgb_portable_duet import observe, verify_echo_chords
 
 
@@ -25,6 +25,12 @@ ORDER_GROUPS = {
     'inhibit-first': ('off-send-fade', 'off-fade-send', 'off-send'),
     'reassign': ('assign-fade-send', 'send-fade-assign'),
     'feedback': ('feedback-send', 'send-feedback'),
+    'resize': ('send-resize', 'resize-send'),
+}
+RESIZE_CASES = (('resize-send', 3, 0), ('send-resize', 0, 3), ('resize-send', 3, 4))
+RESIZE_FOLLOW_GROUPS = {
+    'resize-follow': (('resize', 4), ('resize', 7), ('resize', 13), ('send', 7), ('feedback', 7)),
+    'resize-inhibit': (('inhibit', 7), ('inhibit', 13)),
 }
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
@@ -59,7 +65,8 @@ def run(args):
         work = Path(name)
         game, inputs, trace = work / 'echo.gb', work / 'input.txt', work / 'events.csv'
         old_delay, new_delay = ((3, 3) if 'feedback' in args.case else (args.old_delay, args.new_delay))
-        game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay))
+        game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay,
+                                             follow=args.follow_resize, hold=args.hold))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -74,15 +81,55 @@ def run(args):
         _, second, _ = verify_echo_chords(keyons)
         return {'model': model, 'original': args.original, 'case': args.case,
                 'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
+                'follow_resize': args.follow_resize, 'hold': args.hold,
                 'echo_writes': reduce_writes(trace, second),
                 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                            for image in (game, program, boot, ipl)}}
 
 
+def verify_resize(report):
+    old_delay, new_delay = report['old_delay'], report['new_delay']
+    if old_delay == new_delay:
+        raise ValueError('the resize witness must change the delay')
+    writes = report['echo_writes']
+    mixer = {0x4D: 4, 0x0D: 0x40, 0x2C: 0x30, 0x3C: 0x28}
+    flags = [(time, value) for time, register, value in writes if time > -5000 and register == 0x6C]
+    if (len(flags) != 2 or not flags[0][0] < 0 < flags[1][0]
+            or not flags[0][1] & 0x20 or flags[1][1] & 0x20):
+        raise ValueError(f'expected one write inhibit before KON and one later release: {flags}')
+    inhibited, enabled = flags[0][0], flags[1][0]
+    guard = enabled - inhibited
+    if not 12288 * old_delay <= guard <= 16384 * old_delay + 14000:
+        raise ValueError(f'write-inhibit guard {guard} outside the old-delay envelope')
+    muted = {register: value for time, register, value in writes if time < inhibited}
+    if any(muted.get(register) != 0 for register in mixer):
+        raise ValueError(f'mixer still live when writes were inhibited: {writes}')
+    before_chord = {register: value for time, register, value in writes if inhibited <= time < 0}
+    if before_chord.get(0x7D) != new_delay or before_chord.get(0x6D) != 0xFF - (new_delay << 3):
+        raise ValueError(f'new echo delay or address was not published before KON: {before_chord}')
+    restored = [(time, register, value) for time, register, value in writes
+                if time >= inhibited and register in mixer]
+    if len(restored) != len(mixer) or {reg: value for _, reg, value in restored} != mixer:
+        raise ValueError(f'mixer was not restored once with the due levels: {restored}')
+    send, feedback, *returns = restored
+    if send[1] != 0x4D or feedback[1] != 0x0D or not enabled < send[0] < feedback[0] < returns[0][0]:
+        raise ValueError(f'expected write enable, send, feedback, then returns: {restored}')
+    wait = send[0] - enabled
+    # Clock phase varies across the two reference boards. The paired
+    # sweep bounds the nonzero delay separately from the old-ring guard.
+    target = 12288 * new_delay
+    if not max(1, target - 4096) <= wait <= (target + 4096 if new_delay else 512):
+        raise ValueError(f'mixer wait {wait} after write enable outside the new-delay envelope')
+
+
 def verify(report):
     case = report['case']
     if 'resize' in case:
-        raise ValueError(f'no reference assertions are defined for {case}')
+        if report.get('follow_resize'):
+            verify_resize_follow(report)
+            return
+        verify_resize(report)
+        return
     writes = report['echo_writes']
     if 'feedback' in case:
         recent = [(time, register, value) for time, register, value in writes if time > -24000]
@@ -142,6 +189,49 @@ def verify(report):
             raise ValueError(f'{case} first right fade step expected {expected:02X}, observed {first_step}')
 
 
+def verify_resize_follow(report):
+    follow = report['follow_resize']
+    writes = report['echo_writes']
+    chord = report['keyons'][-1][0] - report['keyons'][1][0]
+    expected = {0x4D: 4, 0x0D: 0x40, 0x2C: 0x30, 0x3C: 0x28}
+    if follow == 'send':
+        expected.update({0x4D: 8, 0x2C: 0x18, 0x3C: 0x38})
+    if follow in ('feedback', 'resize'):
+        expected[0x0D] = 0x10
+    restored = [(time, reg, value) for time, reg, value in writes
+                if time > 0 and reg in (0x4D, 0x0D, 0x2C, 0x3C)]
+    if len(restored) != len(expected) or {reg: value for _, reg, value in restored} != expected:
+        raise ValueError(f'{follow} restored wrong mixer registers: {restored}')
+    send, feedback, *returns = restored
+    if send[1] != 0x4D or feedback[1] != 0x0D or not chord < send[0] < feedback[0]:
+        raise ValueError(f'{follow} restored the mixer before the last command took effect: {restored}')
+    if returns and feedback[0] >= returns[0][0]:
+        raise ValueError(f'{follow} restored the returns before feedback: {restored}')
+    flags = [(time, value) for time, reg, value in writes if time > 0 and reg == 0x6C]
+    delays = [(time, value) for time, reg, value in writes if time > -5000 and reg == 0x7D]
+    if follow == 'inhibit' and report['hold'] == 7:
+        if flags or [value for _, value in delays] != [4]:
+            raise ValueError(f'inhibit reopened or resized the guarded ring: {writes}')
+        return
+    if follow == 'inhibit':
+        if (len(flags) != 2 or flags[0][1] & 0x20 or not flags[1][1] & 0x20
+                or not flags[0][0] < chord < flags[1][0] < send[0]):
+            raise ValueError(f'inhibit did not stop writes during the mixer wait: {flags}')
+    elif follow == 'resize' and report['hold'] == 13:
+        if (len(flags) != 3 or flags[0][1] & 0x20 or not flags[1][1] & 0x20 or flags[2][1] & 0x20
+                or not flags[0][0] < flags[1][0] < chord < flags[2][0] < send[0]):
+            raise ValueError(f'resize did not guard the newly active ring: {flags}')
+    elif len(flags) != 1 or flags[0][1] & 0x20 or not chord < flags[0][0] < send[0]:
+        raise ValueError(f'{follow} restored writes out of order: {flags}')
+    if [value for _, value in delays] != ([4, 1] if follow == 'resize' else [4]):
+        raise ValueError(f'{follow} emitted unexpected DSP delay changes: {delays}')
+    enabled = flags[0][0] if follow == 'inhibit' else flags[-1][0]
+    wait = send[0] - enabled
+    target = 12288 if follow == 'resize' else 49152
+    if abs(wait - target) > 4096:
+        raise ValueError(f'{follow} released the mixer outside the final delay envelope: {wait}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
@@ -150,26 +240,46 @@ def main():
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--case', choices=CASES)
-    selection.add_argument('--group', choices=ORDER_GROUPS)
+    selection.add_argument('--group', choices=(*ORDER_GROUPS, 'resize-delays', *RESIZE_FOLLOW_GROUPS))
     parser.add_argument('--old-delay', type=int, default=1)
     parser.add_argument('--new-delay', type=int, default=2)
+    parser.add_argument('--follow-resize', choices=ECHO_RESIZE_FOLLOW,
+                        help='issue a second command during the measured 3 to 4 resize')
+    parser.add_argument('--hold', type=int, choices=(4, 7, 13), default=7,
+                        help='length of the short chord preceding the follow-up')
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
     if any(not 0 <= delay <= 15 for delay in (args.old_delay, args.new_delay)):
         parser.error('echo delays must be within 0..15')
-    if args.verify and (args.old_delay, args.new_delay) != (1, 2):
+    if args.follow_resize and (args.case, args.old_delay, args.new_delay) != ('resize-send', 3, 4):
+        parser.error('follow-up requires --case resize-send --old-delay 3 --new-delay 4')
+    if args.verify and not (('resize' in (args.case or args.group))
+                            or (args.old_delay, args.new_delay) == (1, 2)):
         parser.error('reference assertions use the default echo delays')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
         if args.group:
             reports = {}
-            for args.case in ORDER_GROUPS[args.group]:
-                reports[args.case] = run(args)
-                if args.verify:
-                    verify(reports[args.case])
-                print(f'{args.model} {args.case}', flush=True)
+            if args.group in RESIZE_FOLLOW_GROUPS:
+                args.case, args.old_delay, args.new_delay = 'resize-send', 3, 4
+                for args.follow_resize, args.hold in RESIZE_FOLLOW_GROUPS[args.group]:
+                    key = f'{args.follow_resize}-{args.hold}'
+                    reports[key] = run(args)
+                    if args.verify:
+                        verify(reports[key])
+                    print(f'{args.model} {key}', flush=True)
+            else:
+                cases = (RESIZE_CASES if args.group == 'resize-delays' else
+                         [(case, args.old_delay, args.new_delay) for case in ORDER_GROUPS[args.group]])
+                for args.case, args.old_delay, args.new_delay in cases:
+                    key = (f'{args.case}-{args.old_delay}-{args.new_delay}' if args.group == 'resize-delays'
+                           else args.case)
+                    reports[key] = run(args)
+                    if args.verify:
+                        verify(reports[key])
+                    print(f'{args.model} {key}', flush=True)
             report = reports
         else:
             report = run(args)

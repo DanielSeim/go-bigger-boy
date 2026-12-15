@@ -72,7 +72,15 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit')
 
 
-def compound_echo_score(case, *, old_delay=1, new_delay=2):
+ECHO_RESIZE_FOLLOW = {
+    'send': (0xF5, 0x08, 0x18, 0x38),
+    'inhibit': (0xF6,),
+    'feedback': (0xF7, 4, 16, 0),
+    'resize': (0xF7, 1, 16, 0),
+}
+
+
+def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -85,11 +93,15 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2):
                 for byte in commands[command])
     score = bytearray(bank(echo=False))
     struct.pack_into('<H', score, 0x26, 0x2B90)
+    # Shorten the second chord to make the follow-up due during the resize.
+    length = hold if follow is not None else 32
+    third = (*ECHO_RESIZE_FOLLOW[follow], 32, 0x9A) if follow is not None else (0x9A,)
+    peer_third = (32, 0xA2) if follow is not None else (0xA2,)
     owner = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
                    0xF7, old_delay, 32, 0, 0xF5, 0x0C, 0x20, 0xE8, *initial,
-                   16, 127, 0x98, *due, 32, 127, 0x99, 0x9A, 0))
+                   16, 127, 0x98, *due, length, 127, 0x99, *third, 0))
     peer = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, 16, 127, 0xA0,
-                  32, 127, 0xA1, 0xA2, 0))
+                  length, 127, 0xA1, *peer_third, 0))
     if len(owner) > 48:
         raise ValueError('compound echo fixture overlaps the second track')
     score[0x60:0x90] = owner.ljust(48, b'\0')
