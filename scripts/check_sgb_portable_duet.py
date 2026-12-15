@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
-    PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES,
+    PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
@@ -1028,6 +1028,52 @@ def verify_pattern_tail_pan(events, trace, case):
     return {'volumes_at_keyon': onsets}
 
 
+def verify_pattern_tail_gain(events, trace, case):
+    pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136),
+                   (1796, 2263), (1903, 2398), (2016, 2540))
+    expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong notes across the gain boundary: {events}')
+    registers = {}
+    gains = []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address in (0x20, 0x21, 0x30, 0x31):
+                registers[address] = value
+            if address == 0x4C and value & 12:
+                gains.append((registers[0x21], registers[0x30]))
+                if registers[0x20] or registers[0x31]:
+                    raise ValueError('track-tail command changed the stereo routing')
+    prefix, second, *returned = gains
+    _, _, control, order, action = case.split('-', 4)
+    if not 63 <= prefix[0] == prefix[1] <= 77:
+        raise ValueError(f'wrong departing gain: {gains}')
+    if control == 'song':
+        levels = [right for right, left in returned if right == left]
+        if (len(levels) != 4 or second != prefix or
+                not 0 < levels[-1] == levels[-2] < levels[1] < levels[0] < prefix[0]):
+            raise ValueError(f'first terminator lost a shared song fade: {gains}')
+    else:
+        levels = [right for right, left in returned if left == prefix[1]]
+        if len(levels) != 4 or second[1] != prefix[1]:
+            raise ValueError(f'voice command affected the peer: {gains}')
+        if action == 'cancel':
+            target = 16
+            if not (levels[0] < second[0] < prefix[0]):
+                raise ValueError(f'cancellation did not hold an intermediate gain: {gains}')
+        elif action == 'fade':
+            target = prefix[0]
+        else:
+            target = 22
+        if (len(set(levels)) != 1 or abs(levels[0] - target) > 3 or
+                (action != 'cancel' and second != prefix)):
+            raise ValueError(f'wrong retained gain after {order} voice terminator: {gains}')
+    return {'volumes_at_keyon': gains}
+
+
 def verify_pitch_slide(events, trace, *, case):
     if case == 'invalid':
         return verify_invalid(events)
@@ -1741,6 +1787,8 @@ def main():
     selection.add_argument('--pattern-handoff', action='store_true', help='verify pending notes carried into later patterns')
     selection.add_argument('--pattern-tail-pan', action='store_true',
                            help='check pan assignments, fades and cancellations across a pattern end')
+    selection.add_argument('--pattern-tail-gain', action='store_true',
+                           help='check voice and song gain at the first track terminator')
     selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
     selection.add_argument('--boundary-controls', action='store_true',
                            help='verify shared controls before and at the first track terminator')
@@ -1801,6 +1849,8 @@ def main():
         witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
     elif args.pattern_tail_pan:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_TAIL_PAN_CASES]
+    elif args.pattern_tail_gain:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in PATTERN_TAIL_GAIN_CASES]
     elif args.pattern_handoff:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in PATTERN_HANDOFF_CASES if case not in PATTERN_FINAL_CASES]
@@ -1981,6 +2031,9 @@ def main():
                 elif args.pattern_tail_pan:
                     case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_tail_pan(events, output, case))
+                elif args.pattern_tail_gain:
+                    case = rom.stem.removeprefix('uploaded-music-')
+                    report[name].update(verify_pattern_tail_gain(events, output, case))
                 elif args.pattern_handoff:
                     case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_handoff(events, output, case))

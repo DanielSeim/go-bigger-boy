@@ -62,6 +62,21 @@ vendor_commit_boundary_voice_gain:
     mov a, $AF
     and a, $9E
     beq local_boundary_voice_gain_ready
+    mov a, $4F89
+    and a, $9E
+    beq local_boundary_apply_gain
+    mov a, $4E92+x
+    beq local_boundary_apply_gain
+    ; A positive EE needs a timed event. ED on either side of it
+    ; still assigns the parser's latest gain at this track end.
+    mov a, $4F85
+    .byte $05,$8a,$4f         ; OR A,!$4F8A
+    and a, $9E
+    bne local_boundary_voice_gain_ready
+    mov a, $2708+x
+    mov $34, a
+    bra local_boundary_voice_gain_ready
+local_boundary_apply_gain:
     call vendor_apply_voice_gain
 local_boundary_voice_gain_ready:
     jmp vendor_remember_voice_settings

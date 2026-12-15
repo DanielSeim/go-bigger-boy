@@ -4322,6 +4322,48 @@ reference observations, GBB before/after runs and bsnes reports are
 `compound-tail-pan-v1-pattern-tail-pan.json` and
 `compound-tail-pan-v1-bsnes/` under `build-sgb-portable/`.
 
+##### Voice-volume commands at the end of a pattern
+
+The original SGB1 and SGB2 programs discard a new per-voice `EE` fade
+at the first terminator of a paired pattern. They retain a direct
+`ED` assignment on either side of the discarded fade. A zero-duration
+`EE` stops a running fade and holds the intermediate gain. The shared
+`E6` command can start a song fade at the same boundary.
+
+The replacement used the ordinary timed-event routine at that
+terminator and started a new voice fade. The corrected handler commits
+the direct assignment or retains the live voice level when a positive
+fade has no owning event. It still uses the cancellation path for zero
+duration. The original software and replacement run identical test
+cartridges. These are DSP register observations, with the constant peer
+gain checked separately from the affected voice.
+
+| First voice's tail commands | Original SGB1/SGB2 gain on four returning notes | Previous portable | Corrected portable |
+| --- | --- | --- | --- |
+| `EE 12,64` | 70, 70, 70, 70 | 61, 14, 5, 5 | 70, 70, 70, 70 |
+| `ED 128` then `EE 12,64` | 22, 22, 22, 22 | 20, 8, 5, 5 | 23, 23, 23, 23 |
+| `EE 12,64` then `ED 128` | 22, 22, 22, 22 | 17, 0, 5, 5 | 23, 23, 23, 23 |
+| `EE 0,64` during a live fade | 19, 19, 19, 19 | 16, 16, 16, 16 | 16, 16, 16, 16 |
+| `E6 12,64` | 62, 14, 5, 5 | 61, 14, 5, 5 | 61, 14, 5, 5 |
+
+GBB improves from 6/12 to 12/12 on the identical NTSC cartridges.
+The corrected PAL images also pass all twelve cases. All twelve
+all-open bsnes runs for the new fade and assignment cases have audible
+playback and a quiet tail on both boards and regions. The original
+program observations and portable comparisons are in
+`build-sgb-portable/score-tail-fades-v1/`. The assertions distinguish
+stable assignments, cancellation and continued fades with a small
+allowance for gain quantization.
+
+```sh
+suite=build-sgb-portable/tail-gain-check
+python3 -B scripts/build_sgb_portable.py "$suite"
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  "$suite" tail-gain-dsp --pattern-tail-gain
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 tail-gain-pcm --uploaded-music tail-gain-voice-first-fade-set
+```
+
 #### Vibrato
 
 Uploaded scores accept vibrato on (`E3`) and off (`E4`). Delay
