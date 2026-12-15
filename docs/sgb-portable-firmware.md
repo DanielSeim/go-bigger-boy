@@ -7361,15 +7361,19 @@ rebuild byte for byte with the options omitted. The migration tool gives
 identical output from both original programs for these four indices.
 Entering `0012-5670-4999` directly on each original also produces the
 four shade values obtained by composing the separate index observations.
-The original SGB1 also completed the 1,000-index UI sweep. The local
-table contains all four shade observations for each index. The normalized
-text SHA-256 is
+Both caller-owned original programs completed the full UI sweep from
+index 000 through 999. They agree on all 4,000 independently observed
+shade words. The normalized text SHA-256 for each board is
 `2d4bfad39fec9f7e389bbd7f8e85a82e9e21dfa2e25e10269c9b1a8a476e1b7f`.
-The original SGB2 full-table comparison is still pending. Both configured
-`7369e9b` regional builds compile the complete SGB1 table and its 32
-presets. The measured values and configured images stay local.
-The first 700 independently measured SGB2 rows agree with all 2,800
-corresponding SGB1 shade words.
+The 8,000-byte table compiled by the builder hashes to
+`085012157b4ac56eb8397e640ac980227b499254b3daf4b199c407c01b9e0e0d`.
+Both configured `7369e9b` regional builds compile that table and its
+32 presets. The measured values and configured images stay local.
+The SHA-256 of each 100-row SGB2 checkpoint and the byte-for-byte
+comparison are recorded in `full-password-local/cross-board-comparison.json`.
+These observations cover the two supplied programs. Other revisions
+and decimal mixed-password behavior outside the exercised samples remain
+unverified.
 
 The local password checker uses the installed table hash and verifies
 the exact RGB555 export digits after each import. It exercises index
@@ -8388,7 +8392,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Area | Remaining work |
 | --- | --- |
 | Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, and next-pattern timing. The resident music slots use replacement compositions. |
-| Menu | Full retail preset coverage, a full retail password-index measurement, capacity for more distinct one-pixel and mixed-color cells, and the original range of redraw and input behavior. Local shade tables and exact password overrides work with caller-supplied values. |
+| Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
 
