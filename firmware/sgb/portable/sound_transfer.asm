@@ -173,6 +173,7 @@ restart_resident_after_preload:
     jmp restart_resident_sound
 promote_vendor_cache:
     stz vendor_cache_valid
+    stz vendor_cache_pristine
     stz resident_image_valid
     stz vendor_yield_requested
     stz APU1
@@ -233,14 +234,20 @@ resident_sound_restarting:
     jmp complete_sound_upload
 
 check_vendor_cache_overlap:
-    ; A large preload can overwrite the boot-time copy of the
-    ; score driver before the deferred installation takes place.
+    ; Packed samples can overwrite the beginning of the cache. Record
+    ; every affected page. A later shorter sample list cannot restore it.
     rep #$20
     .a16
     lda vendor_saved_bytes
     cmp #(VENDOR_CACHE_START - VENDOR_SAMPLE_STORAGE) + 1
     bcc preload_cache_ready
     stz vendor_cache_valid
+    clc
+    adc #.loword(VENDOR_SAMPLE_STORAGE - VENDOR_CACHE_START + $FF)
+    and #$FF00
+    cmp vendor_cache_cutoff
+    bcc preload_cache_ready
+    sta vendor_cache_cutoff
 preload_cache_ready:
     sep #$20
     .a8

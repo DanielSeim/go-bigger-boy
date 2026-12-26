@@ -21,6 +21,12 @@ from build_sgb_vendor_music_fixture import (
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
 
+preload_size_48, echo_delay_48, _ = ECHO_PRELOAD_CASES['echo-preload-fallback-48']
+FALLBACK_ECHO_CHECKS = {
+    **{case: ECHO_PRELOAD_CASES[case] for case in RAPID_FALLBACK_ECHO_CASES},
+    'echo-preload-fallback-40': (preload_size_48, echo_delay_48, 40),
+}
+
 
 def verify_first_play(trace, suite, work, model):
     cartridge = work / 'play-then-stop.gb'
@@ -115,7 +121,7 @@ def main():
     parser.add_argument('trace', type=Path)
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--first-play', action='store_true', help='check that a short score starts before stop')
-    witness.add_argument('--fallback-echo', nargs='?', choices=RAPID_FALLBACK_ECHO_CASES,
+    witness.add_argument('--fallback-echo', nargs='?', choices=FALLBACK_ECHO_CHECKS,
                          const='echo-preload-fallback-rapid',
                          help='check echo after overwriting the driver cache')
     witness.add_argument('--cached-echo', action='store_true', help='check rapid replay after a sample preload')
@@ -151,7 +157,7 @@ def main():
                         verify_first_play(args.trace.resolve(), suite, work, model)
                         continue
                     if args.fallback_echo:
-                        size, delay, replay = ECHO_PRELOAD_CASES[args.fallback_echo]
+                        size, delay, replay = FALLBACK_ECHO_CHECKS[args.fallback_echo]
                         verify_preloaded_echo(args.trace.resolve(), suite, work, model,
                                               preload_size=size, delay=delay, replay_after=replay)
                         continue

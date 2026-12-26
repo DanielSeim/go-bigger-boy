@@ -516,6 +516,16 @@ finish_vendor_transfer:
     bne begin_vendor_install
     jmp send_vendor_descriptor
 begin_vendor_install:
+    ldx #vendor_spc_end - vendor_spc
+    lda vendor_cache_pristine
+    beq vendor_install_end_ready
+    ldy vendor_cache_cutoff
+    beq vendor_install_end_ready
+    cpy #vendor_spc_end - vendor_spc
+    bcs vendor_install_end_ready
+    tyx
+vendor_install_end_ready:
+    stx vendor_install_end
     stz resident_image_valid
     stz APU2
     lda #2
@@ -538,7 +548,8 @@ service_vendor_install:
     ldx vendor_install_offset
     lda vendor_install_phase
     cmp #1
-    bne upload_vendor_extension
+    beq upload_vendor_program
+    jmp upload_vendor_extension
 upload_vendor_program:
     lda f:$018000+(vendor_spc-resident_spc),x
     sta APU1
@@ -555,17 +566,21 @@ wait_vendor_program_byte:
     jmp vendor_install_failed
 vendor_program_byte_sent:
     inx
-    cpx #vendor_spc_end - vendor_spc
+    cpx vendor_install_end
     beq vendor_program_installed
     dec vendor_install_slice
     bne upload_vendor_program
-    bra pause_vendor_install
+    jmp pause_vendor_install
 vendor_program_installed:
     txa
     clc
     adc #2
     ora #1
     sta sound_upload_token
+    cpx #vendor_spc_end - vendor_spc
+    beq check_vendor_extension
+    jmp promote_vendor_suffix
+check_vendor_extension:
     lda vendor_boot_extension
     bne vendor_driver_image_ready
     ; Keep resident code out of the writable sample directory and
@@ -606,6 +621,29 @@ vendor_driver_image_ready:
     jmp complete_sound_upload
 vendor_install_failed:
     jmp lose_sound_driver
+.segment "LATE_CODE"
+promote_vendor_suffix:
+    ; The IPL has restored the overwritten prefix at its final address.
+    ; Start the existing copier at the first page still owned by the cache.
+    ldx #VENDOR_CACHE_CURSOR
+    stx APU2
+    jsr start_vendor_block
+    bcc vendor_suffix_failed
+    ldx #0
+    lda vendor_cache_cutoff+1
+    jsr send_vendor_program_byte
+    bcc vendor_suffix_failed
+    lda #3
+    sta sound_upload_token
+    stz vendor_install_phase
+    ; Keep the queued SOUND with its descriptor while the copier runs.
+    ; Its completion returns through the same deferred launch as a full copy.
+    lda #1
+    sta vendor_deferred_install
+    jmp promote_vendor_cache
+vendor_suffix_failed:
+    jmp lose_sound_driver
+.segment "CODE"
 send_vendor_program_byte:
     sta APU1
     txa

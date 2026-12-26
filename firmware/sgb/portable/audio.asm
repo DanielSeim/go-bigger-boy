@@ -38,6 +38,7 @@ boot_audio:
     stz vendor_deferred_install
     stz vendor_staged_catalog
     stz vendor_cache_valid
+    stz vendor_cache_pristine
     stz vendor_cache_active
     stz vendor_promoting
     stz vendor_boot_extension
@@ -47,6 +48,7 @@ boot_audio:
     stx vendor_sample_start
     stx vendor_sample_regions
     stx vendor_saved_bytes
+    stx vendor_cache_cutoff
     jsr wait_audio_ipl
     bcs boot_ipl_found
     rts
@@ -84,6 +86,7 @@ upload_resident_byte:
     lda #2
     sta audio_state            ; Driver starts on the SPC while the GB boots.
     inc vendor_cache_valid
+    inc vendor_cache_pristine
 boot_audio_done:
     rts
 .segment "LATE_CODE"
@@ -293,9 +296,12 @@ audio_offline:
     stz vendor_deferred_install
     stz vendor_staged_catalog
     stz vendor_cache_valid
+    stz vendor_cache_pristine
     stz vendor_cache_active
     stz vendor_promoting
     stz vendor_boot_extension
+    stz vendor_cache_cutoff
+    stz vendor_cache_cutoff+1
     rts
 
 send_commander_mute:

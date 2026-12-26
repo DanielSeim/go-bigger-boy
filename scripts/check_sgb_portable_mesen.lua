@@ -79,7 +79,8 @@ local function onNextInstruction(action)
     end, event, first, last, cpu, memory)
 end
 
-if witness == "promotion-replay" then
+if witness == "promotion-replay" or witness == "cache-suffix-replay" then
+    local suffixReplay = witness == "cache-suffix-replay"
     local armed, savedFrame, events, count = false, nil, nil, 0
     local replayFields = 96
     local function startTrace(label)
@@ -96,19 +97,29 @@ if witness == "promotion-replay" then
         local clock = assert(emu.getState()["memoryManager.masterClock"])
         events:write(string.format("%d,%d,%d\n", clock - soundClock, address, value))
     end
+    local function armReplay()
+        armed = true
+        onNextInstruction(function()
+            savedFrame = frame
+            snapshot = assert(emu.createSavestate())
+            startTrace("original")
+        end)
+    end
     emu.addMemoryCallback(function(_, value)
         local pc = assert(emu.getState()["spc.pc"])
         if pc < 0x4F00 or pc >= 0x4F7F then return end
-        if not armed and value == 1 and emu.read(0x041D, emu.memType.snesWorkRam) == 1 then
-            armed = true
-            onNextInstruction(function()
-                savedFrame = frame
-                snapshot = assert(emu.createSavestate())
-                startTrace("original")
-            end)
-        end
+        if not suffixReplay and not armed and value == 1
+                and emu.read(0x041D, emu.memType.snesWorkRam) == 1 then armReplay() end
         record(0xF6, value)
     end, emu.callbackType.write, 0xF6, 0xF6, emu.cpuType.spc, emu.memType.spcMemory)
+    if suffixReplay then
+        -- Wait for the first page copied after the IPL restored the one
+        -- overwritten page. The cursor write occurs before the copy ends.
+        emu.addMemoryCallback(function(_, value)
+            local pc = assert(emu.getState()["spc.pc"])
+            if not armed and value == 2 and pc >= 0x4F00 and pc < 0x4F7F then armReplay() end
+        end, emu.callbackType.write, 0x4F7F, 0x4F7F, emu.cpuType.spc, emu.memType.spcMemory)
+    end
     emu.addMemoryCallback(function(address, value)
         if address == 0xF2 then
             soundRegister = value & 0x7F
