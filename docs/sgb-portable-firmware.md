@@ -1039,6 +1039,50 @@ on the emulator. A [source build of bsnes with the open boot images](#bsnes-with
 can exercise the entire start-up path without relying on the core's embedded
 GB bootstrap or IPL.
 
+### Loading the archives in RetroArch
+
+Open RetroArch's **Super Game Boy** subsystem, select the Game Boy
+cartridge in its Game Boy slot and the extracted `sgb1.sfc` or `sgb2.sfc`
+in its Super Game Boy slot, then start the subsystem. The tested
+Libretro bsnes v115 build advertises the Game Boy slot first. Specify
+the paths in that order on its command line. Other cores may advertise
+different slots. [Libretro bsnes subsystem documentation](https://docs.libretro.com/library/bsnes/#subsystems).
+
+```sh
+retroarch -L /path/to/bsnes_libretro.so --subsystem sgb \
+  /path/to/viewport.gb /path/to/extracted/sgb2.sfc
+```
+
+For a battery-backed cartridge, use bsnes's direct Game Boy loader.
+Copy the chosen image into RetroArch's system directory as `SGB1.sfc`
+or `SGB2.sfc`, select the matching **Preferred Super Game Boy BIOS**
+core option, and load the Game Boy cartridge directly. Restart the
+core after changing the option. The tested subsystem path writes a
+file literally named `.srm` in the save directory. Multiple cartridges
+using that directory can share that filename. If using the subsystem,
+choose a separate save directory for each cartridge.
+[Libretro bsnes direct loading](https://docs.libretro.com/library/bsnes/#subsystems) ·
+[RetroArch subsystem save-name issue](https://github.com/libretro/RetroArch/issues/13746).
+
+RetroArch 1.22.2 with the all-open bsnes core starts both `62a4775`
+boards from each regional archive through both loading paths and exits
+successfully after 260 fields. Each raw screenshot matches the expected
+256×224 picture, including the board marker, viewport pixels and border.
+The core reports 60.10 fields per second in NTSC and 50.01 in PAL.
+The reduced observations and input hashes are under `build-sgb-portable/`
+in `cooperative-promotion-v2/fallback-retained-cache-trial/retroarch-cold.json`
+and `retroarch-direct-cold.json`.
+
+Direct loading also preserves the authored MBC1 battery record on
+both NTSC boards. Each test writes with Start, verifies the record in
+a fresh process, erases with Select, and verifies the empty marker
+after another restart. Both runs write an 8 KiB `battery.srm` with
+the two expected record bytes before the erase stage. Their reduced
+reports are `retroarch-battery-direct-ntsc-sgb1.json` and
+`retroarch-battery-direct-ntsc-sgb2.json` beside the boot reports.
+
+### Older Libretro cores
+
 The Debian bsnes-mercury Accuracy 094 core uses a different ICD scanout
 model. It accepts both boards in both regions when the raw program is
 paired with the matching open bootstrap named `sgb.boot.rom` in the
@@ -1046,6 +1090,7 @@ Libretro system directory. Its 512×224 output has doubled horizontal
 pixels. After normalizing that output, all four viewport checks fail.
 On NTSC SGB1, the 23,040 viewport pixels stay white through field 500
 while the authored tile pattern is present in guest VRAM.
+[Libretro bsnes-mercury setup](https://docs.libretro.com/library/bsnes_mercury_accuracy/#super-game-boy).
 
 An instrumented SGB1 comparison records several bank changes within
 each tile row on Mercury. For example, the status passes through
@@ -7486,7 +7531,9 @@ Stock bsnes also passes all 16 fresh-process MBC1 battery stages and
 all 12 timer-only MBC3 stages on these exact firmware images. The
 five ASan/UBSan core checks pass with `halt_on_error=1` and leak detection
 disabled. They cover SGB host, serial, the replacement IPL, the APU
-engine and DSP timing. These checks exercise the GBB core.
+engine and DSP timing. All 45 focused native contracts pass, including
+the four board/region instances of the 40-field replay. The native run
+is recorded in `fallback-retained-cache-trial/native.log`.
 
 The exact full-suite manifests hash to
 `1b048cc9b88c221a2b1a97a71a359589e13941330d13f7df72e9e5439097dc62`
