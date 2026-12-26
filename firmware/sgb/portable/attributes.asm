@@ -77,19 +77,17 @@ block_dataset:
     adc #6
     sta attr_source
     lda attr_right
-    cmp #COLS
-    bcs invalid_block
     cmp attr_left
     bcc invalid_block
     lda attr_bottom
-    cmp #ROWS
-    bcs invalid_block
     cmp attr_top
     bcs block_bounds_ok
 invalid_block:
     jmp next_block
 block_bounds_ok:
-
+    ; Keep an edge beyond the viewport at its original coordinate.
+    ; The bounded cell scan draws the visible intersection without
+    ; converting a clipped interior into a replacement border.
     lda attr_flags
     cmp #1
     beq block_border_from_inside

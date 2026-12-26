@@ -185,8 +185,10 @@ def build_fixture(directory, tools, *, witness='viewport'):
         'viewport', 'battery', 'lcd', 'video-rate', 'video-rate-all-rows') else []
     if witness == 'battery':
         defines.append('-DGBB_BATTERY_WITNESS=1')
-    if witness == 'attributes':
+    if witness in ('attributes', 'attribute-bounds'):
         defines.append('-DGBB_ATTRIBUTE_WITNESS=1')
+    if witness == 'attribute-bounds':
+        defines.append('-DGBB_ATTRIBUTE_BOUNDS_WITNESS=1')
     if witness == 'transfers':
         defines.append('-DGBB_TRANSFER_WITNESS=1')
     if witness in ('attribute-files', 'attribute-only'):
@@ -233,6 +235,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'video-rate': b'GBB SGB RATE',
                        'video-rate-all-rows': b'GBB SGB ROWS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
+                       'attribute-bounds': b'GBB SGB RECT',
                        'attribute-files': b'GBB SGB ATF ', 'attribute-only': b'GBB SGB ATF ',
                        'borders': b'GBB SGB BDR ',
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
@@ -318,6 +321,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['video-rate-all-rows.gb'] = build_fixture(directory, tools, witness='video-rate-all-rows')
         files['display-commands.gb'] = build_fixture(directory, tools, witness='commands')
         files['attribute-commands.gb'] = build_fixture(directory, tools, witness='attributes')
+        files['attribute-bounds.gb'] = build_fixture(directory, tools, witness='attribute-bounds')
         files['palette-transfer.gb'] = build_fixture(directory, tools, witness='transfers')
         files['attribute-files.gb'] = build_fixture(directory, tools, witness='attribute-files')
         files['attribute-only.gb'] = build_fixture(directory, tools, witness='attribute-only')
