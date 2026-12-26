@@ -319,3 +319,6 @@ vendor_cache_end:
 vendor_promote:
     .incbin "vendor-promote.bin"
 vendor_promote_end:
+vendor_cache_cleanup:
+    .incbin "vendor-cache-cleanup.bin"
+vendor_cache_cleanup_end:

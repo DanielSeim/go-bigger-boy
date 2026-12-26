@@ -580,9 +580,13 @@ vendor_extension_installed:
     ora #1
     sta sound_upload_token
     stz vendor_install_phase
-    jsr send_vendor_descriptor
+    jsr send_vendor_install_descriptor
     bcc vendor_install_failed
-    jmp vendor_driver_starting
+    ; A full retired suffix takes roughly eight NTSC fields to clear.
+    ; Leave time for the driver to arm after the bounded cleanup.
+    lda #16
+    sta vendor_ready_budget
+    jmp complete_sound_upload
 vendor_install_failed:
     jmp lose_sound_driver
 send_vendor_program_byte:
@@ -592,11 +596,37 @@ send_vendor_program_byte:
     jsr wait_audio_echo
     inx
     rts
+.segment "LATE_CODE"
+send_vendor_install_descriptor:
+    ; A subsequent external program or the score parser may have reused
+    ; this scratch area, so install the cleanup helper only when needed.
+    ldx #VENDOR_CACHE_CLEANUP
+    stx APU2
+    jsr start_vendor_block
+    bcc retired_cache_upload_done
+    ldx #0
+upload_retired_cache_code:
+    lda f:$018000+(vendor_cache_cleanup-resident_spc),x
+    jsr send_vendor_program_byte
+    bcc retired_cache_upload_done
+    cpx #vendor_cache_cleanup_end - vendor_cache_cleanup
+    bne upload_retired_cache_code
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    lda #>VENDOR_CACHE_CLEANUP
+    jmp vendor_set_launch_page
+retired_cache_upload_done:
+    rts
+.segment "CODE"
 send_vendor_descriptor:
-    lda #$10
-    sta APU2
-    lda #5
-    sta APU3
+    lda #4
+vendor_set_launch_page:
+    sta vendor_launch_page
+    ldx #$0510
+    stx APU2
     jsr start_vendor_block
     bcs vendor_descriptor_started
     rts
@@ -646,6 +676,14 @@ upload_vendor_descriptor:
     bne upload_vendor_descriptor
     lda #23
     sta sound_upload_token
+    lda vendor_launch_page
+    cmp #>VENDOR_CACHE_CLEANUP
+    bne descriptor_block_done
+    ; Only an incremental install can leave the unoccupied cache suffix.
+    ; Extend this internal descriptor with the exact range of that suffix.
+    jsr upload_retired_cache_range
+    bcc vendor_descriptor_done
+descriptor_block_done:
     lda vendor_new_regions
     beq launch_vendor_descriptor
     rep #$20
@@ -678,7 +716,7 @@ upload_vendor_regions:
 launch_vendor_descriptor:
     stz APU1
     stz APU2
-    lda #4
+    lda vendor_launch_page
     sta APU3
     lda sound_upload_token
     sta APU0
@@ -686,6 +724,41 @@ launch_vendor_descriptor:
     bcs remember_vendor_extents
 vendor_descriptor_done:
     rts
+.segment "LATE_CODE"
+upload_retired_cache_range:
+    rep #$20
+    .a16
+    lda vendor_region_bytes
+    clc
+    adc #VENDOR_SAMPLE_STORAGE
+    cmp #VENDOR_CACHE_START
+    bcs retired_cache_first_byte
+    lda #VENDOR_CACHE_START
+retired_cache_first_byte:
+    sta vendor_index_temp
+    sep #$20
+    .a8
+    lda vendor_index_temp
+    jsr send_vendor_program_byte
+    bcc retired_cache_range_done
+    lda vendor_index_temp+1
+    jsr send_vendor_program_byte
+    bcc retired_cache_range_done
+    lda #<VENDOR_CACHE_END
+    jsr send_vendor_program_byte
+    bcc retired_cache_range_done
+    lda #>VENDOR_CACHE_END
+    jsr send_vendor_program_byte
+    bcc retired_cache_range_done
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    sec
+retired_cache_range_done:
+    rts
+.segment "CODE"
 remember_vendor_extents:
     ldx vendor_descriptor
     stx vendor_bank_end

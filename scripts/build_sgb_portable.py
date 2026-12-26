@@ -269,6 +269,10 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         if len(promote) > 0x80:
             raise ValueError('SPC promotion routine overlaps the vendor extension')
         (directory / 'vendor-promote.bin').write_bytes(promote)
+        cleanup = assemble((FIRMWARE / 'vendor_cache_cleanup.asm').read_text(), 'spc', 0x4F00)
+        if len(cleanup) > 0x80:
+            raise ValueError('SPC cache cleanup overlaps the vendor extension')
+        (directory / 'vendor-cache-cleanup.bin').write_bytes(cleanup)
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         if custom_palette is not None:
             code = parse_palette_code(custom_palette)

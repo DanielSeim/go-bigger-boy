@@ -79,10 +79,12 @@ ECHO_RESIZE_FOLLOW = {
     'resize': (0xF7, 1, 16, 0),
     'fade': (0xF8, 24, 0x48, 0x90),
 }
+ECHO_PRELOAD_SIZE = 0x4400
+ECHO_PRELOAD_MARKER = bytes.fromhex('a3445566778899aabb')
 
 
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
-                        replay_after=None):
+                        replay_after=None, preload_cache_overlap=False):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -109,10 +111,20 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     score[0x60:0x90] = owner.ljust(48, b'\0')
     score[0x90:0xC0] = peer.ljust(48, b'\0')
     play = bytes((0x41, 0, 0, 0, 1))
-    commands = [(96, play, None)]
+    chunks = [payload(((0x2B00, bytes(score)),))]
+    commands = []
+    if preload_cache_overlap:
+        # Five screens cross the boot cache start without reaching its end.
+        # An unaligned extent leaves some cache bytes on the occupied page.
+        # A nonzero end marker makes loss of packed bytes observable.
+        samples = bytes(ECHO_PRELOAD_SIZE - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+        chunks[:0] = [payload(((0x4DB0 + offset, samples[offset:offset + 0xFF8]),))
+                      for offset in range(0, len(samples), 0xFF8)]
+        commands.extend((16, bytes((0x49,)), index) for index in range(1, len(chunks)))
+    commands.append((96, play, None))
     if replay_after is not None:
         commands.append((replay_after, play, None))
-    return build_cartridge((payload(((0x2B00, bytes(score)),)),), commands)
+    return build_cartridge(chunks, commands)
 
 
 def long_score(case):

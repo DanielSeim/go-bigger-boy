@@ -3,16 +3,21 @@
 """Exercise standalone SGB sound uploads in GBB."""
 
 import argparse
+from array import array
 from pathlib import Path
 import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import wave
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, build
+from build_sgb_vendor_music_fixture import (
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
+    ECHO_PRELOAD_MARKER, ECHO_PRELOAD_SIZE, build, compound_echo_score,
+)
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
 
@@ -44,6 +49,41 @@ def verify_first_play(trace, suite, work, model):
         raise ValueError(f'{suite.name} {model}: wrong score onset or stop, observed {deliveries} and {notes}')
 
 
+def verify_fallback_echo(trace, suite, work, model):
+    cartridge = work / 'preload-before-echo.gb'
+    cartridge.write_bytes(compound_echo_score('resize-send', old_delay=1, new_delay=11,
+                                              replay_after=96, preload_cache_overlap=True))
+    inputs = work / 'preload-before-echo.input'
+    inputs.write_text('GBB SGB input v1\n0 none\n')
+    events = work / f'{suite.name}-{model}-preload-echo.csv'
+    pcm = events.with_suffix('.wav')
+    ram = events.with_suffix('.ram')
+    result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
+                             f'--sync-gb-{model}', cartridge, suite / f'{model}.boot.rom',
+                             '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                             '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit', '7500000',
+                             '--sound-event-trace-output', events, '--sound-notes-only', '--pcm-output', pcm,
+                             '--apu-ram-output', ram], capture_output=True, timeout=220)
+    if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+        raise ValueError(f'{suite.name} {model}: incomplete fallback echo capture')
+    notes = [note for note in observations(events, clock_field='pcm_sample') if note['voice'] == 2]
+    if [note['pitch'] for note in notes] != [1068, 1132, 1199] * 2:
+        raise ValueError(f'{suite.name} {model}: expected two complete echo passages, got {notes}')
+    with wave.open(str(pcm)) as source:
+        samples = array('h')
+        samples.frombytes(source.readframes(source.getnframes()))
+    if sys.byteorder == 'big':
+        samples.byteswap()
+    start = notes[0]['time'] - 256
+    peak = max(map(abs, samples[start * 2:]))
+    if not 128 <= peak < 512:
+        raise ValueError(f'{suite.name} {model}: unexpected fallback echo peak {peak}')
+    packed = bytes(ECHO_PRELOAD_SIZE - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+    if ram.read_bytes()[0x5DB0:0x5DB0 + len(packed)] != packed:
+        raise ValueError(f'{suite.name} {model}: cleanup or echo touched packed sample bytes')
+    print(f'{suite.name} {model}: six expected notes, PCM peak {peak}, packed samples intact')
+
+
 def verify_rapid_streams(trace, suite, work, model):
     inputs = work / 'rapid-stream.input'
     inputs.write_text('GBB SGB input v1\n0 none\n')
@@ -69,6 +109,7 @@ def main():
     parser.add_argument('trace', type=Path)
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--first-play', action='store_true', help='check that a short score starts before stop')
+    witness.add_argument('--fallback-echo', action='store_true', help='check echo after overwriting the driver cache')
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
@@ -99,6 +140,9 @@ def main():
                 for model in models:
                     if args.first_play:
                         verify_first_play(args.trace.resolve(), suite, work, model)
+                        continue
+                    if args.fallback_echo:
+                        verify_fallback_echo(args.trace.resolve(), suite, work, model)
                         continue
                     if args.active_catalog or args.bound_catalog or args.bound_samples:
                         asset_cases = BOUND_SAMPLE_UPDATES
