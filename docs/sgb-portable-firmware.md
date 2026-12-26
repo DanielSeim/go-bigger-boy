@@ -11246,6 +11246,17 @@ sequence's quiet tail precedes the sample catalog change. A phase-aligned
 playthrough is still needed to classify the silence. The reports are in
 `build-sgb-portable/sparse-catalog-v1/commercial/wario-*.json`.
 
+On `655a940`, the same initial input sequence still ends with two quiet
+windows on both boards in both regions. A longer run retains the initial
+sequence and appends A for four fields, 90 idle fields, Start for four,
+90 idle, A for four, Right for 180, and 90 idle. Every profile presents
+new viewport hashes and audible output again, with later peak magnitudes
+from 6,592 to 8,202. NTSC SGB1 becomes quiet again at the final idle
+checkpoint. This establishes that gameplay and audio can continue from
+the previously quiet interval. Gameplay phase and exact mix still need
+independent comparison. The scalar reports are in
+`cooperative-promotion-v2/fallback-transfer-loop-trial/wario-*.json`.
+
 ```sh
 python3 scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \
   build-sgb-portable/paired-gain-continuation-v5/ntsc sgb2 \
