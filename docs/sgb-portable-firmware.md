@@ -47,7 +47,7 @@ cartridge coverage still limit the compatibility claim.
 | `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
 | `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
 | `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
-| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code) |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Frame selection and overlapping packets](#screen-transfer-frame-and-packet-order) have observed timing differences. |
 | `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
 | `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
 | `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
@@ -8726,6 +8726,67 @@ startup and audio witness still passes with these binaries.
 | `sgb1.sfc` | `5b0ea7c1df19f64107edb48146805214824822afe1f864fdd9160b59bf2e1e72` |
 | `sgb2.sfc` | `07a85a766e77c6f0fd5cdfb4640ee403bc8a3f698bd7d53838552c5f2ce79a6c` |
 | `wram-commands.gb` | `57f612f877780134bf3accf93cc0d27f58790b89f8f56bf8bcb4c5ba33bdc6d2` |
+
+### Screen transfer frame and packet order
+
+The authored `transfer_window.asm` fixture writes the visible guest-frame
+number into one bitplane of every tile after sending `DATA_TRN`. The
+checker reads each of the 13 transferred tile rows from cartridge-owned
+SNES work RAM and timestamps packet reads and destination writes.
+Guest frame one is the first visible frame following the first stamp.
+An independent control keeps the transfer screen at color zero and sends
+`DATA_SND` across the end of the destination range. The last byte inside
+the range and the first byte outside it distinguish whether the direct
+write survived the screen transfer. [Screen-transfer preparation and timing](https://eldred.fr/pandocs/SGB_VRAM_Transfer.html) ·
+[DATA_SND and DATA_TRN formats](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0f--data_snd).
+
+| Mesen 2.1.1 mode | SGB1 original / open captured guest frame | SGB2 original / open captured guest frame |
+| --- | ---: | ---: |
+| NTSC | 2 / 2 | 2 / 2 |
+| PAL | 4 / 2 | 4 / 2 |
+
+PAL uses the corresponding open images and forces PAL timing on both
+caller-owned original programs. That comparison does not establish a
+native PAL retail schedule. The first difference is the original host's
+read of the ICD packet latch. From the guest marker immediately before
+transmission, the original latch read occurs after 356,322–363,828 master
+clocks in NTSC and 961,400–971,814 in forced PAL. The open program reads
+after 106,268–108,784 clocks in those trials. The destination writes
+begin near the end of the selected guest frame and finish after it.
+The frame numbers in the table come from the transferred bytes.
+
+On NTSC SGB1, sending the overlapping `DATA_SND` immediately after
+`DATA_TRN` leaves `A6 3C` at the two checked addresses on the original
+and `00 3C` on the open program. The original trace observes the later
+packet and its direct write. It sees neither the earlier packet read
+nor a full destination copy. The initial byte at `$7F:2000` also
+retains its seed. The open trace observes both packet reads, the direct
+write, then the completed screen copy. This difference is consistent
+with a newer packet replacing the unread ICD latch during the original's
+longer polling interval. The trace gives no reason to reverse two
+accepted commands. Sending the direct write four guest fields later
+allows the screen transfer and preserves `A6 3C` on both programs.
+
+The probe makes no firmware timing changes. Further comparisons need
+multiple receipt phases with a stable transfer screen and an
+independently validated retail PAL configuration.
+| Cartridge | SHA-256 |
+| --- | --- |
+| Seven-frame stamp | `39901e0298a4e88015f3264620182113a87be982f60617ee1506db087d2784bf` |
+| Immediate direct write | `4e353a5b5ee011f7390386a4a559fe03e99f0b8a3b764621ac19a446ec7d17aa` |
+| Direct write after four fields | `15b8ff4359ba830ba3bd3efd1e2af885dba40ec9426e07ef134983154753692b` |
+
+Reports and the earlier single-frame pulse controls are under
+`build-sgb-portable/cooperative-promotion-v2/screen-transfer-window/`.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
+  "$root/score-after-admitted-assets/final-pal" sgb2 pal "$root/data-trn-pal.json"
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
+  /path/to/local/reference-images sgb1 ntsc "$root/data-trn-order-reference.json" \
+  --original --follow-up 0 --follow-up 4
+```
 
 ## Cartridge-callable SNES routines
 
