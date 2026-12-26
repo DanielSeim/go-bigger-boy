@@ -8541,6 +8541,23 @@ occur together.
 The progress byte has its own WRAM address beyond the border animation
 state. The attraction and border-bank checks pass on both NTSC boards.
 
+Moving the score extension into the cold-boot upload added startup time.
+In all-open bsnes the two NTSC images built before that change show the
+first filled segment at fields 47 and 48 and reach the verified viewport
+at field 75. `bd7dbe7`, `62ba9e2` and `655a940` reach the first filled
+segment at field 53 and the viewport at field 80. The `655a940` SGB1
+matrix reports `[0, 0]` at fields 25 and 50 and fails the unchanged
+startup check. The same field scan identifies the delay on SGB2.
+
+The boot upload now waits for each IPL echo inside its byte loop. Both
+programs keep the same resident, extension, cache and copier destinations,
+timeout and handoff. The NTSC progress strips now read `[0, 3]` and the
+PAL strips `[0, 5]` at the two original checkpoints. Each pair repeats
+after reset. The same witness checks the complete viewport and a forwarded
+A press after each boot. The matched cold field scan is in
+`cooperative-promotion-v2/fallback-transfer-loop-trial/startup-field-scan.json`.
+The new four reports are under `cooperative-promotion-v2/boot-ipl-byte-loop-trial/`.
+
 ```sh
 suite=build-sgb-portable/startup-splash-v1
 python3 scripts/build_sgb_portable.py "$suite"

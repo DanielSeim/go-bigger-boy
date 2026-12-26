@@ -1,4 +1,26 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
+
+; Wait for the echoed IPL index at the byte loop, where a call and
+; return would delay every byte before the guest is released.
+.macro boot_send_ipl_byte on_timeout, near_timeout
+    .local wait_echo, acknowledged
+    sta APU1
+    txa
+    sta APU0
+    ldy #$FFFF
+wait_echo:
+    cmp APU0
+    beq acknowledged
+    dey
+    bne wait_echo
+    .if near_timeout
+        bra on_timeout
+    .else
+        jmp on_timeout
+    .endif
+acknowledged:
+    inx
+.endmacro
 ; Boot the independently authored resident driver over the hardware IPL ports.
 .segment "CODE"
 
@@ -43,12 +65,7 @@ boot_upload_resident:
     ldx #0
 upload_resident_byte:
     lda f:$018000,x           ; SPC_DATA occupies the start of LoROM bank 1.
-    sta APU1
-    txa
-    sta APU0
-    jsr wait_audio_echo
-    bcc boot_audio_done
-    inx
+    boot_send_ipl_byte boot_audio_done, 1
     cpx #resident_spc_end - resident_spc
     bne upload_resident_byte
     lda #(((resident_spc_end - resident_spc + 2) | 1) & $FF)
@@ -77,12 +94,13 @@ boot_vendor_cache:
     lda #$50
     sta APU3
     jsr start_vendor_block
-    bcc boot_cache_done
+    bcs :+
+    jmp boot_cache_done
+:
     ldx #0
 boot_cache_extension:
     lda f:$018000+(vendor_extension-resident_spc),x
-    jsr send_vendor_program_byte
-    bcc boot_cache_done
+    boot_send_ipl_byte boot_cache_done, 0
     cpx #vendor_extension_end - vendor_extension
     bne boot_cache_extension
     lda #(((vendor_extension_end - vendor_extension + 2) | 1) & $FF)
@@ -90,12 +108,13 @@ boot_cache_extension:
     ldx #VENDOR_CACHE_START
     stx APU2
     jsr start_vendor_block
-    bcc boot_cache_done
+    bcs :+
+    jmp boot_cache_done
+:
     ldx #0
 boot_cache_program:
     lda f:$018000+(vendor_spc-resident_spc),x
-    jsr send_vendor_program_byte
-    bcc boot_cache_done
+    boot_send_ipl_byte boot_cache_done, 0
     cpx #vendor_spc_end - vendor_spc
     bne boot_cache_program
     lda #(((vendor_spc_end - vendor_spc + 2) | 1) & $FF)
@@ -103,12 +122,13 @@ boot_cache_program:
     ldx #$4F00
     stx APU2
     jsr start_vendor_block
-    bcc boot_cache_done
+    bcs :+
+    jmp boot_cache_done
+:
     ldx #0
 boot_cache_copier:
     lda f:$018000+(vendor_promote-resident_spc),x
-    jsr send_vendor_program_byte
-    bcc boot_cache_done
+    boot_send_ipl_byte boot_cache_done, 0
     cpx #vendor_promote_end - vendor_promote
     bne boot_cache_copier
     lda #(((vendor_promote_end - vendor_promote + 2) | 1) & $FF)
