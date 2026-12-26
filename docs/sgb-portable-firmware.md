@@ -1866,6 +1866,14 @@ from 141/156 to 140/156. All samples preserve coherent rows. The trial
 remains separate from the firmware. The patch and matched reports
 are under `cooperative-promotion-v2/viewport-short-tail-trial/`.
 
+A separate retained-stage experiment uses the proof that row 17 was
+previously copied to qualify recovery at a suspected wrap. The same
+250-field controls change from 147/152 to 146/154, and the 650-field
+controls change from 141/156 to 145/157. All pictures stay coherent in
+bsnes. The mixed result and small gain leave the committed receiver
+in place. The patch, image hashes and reports are under
+`cooperative-promotion-v2/viewport-retained-resume-trial/`.
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
