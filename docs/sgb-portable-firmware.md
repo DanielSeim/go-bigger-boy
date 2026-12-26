@@ -1857,6 +1857,15 @@ Use the full-pixel cadence checker to qualify the rendered viewport.
 The before/after traces, trial patches and exact-image reports are in
 `build-sgb-portable/viewport-row-deadlines-v1/`.
 
+A later NTSC trial uses the existing split publish path when a second
+complete frame is waiting in WRAM. The shorter first DMA gives the ICD
+write head time to advance before the tail publishes. On `655a940`, the
+matched all-open bsnes sample after 250 fields drops from 147/152 to
+145/150 distinct updates in SGB1/SGB2 order. After 650 fields it changes
+from 141/156 to 140/156. All samples preserve coherent rows. The trial
+remains separate from the firmware. The patch and matched reports
+are under `cooperative-promotion-v2/viewport-short-tail-trial/`.
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
@@ -7265,10 +7274,21 @@ also passes. The four ares v147 runs with the open IPL boot, replay every
 controller button and restore the viewport with clean quit. The four
 Mesen runs each reproduce all 101 timed writes after restoring the page
 copier. The bsnes all-row witness repeats the preceding 180 counters
-exactly in each profile.
-The 48-field GBB sweep with `$9FB0` packed bytes also moves from five to
-six notes on all four profiles and preserves every packed byte. It uses
-the same one-unit echo delay as the larger 56-field control.
+exactly in each profile. The four fresh-process battery stages pass on
+each profile in all-open bsnes.
+Stock bsnes also passes all 12 smoke checks. On both NTSC boards the
+checks cover early stop, the 48-field replay and the six-field full sample
+bank. On both PAL boards they cover the viewport, all eight buttons,
+early stop and the 48-field replay. Stock bsnes uses its built-in boot
+resources in these runs. The 21 focused GBB contracts pass, as do the
+14 palette build checks and 13 qualification-runner checks. Both
+regional GBB builds also pass all ten pinned paired-startup timing cases
+with the existing two-pulse bound.
+The 48-field GBB sweep with `$9FB0` packed bytes completes both passages
+and preserves every packed byte on all four profiles. Three earlier
+profiles played five notes. PAL SGB2 produced its third note 11 PCM
+samples after the second request, which missed the timing assertion.
+This sweep uses the one-unit echo delay of the larger 56-field control.
 
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
