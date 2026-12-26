@@ -7548,6 +7548,20 @@ The matched traces, trial patches and exact suite manifests remain under
 `fallback-retained-cache-trial/`. The timing experiment uses only
 independently authored sample and score data.
 
+A separate GBB sweep checks a preload ending at the cache start,
+one byte into it, one full page in, one byte into the second page,
+and the last two sizes of the documented sample band. The preload
+sizes are `$7850`, `$7851`, `$7950`, `$7951`, `$A14F` and `$A150`.
+All 24 cases play three expected notes per request at a 96-guest-field
+interval and preserve every packed byte on both boards and regions.
+With one echo unit, the observed PCM peaks are 325 for the four page
+cases and 318 for both capacity cases. The last sample chunk shares
+its screen with the score in the two capacity cases to fit the
+fixture's twelve-command limit. An earlier separate-screen generator
+attempt reached that limit before running the emulator. The scripts
+and exact cartridge/program hashes are under `fallback-retained-cache-trial/`
+in `cache-page-boundary-contract.*` and `cache-full-boundary-*`.
+
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
 for NTSC and `4dea950216197951db3c9471a00c6861e0c0e8d95418daf025dc787a6a26d27e`
