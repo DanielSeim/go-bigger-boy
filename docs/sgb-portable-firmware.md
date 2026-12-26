@@ -1252,11 +1252,12 @@ The ares v147 desktop reads the Game Boy bootstrap from the `.sfc`
 trailer. It loads the SNES audio IPL from the system resource, then
 reads the reset vector from the final two bytes. When building ares
 from source, replace `mia/Firmware/Super Famicom/ipl.rom` with
-`spc700.rom` before compiling. The checker below handles the two verified
-executables from Debian's `ares_147+dfsg-3_amd64.deb`. It validates the
-firmware manifest, checks the exact executable and resource hashes,
-and creates a fresh local executable with only the 64-byte resource
-substituted. The patched executable is for local qualification.
+`spc700.rom` before compiling. The preparation script accepts the two
+verified executables from Debian's `ares_147+dfsg-3_amd64.deb` and the
+executable from Arch Linux's `ares-emu-148-2-x86_64.pkg.tar.zst`. It
+validates the firmware manifest, checks the exact executable and resource
+hashes, and creates a fresh local executable with only the 64-byte
+resource substituted. The patched executable is for local qualification.
 [ares v147 resource declaration](https://github.com/ares-emulator/ares/blob/v147/mia/resource/resource.bml) ·
 [ares v147 SMP reset](https://github.com/ares-emulator/ares/blob/v147/ares/sfc/smp/smp.cpp).
 
@@ -1283,6 +1284,20 @@ Four independent battery tests write, relaunch and read, erase, then
 relaunch to check empty storage. All 16 stages pass using the same
 patched ares executable and the same firmware. The reports are in the
 sibling `ares-battery/` directory.
+
+The `62a4775` archives pass cold boot, all eight forwarded inputs,
+pixel-exact viewport replay and clean quit under ares v148 on both
+boards and both regions. The four checks pass with the stock emulator's
+IPL and repeat successfully with the open IPL. The open-IPL build also
+passes all 16 fresh-process MBC1 battery stages. For this package use
+`usr/bin/ares`, `usr/share/ares/Database` and the checker option
+`--ares-version 148`. Its package SHA-256 is
+`262c6ac057f831e024334da0aff4d790e763e93c247e4ab23b2dc80d25ebbc18`.
+The local executable with the open IPL hashes to
+`d8d5a525136e1debc22b953d83d6a1b1d5386a4d9a39e20d6f3f6981dc154c15`.
+The matched reports are in `ares148-*` under
+`build-sgb-portable/cooperative-promotion-v2/fallback-retained-cache-trial/`.
+[Arch Linux ares v148 package](https://mirror.pkgbuild.com/extra/os/x86_64/ares-emu-148-2-x86_64.pkg.tar.zst).
 
 The cartridge sound check builds a separate authored Game Boy ROM.
 Its SNES hook calls the selected sound entry, waits for the uploaded
