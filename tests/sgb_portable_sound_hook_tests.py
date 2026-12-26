@@ -14,6 +14,34 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from build_sgb_vendor_music_fixture import ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, build
 from check_sgb_portable_duet import observe, verify_asset_redirect
+from probe_sgb_asset_order import observations
+
+
+def verify_first_play(trace, suite, work, model):
+    cartridge = work / 'play-then-stop.gb'
+    cartridge.write_bytes(build('stop'))
+    inputs = work / 'play-then-stop.input'
+    inputs.write_text('GBB SGB input v1\n0 none\n')
+    events = work / f'{suite.name}-{model}-play-then-stop.csv'
+    result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
+                             f'--sync-gb-{model}', cartridge, suite / f'{model}.boot.rom',
+                             '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                             '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit', '3300000',
+                             '--sound-event-trace-output', events, '--sound-notes-only'],
+                            capture_output=True, timeout=180)
+    if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+        raise ValueError(f'{suite.name} {model}: incomplete play/stop capture')
+    deliveries = [(int(sample), int(request, 16)) for sample, request in re.findall(
+        rb'^host SOUND delivery [^\n]*PCM_sample=(\d+) packet= 41 00 00 00 (01|80) ', result.stdout,
+        re.MULTILINE)]
+    if [command for _, command in deliveries] != [1, 0x80]:
+        raise ValueError(f'{suite.name} {model}: expected one play and one stop, observed {deliveries}')
+    play, stop = (sample for sample, _ in deliveries)
+    notes = [note for note in observations(events, clock_field='pcm_sample')
+             if note['voice'] == 2 and note['time'] >= play]
+    if (not notes or notes[0]['pitch'] != 1068 or
+            not all(play <= note['time'] < stop for note in notes)):
+        raise ValueError(f'{suite.name} {model}: wrong score onset or stop, observed {deliveries} and {notes}')
 
 
 def verify_rapid_streams(trace, suite, work, model):
@@ -40,6 +68,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
     witness = parser.add_mutually_exclusive_group()
+    witness.add_argument('--first-play', action='store_true', help='check that a short score starts before stop')
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
@@ -68,6 +97,9 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
+                    if args.first_play:
+                        verify_first_play(args.trace.resolve(), suite, work, model)
+                        continue
                     if args.active_catalog or args.bound_catalog or args.bound_samples:
                         asset_cases = BOUND_SAMPLE_UPDATES
                         if args.active_catalog:

@@ -164,14 +164,17 @@ finish_sound_upload:
     lda vendor_bank_end
     ora vendor_bank_end+1
     beq restart_resident_after_preload
-    ; Leave IPL ready for the next screen. Cache promotion holds the
-    ; SPC for several fields and can miss the following transfer image.
+    ; Start early. The copier yields to IPL at a page boundary if
+    ; the host captures another screen before playback.
+    lda vendor_cache_valid
+    bne promote_vendor_cache
     rts
 restart_resident_after_preload:
     jmp restart_resident_sound
 promote_vendor_cache:
     stz vendor_cache_valid
     stz resident_image_valid
+    stz vendor_yield_requested
     stz APU1
     stz APU2
     lda #$4F
@@ -306,6 +309,7 @@ start_promoted_vendor:
     jmp vendor_driver_starting
 
 service_vendor_promotion:
+    ; The copier publishes its status before the IPL announces AA/BB.
     lda APU0
     cmp #$AA
     bne vendor_promotion_pending
@@ -314,9 +318,23 @@ service_vendor_promotion:
     bne vendor_promotion_pending
     lda #$CC
     sta sound_upload_token
-    inc vendor_cache_active
     stz vendor_promoting
+    lda APU2
+    bne vendor_promotion_paused
+    inc vendor_cache_active
+    rts
+vendor_promotion_paused:
+    inc vendor_cache_valid
+    rts
 vendor_promotion_pending:
+    lda sound_transfer_ready
+    beq vendor_promotion_still_busy
+    lda vendor_yield_requested
+    bne vendor_promotion_still_busy
+    inc vendor_yield_requested
+    lda #$FE
+    sta APU0
+vendor_promotion_still_busy:
     rts
 
 validate_sound_list:

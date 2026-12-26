@@ -261,10 +261,11 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         if len(vendor) % 256 or extension_source + len(extension) > 0xFFC0:
             raise ValueError('SPC cache exceeds the page copy or IPL bounds')
         promote = assemble((FIRMWARE / 'vendor_promote.asm').read_text(), 'spc', 0x4F00,
-                           {'main_size_hi': len(vendor) >> 8,
-                            'extension_source_hi': extension_source >> 8,
+                           {'main_pages': len(vendor) >> 8,
+                            'whole_pages': (len(vendor) + len(extension)) >> 8,
                             'extension_size_lo': len(extension) & 255,
-                            'extension_size_hi': len(extension) >> 8})
+                            'extension_tail_page': 0x50 + (len(extension) >> 8),
+                            'cursor_lo': 0x7F, 'cursor_hi': 0x4F})
         if len(promote) > 0x80:
             raise ValueError('SPC promotion routine overlaps the vendor extension')
         (directory / 'vendor-promote.bin').write_bytes(promote)
