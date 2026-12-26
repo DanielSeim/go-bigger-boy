@@ -205,6 +205,9 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    beq vendor_asset_fits\n    jmp vendor_bad\n',
                          '    .byte $ba,$65,$5a,$6a\n'
                          '    bcc vendor_asset_fits\n    beq vendor_asset_fits\n    jmp vendor_bad\n')
+        # BRR's loop flag is only consulted when the decoder reaches END.
+        source = replace(source, '    bne vendor_asset_end\n    mov a, $67\n'
+                         '    and a, #$02\n    bne vendor_bad\n', '    bne vendor_asset_end\n')
         directory_start = source.index('    .byte $cd, $00\nvendor_asset_directory:\n')
         directory_end = source.index('; Authored pitch curve', directory_start)
         source = (source[:directory_start] + '    jmp vendor_copy_asset_directory\n'

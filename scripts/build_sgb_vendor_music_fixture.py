@@ -81,6 +81,27 @@ SCORE_ASSET_ORDERS = {
     'score-only-legacy': ('legacy-assets-and-score', 'score', 'play'),
     'score-only-legacy-overlap': ('legacy-assets-and-score', 'score', 'overlapping-extension', 'play'),
 }
+BRR_FLAG_CASES = {
+    'brr-end-loop': ('score-and-looping-sample', 'play'),
+    'brr-nonterminal-loop': ('score-and-looping-sample-with-early-loop-bit', 'play'),
+    'brr-nonterminal-loop-invalid': ('score-and-truncated-sample-with-early-loop-bit', 'play'),
+}
+
+
+def brr_flags_fixture(case):
+    source = 0x7200
+    loop = source + 9
+    catalog = ((0x4B10, struct.pack('<HH', source, loop)),
+               (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
+    sample = brr_flags_sample(case)
+    screens = (payload(((0x2B00, bank(echo=False)), *catalog, (source, sample))),)
+    return build_cartridge(screens, ((85, b'\x41\x00\x00\x00\x01', None),),
+                           io_writes=(((0x80, 0x57),),))
+
+
+def brr_flags_sample(case):
+    first = bytes((0xA0 if case == 'brr-end-loop' else 0xA2,)) + INITIAL_BRR[1:]
+    return first if case.endswith('-invalid') else first + REPLACEMENT_BRR
 
 
 def score_asset_fixture(case):
@@ -439,6 +460,8 @@ def bound_asset_fixture(case):
 
 
 def build(case='complete', fault=None):
+    if case in BRR_FLAG_CASES:
+        return brr_flags_fixture(case)
     if case in SCORE_ASSET_ORDERS:
         return score_asset_fixture(case)
     if case in ACTIVE_CATALOG_ORDERS:
