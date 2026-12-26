@@ -3036,6 +3036,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
         frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
+                  'asset-stream-capacity-full-rapid': 500,
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,

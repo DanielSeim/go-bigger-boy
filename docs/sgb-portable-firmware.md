@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `3185950` standard archives add
+The `1d695ee` standard archives
+[keep the score cache above larger sample preloads](#keeping-the-score-cache-above-sample-preloads).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-1d695ee/`.
+Two builds from the extracted source reproduce each regional archive.
+All seven extracted images per region match the full validation suites
+under `high-cache-trial/suite-ntsc/` and `high-cache-trial/suite-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `8b0b2d6ff31a68ccd3693bb2b861c75a8f1ba80348746aa57d0cab82af8387e4` |
+| `sgb-firmware-pal.tar.gz` | `bcaaf9d6d782e7b3005ed89845e1e77ba55a49357f961130dcc17c66e107297f` |
+| `sgb-firmware-source-1d695ee.tar.gz` | `df1ea29b4a891fbf882db990b06fa6a051e4f13980a470ca2cedebf6e7ecf615` |
+
+The preceding `3185950` standard archives add
 [fallback echo cleanup](#retiring-the-cache-after-a-large-sample-preload).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-3185950/`.
 Two builds from the extracted source reproduce each regional archive
@@ -6983,6 +6996,105 @@ ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
   -R '^gameboy_sgb_portable_(fallback_echo|first_play)_'
 ```
 
+##### Keeping the score cache above sample preloads
+
+The 64-field replay of the `$4400`-byte preload exposes a first-play delay
+in `3185950`. The first request plays two of its three notes and the
+replay interrupts it. The second request plays all three. This occurs on
+both boards in NTSC and PAL. The host has to install the score driver
+from ROM because the preload has overwritten the start of the boot cache.
+
+The builder now fits the cache's page-aligned start as high as possible
+below `$FF00`. It supplies the same page number to the SNES loader and
+the SPC copier and checks that the cache fits above the installed player.
+The current image occupies `$CB00–$FE6E`, up from `$A000–$D36E`.
+Packed samples grow up from `$5DB0`. The cache survives up to `$6D50`
+packed bytes, up from `$4250`. Promotion still clears the copied bytes
+before it arms echo, and the sample allocator keeps its existing bounds.
+
+The 64-field cartridge `uploaded-music-echo-preload-replay.gb` has SHA-256
+`324ef464eb1a8a36d8d7d38e469bf4662731b9ff64f242871e9eb48e88e6da02`.
+The expanded fallback control `uploaded-music-echo-preload-fallback.gb`
+preloads `$6E00` bytes through `$CBAF` and requests a replay after 96 fields.
+Its SHA-256 is
+`6d2f40450336c9db8fdfddcc3e20da1ebdbbc01f977f0dc4815d6de76100f60c`.
+The 64-field fixture improves from five to six key-ons in GBB on each
+profile. All-open bsnes changes from one contiguous audible interval to
+two sustained passages with peaks of 278–288 and 212–213. Both revisions
+pass the 96-field control in bsnes and GBB. The GBB regression checks
+each request's three key-ons, PCM magnitude and every packed byte. The
+larger preload still exercises incremental installation.
+That path still has a first-play cost. This change keeps more uploads
+below its threshold and leaves short-cadence behavior above it open.
+
+The full native first-play and preload selection passes 12/12. The
+expanded cache-overlap sample and instrument test passes on all four
+profiles. The 14 palette build checks and 13 qualification-runner
+checks pass. ares v147 completes cold boot, all eight inputs,
+pixel-exact viewport replay and quit with the open IPL on all four.
+Mesen 2.1.1 reproduces the same 101 timed writes and the final two yields
+on all four. This host's ordinary Mesen launch aborts with `std::bad_cast`
+before executing the guest on both the old and new builds. Preloading
+the system `libstdc++.so.6` and using a fresh .NET bundle directory
+allows all four replays. The emulator process logs retain both results.
+
+```sh
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+LD_PRELOAD=/lib/x86_64-linux-gnu/libstdc++.so.6 \
+DOTNET_BUNDLE_EXTRACT_BASE_DIR="$scratch/bundle" SDL_VIDEODRIVER=dummy \
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  "$root/suite-ntsc" sgb1 "$scratch/replay" --open-ipl --promotion-replay --timeout 200
+```
+
+GBB reproduces the linked transfer and mid-byte replay for both clock
+owners in NTSC and PAL. The all-open bsnes checker samples 180 coherent
+fields per profile. Its complete counter sequences match the preceding
+archives, with 142/154 distinct updates in NTSC and 176/177 in PAL.
+The 808-case per-region matrix for the initial `1d695ee` witness inventory
+has separate checkpoints at `qualify-1d695ee-ntsc/` and
+`qualify-1d695ee-pal/`. Neither physical SGB hardware nor every emulator
+configuration has been qualified.
+
+##### Six-field transfers across the full sample bank
+
+The `asset-stream-capacity-full-rapid` witness keeps the existing
+16-field control and reduces each inter-upload wait in a separate
+cartridge to six Game Boy fields. It still performs the scheduled LCD
+restart and two-field settle per screen. Its SHA-256 is
+`eada813710baefffe87d624aa37cb475b025482ea5fd73de640379b810f41688`.
+GBB verifies the relocated 41,296-byte band byte for byte, the sample
+directory addresses, the three pitches 1602/1698/1800 and their source
+and envelope settings. Both controls pass on each board and in both
+regions using the `1d695ee` firmware. All-open bsnes also observes
+audible playback and a silent tail on all four six-field runs.
+This covers the full documented
+sample address range in the authored sequence. It leaves faster game
+schedules and the latency of subsequent playback above the cache
+boundary open. Results and generated suites are in `full-bank-cadence/`
+beside the archives. The expanded inventory has 810 cases per region and
+uses the same seven firmware images. Suite manifest SHA-256 values are
+`b0332fd4d56962e1e455035e89e3e40e4ecdc717a2bbec9c8ab26d48b6e8b3ed`
+for NTSC and
+`cf8bf250a33add0d5277c7fdc85f7a5d1de7b506a701bff7c282b045c142c2a8`
+for PAL.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_(cached_echo|fallback_echo|first_play)_'
+root=build-sgb-portable/cooperative-promotion-v2/high-cache-trial
+core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$root/suite-ntsc" sgb1 \
+  preload-replay --uploaded-music echo-preload-replay
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$root/suite-ntsc" sgb1 \
+  preload-fallback --uploaded-music echo-preload-fallback
+checkpoint=build-sgb-portable/cooperative-promotion-v2
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$checkpoint/full-bank-cadence/ntsc" sgb1 \
+  full-bank-replay --uploaded-music asset-stream-capacity-full-rapid
+python3 -B scripts/check_sgb_portable_suite.py "$core" "$checkpoint/full-bank-cadence/ntsc" \
+  "$checkpoint/qualify-full-bank-ntsc" --jobs 2
+```
+
 ```sh
 checkpoint=build-sgb-portable/cooperative-promotion-v2
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
@@ -9884,10 +9996,10 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, and next-pattern timing. The resident music slots use replacement compositions. |
+| Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, next-pattern timing, and short-cadence playback after preloads above the boot cache boundary. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
-| Platform | Broader PAL qualification, SGB2 serial-link use, native hardware, and boot and save-state behavior across more emulators. |
+| Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
 
 ### Uploaded-note articulation
 

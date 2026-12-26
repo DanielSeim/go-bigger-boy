@@ -2039,7 +2039,8 @@ def main():
             rom = args.suite / cartridge
             name = f'{model}-{rom.stem.removeprefix("uploaded-music-")}'
             output = args.output / f'{name}.csv'
-            full = cartridge.endswith('-capacity-full.gb')
+            full = cartridge in ('uploaded-music-asset-stream-capacity-full.gb',
+                                 'uploaded-music-asset-stream-capacity-full-rapid.gb')
             catalog = '-sparse-' in cartridge and '-catalog' in cartridge
             instruction_limit = steps
             if full:

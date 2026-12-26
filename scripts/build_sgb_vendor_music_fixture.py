@@ -250,7 +250,7 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
                       'asset-stream-sparse-catalog-echo',
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
-                      'asset-stream-capacity-full')
+                      'asset-stream-capacity-full', 'asset-stream-capacity-full-rapid')
 TRANSPOSE_OWNER_CASES = tuple(f'transpose-owner-{voice}-{phase}'
                               for voice in (2, 3) for phase in ('initial', 'later'))
 TRANSPOSE_TAIL_CASES = tuple(f'transpose-tail-{case}' for case in ('control', 'clipped', 'end', 'first'))
@@ -495,7 +495,7 @@ def build(case='complete', fault=None):
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
             if case.startswith('asset-stream-capacity'):
-                full = case.endswith('-full')
+                full = case in ('asset-stream-capacity-full', 'asset-stream-capacity-full-rapid')
                 # Cover the full documented band in the banked witness.
                 # The other variants keep their established three-screen form.
                 length = 0xEF00 - 0x4DB0 if full else 0x2C00
@@ -513,10 +513,11 @@ def build(case='complete', fault=None):
                 chunks = tuple((first + offset, data[offset:offset + 0xFF8])
                                for offset in range(0, len(data), 0xFF8))
                 if full:
+                    delay = 6 if case.endswith('-rapid') else 16
                     return build_cartridge((payload(((0x2B00, bytes(owned)),)),
                                             *(payload((chunk,)) for chunk in chunks[:-1]),
                                             payload(catalog + (chunks[-1],))),
-                                           (*((16, bytes((0x49,)), index) for index in range(1, len(chunks) + 1)),
+                                           (*((delay, bytes((0x49,)), index) for index in range(1, len(chunks) + 1)),
                                             (35, bytes((0x41, 0, 0, 0, 1)), None)))
                 delay = 6 if case.endswith('-rapid') else 20
                 return build_cartridge((payload(((0x2B00, bytes(owned)),)),
