@@ -98,7 +98,8 @@ RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallba
 
 
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
-                        replay_after=None, preload_size=0):
+                        replay_after=None, preload_size=0, reject_before_play=False,
+                        preload_catalog=False):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -125,7 +126,12 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     score[0x60:0x90] = owner.ljust(48, b'\0')
     score[0x90:0xC0] = peer.ljust(48, b'\0')
     play = bytes((0x41, 0, 0, 0, 1))
-    chunks = [payload(((0x2B00, bytes(score)),))]
+    score_blocks = ((0x2B00, bytes(score)),)
+    if preload_catalog:
+        source = 0x4DB0 + preload_size - len(ECHO_PRELOAD_MARKER)
+        score_blocks += ((0x4B10, struct.pack('<HH', source, source)),
+                         (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
+    chunks = [payload(score_blocks)]
     commands = []
     if preload_size:
         # A nonzero marker at an unaligned sample end makes writes into
@@ -133,12 +139,20 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
         samples = bytes(preload_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
         sample_blocks = [(0x4DB0 + offset, samples[offset:offset + 0xFF8])
                          for offset in range(0, len(samples), 0xFF8)]
-        if len(sample_blocks) + 1 + (replay_after is not None) > 12:
+        if len(sample_blocks) + 1 + (replay_after is not None) + reject_before_play > 12:
             # Share the final transfer with the score when an extra
             # screen would exceed the cartridge author's command limit.
-            chunks = [payload((sample_blocks.pop(), (0x2B00, bytes(score))))]
+            chunks = [payload((sample_blocks.pop(), *score_blocks))]
         chunks[:0] = [payload((block,)) for block in sample_blocks]
         commands.extend((16, bytes((0x49,)), index) for index in range(1, len(chunks)))
+    if reject_before_play:
+        # Valid transport framing, but too short to admit as a score.
+        rejected = ((0x2B00, b'\x01'),)
+        if preload_catalog:
+            # Stage an extra directory slot before the truncated score.
+            rejected = ((0x4B14, struct.pack('<HH', 0x8888, 0x8888)), *rejected)
+        commands.append((6, b'\x49', len(chunks)))
+        chunks.append(payload(rejected))
     commands.append((96, play, None))
     if replay_after is not None:
         commands.append((replay_after, play, None))

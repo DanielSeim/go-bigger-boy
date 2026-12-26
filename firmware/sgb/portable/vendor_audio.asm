@@ -662,6 +662,25 @@ send_vendor_program_byte:
     inx
     rts
 .segment "LATE_CODE"
+restore_deferred_score:
+    lda vendor_deferred_install
+    beq rejected_score_done
+    ; Parsing reused the waiting player's descriptor and region table.
+    ; Restore only the previously admitted score, samples, and slots.
+    stz vendor_asset_flags
+    ldx #11
+clear_rejected_catalog:
+    stz vendor_descriptor+6,x
+    dex
+    bpl clear_rejected_catalog
+    ldx vendor_bank_end
+    stx vendor_new_end
+    ldy vendor_sample_end
+    jsr restore_vendor_extent
+    stz vendor_loading
+rejected_score_done:
+    rts
+
 prefetch_vendor_program:
     lda vendor_prefetch
     ora vendor_cache_active

@@ -13,6 +13,7 @@ upload_sound_transfer:
     bcc reject_sound_upload
     jsr prepare_vendor_transfer
     bcs sound_list_valid
+    jmp restore_deferred_score
 reject_sound_upload:
     rts
 sound_list_valid:

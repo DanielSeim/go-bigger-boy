@@ -18,7 +18,7 @@ from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, ECHO_PRELOAD_CASES,
     ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, REPLACEMENT_BRR,
-    active_catalog_fixture, bank, bound_asset_fixture, build, payload,
+    active_catalog_fixture, bank, bound_asset_fixture, build, compound_echo_score, payload,
 )
 
 
@@ -38,9 +38,14 @@ ECHO_SAMPLE_ADDRESS = 0x88A0
 ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
 ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
 FALLBACK_ECHO_SCHEDULE = ('sample-preload', 'score', 'play', 'replay')
+REJECTED_PRELOAD_SCHEDULES = {
+    'rejected-preload': ('sample-preload', 'score', 'rejected-score', 'play'),
+    'rejected-preload-catalog': ('sample-preload', 'score-and-catalog', 'rejected-score-with-slot', 'play'),
+}
 SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE,
              **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, FALLBACK_ECHO_SCHEDULE),
+             **REJECTED_PRELOAD_SCHEDULES,
              **ACTIVE_CATALOG_ORDERS,
              **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
@@ -49,6 +54,7 @@ TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES,
              *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES)
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '11200000', ECHO_ASSET_ORDER: '8600000',
                 **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, '8500000'),
+                **dict.fromkeys(REJECTED_PRELOAD_SCHEDULES, '8500000'),
                 **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES), '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
@@ -60,6 +66,9 @@ def fixture(order):
         return echo_overlap_fixture()
     if order in RAPID_FALLBACK_ECHO_CASES:
         return build(order)
+    if order in REJECTED_PRELOAD_SCHEDULES:
+        return compound_echo_score('resize-send', old_delay=1, new_delay=1, preload_size=0x9FB0,
+                                   reject_before_play=True, preload_catalog=order == 'rejected-preload-catalog')
     if order in ACTIVE_CATALOG_ORDERS:
         return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[order])
     if order in BOUND_ASSET_UPDATES:
@@ -204,6 +213,8 @@ def run(args, order, work):
         ram_start, ram_size = ECHO_SAMPLE_ADDRESS, len(ECHO_SAMPLE)
     elif order in RAPID_FALLBACK_ECHO_CASES:
         ram_start, ram_size = 0x5DB0, ECHO_PRELOAD_CASES[order][0]
+    elif order in REJECTED_PRELOAD_SCHEDULES:
+        ram_start, ram_size = 0x5DB0, 0x9FB0
     elif order in ('catalog-update-directory', 'catalog-update-directory-invalid'):
         ram_start, ram_size = (0x4B10 if args.original else 0x0610), 4
     elif order in BOUND_SAMPLE_UPDATES:
@@ -214,6 +225,8 @@ def run(args, order, work):
             fields = 400
         if order in RAPID_FALLBACK_ECHO_CASES:
             fields = 600
+        if order in REJECTED_PRELOAD_SCHEDULES:
+            fields = 650
         trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl,
                                                                fields, ram_start, ram_size)
         if ram_size:
@@ -228,7 +241,8 @@ def run(args, order, work):
         if ram_size:
             ram = work / f'{order}-aram.bin'
             command.extend(('--apu-ram-output', ram))
-        if order in (ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES):
+        if order in (ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES,
+                     *REJECTED_PRELOAD_SCHEDULES):
             command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -334,6 +348,18 @@ def run(args, order, work):
                    [note['pitch'] for note in notes] == [1068, 1132, 1199] * 2)
         extra = {'sample_address': ram_start, 'packed_sample_bytes': ram_size,
                  'packed_samples_intact': intact}
+    elif order in REJECTED_PRELOAD_SCHEDULES:
+        expected = bytes(ram_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+        differences = sum(a != b for a, b in zip(sample_bytes, expected))
+        catalog = order == 'rejected-preload-catalog'
+        pitches = (1602, 1698, 1800) if catalog else (1068, 1132, 1199)
+        expected_notes = [(pitch, 4 if catalog else 0) for pitch in pitches]
+        if args.mesen:
+            score_requested = None
+        matched = (score_requested is not False and differences == 0 and
+                   [(note['pitch'], note['sample']) for note in notes] == expected_notes)
+        extra = {'sample_address': ram_start, 'packed_sample_bytes': ram_size,
+                 'different_packed_bytes': differences, 'marker': sample_bytes[-len(ECHO_PRELOAD_MARKER):].hex()}
     return {'order': list(SCHEDULES[order]), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images},
             'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes,
@@ -363,7 +389,7 @@ def main():
         parser.error('--allow-trace-fault requires a GBB observation without strict result checks')
     if args.require_resident and 'early-sound' not in (args.order or ORDERS):
         parser.error('--require-resident requires the early-sound case')
-    if set(args.order or ()) & {ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES} and (
+    if set(args.order or ()) & {ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES, *REJECTED_PRELOAD_SCHEDULES} and (
             args.original or args.allow_trace_fault):
         parser.error('echo asset probes require a portable image and audio RAM capture')
     if args.original and 'catalog-update-directory-invalid' in (args.order or ()):

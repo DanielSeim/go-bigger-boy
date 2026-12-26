@@ -6,6 +6,7 @@ import argparse
 from array import array
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -55,13 +56,17 @@ def verify_first_play(trace, suite, work, model):
         raise ValueError(f'{suite.name} {model}: wrong score onset or stop, observed {deliveries} and {notes}')
 
 
-def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, replay_after):
+def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, replay_after=None,
+                          reject_before_play=False, preload_catalog=False):
     cartridge = work / 'preload-before-echo.gb'
     cartridge.write_bytes(compound_echo_score('resize-send', old_delay=1, new_delay=delay,
-                                              replay_after=replay_after, preload_size=preload_size))
+                                              replay_after=replay_after, preload_size=preload_size,
+                                              reject_before_play=reject_before_play,
+                                              preload_catalog=preload_catalog))
     inputs = work / 'preload-before-echo.input'
     inputs.write_text('GBB SGB input v1\n0 none\n')
-    events = work / f'{suite.name}-{model}-preload-echo-{preload_size:x}-{delay}-{replay_after}.csv'
+    case = 'catalog' if preload_catalog else 'echo'
+    events = work / f'{suite.name}-{model}-preload-{case}-{preload_size:x}-{delay}-{replay_after}.csv'
     pcm = events.with_suffix('.wav')
     ram = events.with_suffix('.ram')
     result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
@@ -77,10 +82,25 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
         rb'^host SOUND delivery [^\n]*PCM_sample=(\d+) packet= 41 00 00 00 01 ', result.stdout,
         re.MULTILINE)]
     notes = [note for note in observations(events, clock_field='pcm_sample') if note['voice'] == 2]
-    pitches = [1068, 1132, 1199]
-    if (len(plays) != 2 or [note['pitch'] for note in notes if plays[0] <= note['time'] < plays[1]] != pitches
-            or [note['pitch'] for note in notes if note['time'] >= plays[1]] != pitches):
+    pitches = [1602, 1698, 1800] if preload_catalog else [1068, 1132, 1199]
+    expected_source = 4 if preload_catalog else 0
+    expected_notes = [(pitch, expected_source) for pitch in pitches]
+    passages = [[(note['pitch'], note['sample']) for note in notes if start <= note['time'] < end]
+                for start, end in zip(plays, (*plays[1:], float('inf')))]
+    if passages != [expected_notes] * (1 + (replay_after is not None)):
         raise ValueError(f'{suite.name} {model}: expected three notes after each play, got {plays} and {notes}')
+    packed = bytes(preload_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+    aram = ram.read_bytes()
+    if aram[0x5DB0:0x5DB0 + len(packed)] != packed:
+        raise ValueError(f'{suite.name} {model}: cleanup or echo touched packed sample bytes')
+    if preload_catalog:
+        # Source 4 relocates to the accepted sample marker. The rejected
+        # source 5 must stay outside the active DSP directory.
+        source = 0x5DB0 + preload_size - len(ECHO_PRELOAD_MARKER)
+        if aram[0x0610:0x0618] != struct.pack('<4H', source, source, 0, 0):
+            raise ValueError(f'{suite.name} {model}: rejected catalog changed the DSP directory')
+        print(f'{suite.name} {model}: accepted catalog and {preload_size:#x} sample bytes intact')
+        return
     with wave.open(str(pcm)) as source:
         samples = array('h')
         samples.frombytes(source.readframes(source.getnframes()))
@@ -90,10 +110,8 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
     peak = max(map(abs, samples[start * 2:]))
     if not 128 <= peak < 512:
         raise ValueError(f'{suite.name} {model}: unexpected fallback echo peak {peak}')
-    packed = bytes(preload_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
-    if ram.read_bytes()[0x5DB0:0x5DB0 + len(packed)] != packed:
-        raise ValueError(f'{suite.name} {model}: cleanup or echo touched packed sample bytes')
-    print(f'{suite.name} {model}: six expected notes, PCM peak {peak}, {preload_size:#x} sample bytes intact')
+    print(f'{suite.name} {model}: {sum(map(len, passages))} expected notes, PCM peak {peak}, '
+          f'{preload_size:#x} sample bytes intact')
 
 
 def verify_rapid_streams(trace, suite, work, model):
@@ -125,6 +143,8 @@ def main():
                          const='echo-preload-fallback-rapid',
                          help='check echo after overwriting the driver cache')
     witness.add_argument('--cached-echo', action='store_true', help='check rapid replay after a sample preload')
+    witness.add_argument('--rejected-preload', action='store_true',
+                         help='check that a rejected upload preserves a waiting score and packed samples')
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
@@ -165,6 +185,12 @@ def main():
                         size, delay, replay = ECHO_PRELOAD_CASES['echo-preload-replay']
                         verify_preloaded_echo(args.trace.resolve(), suite, work, model,
                                               preload_size=size, delay=delay, replay_after=replay)
+                        continue
+                    if args.rejected_preload:
+                        for catalog in (False, True):
+                            verify_preloaded_echo(args.trace.resolve(), suite, work, model,
+                                                  preload_size=0x9FB0, delay=1, reject_before_play=True,
+                                                  preload_catalog=catalog)
                         continue
                     if args.active_catalog or args.bound_catalog or args.bound_samples:
                         asset_cases = BOUND_SAMPLE_UPDATES
