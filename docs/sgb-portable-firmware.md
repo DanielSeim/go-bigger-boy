@@ -28,7 +28,7 @@ behavior.
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport save and input replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
-| Cartridge peripherals in GBB | Mapper contracts pass | [Firmware playback](sgb-host.md#experimental-desktop-playback) covers MBC3 clocks, MBC5 rumble and Game Boy Camera. Physical accessories and equivalent external-core coverage remain open. |
+| Cartridge peripherals | MBC3 clock persistence verified in bsnes. GBB mapper contracts pass. | [Timer-only MBC3](#timer-only-mbc3-cartridges) covers both boards and regions. [GBB firmware playback](sgb-host.md#experimental-desktop-playback) also covers MBC5 rumble and Game Boy Camera. Physical accessories and other external-core configurations remain open. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
 
 The standard archives boot without proprietary firmware on the qualified
@@ -7381,6 +7381,18 @@ the independent NTSC SGB1 check still fails. The patches, firmware
 inventories and reports are under `fallback-poll-slice-128-trial/`,
 `fallback-echo-clear-16-trial/` and `fallback-poll-slice-128-clear16-trial/`
 in the cooperative promotion checkpoint.
+
+A separate installer trial transfers two bytes per handshake by using
+APU ports 1 and 2 as data and port 0 as the commit token. The SPC
+acknowledges after both stores, and the host returns to the ordinary
+IPL before publishing the score descriptor. It uses separate 8-bit
+port writes. [SNES APU port protocol and write restrictions](https://snes.nesdev.org/wiki/S-SMP#Registers).
+With a 64-byte polling slice, first key-on moves earlier by 2,732–3,283
+GBB output samples compared with this transport's 16-byte slice.
+All eight GBB and Mesen 64-byte runs still omit one note, and the
+packed sample bytes remain intact. The pairing protocol stays outside
+production. Both patches, their hashes and the exact 40-field runs
+are under `cooperative-promotion-v2/fallback-port-pair-trial/`.
 
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
