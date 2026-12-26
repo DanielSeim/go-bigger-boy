@@ -97,6 +97,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `980c004b` images include
+[sample and instrument retention across score uploads](#reusing-uploaded-samples-in-a-replacement-score).
+The reproducible archives are in
+`build-sgb-portable/cooperative-promotion-v2/archives-980c004b/`.
+Two builds from the source export reproduce both archives and all
+seven extracted images match the corresponding qualification suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `58a1b72f2c89a0eff794fd30ec3347269e698809b1f3acabbae86da99bc5d3aa` |
+| `sgb-firmware-pal.tar.gz` | `5f2e839c4dea7b838223225c1923e2f5c3e4ecea025125487526fd762aee753e` |
+| `sgb-firmware-source-980c004b.tar.gz` | `5767d369a95f9d643706a6e7d9ad4c8d1a894fa4a2573cdab4aa8fc609bbe230` |
+
 The standard `4148df24` images include the
 [rejected-transfer recovery](#preserving-a-waiting-score-after-a-rejected-transfer).
 The archives and checksums are in
@@ -3298,9 +3311,9 @@ multiple `SOU_TRN` lists. An upload with just sample bytes supplies no
 playable catalog. A following sample-only list starting at the exact
 exclusive end extends that span at the same relocated address. A later
 directory/instrument list binds the staged bytes after the normal SPC BRR
-validation. A new score, a non-adjacent sample upload or an external
-driver leaves the old span unavailable for continuation. The staging limit
-remains `$2700` bytes. Non-contiguous sample banks still need work.
+validation. This early implementation discarded the old span on a new
+score, a non-adjacent sample upload or an external driver. It held up to
+`$2700` bytes in one contiguous span.
 
 `asset-streamed` sends two sample lists and then the catalog, after an
 initial score. The first BRR block straddles the two sample lists. The
@@ -3612,6 +3625,88 @@ play the second note in the control. This measured behavior matches
 for one board and region. Other upload positions and SGB2 remain
 outside that observation. The `active-sample-*` reports retain the
 cartridge and program hashes, key-on fields and sample bytes.
+
+#### Reusing uploaded samples in a replacement score
+
+The public memory map assigns separate ranges to scores, catalog
+records and documented sample storage. A well-framed screen that writes
+only the score should leave the other ranges intact. On the authored
+cartridge, a first screen supplies a looping BRR sample at `$7200` and
+an instrument record for source 4. A later screen changes the third
+note of the score to prove that playback uses the new score.
+[Game Boy Programming Manual, APU RAM map](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=183).
+
+Both original board programs retain source 4 in NTSC Mesen 2.1.1.
+The portable loader at `4148df24` recognizes the new score but discards
+the binding and falls back to source 0. None of the packed BRR bytes
+needs to be rewritten. A separate cartridge replaces the score and
+its instrument record together. The old loader rejects that screen
+and replays the old pitches and envelope. The host now restores the
+admitted sample extent, packed-region map and catalog masks before qualifying a new
+score without sample blocks. Any provided catalog records still take
+effect. The SPC validates the merged catalog again. The host can
+reuse admitted data while the driver waits for its first play, or
+while the ready replacement driver owns the APU. An external program
+or an offline driver cannot provide that ownership.
+
+The legacy sample witness uses `$3B00`, within the score partition.
+A short replacement retains its sample. A second variant grows the
+score across that address and verifies the new bytes are present.
+The portable player then falls back to source 0. The original programs
+issue source-4 key-ons to the overwritten address. In the first NTSC
+observation SGB1 issued all three key-ons and SGB2 issued one.
+Playback from that overwritten BRR source remains a known difference.
+
+The native contract checks the requested passages, pitches, source IDs
+and all nine sample bytes. The instrument update also checks the
+new envelope. It changes the three pitches from 1602/1698/3210 to
+1068/1132/1200 and the envelope from `8F/6F/40` to `8E/AF/60` while
+retaining source 4. Run the same authored cartridges on an independent core
+with the open IPL or with caller-supplied reference images.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `score-only-before-play` | `664969d2fede22f44d60e9a4c5777f42989131ae2934c7ba727e7fdb96e4e5d3` |
+| `score-only-after-play` | `810b03176f970a871c827be0fc73b717dc290f92e90adb952ef8dc8abc9abf49` |
+| `score-with-instrument` | `daa7dcb23769bba71baf11f89393246cb11ac7472777d9a25eb9bf3605991023` |
+| `score-only-legacy` | `a5923fc8a0fc5dc0e1320fb4b76b6a99ddcd33647b930981e73dc3389be34b39` |
+| `score-only-legacy-overlap` | `c88b76c32e966fe636a99bbf30ca957ccf10becbbedd9f1da72b06fa655e605c` |
+
+The original program comparison and both portable test engines use the
+same cartridge hashes. The four portable profiles match all 20 Mesen
+checks with the open IPL. The GBB result goes from 4/20 to 20/20.
+The four successes on the previous GBB build were the legacy overwrite controls.
+All 12 selected native contracts, the optional palette build and
+13 qualification-runner tests pass. The four instrument-update
+cases pass under ASan/UBSan with leak detection disabled. Ares v147
+with the open IPL passes cold boot,
+all eight inputs and viewport save-state replay on the four profiles.
+All-open bsnes reproduces the previous 180 coherent scanout samples
+per profile, with 146/152 distinct NTSC and 174/176 distinct PAL updates
+after 250 settling fields. The extracted archives reproduce the same
+counter series. The SGB1 disconnect and both SGB2 clock-owner
+replay cases pass in GBB across both regions, including the queued
+viewport DMA. Four local Tetris Attack smoke checks show changing
+viewports and audible output after the final input release. These
+reports retain only hashes and scalar observations.
+
+Reports and before/after hashes are in
+`build-sgb-portable/cooperative-promotion-v2/score-after-admitted-assets/`.
+The full suite manifest SHA-256 values are
+`6755f32c9970e088f2a57fa0d336339990be6d8c273ffcf9ba2f5ea4edc2cc76`
+for NTSC and
+`cec68850f91c98b0c916524f2393ac4acb671853cf8e68b86ce4462905ca105e`
+for PAL.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_score_only_'
+root=build-sgb-portable/cooperative-promotion-v2/score-after-admitted-assets
+python3 -B scripts/probe_sgb_asset_order.py "$root/final-ntsc" "$root/repro.json" \
+  --mesen /path/to/Mesen --model sgb1 --region ntsc --require-match \
+  --order score-only-before-play --order score-only-after-play \
+  --order score-with-instrument --order score-only-legacy --order score-only-legacy-overlap
+```
 
 ### Pack disjoint sample uploads
 
@@ -7823,10 +7918,19 @@ GBB also passes the SGB1 disconnect control and SGB2 link replay, including
 overlapping viewport DMA with either clock owner in both regions.
 All 180 bsnes viewport samples per profile have coherent rows. The
 distinct update counts after 250 settling fields remain 146/152 in NTSC
-and 174/176 in PAL. The complete 820-case regional matrices are tracked
-by the resumable `qualify-4148df24-ntsc/` and `qualify-4148df24-pal/`
-directories. The preceding `f8f2d14` runs stopped at 64 passes per
-region with zero recorded failures.
+and 174/176 in PAL. The 820-case regional runs stopped after 64 NTSC
+passes and 61 PAL passes, with zero recorded failures. Their resumable
+reports are in `qualify-4148df24-ntsc/` and `qualify-4148df24-pal/`.
+The preceding `f8f2d14` runs stopped at 64 passes per region with zero
+recorded failures.
+
+All four Mesen 2.1.1 viewport, input and save/load checks also pass with
+SNES work RAM initialized to all ones. The archive extractions reproduce
+the four all-row bsnes counter sequences. The five ASan/UBSan core
+contracts pass with leak detection disabled. The original sanitizer
+playback contract exceeded its per-capture timeout under concurrent
+load. A separate bounded run captures the three notes and every packed
+sample byte on each board and region without the PCM peak check.
 
 The full suite manifest hashes are
 `f2300d0e20454a0f4ab8b2ad63855b2f8a75b86fcba67dee0fc09c22e389469a`
