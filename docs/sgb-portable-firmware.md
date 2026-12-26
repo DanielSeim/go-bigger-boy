@@ -7482,6 +7482,12 @@ reports use the existing replay checker with the shorter cartridge in
 the 48-field fixture slot. The report's cartridge hash identifies the
 40-field input. The GBB and Mesen checks independently verify note order.
 
+Stock bsnes also passes all 16 fresh-process MBC1 battery stages and
+all 12 timer-only MBC3 stages on these exact firmware images. The
+five ASan/UBSan core checks pass with `halt_on_error=1` and leak detection
+disabled. They cover SGB host, serial, the replacement IPL, the APU
+engine and DSP timing. These checks exercise the GBB core.
+
 The exact full-suite manifests hash to
 `1b048cc9b88c221a2b1a97a71a359589e13941330d13f7df72e9e5439097dc62`
 in NTSC and `c0829ff1283390df3fb64c52e046cc5209899158515ebf60c21f8bf1b2d14a20`
