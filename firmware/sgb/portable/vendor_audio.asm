@@ -530,8 +530,10 @@ vendor_install_not_started:
 
 ; The screen data is already in SPC RAM. Leave the IPL waiting for its
 ; next byte between short slices so the host can read ICD rows and packets.
+; Send at most 16 bytes before returning to the polling loop. The faster
+; fallback can finish the first score even after a cache-sized preload.
 service_vendor_install:
-    lda #8
+    lda #16
     sta vendor_install_slice
     ldx vendor_install_offset
     lda vendor_install_phase

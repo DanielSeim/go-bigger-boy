@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
-    ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, build, compound_echo_score,
+    ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, build, compound_echo_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
@@ -55,7 +55,7 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
                                               replay_after=replay_after, preload_size=preload_size))
     inputs = work / 'preload-before-echo.input'
     inputs.write_text('GBB SGB input v1\n0 none\n')
-    events = work / f'{suite.name}-{model}-preload-echo-{preload_size:x}.csv'
+    events = work / f'{suite.name}-{model}-preload-echo-{preload_size:x}-{delay}-{replay_after}.csv'
     pcm = events.with_suffix('.wav')
     ram = events.with_suffix('.ram')
     result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
@@ -115,7 +115,9 @@ def main():
     parser.add_argument('trace', type=Path)
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--first-play', action='store_true', help='check that a short score starts before stop')
-    witness.add_argument('--fallback-echo', action='store_true', help='check echo after overwriting the driver cache')
+    witness.add_argument('--fallback-echo', nargs='?', choices=RAPID_FALLBACK_ECHO_CASES,
+                         const='echo-preload-fallback-rapid',
+                         help='check echo after overwriting the driver cache')
     witness.add_argument('--cached-echo', action='store_true', help='check rapid replay after a sample preload')
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
@@ -149,7 +151,7 @@ def main():
                         verify_first_play(args.trace.resolve(), suite, work, model)
                         continue
                     if args.fallback_echo:
-                        size, delay, replay = ECHO_PRELOAD_CASES['echo-preload-fallback-rapid']
+                        size, delay, replay = ECHO_PRELOAD_CASES[args.fallback_echo]
                         verify_preloaded_echo(args.trace.resolve(), suite, work, model,
                                               preload_size=size, delay=delay, replay_after=replay)
                         continue

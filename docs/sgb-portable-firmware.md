@@ -7154,6 +7154,46 @@ reports record pitches 1068, 1132 and 1199 twice and verify all packed
 sample bytes. These reports retain image hashes and DSP observations.
 The local Linux Mesen 2.1.1 package required the system `libstdc++.so.6`
 in `LD_PRELOAD` and a fresh `DOTNET_BUNDLE_EXTRACT_BASE_DIR` for these runs.
+Both `$C573` and `$C576` also execute the authored SPC takeover program in
+ares v147 on all four profiles. The 16 fresh-process bsnes battery stages,
+six stock bsnes NTSC audio checks and 16 sampled local-cartridge startup,
+input, viewport and audibility runs pass on the same images.
+
+##### Shorter replay after the fall back to IPL
+
+The 56-field witness changes only the wait between the two play requests
+of the `$7900` preload control. Its SHA-256 is
+`b771e94eac9b2428b4b151780ab067b00e1a776b740e4b49dbfd23e0abb16cc9`.
+With the earlier eight-byte poll slices the second request arrives
+before the first passage's third note. GBB and Mesen observe five key-ons
+on both boards in both regions. A twelve-byte trial is sufficient in PAL
+in GBB and still misses the note on both NTSC boards. Sixteen-byte slices
+let the first passage complete on all four profiles in GBB and Mesen.
+Each slice
+still returns to the host poll and acknowledges each IPL byte. The
+addressing and handoff protocol stay the same.
+
+An independent GBB sweep with `$9FB0` packed bytes also completes both
+passages on all four profiles. That sweep uses a one-unit echo delay
+to fit above the occupied sample band. The old firmware passes its
+64-field control and the sixteen-byte trial passes at 56 fields. Both
+runs compare every packed byte. The existing six-field stream at the
+full `$A150` capacity remains a separate transfer test. The regression
+suite keeps the 64-field control and adds the shorter case for each
+board. Each bsnes PCM check retains the original peak and quiet-tail
+bounds. The 56-field case accounts for the shorter span between play
+requests. The observed audible spans are 34,816–36,864 output samples,
+and the peaks are 273–275 across the four profiles. DSP-level key-on and
+sample data checks use GBB and Mesen.
+Reports are under `fallback-slice-trial/` beside `boot-extension-trial/`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_fallback_echo_56_'
+python3 -B scripts/probe_sgb_asset_order.py "$suite" fallback-56.json \
+  --mesen /path/to/Mesen --model sgb1 --region ntsc \
+  --order echo-preload-fallback-56 --require-match
+```
 
 The GBB serial probe used to start the exchange on the same button press
 that disabled the Game Boy LCD. The PAL SGB2 trial completed all eight
