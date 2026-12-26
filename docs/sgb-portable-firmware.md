@@ -98,6 +98,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `d2ee743a` images include
+[BRR loop-bit compatibility](#brr-loop-bits-before-the-end-block).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-d2ee743a/`.
+Two independent builds from the source export reproduce each binary
+archive. All seven extracted images per region match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `f15f1e388260d6983f6efccb4cb9fc0e18ccbd696f21fb4521f03d9593f6a581` |
+| `sgb-firmware-pal.tar.gz` | `f014050cd070509f159cb37dda304c76c527153ba3972302d37d02e2e268c3c3` |
+| `sgb-firmware-source-d2ee743a.tar.gz` | `d0147f832e1a3034602482d6ed0a3a276f92d23ed311cfdbb60ff574c3206c36` |
+
 The standard `1dcd39e0` images include
 [attribute rectangles beyond the viewport](#attribute-rectangles-beyond-the-viewport).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-1dcd39e0/`.
@@ -3869,6 +3881,65 @@ python3 -B scripts/probe_sgb_asset_order.py "$suite" sample-patch.json \
   --order score-with-live-sample-patch --order score-with-patch-and-instrument --require-match
 ctest --test-dir build -R '^gameboy_sgb_portable_(score_only|bound_samples|bound_catalog)_' \
   --output-on-failure
+```
+
+#### BRR loop bits before the end block
+
+The SNES DSP follows the loop pointer on a block with both END and LOOP
+set. A block with LOOP set and END clear still advances to the next
+nine-byte block. [SNESdev BRR format](https://snes.nesdev.org/wiki/BRR_samples).
+
+The portable loader at `1dcd39e0` rejected a sample with LOOP set
+on its first, nonterminal block. The cartridge's SOUND command
+reached the host, but the SPC produced zero key-ons. Both local NTSC
+reference programs play the same three source-4 key-ons for this BRR
+as for the control with the first LOOP bit clear. The other sample
+bytes and the loop pointer are identical between the two valid cases.
+
+The portable validator now continues the bounded BRR walk whenever
+END is clear. It still requires a complete terminal block within the
+admitted span and checks that a looping end points to a visited block.
+A truncated control omits the second block and remains silent.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `brr-end-loop` | `ef289c46d194242452d5db67857597af11bb15bd1b66ded100b7e34d08f750ca` |
+| `brr-nonterminal-loop` | `39d80e1eb5d89cf4fcd4957eb6988167ffa011519320050fcf5af1d270f579c8` |
+| `brr-nonterminal-loop-invalid` | `81c4c54a1ec4b02e4ab613b32a41b3d287c751b5c57f8e3edc07a5512061d667` |
+
+The local reports and exact regional suites are in
+`build-sgb-portable/cooperative-promotion-v2/brr-nonterminal-loop/`.
+The full suite manifest SHA-256 values are
+`d357dcc670cd4aee65b177276137c6a8f9c155cc24ea5d57963af80a13857c00` and
+`8db1f001e5d90f3b77033c075aa458770613280391a4bdfbf7d72b639c4b38e9`,
+in NTSC/PAL order. All four GBB BRR CTests pass. The three cases
+improve from 8/12 to 12/12 across the four profiles. Mesen 2.1.1 with
+the open IPL matches 12/12. Both valid cases have the same PCM peak
+within each all-open bsnes profile, between 293 and 295. The
+truncated control peaks at 1 after startup in all four. Absolute
+onsets and PCM bytes vary with the two live capture schedules.
+The 180-field all-row cadence samples reproduce the complete
+`1dcd39e0` counter sequence on both boards and regions.
+The same images pass ares v147 cold boot, all eight forwarded inputs
+and viewport replay using the open IPL. GBB passes the SGB1 disconnect
+and the SGB2 serial replay with either endpoint supplying the clock,
+including the queued viewport DMA case in both regions.
+The early LOOP case passes under ASan/UBSan on all four profiles
+with leak detection disabled. All four rectangle and local
+Tetris Attack smoke checks pass on the same images.
+
+The matching Libretro matrix runs are
+`qualify-d2ee743a-ntsc/` and `qualify-d2ee743a-pal/` beside the
+reports. The superseded `1dcd39e0` runs retain 12 NTSC and 11 PAL
+passes with zero observed failures. Both of their SGB1 effect sweeps
+pass at one concurrent case per region.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_asset_order.py "$suite" brr-loop.json \
+  --trace "$trace" --model sgb2 --order brr-end-loop \
+  --order brr-nonterminal-loop --order brr-nonterminal-loop-invalid --require-match
+ctest --test-dir build -R '^gameboy_sgb_portable_brr_flags_' --output-on-failure
 ```
 
 #### Score replacement qualification
