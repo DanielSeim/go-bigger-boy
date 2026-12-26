@@ -26,7 +26,7 @@ behavior.
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
-| Reset and save states | Verified in bsnes and Mesen. Viewport save and input replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
+| Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
 | Cartridge peripherals | MBC3 clock persistence verified in bsnes. GBB mapper contracts pass. | [Timer-only MBC3](#timer-only-mbc3-cartridges) covers both boards and regions. [GBB firmware playback](sgb-host.md#experimental-desktop-playback) also covers MBC5 rumble and Game Boy Camera. Physical accessories and other external-core configurations remain open. |
 | Physical SGB1 and SGB2 | Unverified | The current evidence comes from emulator runs. |
@@ -96,6 +96,19 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The standard `f8f2d14` images include [earlier score-driver preparation](#preparing-the-score-driver-before-the-first-play)
+for near-capacity and full-capacity sample uploads. The packages are in
+`build-sgb-portable/cooperative-promotion-v2/archives-f8f2d14/`.
+Two independent builds from the source archive reproduced both regional
+archives. All seven extracted images per region match the full validation
+suites in `full-cache-prefetch-trial/final-ntsc/` and `final-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `f5ba2e76b200638396f3b4ecb69dc29d865478877a0cf2fac2b755c5d0ec6b3d` |
+| `sgb-firmware-pal.tar.gz` | `ddf46cb49704add088ecf248b0eff5b449156e3cf1729895b7547d9a91d7232f` |
+| `sgb-firmware-source-f8f2d14.tar.gz` | `97ea4280fc8cc55bcc714c13c744d2d3407faff7368c247de8fc00ceec66d1f8` |
 
 The standard `d25c088` images include the
 [40-tile one-pixel drawing pool and corrected slot conversion](#forty-one-pixel-characters).
@@ -7591,6 +7604,106 @@ attempt reached that limit before running the emulator. The scripts
 and exact cartridge/program hashes are under `fallback-retained-cache-trial/`
 in `cache-page-boundary-contract.*` and `cache-full-boundary-*`.
 
+##### Preparing the score driver before the first play
+
+The authored near-capacity and full-capacity witnesses send 40,880
+and 41,296 sample bytes, a score, and two play requests separated by
+40 guest fields. The earlier portable firmware waits for the first
+play to restore the missing SPC program. Both NTSC boards miss the
+third note before replay with each preload. The NTSC SGB2 near-capacity
+case does play its third note, 106 PCM frames after the replay request.
+Both PAL boards complete both passages.
+
+The local original programs take until SNES fields 690–761 to reach
+the first request with these cartridges in Mesen 2.1.1. The initial
+650-field comparison therefore ended too early. Both originals play
+all six notes on the full-capacity cartridge. SGB1 also plays all six
+near capacity. The original SGB2 produces only the first of the six
+authored notes on that cartridge. This is a separate reference
+observation. It does not define the portable player's expected
+output. Only the authored cartridge's requests and voice 2 notes
+are recorded.
+
+The portable host begins replacing the overwritten main-player bytes
+as soon as a complete score and samples have been admitted and the
+boot-installed driver extension is available. The SPC stays in IPL
+until playback is requested. An accepted SOU_TRN list can take over
+at the next IPL block header, and the same check serves the callable
+sound hook. A partial cached suffix still uses the existing SPC
+copier. Restoring those bytes early reduces the first-note delay
+without changing the score clock or the IPL handshake. Moving the
+same ROM reads to the FastROM mirror alone did not resolve the NTSC
+failures.
+
+GBB verifies the exact three pitches before and after each request
+and compares every packed byte. All eight board, region and preload
+combinations pass. Their PCM peak is 318. Mesen runs marked versions
+of the same cartridges with the open IPL and independently checks
+the six key-ons and packed bytes. The two NTSC SGB1 first notes move
+from field 392 to fields 369 and 370. The two SGB2 first notes move
+from 400 and 401 to 377 and 378, respectively. All eight cases pass
+in Mesen. Both GBB images also execute a changed score received
+six or twelve guest fields after the first score, across both boards
+and regions. The replacement score's first pitch distinguishes it
+from the abandoned score.
+
+After saving within the retained-suffix copy, Mesen restores all 241
+timed writes and the same six notes on each board and in each region.
+The checkpoint now occurs during the lead-in to the first play. The
+192-field observation window includes both passages, where the old
+96-field window ended after one to three notes. The clock comparison
+and six-note assertion are the same.
+
+Ares v147 passes cold boot, all eight forwarded inputs, palette
+change and viewport replay on all four profiles with these images.
+The checker launches a temporary copy of the exact program so
+ares's save slot goes to scratch space. A slot in the NTSC suite
+was detected by the strict inventory check. After moving the
+test to a scratch copy, the suite inventory verifies again.
+All 16 fresh-process MBC1 save stages pass. The first PAL SGB1 run
+lost its X11 connection. The retry on a fresh display passes all
+four stages. The authored effects also pass mute, unmute, stop and
+audible save-state restoration on the exact new images.
+GBB also passes the disconnect control, both SGB2 clock directions
+and byte-exact replay across a queued viewport DMA for both regions.
+The all-open bsnes witness checks 180 complete 18-row pictures per
+profile. The number of distinct updates after 250 settling fields
+is 146/152 for NTSC and 174/176 for PAL, in board order. The exact
+regional suite manifest hashes are
+`9dff6b3686278214d86629f689f272ed1c4b17dc7c79d0d1d4fbb8010e898041`
+and `469b8fa6c96dcbbf3d41a9339dbd03a1f012be77cd47503771784d7a61cb25bf`.
+All 28 targeted bsnes checks pass, covering the viewport, startup,
+drawing, ordinary sound transfers, both new replays and the six-field
+full-capacity upload. The generated broad inventory contains 820
+cases per region. Its resumable runs are
+`cooperative-promotion-v2/qualify-f8f2d14-ntsc/` and
+`qualify-f8f2d14-pal/`. The superseded `d25c088` qualification
+stopped at 105 of 816 in NTSC and 98 of 816 in PAL with no failures.
+The five ASan/UBSan core contracts also pass, covering the host,
+link, IPL, APU engine and DSP timing with halt on error enabled
+and leak detection disabled.
+
+The two unmarked cartridges hash to
+`94b19bf5560d129d13e50ebb9e5f5306d4d7e3180f6420ee8a8fea8eeac1ce21`
+and `bb21fe399f73a48c2aecd5ca8da576b6a81da1fdca44c3543e8e74a07dc06165`.
+The 41,296-byte cartridge places the final sample chunk and score
+in one screen to fit the fixture's twelve-command limit. Exact
+inputs, bounded traces and rejected variants are recorded under
+`cooperative-promotion-v2/full-cache-replay-delay/` and
+`cooperative-promotion-v2/full-cache-prefetch-trial/` in
+`build-sgb-portable/`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_fallback_echo_.*capacity-40_'
+core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
+suite=build-sgb-portable/cooperative-promotion-v2/full-cache-prefetch-trial/final-ntsc
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 \
+  full-capacity-replay --uploaded-music echo-preload-full-capacity-40
+python3 -B scripts/check_sgb_portable_suite.py "$core" "$suite" \
+  build-sgb-portable/cooperative-promotion-v2/qualify-f8f2d14-ntsc --resume --jobs 1
+```
+
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
 for NTSC and `4dea950216197951db3c9471a00c6861e0c0e8d95418daf025dc787a6a26d27e`
@@ -9936,9 +10049,23 @@ and v148. These launches use the exact `border-theme-word-v1` images, their
 256-byte boot trailers and matching region preferences. A parallel v147
 PAL SGB1 process exited before cold boot. The isolated retry passes. All
 eight qualified runs exit through the mapped Quit hotkey. These results
-cover viewport and controller replay. Ares audio replay still needs
-qualification.
+cover viewport and controller replay.
 [ares hotkey settings](https://raw.githubusercontent.com/ares-emulator/ares/v147/desktop-ui/settings/settings.cpp).
+
+The `d25c088` images also pass ares v147 audible save and restore
+on all four profiles. The authored `audio-commands.gb` cartridge
+switches between effects near 1 kHz and 3 kHz, mutes, unmutes,
+stops, then returns to the saved 3 kHz effect. The isolated ALSA
+output uses 48 kHz stereo. The checker waits for each fade to
+settle, subtracts the constant DC level and checks the resulting
+signal and pitch. The mute and stop windows have zero variation
+across at least 12,000 samples each. Unmute starts the pitch-zero
+effect as specified by the fixture's SOUND packet. Only bounded
+statistics and image hashes are retained. The check establishes
+audible replay and does not measure continuous timing or PCM
+identity in ares. Reports and the probe are under
+`build-sgb-portable/cooperative-promotion-v2/ares-audio/`.
+[ALSA PCM file plugin](https://alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html).
 
 Use `--ares-version 148` for its window and integer scaling settings.
 The held palette toggle establishes the visible state change before
@@ -10357,6 +10484,9 @@ states saved with the same firmware image.
 
 The exact images also pass ares v147 cold boot, all eight forwarded
 buttons and viewport replay on all four profiles with the open IPL.
+All 32 all-open bsnes runs pass across the four profiles. They cover
+pixel and detail drawing, drawing RAM, startup, borders, attribute
+files, viewport and sound transfers.
 Mesen 2.1.1 restores the score-cache copier and reproduces all 245/236
 timed writes in NTSC and 236/241 in PAL, in board order. GBB passes
 all nine selected native contracts, including the four 40-field
@@ -10726,7 +10856,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Compound mixer commands, broader uploaded instrument and cartridge coverage, gain quantization, next-pattern timing, and rapid playback when a large preload replaces the whole cache. The retained-cache witness covers a 40-field replay with one overwritten page. The resident music slots use replacement compositions. |
+| Game audio | Compound mixer commands, broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The 40-field replay now covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and a wider range of concurrent traffic remain open. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
