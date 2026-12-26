@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `62ba9e2` standard archives include
+The `655a940` standard archives include
+[the faster acknowledged byte loop](#acknowledging-main-player-bytes-inside-the-slice).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-655a940/`.
+All seven images per region match two builds from the extracted source
+archive and the full suites in `fallback-transfer-loop-trial/qualified-ntsc/`
+and `fallback-transfer-loop-trial/qualified-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `48b15fbd98898dd45c969a0916663265171bf377d71c26d4a696d9d119724f2c` |
+| `sgb-firmware-pal.tar.gz` | `229bd3c00ac3bffd022fda90f6a51c86469699661b4e63bc53f4d1999bbb88f8` |
+| `sgb-firmware-source-655a940.tar.gz` | `a44c01c19601caa0532a4c381a2bd841b33d94b72801da433e9680a2fc3193fc` |
+
+The preceding `62ba9e2` standard archives include
 [faster fallback installation](#shorter-replay-after-the-fall-back-to-ipl).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-62ba9e2/`.
 All seven images per region match two builds from the extracted source
@@ -7245,13 +7258,35 @@ at 203,934, before the second request. All four profiles in GBB and Mesen
 play six notes and retain every packed sample byte. The bus trace retains the
 handshake interval, cartridge and program hashes, and authored key-ons
 in `fallback-transfer-loop-trial/timing-ntsc-sgb1.json`.
+All-open bsnes passes the rapid score bank, six-field full sample bank
+and 48-field replay on each profile. The 48-field case has audible spans
+of 35,840–36,864 output samples and peaks of 273–276. Its silent tail
+also passes. The four ares v147 runs with the open IPL boot, replay every
+controller button and restore the viewport with clean quit. The four
+Mesen runs each reproduce all 101 timed writes after restoring the page
+copier. The bsnes all-row witness repeats the preceding 180 counters
+exactly in each profile.
+The 48-field GBB sweep with `$9FB0` packed bytes also moves from five to
+six notes on all four profiles and preserves every packed byte. It uses
+the same one-unit echo delay as the larger 56-field control.
+
+The latest `655a940` full suite has 816 cases per region. Its manifest
+SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
+for NTSC and `4dea950216197951db3c9471a00c6861e0c0e8d95418daf025dc787a6a26d27e`
+for PAL. Start or resume the corresponding `qualify-655a940-*` directory
+with the exact suite and core. The 814-case predecessor stopped when the
+firmware changed, after 49 NTSC and 46 PAL passes with zero failures.
 
 ```sh
+checkpoint=build-sgb-portable/cooperative-promotion-v2
+suite="$checkpoint/fallback-transfer-loop-trial/qualified-ntsc"
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
   -R '^gameboy_sgb_portable_fallback_echo_48_'
 python3 -B scripts/probe_sgb_asset_order.py "$suite" fallback-48.json \
   --mesen /path/to/Mesen --model sgb1 --region ntsc \
   --order echo-preload-fallback-48 --require-match
+python3 -B scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so "$suite" \
+  "$checkpoint/qualify-655a940-ntsc" --jobs 2 --resume
 ```
 
 The GBB serial probe used to start the exchange on the same button press
