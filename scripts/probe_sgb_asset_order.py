@@ -16,8 +16,8 @@ from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import (
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, REPLACEMENT_BRR,
-    active_catalog_fixture, bank, bound_asset_fixture, payload,
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, ECHO_FALLBACK_PRELOAD_SIZE,
+    ECHO_PRELOAD_MARKER, REPLACEMENT_BRR, active_catalog_fixture, bank, bound_asset_fixture, build, payload,
 )
 
 
@@ -36,13 +36,17 @@ ECHO_ASSET_SCHEDULE = ('echo-score', 'score', 'sample-1', 'sample-2', 'sample-3-
 ECHO_SAMPLE_ADDRESS = 0x88A0
 ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
 ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
+FALLBACK_ECHO_ORDER = 'echo-preload-fallback-rapid'
+FALLBACK_ECHO_SCHEDULE = ('sample-preload', 'score', 'play', 'replay')
 SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
-             ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE, **ACTIVE_CATALOG_ORDERS,
+             ECHO_ASSET_ORDER: ECHO_ASSET_SCHEDULE, FALLBACK_ECHO_ORDER: FALLBACK_ECHO_SCHEDULE,
+             **ACTIVE_CATALOG_ORDERS,
              **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
 BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
-TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES)
+TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, FALLBACK_ECHO_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES)
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '11200000', ECHO_ASSET_ORDER: '8600000',
+                FALLBACK_ECHO_ORDER: '8500000',
                 **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES), '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
@@ -52,6 +56,8 @@ SECOND = 0xEE00
 def fixture(order):
     if order == ECHO_ASSET_ORDER:
         return echo_overlap_fixture()
+    if order == FALLBACK_ECHO_ORDER:
+        return build(FALLBACK_ECHO_ORDER)
     if order in ACTIVE_CATALOG_ORDERS:
         return active_catalog_fixture(ACTIVE_CATALOG_ORDERS[order])
     if order in BOUND_ASSET_UPDATES:
@@ -194,6 +200,8 @@ def run(args, order, work):
     ram_start, ram_size = 0, 0
     if order == ECHO_ASSET_ORDER:
         ram_start, ram_size = ECHO_SAMPLE_ADDRESS, len(ECHO_SAMPLE)
+    elif order == FALLBACK_ECHO_ORDER:
+        ram_start, ram_size = 0x5DB0, ECHO_FALLBACK_PRELOAD_SIZE
     elif order in ('catalog-update-directory', 'catalog-update-directory-invalid'):
         ram_start, ram_size = (0x4B10 if args.original else 0x0610), 4
     elif order in BOUND_SAMPLE_UPDATES:
@@ -202,6 +210,8 @@ def run(args, order, work):
         fields = OBSERVATION_FIELDS
         if not args.original and (order in ACTIVE_CATALOG_ORDERS or order in BOUND_ASSET_UPDATES):
             fields = 400
+        if order == FALLBACK_ECHO_ORDER:
+            fields = 600
         trace, tools, score_requested, requests = observe_mesen(args, order, work, game, program, boot, ipl,
                                                                fields, ram_start, ram_size)
         if ram_size:
@@ -216,7 +226,7 @@ def run(args, order, work):
         if ram_size:
             ram = work / f'{order}-aram.bin'
             command.extend(('--apu-ram-output', ram))
-        if order == ECHO_ASSET_ORDER or order in ACTIVE_CATALOG_ORDERS or order in BOUND_ASSET_UPDATES:
+        if order in (ECHO_ASSET_ORDER, FALLBACK_ECHO_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES):
             command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -311,6 +321,17 @@ def run(args, order, work):
         matched = played and sample_bytes == ECHO_SAMPLE
         extra = {'sample_address': ECHO_SAMPLE_ADDRESS, 'sample_bytes': sample_bytes.hex(),
                  'replacement_score_observed': replacement_observed}
+    elif order == FALLBACK_ECHO_ORDER:
+        expected = bytes(ram_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+        intact = sample_bytes == expected
+        if args.mesen:
+            # This cartridge has no command marker. The trace observes both
+            # passages' DSP key-ons directly, as with the echo-overlap case.
+            score_requested = None
+        matched = (score_requested is not False and intact and
+                   [note['pitch'] for note in notes] == [1068, 1132, 1199] * 2)
+        extra = {'sample_address': ram_start, 'packed_sample_bytes': ram_size,
+                 'packed_samples_intact': intact}
     return {'order': list(SCHEDULES[order]), 'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images},
             'score_requested': score_requested, 'matched': matched, 'voice_2_key_ons': notes,
@@ -340,8 +361,8 @@ def main():
         parser.error('--allow-trace-fault requires a GBB observation without strict result checks')
     if args.require_resident and 'early-sound' not in (args.order or ORDERS):
         parser.error('--require-resident requires the early-sound case')
-    if ECHO_ASSET_ORDER in (args.order or ()) and (args.original or args.allow_trace_fault):
-        parser.error('echo-overlap requires a portable image and audio RAM capture')
+    if set(args.order or ()) & {ECHO_ASSET_ORDER, FALLBACK_ECHO_ORDER} and (args.original or args.allow_trace_fault):
+        parser.error('echo asset probes require a portable image and audio RAM capture')
     if args.original and 'catalog-update-directory-invalid' in (args.order or ()):
         parser.error('the malformed catalog rejection control applies to the portable player')
     try:

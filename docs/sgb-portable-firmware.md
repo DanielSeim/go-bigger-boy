@@ -7139,9 +7139,21 @@ root="$checkpoint/boot-extension-trial"
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
 python3 -B scripts/check_sgb_portable_libretro.py "$core" "$root/final-ntsc" sgb1 \
   rapid-fallback --uploaded-music echo-preload-fallback-rapid
+python3 -B scripts/probe_sgb_asset_order.py "$root/final-ntsc" fallback-gbb.json \
+  --trace build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace \
+  --model sgb1 --order echo-preload-fallback-rapid --require-match
+python3 -B scripts/probe_sgb_asset_order.py "$root/final-ntsc" fallback-mesen.json \
+  --mesen /path/to/Mesen --model sgb1 --region ntsc \
+  --order echo-preload-fallback-rapid --require-match
 python3 -B scripts/check_sgb_portable_suite.py "$core" "$root/final-ntsc" \
   "$checkpoint/qualify-bd7dbe7-ntsc" --jobs 2 --resume
 ```
+
+Run the probe with each board and regional image. All eight GBB and Mesen
+reports record pitches 1068, 1132 and 1199 twice and verify all packed
+sample bytes. These reports retain image hashes and DSP observations.
+The local Linux Mesen 2.1.1 package required the system `libstdc++.so.6`
+in `LD_PRELOAD` and a fresh `DOTNET_BUNDLE_EXTRACT_BASE_DIR` for these runs.
 
 The GBB serial probe used to start the exchange on the same button press
 that disabled the Game Boy LCD. The PAL SGB2 trial completed all eight
