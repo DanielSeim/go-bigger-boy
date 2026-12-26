@@ -6867,6 +6867,45 @@ pairs. The replay is limited to 96 fields on either side of the restore.
 The checker verifies execution from the open IPL's reset vector and
 the selected region's timing. Reports are in `exact-platform/`.
 
+The exact archive images pass 40 focused all-open bsnes sound checks.
+Each profile runs the short stop, the three shared-repeat schedules,
+both rapid streams, both six-frame score banks, and the two echo cases.
+Stock bsnes in NTSC also passes the short stop and rapid capacity cases
+on both boards. The 24 native GBB contracts pass, as does the separate
+cartridge-owned audio handoff test. The shared-memory serial witness
+passes for both regions. ares v147 cold boots, accepts all eight inputs,
+replays the viewport, and quits on all four profiles with the open IPL.
+Mesen also replays the separate live-effect witness on all four profiles.
+The first PAL SGB1 live-effect attempt reaches the runner's time limit.
+An identical witness with a longer wall-clock limit passes.
+
+Each all-row bsnes cadence sample contains 180 coherent images. After
+650 settling fields, the counts of distinct updates out of 179 are
+142/154 in NTSC and 176/177 in PAL, in board order. The four fresh-process
+battery stages pass on every profile. These observations leave the full
+804-case-per-region run, native hardware, and exact title timing and
+mixing as separate qualification work.
+
+Twelve additional bsnes checks pass for the full documented sample
+range, malformed rapid samples and staged sparse catalog across the
+four profiles. The six ASan/UBSan contracts cover the native SGB host,
+sound mixer, audio host and replacement IPL. Leak detection was
+disabled. The palette and qualification-runner unit tests pass 14/14 and
+13/13. The full inventory timed out on the first SGB1 effect sweep in
+each region under concurrent load. The isolated rerun keeps the same
+firmware and assertions and passes all 75 observations on each of the
+four profiles. The original timeout logs and successful reruns remain
+available. Configured builds also pass the authored decimal palette
+alias and override checks on both boards in both regions. The replay,
+palette, effect and battery reports are under `exact-platform/`.
+
+Four caller-owned cartridges also pass the bounded startup, input,
+viewport-change and audible-output smoke sequence on the exact images
+in both regions and on both boards. The 16 reports cover Kirby's Dream
+Land 2, Donkey Kong v1.1, Street Fighter II, and Harvest Moon GB. They
+record cartridge hashes and output measurements in
+`exact-platform/cartridges/`.
+
 ```sh
 checkpoint=build-sgb-portable/cooperative-promotion-v2
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
