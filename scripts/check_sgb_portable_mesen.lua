@@ -79,6 +79,70 @@ local function onNextInstruction(action)
     end, event, first, last, cpu, memory)
 end
 
+if witness == "promotion-replay" then
+    local armed, savedFrame, events, count = false, nil, nil, 0
+    local replayFields = 96
+    local function startTrace(label)
+        soundClock = assert(emu.getState()["memoryManager.masterClock"])
+        soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
+        events = assert(io.open(outputDirectory .. "/promotion-" .. label .. ".csv", "w"))
+        events:write(string.format("0,%d,%d\n", 0x4F7F, emu.read(0x4F7F, emu.memType.spcRam)))
+        count = 0
+    end
+    local function record(address, value)
+        if not events then return end
+        count = count + 1
+        assert(count <= 4096, "promotion replay exceeded its write bound")
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        events:write(string.format("%d,%d,%d\n", clock - soundClock, address, value))
+    end
+    emu.addMemoryCallback(function(_, value)
+        local pc = assert(emu.getState()["spc.pc"])
+        if pc < 0x4F00 or pc >= 0x4F7F then return end
+        if not armed and value == 1 and emu.read(0x041D, emu.memType.snesWorkRam) == 1 then
+            armed = true
+            onNextInstruction(function()
+                savedFrame = frame
+                snapshot = assert(emu.createSavestate())
+                startTrace("original")
+            end)
+        end
+        record(0xF6, value)
+    end, emu.callbackType.write, 0xF6, 0xF6, emu.cpuType.spc, emu.memType.spcMemory)
+    emu.addMemoryCallback(function(address, value)
+        if address == 0xF2 then
+            soundRegister = value & 0x7F
+        elseif soundRegister then
+            record(soundRegister, value)
+        end
+    end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes then return end
+        frame = frame + 1
+        assert(frame < 480, "promotion checkpoint was not reached")
+        if not savedFrame then return end
+        if frame == savedFrame + replayFields - 8 then timingStart = assert(emu.getState()["memoryManager.masterClock"]) end
+        if frame ~= savedFrame + replayFields then return end
+        events:close()
+        events = nil
+        if not replaying then
+            onNextInstruction(function()
+                replaying = true
+                frame = savedFrame
+                emu.loadSavestate(assert(snapshot))
+                startTrace("restored")
+            end)
+            return
+        end
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        local timing = assert(io.open(outputDirectory .. "/frame-clocks.txt", "w"))
+        timing:write(string.format("%d\n", clock - timingStart))
+        timing:close()
+        emu.stop(0)
+    end, emu.eventType.endFrame)
+    return
+end
+
 if witness == "echo-replay" then
     local phase = assert(os.getenv("GBB_MESEN_ECHO_PHASE"))
     local echoRegisters = {[0x0D] = true, [0x2C] = true, [0x3C] = true,

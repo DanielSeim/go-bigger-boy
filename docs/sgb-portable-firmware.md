@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `3a3fb21` standard archives add
+The `1a0c3cf` standard archives restore
+[short scores and rapid uploads](#cooperative-score-driver-promotion).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-1a0c3cf/`.
+Two builds from the extracted source reproduce each regional archive
+byte for byte. All seven extracted images per region match the full
+test suites under `exact-1a0c3cf/` in the same checkpoint.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d1dd3d644f881e840e92eb3c998a818a9c5fb29c7f4d83922ef35a5b47d6e730` |
+| `sgb-firmware-pal.tar.gz` | `c6d80856196ae69e8640e792b613cd3ec861a772169cae0421e6a5b07d947024` |
+| `sgb-firmware-source-1a0c3cf.tar.gz` | `1540289800aeb89777520981d9323bca4f69dd10f649266211a9b1660cf5357d` |
+
+The preceding `3a3fb21` standard archives add
 [in-place BRR sample updates](#updating-bytes-inside-a-loaded-sample).
 They are in
 `build-sgb-portable/active-catalog-v1/bound-replacement-probe/resident-brr-trial/archives-3a3fb21/`.
@@ -6819,6 +6832,52 @@ still fails the NTSC SGB1 short stop and repeat 1/1 checks while
 retaining the short rapid stream. Its patch and reports are under
 `promotion-budget/preload-extension/`. The remaining copy of the
 main player still occupies the SPC during the initial request.
+
+#### Cooperative score-driver promotion
+
+`1a0c3cf` starts the copy once a validated upload supplies a score.
+The host can still capture another screen while the SPC is copying.
+When a sound screen is ready, the host requests a yield through port
+0. The SPC finishes its current 256-byte page, reports a yield on
+port 2, and returns to the IPL. The cursor stays in the copier's RAM
+because IPL clears its direct-page scratch. The host can then upload
+the screen and resume the copy. A complete copy reports a different
+status before the IPL advertises `AA/BB`. The copier clears each source
+byte as it moves it, which keeps the retired code out of the first
+large echo ring. The existing installer handles uploads that occupy
+the cache range.
+
+The native short-score test requires the first voice 2 note to key on
+between delivery of the play and stop commands. The same test fails
+against `3a3fb21` on NTSC SGB1 and passes on all four `1a0c3cf` profiles.
+In the recorded NTSC SGB1 control, play arrives at PCM sample 47,370,
+the 1068 pitch keys on at 51,432, and stop arrives at 53,615. The
+capacity witness publishes three yield statuses and one completion
+before it plays pitches 1602, 1698, and 1800 from sources 4, 5, and 5.
+The traces use independently authored cartridges. The earlier
+prototype reports and the production archive qualification are in
+`build-sgb-portable/cooperative-promotion-v2/`.
+
+Mesen 2.1.1 restores a save taken after the first yield status, before
+the SNES starts the waiting screen upload. In NTSC the saved page
+cursors are 22 and 25, and in PAL they are 22 and 24, in board order.
+All four replays reproduce 101 timed writes, including the two remaining
+yields, the completion status, and the three expected pitch and source
+pairs. The replay is limited to 96 fields on either side of the restore.
+The checker verifies execution from the open IPL's reset vector and
+the selected region's timing. Reports are in `exact-platform/`.
+
+```sh
+checkpoint=build-sgb-portable/cooperative-promotion-v2
+core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_(first_play|asset_order|echo_restart)_'
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  "$checkpoint/exact-1a0c3cf/ntsc" sgb1 promotion-replay \
+  --open-ipl --promotion-replay --timeout 200
+python3 -B scripts/check_sgb_portable_suite.py "$core" \
+  "$checkpoint/exact-1a0c3cf/ntsc" "$checkpoint/qualify-1a0c3cf-ntsc" --jobs 2 --resume
+```
 
 ```sh
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so

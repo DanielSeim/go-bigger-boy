@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import compound_echo_score
+from build_sgb_vendor_music_fixture import build, compound_echo_score
 from check_sgb_portable_libretro import HEIGHT, WIDTH, verify_cartridge_labels, verify_picture
 from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame
@@ -162,6 +162,28 @@ def verify_echo_replay(output, phase):
                             'order_verified': passed}}, passed
 
 
+def verify_promotion_replay(output):
+    original, restored = (
+        [tuple(map(int, row.split(','))) for row in (output / f'promotion-{label}.csv').read_text().splitlines()]
+        for label in ('original', 'restored')
+    )
+    if not original or original[0][:2] != (0, 0x4F7F) or not 0 < original[0][2] < 255:
+        raise ValueError('missing partial page-copy checkpoint')
+    ports = [value for _, address, value in original[1:] if address == 0xF6]
+    registers = {}
+    notes = []
+    for _, address, value in original[1:]:
+        if address in (0x22, 0x23, 0x24):
+            registers[address] = value
+        if address == 0x4C and value & 4:
+            notes.append((registers[0x22] | registers[0x23] << 8, registers[0x24]))
+    identical = original == restored
+    passed = identical and ports == [1, 1, 0] and notes == [(1602, 4), (1698, 5), (1800, 5)]
+    return {'promotion_replay': {'page_cursor': original[0][2], 'writes': len(original) - 1,
+                                 'remaining_statuses': ports, 'voice_2_notes': notes,
+                                 'identical_timed_writes': identical}}, passed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
@@ -177,6 +199,8 @@ def main():
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
     witness.add_argument('--echo-replay', choices=('guard', 'mixer'),
                          help='restore the old-buffer guard or the new-buffer mixer wait')
+    witness.add_argument('--promotion-replay', action='store_true',
+                         help='restore between a page-copy yield and the next sound upload')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
@@ -220,6 +244,7 @@ def main():
                     'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
                     'echo-replay' if args.echo_replay else
+                    'promotion-replay' if args.promotion_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     if args.all_rows:
@@ -232,7 +257,8 @@ def main():
         env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
-                         if (args.all_rows or args.apu_takeover or args.row_recovery or args.echo_replay)
+                         if (args.all_rows or args.apu_takeover or args.row_recovery or args.echo_replay
+                             or args.promotion_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -252,6 +278,11 @@ def main():
         elif args.echo_replay:
             cart = portable / 'echo-resize.gb'
             image_data = compound_echo_score('resize-send', old_delay=3, new_delay=4)
+            cart.write_bytes(image_data)
+            cartridge_hash = hashlib.sha256(image_data).hexdigest()
+        elif args.promotion_replay:
+            cart = portable / 'asset-stream-capacity-rapid.gb'
+            image_data = build('asset-stream-capacity-rapid')
             cart.write_bytes(image_data)
             cartridge_hash = hashlib.sha256(image_data).hexdigest()
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
@@ -281,6 +312,11 @@ def main():
                 evidence, passed = verify_echo_replay(Path(captures), args.echo_replay)
             except (OSError, ValueError) as error:
                 evidence, passed = {'echo_replay_error': str(error)}, False
+        elif args.promotion_replay:
+            try:
+                evidence, passed = verify_promotion_replay(Path(captures))
+            except (OSError, ValueError, KeyError) as error:
+                evidence, passed = {'promotion_replay_error': str(error)}, False
         elif args.apu_takeover:
             try:
                 lines = (Path(captures) / 'apu-ports.csv').read_text().splitlines()
@@ -326,6 +362,8 @@ def main():
         print(f'{args.model}: identical viewport and timed DSP writes after state restore')
     elif args.echo_replay:
         print(f'{args.model}: identical DSP writes after restoring the echo {args.echo_replay} wait')
+    elif args.promotion_replay:
+        print(f'{args.model}: identical promotion status and DSP writes after restoring the copier')
     elif args.apu_takeover:
         print(f'{args.model}: both uploaded SPC programs and the intervening IPL ran')
     else:
