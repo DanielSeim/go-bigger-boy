@@ -30,7 +30,7 @@ ORDERS = {
 }
 LARGE_ASSET_ORDER = 'cache-overlap'
 LARGE_ASSET_SCHEDULE = ('sample', 'sample-1', 'sample-2', 'sample-3',
-                        'sample-4', 'sample-5', 'catalog', 'score')
+                        'sample-4', 'sample-5', 'sample-6', 'sample-7', 'catalog', 'score')
 ECHO_ASSET_ORDER = 'echo-overlap'
 ECHO_ASSET_SCHEDULE = ('echo-score', 'score', 'sample-1', 'sample-2', 'sample-3-with-catalog')
 ECHO_SAMPLE_ADDRESS = 0x88A0
@@ -42,7 +42,7 @@ SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
 BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
 TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES)
-TRACE_LIMITS = {LARGE_ASSET_ORDER: '9600000', ECHO_ASSET_ORDER: '8600000',
+TRACE_LIMITS = {LARGE_ASSET_ORDER: '11200000', ECHO_ASSET_ORDER: '8600000',
                 **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES), '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
@@ -68,9 +68,9 @@ def fixture(order):
              'catalog': catalog, 'assets': catalog + sample}
     schedule = SCHEDULES[order]
     if order == LARGE_ASSET_ORDER:
-        # Five screens of documented samples occupy packed RAM past
-        # $A000, where the optimized install keeps an SPC code cache.
-        extra = bytes(0x4300)
+        # A large upload crosses the boot cache at $CB00 after relocation.
+        # Leave room for the second sample at $EE00 in the cartridge layout.
+        extra = bytes(0x6E00)
         lists.update({f'sample-{1 + i // 0xFF8}': ((FIRST + 9 + i, extra[i:i + 0xFF8]),)
                       for i in range(0, len(extra), 0xFF8)})
     blocks = tuple(payload(lists[name]) for name in schedule)

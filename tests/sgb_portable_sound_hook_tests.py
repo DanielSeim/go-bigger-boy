@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
-    ECHO_PRELOAD_MARKER, ECHO_PRELOAD_SIZE, build, compound_echo_score,
+    ECHO_HIGH_PRELOAD_SIZE, ECHO_PRELOAD_MARKER, ECHO_PRELOAD_SIZE, build, compound_echo_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
@@ -49,10 +49,10 @@ def verify_first_play(trace, suite, work, model):
         raise ValueError(f'{suite.name} {model}: wrong score onset or stop, observed {deliveries} and {notes}')
 
 
-def verify_fallback_echo(trace, suite, work, model):
+def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, replay_after):
     cartridge = work / 'preload-before-echo.gb'
-    cartridge.write_bytes(compound_echo_score('resize-send', old_delay=1, new_delay=11,
-                                              replay_after=96, preload_cache_overlap=True))
+    cartridge.write_bytes(compound_echo_score('resize-send', old_delay=1, new_delay=delay,
+                                              replay_after=replay_after, preload_size=preload_size))
     inputs = work / 'preload-before-echo.input'
     inputs.write_text('GBB SGB input v1\n0 none\n')
     events = work / f'{suite.name}-{model}-preload-echo.csv'
@@ -61,14 +61,19 @@ def verify_fallback_echo(trace, suite, work, model):
     result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
                              f'--sync-gb-{model}', cartridge, suite / f'{model}.boot.rom',
                              '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
-                             '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit', '7500000',
+                             '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit', '8500000',
                              '--sound-event-trace-output', events, '--sound-notes-only', '--pcm-output', pcm,
                              '--apu-ram-output', ram], capture_output=True, timeout=220)
     if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
         raise ValueError(f'{suite.name} {model}: incomplete fallback echo capture')
+    plays = [int(sample) for sample in re.findall(
+        rb'^host SOUND delivery [^\n]*PCM_sample=(\d+) packet= 41 00 00 00 01 ', result.stdout,
+        re.MULTILINE)]
     notes = [note for note in observations(events, clock_field='pcm_sample') if note['voice'] == 2]
-    if [note['pitch'] for note in notes] != [1068, 1132, 1199] * 2:
-        raise ValueError(f'{suite.name} {model}: expected two complete echo passages, got {notes}')
+    pitches = [1068, 1132, 1199]
+    if (len(plays) != 2 or [note['pitch'] for note in notes if plays[0] <= note['time'] < plays[1]] != pitches
+            or [note['pitch'] for note in notes if note['time'] >= plays[1]] != pitches):
+        raise ValueError(f'{suite.name} {model}: expected three notes after each play, got {plays} and {notes}')
     with wave.open(str(pcm)) as source:
         samples = array('h')
         samples.frombytes(source.readframes(source.getnframes()))
@@ -78,10 +83,10 @@ def verify_fallback_echo(trace, suite, work, model):
     peak = max(map(abs, samples[start * 2:]))
     if not 128 <= peak < 512:
         raise ValueError(f'{suite.name} {model}: unexpected fallback echo peak {peak}')
-    packed = bytes(ECHO_PRELOAD_SIZE - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+    packed = bytes(preload_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
     if ram.read_bytes()[0x5DB0:0x5DB0 + len(packed)] != packed:
         raise ValueError(f'{suite.name} {model}: cleanup or echo touched packed sample bytes')
-    print(f'{suite.name} {model}: six expected notes, PCM peak {peak}, packed samples intact')
+    print(f'{suite.name} {model}: six expected notes, PCM peak {peak}, {preload_size:#x} sample bytes intact')
 
 
 def verify_rapid_streams(trace, suite, work, model):
@@ -110,6 +115,7 @@ def main():
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--first-play', action='store_true', help='check that a short score starts before stop')
     witness.add_argument('--fallback-echo', action='store_true', help='check echo after overwriting the driver cache')
+    witness.add_argument('--cached-echo', action='store_true', help='check rapid replay after a sample preload')
     witness.add_argument('--asset-order', action='store_true', help='check uploads before the first score')
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
@@ -142,7 +148,12 @@ def main():
                         verify_first_play(args.trace.resolve(), suite, work, model)
                         continue
                     if args.fallback_echo:
-                        verify_fallback_echo(args.trace.resolve(), suite, work, model)
+                        verify_preloaded_echo(args.trace.resolve(), suite, work, model,
+                                              preload_size=ECHO_HIGH_PRELOAD_SIZE, delay=6, replay_after=96)
+                        continue
+                    if args.cached_echo:
+                        verify_preloaded_echo(args.trace.resolve(), suite, work, model,
+                                              preload_size=ECHO_PRELOAD_SIZE, delay=11, replay_after=64)
                         continue
                     if args.active_catalog or args.bound_catalog or args.bound_samples:
                         asset_cases = BOUND_SAMPLE_UPDATES

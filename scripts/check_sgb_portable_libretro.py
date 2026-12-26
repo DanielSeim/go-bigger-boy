@@ -16,7 +16,7 @@ from build_sgb_vendor_music_fixture import (
     SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES, PATTERN_LEADING_CASES, PATTERN_CARRY_CASES, VOICE_FADE_CASES,
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
-    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
+    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_PRELOAD_CASES,
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
@@ -543,6 +543,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                                                           'echo-paired', 'echo-paired-zero', 'echo-paired-off',
                                                           'echo-paired-send', 'echo-paired-setup', 'echo-restart',
+                                                          *ECHO_PRELOAD_CASES,
                                                           'percussion', 'percussion-paired', 'percussion-invalid',
                                                           'percussion-late-owner', 'percussion-late-peer',
                                                           'pitch-envelope-to', 'pitch-envelope-from',
@@ -3035,6 +3036,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         # A cold run includes the cartridge's automatic sequence of screen
         # transfers and SOUND requests. The cartridge APU remains silent.
         frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
+                  'echo-preload-replay': 600, 'echo-preload-fallback': 600,
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,
                   'notes-1280-tie': 550}.get(variant, 340)
@@ -3153,8 +3155,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
               'first_score_sample': first_score_sample,
               'peak': max(map(abs, samples)), 'terminal_span': terminal_span,
               'active_loud_frames': [active[0], active[-1]] if active else []}
-    if variant == 'echo-restart':
+    if variant == 'echo-restart' or variant in ECHO_PRELOAD_CASES:
         report['passages'] = verify_echo_restart_pcm(intervals)
+    if variant in ECHO_PRELOAD_CASES and any(not 128 <= passage['peak'] < 512
+                                             for passage in report['passages']):
+        raise ValueError(f'{variant}: preloaded echo peak outside bounds: {report["passages"]}')
     if waveform_ratios is not None:
         report['waveform_difference_energy_ratios'] = waveform_ratios
     return report

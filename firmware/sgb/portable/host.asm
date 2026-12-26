@@ -224,9 +224,11 @@ VENDOR_SAMPLE_DOCUMENTED = $4DB0
 VENDOR_SAMPLE_DOCUMENTED_END = $EF00
 VENDOR_SAMPLE_STORAGE = $5DB0
 VENDOR_SAMPLE_STORAGE_END = $FF00 ; Keep echo allocation and samples below IPL.
-VENDOR_CACHE_START = $A000
+VENDOR_CACHE_START = VENDOR_CACHE_PAGE * $100
 VENDOR_CACHE_END = VENDOR_CACHE_START + vendor_cache_end - vendor_cache
 VENDOR_CACHE_CLEANUP = $4F00
+.assert VENDOR_CACHE_START >= VENDOR_SAMPLE_STORAGE, error, "SPC cache overlaps installed code"
+.assert VENDOR_CACHE_END <= VENDOR_SAMPLE_STORAGE_END, error, "SPC cache overlaps reserved high RAM"
 .assert VENDOR_REGION_RAM >= VENDOR_SAMPLE_STORAGE_END + 4, error, "SPC region table overlaps echo or samples"
 .assert VENDOR_REGION_RAM + VENDOR_REGION_BYTES <= $FFC0, error, "SPC region table overlaps IPL"
 .assert VENDOR_REGION_BYTES < $100, error, "SPC region offsets exceed the index register"

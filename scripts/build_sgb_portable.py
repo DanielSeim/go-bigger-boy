@@ -20,7 +20,7 @@ from build_sgb_vendor_music_fixture import (
     SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES, PATTERN_LEADING_CASES, PATTERN_CARRY_CASES, VOICE_FADE_CASES,
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
-    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
+    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_PRELOAD_CASES,
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES,
@@ -150,11 +150,12 @@ def validate_program(rom, model, region='ntsc'):
         raise ValueError(f'{model}: invalid LoROM checksum')
 
 
-def build_program(directory, model, tools, region, *, custom_palette=False, palette_passwords=False,
-                  palette_indices=False, palette_presets=False):
+def build_program(directory, model, tools, region, *, vendor_cache_page, custom_palette=False,
+                  palette_passwords=False, palette_indices=False, palette_presets=False):
     obj = directory / 'host.o'
     linked = directory / 'host.bin'
-    defines = ['-D', f'SGB2={int(model == "sgb2")}', '-D', f'REGION={REGION_CODES[region]}']
+    defines = ['-D', f'SGB2={int(model == "sgb2")}', '-D', f'REGION={REGION_CODES[region]}',
+               '-D', f'VENDOR_CACHE_PAGE={vendor_cache_page}']
     if custom_palette:
         defines += ['-D', 'CUSTOM_INITIAL_PALETTE=1']
     if palette_passwords or palette_indices:
@@ -255,13 +256,17 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         vendor, extension = build_vendor_payload(portable=True)
         (directory / 'vendor-spc.bin').write_bytes(vendor)
         (directory / 'vendor-extension.bin').write_bytes(extension)
-        # The resident player keeps DSP echo writes disabled. The cache
-        # survives score and sample uploads but belongs to no external program.
-        extension_source = 0xA000 + len(vendor)
-        if len(vendor) % 256 or extension_source + len(extension) > 0xFFC0:
-            raise ValueError('SPC cache exceeds the page copy or IPL bounds')
+        # Place the cache as high as possible below the echo/sample ceiling.
+        # Packed samples grow upward. Before promotion the resident player
+        # keeps DSP echo writes disabled, so the unused ceiling is safe.
+        cache_page = (0xFF00 - len(vendor) - len(extension)) >> 8
+        if len(vendor) % 256:
+            raise ValueError('SPC driver must occupy whole pages before the extension')
+        if cache_page < 0x5E:
+            raise ValueError('SPC cache does not fit above the installed driver')
         promote = assemble((FIRMWARE / 'vendor_promote.asm').read_text(), 'spc', 0x4F00,
                            {'main_pages': len(vendor) >> 8,
+                            'cache_page': cache_page,
                             'whole_pages': (len(vendor) + len(extension)) >> 8,
                             'extension_size_lo': len(extension) & 255,
                             'extension_tail_page': 0x50 + (len(extension) >> 8),
@@ -290,7 +295,8 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
                                     custom_palette=custom_palette is not None,
                                     palette_passwords=palette_passwords is not None,
                                     palette_indices=palette_indices is not None,
-                                    palette_presets=palette_presets is not None)
+                                    palette_presets=palette_presets is not None,
+                                    vendor_cache_page=cache_page)
             boot = directory / f'{model}.boot.rom'
             run(sys.executable, ROOT / 'scripts/build_dmg_boot_rom.py', '--model',
                 'sgb' if model == 'sgb1' else 'sgb2', '--check', '--output', boot,
@@ -359,7 +365,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
                         'pitch-slide-up', 'pitch-slide-down', 'pitch-slide-asset', 'pitch-slide-invalid',
                         'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                         'echo-paired', 'echo-paired-zero', 'echo-paired-off', 'echo-paired-send',
-                        'echo-paired-setup', 'echo-restart',
+                        'echo-paired-setup', 'echo-restart', *ECHO_PRELOAD_CASES,
                         'percussion', 'percussion-paired', 'percussion-invalid',
                         'percussion-late-owner', 'percussion-late-peer',
                         'pitch-envelope-to', 'pitch-envelope-from',

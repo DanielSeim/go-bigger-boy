@@ -8,7 +8,7 @@ promote_vendor:
 promote_next_page:
     mov a, promotion_cursor
     clrc
-    adc a, #$A0
+    adc a, #cache_page
     mov $01, a
     mov a, promotion_cursor
     cmp a, #main_pages

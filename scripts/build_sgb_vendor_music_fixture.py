@@ -80,11 +80,16 @@ ECHO_RESIZE_FOLLOW = {
     'fade': (0xF8, 24, 0x48, 0x90),
 }
 ECHO_PRELOAD_SIZE = 0x4400
+ECHO_HIGH_PRELOAD_SIZE = 0x6E00
 ECHO_PRELOAD_MARKER = bytes.fromhex('a3445566778899aabb')
+ECHO_PRELOAD_CASES = {
+    'echo-preload-replay': (ECHO_PRELOAD_SIZE, 11, 64),
+    'echo-preload-fallback': (ECHO_HIGH_PRELOAD_SIZE, 6, 96),
+}
 
 
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
-                        replay_after=None, preload_cache_overlap=False):
+                        replay_after=None, preload_size=0):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -113,11 +118,10 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     play = bytes((0x41, 0, 0, 0, 1))
     chunks = [payload(((0x2B00, bytes(score)),))]
     commands = []
-    if preload_cache_overlap:
-        # Five screens cross the boot cache start without reaching its end.
-        # An unaligned extent leaves some cache bytes on the occupied page.
-        # A nonzero end marker makes loss of packed bytes observable.
-        samples = bytes(ECHO_PRELOAD_SIZE - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
+    if preload_size:
+        # A nonzero marker at an unaligned sample end makes writes into
+        # the occupied part of a cache page observable.
+        samples = bytes(preload_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
         chunks[:0] = [payload(((0x4DB0 + offset, samples[offset:offset + 0xFF8]),))
                       for offset in range(0, len(samples), 0xFF8)]
         commands.extend((16, bytes((0x49,)), index) for index in range(1, len(chunks)))
@@ -972,6 +976,9 @@ def build(case='complete', fault=None):
                                ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case == 'echo-restart':
         return compound_echo_score('resize-send', old_delay=1, new_delay=8, replay_after=64)
+    if case in ECHO_PRELOAD_CASES:
+        preload_size, delay, replay = ECHO_PRELOAD_CASES[case]
+        return compound_echo_score('resize-send', new_delay=delay, replay_after=replay, preload_size=preload_size)
     if case in ('echo-paired-send', 'echo-paired-setup'):
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)
