@@ -92,8 +92,10 @@ write_paint_detail_slot:
     rts
 
 prepare_paint_detail_pixels:
+    ; One-pixel characters use a separate pool, even when the slot
+    ; number happens to fit in the detail bitmap.
     jsr is_paint_detail_cell
-    bcs copy_paint_detail_pixels
+    beq copy_paint_detail_pixels
     .repeat 2, half
         lda paint_cell_pixels + half
         and #15
@@ -223,7 +225,8 @@ commit_paint_detail_from_pixel:
 
 save_paint_detail_edit:
     jsr is_paint_detail_cell
-    bcc allocate_paint_detail_slot
+    ; Folding a one-pixel tile needs its own free detail slot.
+    bne allocate_paint_detail_slot
     lda paint_cell_pixels
     sta paint_detail_slot
     bra write_paint_detail_edit
@@ -448,6 +451,11 @@ detail_preview_color:
 
 draw_paint_detail_cursor:
     jsr read_paint_cell
+    lda paint_cell_pixels+1
+    cmp #>PAINT_PIXEL_MARKER
+    bne :+
+    jmp draw_pixel_cell_cursor
+:
     jsr prepare_paint_detail_pixels
     jsr paint_detail_position
     bne :+

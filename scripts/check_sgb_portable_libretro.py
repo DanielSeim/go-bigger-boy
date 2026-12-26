@@ -1983,8 +1983,8 @@ def exercise_paint_detail(harness, output, boot_model):
 
 def exercise_paint_pixel(harness, output, boot_model):
     observed = []
-    bounds = (24, 16, 234, 32)
-    capacity = 32
+    bounds = (24, 16, 234, 40)
+    capacity = 40
 
     def run(name, *buttons, frames=8, mouse=None, verify=lambda _: None):
         harness.mouse = mouse or (0, 0, 0, 0)
@@ -2159,11 +2159,11 @@ def exercise_paint_pixel(harness, output, boot_model):
     expect('undo-fold-restores-the-original-pixel-slot', separate)
     harness.restore(folded)
     open_paint('fold-reuse')
-    run('fold-reuse-move', frames=1, mouse=(8, 0, 0, 0))
+    run('fold-reuse-move', frames=1, mouse=(0, 16, 0, 0))
     run('fold-reuse-ink', frames=3, mouse=(0, 0, 1, 0))
     run('fold-reuse-release')
     key('fold-reuse-close', 'b')
-    drawing[(last_x + 7, last_y + 1)] = RGB['y']
+    drawing[(last_x - 1, last_y + 17)] = RGB['y']
     expect('completed-square-frees-one-pixel-slot', drawing)
     harness.core.retro_reset()
     run('reset', frames=150, verify=lambda picture: verify_picture(picture, boot_model))

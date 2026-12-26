@@ -317,7 +317,7 @@ save_paint_pixel_undo:
     phb
     rep #$20
     .a16
-    .macro save_pixel_undo_plane live, head, middle, tail
+    .macro save_pixel_undo_plane live, head, middle, tail, last
         ldx #.loword(live)
         ldy #.loword(head)
         lda #PAINT_PIXEL_UNDO_HEAD - 1
@@ -328,9 +328,12 @@ save_paint_pixel_undo:
         ldy #.loword(tail)
         lda #PAINT_PIXEL_UNDO_TAIL - 1
         mvn #$7E,#$7E
+        ldy #.loword(last)
+        lda #PAINT_PIXEL_UNDO_LAST - 1
+        mvn #$7E,#$7E
     .endmacro
-    save_pixel_undo_plane PAINT_PIXEL_LOW, PAINT_PIXEL_UNDO_LOW, PAINT_PIXEL_UNDO_LOW_MIDDLE, PAINT_PIXEL_UNDO_LOW_TAIL
-    save_pixel_undo_plane PAINT_PIXEL_HIGH, PAINT_PIXEL_UNDO_HIGH, PAINT_PIXEL_UNDO_HIGH_MIDDLE, PAINT_PIXEL_UNDO_HIGH_TAIL
+    save_pixel_undo_plane PAINT_PIXEL_LOW, PAINT_PIXEL_UNDO_LOW, PAINT_PIXEL_UNDO_LOW_MIDDLE, PAINT_PIXEL_UNDO_LOW_TAIL, PAINT_PIXEL_UNDO_LOW_END
+    save_pixel_undo_plane PAINT_PIXEL_HIGH, PAINT_PIXEL_UNDO_HIGH, PAINT_PIXEL_UNDO_HIGH_MIDDLE, PAINT_PIXEL_UNDO_HIGH_TAIL, PAINT_PIXEL_UNDO_HIGH_END
     plb
     sep #$20
     .a8
@@ -351,6 +354,9 @@ restore_paint_pixel_tile:
     cpx #PAINT_PIXEL_UNDO_HEAD + PAINT_PIXEL_UNDO_MIDDLE
     bcc restore_pixel_planes
     ldy #4
+    cpx #PAINT_PIXEL_UNDO_HEAD + PAINT_PIXEL_UNDO_MIDDLE + PAINT_PIXEL_UNDO_TAIL
+    bcc restore_pixel_planes
+    ldy #6
 restore_pixel_planes:
     .macro restore_pixel_undo_plane origins, live
         phy
@@ -380,10 +386,12 @@ pixel_undo_low_offsets:
     .word .loword(PAINT_PIXEL_UNDO_LOW)
     .word .loword(PAINT_PIXEL_UNDO_LOW_MIDDLE) - PAINT_PIXEL_UNDO_HEAD
     .word .loword(PAINT_PIXEL_UNDO_LOW_TAIL) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE
+    .word .loword(PAINT_PIXEL_UNDO_LOW_END) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE - PAINT_PIXEL_UNDO_TAIL
 pixel_undo_high_offsets:
     .word .loword(PAINT_PIXEL_UNDO_HIGH)
     .word .loword(PAINT_PIXEL_UNDO_HIGH_MIDDLE) - PAINT_PIXEL_UNDO_HEAD
     .word .loword(PAINT_PIXEL_UNDO_HIGH_TAIL) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE
+    .word .loword(PAINT_PIXEL_UNDO_HIGH_END) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE - PAINT_PIXEL_UNDO_TAIL
 
 draw_pixel_cell_cursor:
     jsr read_paint_cell
