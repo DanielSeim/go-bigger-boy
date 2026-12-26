@@ -7283,7 +7283,9 @@ early stop and the 48-field replay. Stock bsnes uses its built-in boot
 resources in these runs. The 21 focused GBB contracts pass, as do the
 14 palette build checks and 13 qualification-runner checks. Both
 regional GBB builds also pass all ten pinned paired-startup timing cases
-with the existing two-pulse bound.
+with the existing two-pulse bound. The five ASan/UBSan core contracts
+for SGB host, serial, the IPL, the APU engine and DSP timing pass with
+`halt_on_error=1` and leak detection disabled.
 The 48-field GBB sweep with `$9FB0` packed bytes completes both passages
 and preserves every packed byte on all four profiles. Three earlier
 profiles played five notes. PAL SGB2 produced its third note 11 PCM
