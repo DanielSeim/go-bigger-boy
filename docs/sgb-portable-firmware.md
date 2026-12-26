@@ -97,6 +97,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The `62a4775` standard archives reuse [untouched driver cache pages](#reusing-the-untouched-part-of-the-driver-cache)
+after a large sample upload. They are in
+`build-sgb-portable/cooperative-promotion-v2/archives-62a4775/`.
+Two builds from the extracted source reproduce each regional archive
+byte for byte. All seven files in each archive match the full validation
+suites under `fallback-retained-cache-trial/suite-ntsc/` and `suite-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d0aa15e16b1d00e22c37e29bf8e00f99637ed60feb45cce55496d020175a9ac6` |
+| `sgb-firmware-pal.tar.gz` | `6325d79526f03e64457958726b313f5fb033a1d169facea638b041d301d58776` |
+| `sgb-firmware-source-62a4775.tar.gz` | `8142c9cc81937430a80ddda14c39ab27805134c49b885c5d9461fbb833712e60` |
+
 The `4fc0875` standard archives include
 [the faster cold-boot upload](#cartridge-start-up-checks).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-4fc0875/`.
@@ -7394,6 +7407,66 @@ packed sample bytes remain intact. The pairing protocol stays outside
 production. Both patches, their hashes and the exact 40-field runs
 are under `cooperative-promotion-v2/fallback-port-pair-trial/`.
 
+##### Reusing the untouched part of the driver cache
+
+Packed samples grow toward the cached program. The firmware now tracks
+the highest affected cache page, rounding up any partial page. The
+latest sample extent alone is insufficient because a later shorter
+upload does not restore overwritten bytes. At first play, the IPL
+restores that prefix directly to the program's executable address.
+The existing page copier starts at the next page, moves the rest of
+the program and clears the retired bytes. It never copies or clears
+the page containing the end of the sample data. The ordinary full IPL
+upload and exact-range cleanup still handle a wholly overwritten or
+previously used cache, including after a cartridge-owned executable.
+
+The 40-field cartridge crosses the cache by `$B0` bytes. The repair
+sends one 256-byte page through the IPL and reuses the remaining forty
+pages. On NTSC SGB1, the original trace produces two notes before the
+second request at sample 194,365. The new trace produces the third note
+at 191,154, 3,211 samples before that request. GBB observes three notes
+per request on all four profiles and preserves every packed sample byte.
+Mesen also observes all six pitches and packed bytes on all four profiles.
+Its note timestamps use SNES fields rather than GBB's output sample clock.
+
+The first local trial demonstrated why completing the copy is insufficient
+by itself. It reached cursor `$29`, then left the queued SOUND unserviced.
+The finished implementation retains the deferred launch until the copier
+publishes completion and the host sends the descriptor. The GBB regression
+checks both play requests, all six notes in their corresponding intervals,
+the PCM peak and every packed byte. The Mesen replay takes a save after
+the first retained page has completed and compares port and DSP writes
+through the rest of the copy and both passages.
+
+```sh
+checkpoint=build-sgb-portable/cooperative-promotion-v2/fallback-retained-cache-trial
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_fallback_echo_40_'
+for region in ntsc pal; do
+  for model in sgb1 sgb2; do
+    python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+      "$checkpoint/suite-$region" "$model" "$checkpoint/replay-$region-$model" \
+      --open-ipl --cache-suffix-replay --timeout 360
+  done
+done
+```
+
+Mesen replays 236–241 timed writes across the partial cache copy on all
+four profiles. The separate full-copy witness also passes on both
+boards in both regions, including its two remaining yields after restore.
+The exact ares v147 images use the open IPL and pass the cold viewport,
+eight button press and release pairs, save-state replay and clean quit
+on all four profiles. The same firmware keeps all
+180 viewport samples pixel coherent per profile in all-open bsnes.
+After 250 settling fields, complete updates number 146/152 in NTSC
+and 175/176 in PAL, in board order. GBB repeats the byte-exact link
+replay with either SGB2 clock owner in both regions. SGB1 reads the
+disconnected line in both cases.
+
+The matched traces, trial patches and exact suite manifests remain under
+`fallback-retained-cache-trial/`. The timing experiment uses only
+independently authored sample and score data.
+
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
 for NTSC and `4dea950216197951db3c9471a00c6861e0c0e8d95418daf025dc787a6a26d27e`
@@ -10441,7 +10514,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Compound mixer commands, complete uploaded instrument and commercial soundtrack coverage, gain quantization, next-pattern timing, and short-cadence playback after preloads above the boot cache boundary. The resident music slots use replacement compositions. |
+| Game audio | Compound mixer commands, broader uploaded instrument and cartridge coverage, gain quantization, next-pattern timing, and rapid playback when a large preload replaces the whole cache. The retained-cache witness covers a 40-field replay with one overwritten page. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
