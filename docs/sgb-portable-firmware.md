@@ -2034,6 +2034,24 @@ does not compensate for the deferred commits in this schedule. The
 firmware retains its full NTSC transfer path. The exact patch, hashes
 and paired reports are in `cooperative-promotion-v2/viewport-early-complete-half-trial/`.
 
+The prearmed-row trial gives ordinary viewport rows a dedicated DMA
+channel with a fixed ICD source, bank and WRAM destination port. Each
+copy still sets its row length and WRAM address, selects a retained
+bank and verifies the write head. Screen transfers keep channel zero.
+This tests whether shorter setup can recover otherwise missed rows.
+
+| Checker and settling fields | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
+| --- | ---: | ---: | ---: | ---: |
+| bsnes v115, 250 | 146 → 146 | 152 → 152 | 174 → 177 | 176 → 179 |
+| bsnes v115, 650 | 143 → 148 | 157 → 156 | 176 → 177 | 175 → 178 |
+| Mesen 2.1.1 with the open IPL, 279 | 127 → 119 | 127 → 134 | 173 → 171 | 174 → 167 |
+
+Each pair uses the same authored cartridge and counts complete updates
+over 179 intervals. All 24 runs verify 180 complete pictures. The PAL
+bsnes gains reverse in Mesen. NTSC SGB1 also loses eight updates in
+Mesen. The firmware keeps the existing receiver. Exact inputs, the
+patch and reports are in `cooperative-promotion-v2/viewport-prearmed-row-dma/`.
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
