@@ -7357,6 +7357,11 @@ Both passes through the fixture still yield five key-ons and leave
 every packed byte intact. The longer slice therefore stays outside
 the production path. The matched reports and patch are in
 `cooperative-promotion-v2/fallback-poll-slice-32-trial/`.
+A 64-byte trial fits the third note in both SGB2 profiles, narrowly
+ahead of reselect. Both SGB1 profiles still omit it. All four retain
+the packed sample bytes. The exact results in
+`cooperative-promotion-v2/fallback-poll-slice-64-trial/` show why a
+larger slice alone is insufficient for this witness.
 
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
