@@ -98,6 +98,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `1dcd39e0` images include
+[attribute rectangles beyond the viewport](#attribute-rectangles-beyond-the-viewport).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-1dcd39e0/`.
+Two independent builds from the source export reproduce each binary
+archive. All seven images extracted from each match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `27ecea7dd00d30e88d5ff43f5cb1b16279e9aef633d1c593b068ce526391217d` |
+| `sgb-firmware-pal.tar.gz` | `7922fe007742549bf0f8933ad1a938baeea52d1d73815b5c615e3520ff9e4410` |
+| `sgb-firmware-source-1dcd39e0.tar.gz` | `3285a53521cad901e63a7ab45fe5aa2592711f76977af908c8c9d721f2c50002` |
+
 The standard `96283f70` images include
 [sample patches within a replacement score upload](#patching-a-sample-in-a-replacement-score-upload).
 Find them in `build-sgb-portable/cooperative-promotion-v2/archives-96283f70/`.
@@ -2482,6 +2494,53 @@ record that spans packets, all 360 viewport tiles in six packets, vertical
 traversal across a column boundary and truncated data. The checker compares
 the whole SNES picture after each input.
 
+#### Attribute rectangles beyond the viewport
+
+`ATTR_BLK` applies a rectangle to the tiles it intersects. If its right
+or bottom edge lies beyond the viewport, the last visible column or
+row can still be interior. A rectangle wholly outside the viewport
+can apply its outside palette to all 360 tiles. The previous firmware
+discarded these records before checking the individual cells.
+
+The receiver now keeps the supplied bounds while walking the fixed
+20×18 grid. This preserves the difference between an edge and an
+interior clipped by the viewport. The receiver still rejects inverted
+bounds. Inverted and degenerate rectangles are outside this change.
+
+The `attribute-bounds.gb` fixture tests each clipped edge alone,
+both edges together, an entirely outside rectangle and far
+coordinates of 255. An in-range rectangle verifies that its right
+edge still takes the edge palette. The checker verifies the full
+display after each press and release and at reset. The fixture
+has SHA-256
+`a8d24d0d2bfbb54ae485dbe4cd3558c8a83e6f72800fe65e6e53af0a0cc1a055`.
+Both local NTSC references in stock bsnes v115 agree at all 360 tile
+centers in each of the seven stages. The reference's scanout differs
+within tile rows, including before the first test rectangle. This
+observation qualifies the tile palettes. The all-open checker compares
+every pixel on the replacement.
+
+The `96283f70` versions fail the first clipped rectangle in all
+four board and region profiles. All four `1dcd39e0` profiles pass the
+complete display sequence. The mixed sample, score and instrument
+regression also passes on all four. Ares v147 passes cold boot, all
+eight inputs and viewport save-state replay with the open IPL. Mesen
+2.1.1 passes viewport and live effect replay with the open IPL across
+the four profiles. The 180-field all-row bsnes cadence series match
+`96283f70` exactly on both boards and regions. The reports, cartridge and exact
+regional suites are in
+`build-sgb-portable/cooperative-promotion-v2/attribute-rectangle-bounds/`.
+The full-suite manifest SHA-256 values are
+`01e3e03e0f7d16a1731d1b7235ec897b898a7c138054cb0251682af85be5ceca` and
+`f07f24e8b2693df04fcace02ba1f74768e17c566fda214070ca1c654d28b7e36`,
+in NTSC/PAL order.
+
+```sh
+python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-attribute-bounds" --attribute-bounds
+```
+
 An edge probe also checks end-of-screen traversal separately from ordinary
 row or column wrapping. It modifies the authored attribute cartridge to
 request four palette-1 cells from column 18, row 17 in row order, then four
@@ -3796,7 +3855,12 @@ The regional full-suite manifest SHA-256 values are
 in NTSC/PAL order. The `1b6a1270` full matrix was superseded after
 60 NTSC and 59 PAL passes of 822 cases per region, with no observed
 failures in the retained runs. The current matrix uses independent,
-resumable `qualify-96283f70-ntsc/` and `qualify-96283f70-pal/` runs.
+resumable `qualify-1dcd39e0-ntsc/` and `qualify-1dcd39e0-pal/` runs,
+with 824 cases per region. The superseded `96283f70` matrix retains
+12 NTSC and 11 PAL passes. Its two SGB1 effect cases hit the
+600-second host time limit while the matrix was competing with other
+qualification jobs. The independent NTSC rerun verifies every
+effect on that exact SGB1 image.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
