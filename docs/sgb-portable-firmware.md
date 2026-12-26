@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `bd7dbe7` standard archives include
+The `62ba9e2` standard archives include
+[faster fallback installation](#shorter-replay-after-the-fall-back-to-ipl).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-62ba9e2/`.
+All seven images per region match two builds from the extracted source
+archive and the full suites in `fallback-slice-trial/qualified-16-ntsc/`
+and `fallback-slice-trial/qualified-16-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `0444edeb56aa7a4f69bcf561cbf2293e847de3f547417ef5caf1e9098a85e00e` |
+| `sgb-firmware-pal.tar.gz` | `0f2a22656d9d7fe4d6d06551c04e9f886388bb87eef7481e793962ce245677db` |
+| `sgb-firmware-source-62ba9e2.tar.gz` | `8a576e0352409196e10780267460a3ff26ec129c9b8c0c96350d263e7774ab3a` |
+
+The preceding `bd7dbe7` standard archives include
 [boot-time installation of the score extension](#installing-the-score-extension-at-boot).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-bd7dbe7/`.
 Two builds from the extracted source reproduce all seven images per
@@ -7186,13 +7199,32 @@ requests. The observed audible spans are 34,816–36,864 output samples,
 and the peaks are 273–275 across the four profiles. DSP-level key-on and
 sample data checks use GBB and Mesen.
 Reports are under `fallback-slice-trial/` beside `boot-extension-trial/`.
+The 180-field all-row cadence samples reproduce every counter from the
+preceding build in bsnes, with 141/156 distinct updates in NTSC and
+176/178 in PAL. ares v147 passes startup, all eight buttons and
+viewport replay on all four profiles with the open IPL. Mesen also
+reproduces all 101 timed writes after restoring the page copier on all
+four profiles. All-open bsnes passes split assets, rapid score banks,
+the six-field capacity stream and both fallback replays on each profile.
+The new suite expands the matrix to 814 cases per region.
+Its resumable runs are `qualify-62ba9e2-ntsc/` and `qualify-62ba9e2-pal/`.
+Suite manifest SHA-256 values are
+`30f4feac3cae29dc6e926ad3d8f355e8b25b2ba6c68f4585003611ee90f10a83`
+for NTSC and
+`b57449a89a5c52f1e472d2f90afd825fe283c4b21db7bcc6af5a9d6b8ec5308b`
+for PAL. The preceding 812-case checkpoints were stopped when the
+firmware changed, after 64 NTSC and 31 PAL passes with zero failures.
 
 ```sh
+checkpoint=build-sgb-portable/cooperative-promotion-v2
+suite="$checkpoint/fallback-slice-trial/qualified-16-ntsc"
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
   -R '^gameboy_sgb_portable_fallback_echo_56_'
 python3 -B scripts/probe_sgb_asset_order.py "$suite" fallback-56.json \
   --mesen /path/to/Mesen --model sgb1 --region ntsc \
   --order echo-preload-fallback-56 --require-match
+python3 -B scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so "$suite" \
+  "$checkpoint/qualify-62ba9e2-ntsc" --jobs 2 --resume
 ```
 
 The GBB serial probe used to start the exchange on the same button press
