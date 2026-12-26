@@ -1933,6 +1933,17 @@ and stays at 176 at the 650-field point. This does not support changing
 the receiver. The patch, image checksums and paired counter reports
 remain in `cooperative-promotion-v2/viewport-poll-skipped-row-trial/`.
 
+A later NTSC trial runs the first half of a complete upload before
+line 226, recovers retained ICD rows, and resumes the second half if
+the beam is still before line 243. It uses the existing two-field
+fallback when the tail cannot fit. All 180 samples in each run are
+pixel coherent. Against `62a4775`, the 250-field results drop from
+146/152 to 119/111, and the 650-field results drop from 144/156 to
+113/120, in SGB1/SGB2 order. The extra capture time between halves
+does not compensate for the deferred commits in this schedule. The
+firmware retains its full NTSC transfer path. The exact patch, hashes
+and paired reports are in `cooperative-promotion-v2/viewport-early-complete-half-trial/`.
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
@@ -7462,6 +7473,20 @@ After 250 settling fields, complete updates number 146/152 in NTSC
 and 175/176 in PAL, in board order. GBB repeats the byte-exact link
 replay with either SGB2 clock owner in both regions. SGB1 reads the
 disconnected line in both cases.
+
+All 24 focused all-open bsnes runs pass. Each profile checks startup,
+short stop, the 48-field replay, full-capacity rapid uploads, ordinary
+SOU_TRN execution, and the same 40-field cartridge used by GBB and Mesen.
+The 40-field PCM peak remains 269–274 across the four runs. Its bsnes
+reports use the existing replay checker with the shorter cartridge in
+the 48-field fixture slot. The report's cartridge hash identifies the
+40-field input. The GBB and Mesen checks independently verify note order.
+
+The exact full-suite manifests hash to
+`1b048cc9b88c221a2b1a97a71a359589e13941330d13f7df72e9e5439097dc62`
+in NTSC and `c0829ff1283390df3fb64c52e046cc5209899158515ebf60c21f8bf1b2d14a20`
+in PAL. Their 816-case-per-region runs use `qualify-62a4775-ntsc/`
+and `qualify-62a4775-pal/` in the same checkpoint.
 
 The matched traces, trial patches and exact suite manifests remain under
 `fallback-retained-cache-trial/`. The timing experiment uses only
