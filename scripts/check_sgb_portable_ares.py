@@ -232,7 +232,11 @@ def exercise_ares(args, output, workspace):
     (data / 'settings.bml').write_text(settings)
     env = dict(os.environ, XDG_DATA_HOME=str(data.parent), XDG_CONFIG_HOME=str(workspace / 'config'),
                SDL_AUDIODRIVER='dummy')
-    firmware = args.suite.resolve() / f'{args.model}.sfc'
+    source_firmware = args.suite.resolve() / f'{args.model}.sfc'
+    firmware = workspace / source_firmware.name
+    # ares v147 can write its slot alongside the SNES program even with
+    # Paths/Saves set. Keep the validation suite sealed by its manifest.
+    firmware.write_bytes(source_firmware.read_bytes())
     witness = f'header-{args.header}' if args.header else args.witness
     if args.battery:
         witness = 'battery'
