@@ -38,6 +38,9 @@ clear_vendor_catalog:
     stz vendor_descriptor+6,x
     dex
     bpl clear_vendor_catalog
+    lda f:$7E0000+SOUND_DATA+3
+    cmp #>VENDOR_SAMPLE_DOCUMENTED
+    bcc inspect_fresh_vendor_blocks
     jsr check_bound_sample_writes
     bcc inspect_fresh_vendor_blocks
     jmp load_prior_vendor_bank
@@ -976,13 +979,10 @@ vendor_sound_offline:
     jmp audio_offline
 
 .segment "LATE_CODE"
-; A list containing only writes within already bound packed sample runs
-; keeps the same directory and map. Check the entire list before using
-; those ranges. Other lists follow the ordinary staging path.
+; Check that every packed sample write stays within a previously bound
+; run. Score and catalog addresses are checked by the main parser when
+; this is called for a mixed list.
 check_bound_sample_writes:
-    lda f:$7E0000+SOUND_DATA+3
-    cmp #>VENDOR_SAMPLE_DOCUMENTED
-    bcc bound_sample_list_miss
     lda vendor_deferred_install
     bne check_bound_sample_catalog
     lda audio_version
@@ -1007,6 +1007,12 @@ check_bound_sample_block:
     rep #$20
     .a16
     lda sound_block_target
+    cmp #VENDOR_SAMPLE_DOCUMENTED
+    bcs check_bound_sample_end
+    ldy vendor_score_changed
+    bne bound_sample_block_hit
+    bra bound_sample_block_miss
+check_bound_sample_end:
     clc
     adc sound_block_length
     bcs bound_sample_block_miss
@@ -1135,7 +1141,17 @@ check_active_score_assets:
 check_retained_score_assets:
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES
-    bne qualify_first_score_assets
+    beq reuse_unmodified_score_assets
+    ldx vendor_new_sample_start
+    cpx #VENDOR_SAMPLE_DOCUMENTED
+    bcc qualify_first_score_assets
+    jsr check_bound_sample_writes
+    bcc qualify_first_score_assets
+    ; A partial write into an admitted run keeps its original packed
+    ; offset, directory and echo limit when the score also changes.
+    lda #VENDOR_ASSET_SAMPLES
+    trb vendor_asset_flags
+reuse_unmodified_score_assets:
     ldy vendor_sample_end
     beq qualify_first_score_assets
     ; A new score can reuse the sample bank and update selected catalog slots.

@@ -51,8 +51,11 @@ SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
 BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
+LIVE_SCORE_UPDATES = ('score-only-after-play', 'score-with-live-sample-patch')
+SCORE_SAMPLE_PATCHES = ('score-with-sample-patch', 'score-with-live-sample-patch', 'score-with-patch-and-instrument')
+SCORE_INSTRUMENT_UPDATES = ('score-with-instrument', 'score-with-patch-and-instrument')
 TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES,
-             *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, 'score-only-after-play')
+             *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *LIVE_SCORE_UPDATES)
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '11200000', ECHO_ASSET_ORDER: '8600000',
                 **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, '8500000'),
                 **dict.fromkeys(REJECTED_PRELOAD_SCHEDULES, '8500000'),
@@ -223,6 +226,8 @@ def run(args, order, work):
     elif order in SCORE_ASSET_ORDERS:
         legacy = order in ('score-only-legacy', 'score-only-legacy-overlap')
         ram_start, ram_size = (0x3B00 if legacy else (0x7200 if args.original else 0x5DB0)), len(INITIAL_BRR)
+        if order == 'score-with-patch-and-instrument' and not args.original:
+            ram_start += len(INITIAL_BRR)
     if args.mesen:
         fields = OBSERVATION_FIELDS
         if not args.original and order in (*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *SCORE_ASSET_ORDERS):
@@ -301,20 +306,22 @@ def run(args, order, work):
         passages = [[(note['pitch'], note['sample']) for note in notes if start <= note['time'] < end]
                     for start, end in zip(requests, (*requests[1:], float('inf')))]
         replacement = [(1602, 4), (1698, 4), (1800, 4)]
-        if order == 'score-with-instrument':
+        if order in SCORE_INSTRUMENT_UPDATES:
             replacement = [(1068, 4), (1132, 4), (1200, 4)]
         if order == 'score-only-legacy-overlap':
             replacement = [(1068, 0), (1132, 0), (1199, 0)]
         expected = [replacement]
-        if order == 'score-only-after-play':
+        if order in LIVE_SCORE_UPDATES:
             expected.insert(0, [(1602, 4), (1698, 4), (3210, 4)])
         expected_brr = bytes(ram_size) if order == 'score-only-legacy-overlap' else INITIAL_BRR
+        if order in SCORE_SAMPLE_PATCHES:
+            expected_brr = REPLACEMENT_BRR
         matched = score_requested and passages == expected and sample_bytes == expected_brr
         if order == 'score-only-legacy-overlap' and args.original:
             # The reference observes an overwritten BRR source. Its
             # subsequent playback is outside the portable bounds contract.
             matched = None
-        if order == 'score-with-instrument':
+        if order in SCORE_INSTRUMENT_UPDATES:
             matched = matched and all(note['envelope'] == [0x8E, 0xAF, 0x60]
                                       for note in notes if note['time'] >= requests[0])
         extra = {'passages': passages, 'sample_address': ram_start, 'sample_bytes': sample_bytes.hex()}

@@ -75,6 +75,9 @@ SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
     'score-only-after-play': ('assets-and-score', 'play', 'score', 'play'),
     'score-with-instrument': ('assets-and-score', 'score-and-instrument', 'play'),
+    'score-with-sample-patch': ('assets-and-score', 'score-and-sample-patch', 'play'),
+    'score-with-live-sample-patch': ('assets-and-score', 'play', 'score-and-sample-patch', 'play'),
+    'score-with-patch-and-instrument': ('assets-and-score', 'sample-patch-score-instrument', 'play'),
     'score-only-legacy': ('legacy-assets-and-score', 'score', 'play'),
     'score-only-legacy-overlap': ('legacy-assets-and-score', 'score', 'overlapping-extension', 'play'),
 }
@@ -87,7 +90,11 @@ def score_asset_fixture(case):
     source = 0x3B00 if legacy else 0x7200
     catalog = ((0x4B10, struct.pack('<HH', source, source)),
                (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
-    opening = payload(((0x2B00, bank(echo=False)), *catalog, (source, INITIAL_BRR)))
+    patch_and_instrument = case == 'score-with-patch-and-instrument'
+    samples = ((source, INITIAL_BRR),)
+    if patch_and_instrument:
+        samples = ((0x6300, INITIAL_BRR), *samples)
+    opening = payload(((0x2B00, bank(echo=False)), *catalog, *samples))
     score = bytearray(bank(echo=False))
     score[0x60 + 22] = 0x9A
     # Fill the score partition up to the legacy sample, then overwrite it
@@ -96,12 +103,16 @@ def score_asset_fixture(case):
     if overlap:
         score.extend(bytes(0xFF8 - len(score)))
     replacement = ((0x2B00, score),)
-    if case == 'score-with-instrument':
+    if case == 'score-with-instrument' or patch_and_instrument:
         replacement += ((0x4C3C, bytes((4, 0x8E, 0xAF, 0x60, 4, 0))),)
+    if case in ('score-with-sample-patch', 'score-with-live-sample-patch'):
+        replacement += ((source + 1, REPLACEMENT_BRR[1:]),)
+    if patch_and_instrument:
+        replacement = ((source + 1, REPLACEMENT_BRR[1:]), *replacement)
     screens = (opening, payload(replacement))
     play = bytes((0x41, 0, 0, 0, 1))
     commands = [(18, b'\x49', 1)]
-    if case == 'score-only-after-play':
+    if case in ('score-only-after-play', 'score-with-live-sample-patch'):
         commands = [(96, play, None), (32, b'\x49', 1)]
     if overlap:
         screens += (payload(((0x3AF8, bytes(24)),)),)
