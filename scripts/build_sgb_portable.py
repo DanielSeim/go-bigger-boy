@@ -21,7 +21,7 @@ from build_sgb_vendor_music_fixture import (
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_PRELOAD_CASES,
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_SPLIT_CASES,
+    ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_SPLIT_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     SCORE_RANGE_CASES, SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES, LONG_SCORE_CASES, long_score,
@@ -351,7 +351,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
         for variant in (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
                         + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES) + tuple(BOUND_SAMPLE_UPDATES)
-                        + tuple(BRR_SPLIT_CASES)
+                        + tuple(BRR_SPLIT_CASES) + tuple(APPENDED_SAMPLE_CASES)
                         + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                         + tuple(PATTERN_HANDOFF_CASES) + (ASSET_TUNING_CASE,)):
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)

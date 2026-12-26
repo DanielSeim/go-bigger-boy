@@ -16,7 +16,8 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from build_sgb_vendor_music_fixture import (
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
+    ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
+    BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
     build, compound_echo_score,
 )
@@ -153,6 +154,7 @@ def main():
     witness.add_argument('--score-only', action='store_true', help='check sample bindings across score replacements')
     witness.add_argument('--brr-flags', action='store_true', help='check BRR loop flags and bounded sample reads')
     witness.add_argument('--brr-split-loop', action='store_true', help='check BRR loops in disjoint sample uploads')
+    witness.add_argument('--appended-sample', action='store_true', help='check catalog retention when adding samples')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
@@ -203,6 +205,7 @@ def main():
                         (args.score_only, SCORE_ASSET_ORDERS),
                         (args.brr_flags, BRR_FLAG_CASES),
                         (args.brr_split_loop, BRR_SPLIT_CASES),
+                        (args.appended_sample, APPENDED_SAMPLE_CASES),
                     ) if enabled), None)
                     if asset_cases:
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',

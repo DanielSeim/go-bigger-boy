@@ -127,6 +127,7 @@ vendor_loading = $03A5
 vendor_cache_cutoff = $03A6   ; Word. Page-aligned prefix overwritten by packed samples.
 vendor_install_end = $03A8    ; Word. Main driver bytes to send through the IPL.
 vendor_cache_pristine = $03AA ; The copier has never moved or cleared a cache page.
+vendor_retain_samples = $03AB ; This list extends the previous packed sample map.
 palette_export_first = $03C2   ; Four first matching shade offsets.
 palette_export_override = $03CA ; Word. Next exact mapping to compare.
 palette_export_positions = $0400 ; Four current shade offsets.

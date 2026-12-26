@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_PRELOAD_CASES, RAPID_FALLBACK_ECHO_CASES,
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_SPLIT_CASES,
+    ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_SPLIT_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES)
@@ -616,7 +616,7 @@ def add_witness_options(parser, *, libretro=False):
                                + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
                                + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES) + tuple(BOUND_SAMPLE_UPDATES)
-                               + tuple(BRR_SPLIT_CASES)
+                               + tuple(BRR_SPLIT_CASES) + tuple(APPENDED_SAMPLE_CASES)
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
                                + tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
@@ -3101,6 +3101,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         # transfers and SOUND requests. The cartridge APU remains silent.
         frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
                   'asset-stream-capacity-full-rapid': 500,
+                  **dict.fromkeys(APPENDED_SAMPLE_CASES, 550),
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
                   **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, 600),
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
@@ -3150,6 +3151,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
     waveform_ratios = None
+    if variant in APPENDED_SAMPLE_CASES:
+        passages = 1 + sum(after - before > 8192 for before, after in zip(active, active[1:]))
+        expected = 1 if variant == 'sample-append-before-play' else 2
+        if passages != expected:
+            raise ValueError(f'{variant}: expected {expected} sustained PCM passages, observed {passages}')
     if variant in ACTIVE_CATALOG_ORDERS or variant in BOUND_CATALOG_UPDATES or variant in BOUND_SAMPLE_UPDATES:
         passages = [[active[0]]]
         for sample in active[1:]:

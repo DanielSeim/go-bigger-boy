@@ -91,6 +91,34 @@ BRR_SPLIT_CASES = {
     'brr-split-loop-gap-invalid': ('score-with-loop-pointer-in-gap', 'play'),
     'brr-split-loop-short-invalid': ('score-with-truncated-disjoint-loop', 'play'),
 }
+APPENDED_SAMPLE_CASES = {
+    'sample-append-before-play': ('assets-and-score', 'score-and-new-sample', 'play'),
+    'sample-append-live': ('assets-and-score', 'play', 'score-and-new-sample', 'play'),
+    'sample-append-and-patch': ('assets-and-score', 'play', 'score-new-sample-and-patch', 'play'),
+    'sample-append-overlap-invalid': ('assets-and-score', 'play', 'score-and-partial-overlap', 'play'),
+}
+
+
+def appended_sample_fixture(case):
+    first, second = 0x7200, 0x6300
+    score = bytearray(bank(echo=False))
+    notes = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                   0xE7, 96, 16, 127, 0x98, 0xE0, 10, 0x99, 0xE0, 2, 0xA4, 0))
+    score[0x60:0x90] = notes.ljust(48, b'\0')
+    prior = ((0x2B00, bank(echo=False)), (0x4B10, struct.pack('<HH', first, first)),
+             (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))), (first, INITIAL_BRR))
+    addition = ((0x2B00, score), (0x4B14, struct.pack('<HH', second, second)),
+                (0x4C6C, bytes((5, 0x8E, 0xAF, 0x60, 6, 0))), (second, REPLACEMENT_BRR))
+    if case == 'sample-append-and-patch':
+        addition += ((first + 1, bytes.fromhex('55443322eeddbbaa')),)
+    if case == 'sample-append-overlap-invalid':
+        addition += ((first + 1, REPLACEMENT_BRR),)
+    play = (96, bytes((0x41, 0, 0, 0, 1)), None)
+    marker = ((0x80, 0x57),)
+    commands = () if case == 'sample-append-before-play' else (play,)
+    markers = (marker,) * len(commands)
+    return build_cartridge((payload(prior), payload(addition)), commands + ((30, b'\x49', 1), play),
+                           lead_frames=4, io_writes=markers + ((), marker))
 
 
 def brr_split_samples(case):
@@ -484,6 +512,8 @@ def bound_asset_fixture(case):
 
 
 def build(case='complete', fault=None):
+    if case in APPENDED_SAMPLE_CASES:
+        return appended_sample_fixture(case)
     if case in BRR_SPLIT_CASES:
         return brr_split_fixture(case)
     if case in BRR_FLAG_CASES:

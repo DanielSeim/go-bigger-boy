@@ -19,6 +19,7 @@ inspect_vendor_list:
     stx vendor_descriptor+20
     stx vendor_region_bytes
     stx vendor_new_regions
+    stz vendor_retain_samples
     stz vendor_score_changed
     stz vendor_score_changed+1
     lda vendor_deferred_install
@@ -38,13 +39,6 @@ clear_vendor_catalog:
     stz vendor_descriptor+6,x
     dex
     bpl clear_vendor_catalog
-    lda f:$7E0000+SOUND_DATA+3
-    cmp #>VENDOR_SAMPLE_DOCUMENTED
-    bcc inspect_fresh_vendor_blocks
-    jsr check_bound_sample_writes
-    bcc inspect_fresh_vendor_blocks
-    jmp load_prior_vendor_bank
-inspect_fresh_vendor_blocks:
     ldx #0
 vendor_inspect_block:
     jsr read_sound_header
@@ -104,11 +98,14 @@ check_extended_sample_start:
     ; A sample-only upload can be extended in a later transaction,
     ; even if the new run is separated from or below the last run.
     tay
+    jsr retain_bound_sample_regions
+    bcs extend_prior_sample_map
     lda vendor_sample_staged
     and #$00FF
     beq start_extended_span
     lda vendor_score_changed
     bne start_extended_span
+extend_prior_sample_map:
     lda vendor_sample_start
     sta vendor_new_sample_start
     jsr restore_vendor_regions_wide
@@ -142,9 +139,7 @@ vendor_sample:
 extended_vendor_samples:
     cmp #VENDOR_SAMPLE_DOCUMENTED_END + 1
     bcs ordinary_vendor_block
-    jsr extend_vendor_region
-    bcs save_vendor_sample_end
-    jmp invalid_vendor_region
+    jmp admit_extended_sample
 save_vendor_sample_end:
     sta vendor_sample_cursor
     lda #VENDOR_ASSET_SAMPLES
@@ -389,6 +384,10 @@ load_prior_vendor_bank:
     bcc check_assets_before_score
     stx vendor_new_end
     ldy vendor_sample_end
+    lda vendor_retain_samples
+    beq check_prior_sample_flags
+    jmp qualify_retained_sample_map
+check_prior_sample_flags:
     lda vendor_asset_flags
     beq restore_vendor_extent
     and #VENDOR_ASSET_SAMPLES
@@ -670,6 +669,7 @@ restore_deferred_score:
     ; Parsing reused the waiting player's descriptor and region table.
     ; Restore only the previously admitted score, samples, and slots.
     stz vendor_asset_flags
+    stz vendor_retain_samples
     ldx #11
 clear_rejected_catalog:
     stz vendor_descriptor+6,x
@@ -979,89 +979,54 @@ vendor_sound_offline:
     jmp audio_offline
 
 .segment "LATE_CODE"
-; Check that every packed sample write stays within a previously bound
-; run. Score and catalog addresses are checked by the main parser when
-; this is called for a mixed list.
-check_bound_sample_writes:
-    lda vendor_deferred_install
-    bne check_bound_sample_catalog
-    lda audio_version
-    cmp #$DB
-    bne bound_sample_list_miss
-check_bound_sample_catalog:
-    lda vendor_sample_staged
-    bne bound_sample_list_miss
-    lda vendor_staged_catalog
-    cmp #VENDOR_ASSET_CATALOG
-    bne bound_sample_list_miss
-    ldx vendor_bank_end
-    cpx #VENDOR_SCORE_BASE + 6
-    bcc bound_sample_list_miss
-    lda vendor_sample_regions
-    beq bound_sample_list_miss
-    ldx #0
-check_bound_sample_block:
-    jsr read_sound_header
-    ldy sound_block_length
-    beq bound_sample_list_hit
-    rep #$20
-    .a16
-    lda sound_block_target
-    cmp #VENDOR_SAMPLE_DOCUMENTED
-    bcs check_bound_sample_end
-    ldy vendor_score_changed
-    bne bound_sample_block_hit
-    bra bound_sample_block_miss
-check_bound_sample_end:
-    clc
-    adc sound_block_length
-    bcs bound_sample_block_miss
+.a16
+admit_extended_sample:
     sta vendor_block_end
-    lda vendor_sample_regions
+    lda vendor_retain_samples
+    and #$00FF
+    beq admit_new_sample
     phx
+    lda vendor_sample_regions
     jsr vendor_region_index
-    txy
-    plx
-    bra check_bound_sample_region
-compare_bound_sample_region:
+retained_sample_patch_next:
+    .repeat VENDOR_REGION_SIZE
+        dex
+    .endrepeat
     lda sound_block_target
-    cmp vendor_saved_regions,y
-    bcc check_bound_sample_region
+    cmp vendor_saved_regions,x
+    bcc retained_sample_patch_continue
     lda vendor_block_end
-    cmp vendor_saved_regions+2,y
-    bcc bound_sample_block_hit
-    beq bound_sample_block_hit
-check_bound_sample_region:
-    tya
-    sec
-    sbc #VENDOR_REGION_SIZE
-    tay
-    bcs compare_bound_sample_region
-    ; A block outside all retained runs goes to the ordinary parser.
-bound_sample_block_miss:
-    sep #$20
-    .a8
-bound_sample_list_miss:
-    clc
-    rts
-    .a16
-bound_sample_block_hit:
-    txa
-    clc
-    adc sound_block_length
-    tax
-    sep #$20
-    .a8
-    bra check_bound_sample_block
-bound_sample_list_hit:
-    sec
-    rts
-
+    cmp vendor_saved_regions+2,x
+    bcc retained_sample_patch_hit
+    beq retained_sample_patch_hit
+retained_sample_patch_continue:
+    cpx #0
+    bne retained_sample_patch_next
+    plx
+admit_new_sample:
+    lda vendor_block_end
+    jsr extend_vendor_region
+    bcs admit_sample_end
+    jmp invalid_vendor_region
+retained_sample_patch_hit:
+    plx
+    lda vendor_block_end
+admit_sample_end:
+    jmp save_vendor_sample_end
+.a8
 vendor_catalog_flags:
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES
-    bne vendor_mask_catalog
+    beq merge_vendor_catalog_flags
+    ; Preserve Y, which may hold the exclusive sample end for the descriptor.
+    lda vendor_retain_samples
+    beq reload_vendor_catalog_flags
+    lda vendor_asset_flags
+merge_vendor_catalog_flags:
     ora vendor_staged_catalog
+    bra vendor_mask_catalog
+reload_vendor_catalog_flags:
+    lda vendor_asset_flags
 vendor_mask_catalog:
     and #VENDOR_ASSET_CATALOG
     rts
@@ -1139,19 +1104,11 @@ check_active_score_assets:
     cmp #$DB
     bne qualify_first_score_assets
 check_retained_score_assets:
+    lda vendor_retain_samples
+    bne qualify_retained_sample_map
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES
-    beq reuse_unmodified_score_assets
-    ldx vendor_new_sample_start
-    cpx #VENDOR_SAMPLE_DOCUMENTED
-    bcc qualify_first_score_assets
-    jsr check_bound_sample_writes
-    bcc qualify_first_score_assets
-    ; A partial write into an admitted run keeps its original packed
-    ; offset, directory and echo limit when the score also changes.
-    lda #VENDOR_ASSET_SAMPLES
-    trb vendor_asset_flags
-reuse_unmodified_score_assets:
+    bne qualify_first_score_assets
     ldy vendor_sample_end
     beq qualify_first_score_assets
     ; A new score can reuse the sample bank and update selected catalog slots.
@@ -1177,3 +1134,42 @@ qualify_new_first_score_assets:
 qualify_first_score_assets:
     ldy #0
     jmp qualify_vendor_assets
+
+qualify_retained_sample_map:
+    ldy vendor_sample_cursor
+    jsr merge_vendor_catalog
+    jmp vendor_extents_ready
+
+; A ready or deferred score can retain its bound packed ranges. Legacy
+; spans and staged catalogs keep their existing admission rules.
+.a16
+retain_bound_sample_regions:
+    sep #$20
+    .a8
+    lda vendor_deferred_install
+    bne check_retained_sample_catalog
+    lda audio_state
+    cmp #1
+    bne reject_retained_sample_map
+    lda audio_version
+    cmp #$DB
+    bne reject_retained_sample_map
+check_retained_sample_catalog:
+    lda vendor_sample_staged
+    bne reject_retained_sample_map
+    lda vendor_staged_catalog
+    cmp #VENDOR_ASSET_CATALOG
+    bne reject_retained_sample_map
+    lda vendor_sample_regions
+    beq reject_retained_sample_map
+    lda #1
+    sta vendor_retain_samples
+    sec
+    bra return_retained_sample_map
+reject_retained_sample_map:
+    clc
+return_retained_sample_map:
+    rep #$20
+    .a16
+    rts
+.a8

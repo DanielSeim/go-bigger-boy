@@ -16,7 +16,8 @@ from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import (
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_FLAG_CASES, BRR_SPLIT_CASES, ECHO_PRELOAD_CASES,
+    ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
+    BRR_FLAG_CASES, BRR_SPLIT_CASES, ECHO_PRELOAD_CASES,
     ECHO_PRELOAD_MARKER, INITIAL_BRR, RAPID_FALLBACK_ECHO_CASES, REPLACEMENT_BRR, SCORE_ASSET_ORDERS,
     active_catalog_fixture, bank, bound_asset_fixture, brr_flags_sample, brr_split_samples, build,
     compound_echo_score, payload,
@@ -51,6 +52,7 @@ SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              **SCORE_ASSET_ORDERS,
              **BRR_FLAG_CASES,
              **BRR_SPLIT_CASES,
+             **APPENDED_SAMPLE_CASES,
              **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
 BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
@@ -59,12 +61,14 @@ LIVE_SCORE_UPDATES = ('score-only-after-play', 'score-with-live-sample-patch')
 SCORE_SAMPLE_PATCHES = ('score-with-sample-patch', 'score-with-live-sample-patch', 'score-with-patch-and-instrument')
 SCORE_INSTRUMENT_UPDATES = ('score-with-instrument', 'score-with-patch-and-instrument')
 TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES,
-             *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *LIVE_SCORE_UPDATES)
+             *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *LIVE_SCORE_UPDATES,
+             *(order for order in APPENDED_SAMPLE_CASES if order != 'sample-append-before-play'))
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '11200000', ECHO_ASSET_ORDER: '8600000',
                 **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, '8500000'),
                 **dict.fromkeys(REJECTED_PRELOAD_SCHEDULES, '8500000'),
                 **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *SCORE_ASSET_ORDERS, *BRR_CASES),
-                                '5200000')}
+                                '5200000'),
+                **dict.fromkeys(APPENDED_SAMPLE_CASES, '6500000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
@@ -73,7 +77,7 @@ SECOND = 0xEE00
 def fixture(order):
     if order == ECHO_ASSET_ORDER:
         return echo_overlap_fixture()
-    if order in (*RAPID_FALLBACK_ECHO_CASES, *SCORE_ASSET_ORDERS, *BRR_CASES):
+    if order in (*RAPID_FALLBACK_ECHO_CASES, *SCORE_ASSET_ORDERS, *BRR_CASES, *APPENDED_SAMPLE_CASES):
         return build(order)
     if order in REJECTED_PRELOAD_SCHEDULES:
         return compound_echo_score('resize-send', old_delay=1, new_delay=1, preload_size=0x9FB0,
@@ -243,12 +247,14 @@ def run(args, order, work):
         loop, intro = brr_split_samples(order)
         ram_start, ram_size = (0x6300, 0xF00 + len(intro)) if args.original else (0x5DB0, len(loop + intro))
         directory_start = 0x4B10 if args.original else 0x0610
+    elif order in APPENDED_SAMPLE_CASES:
+        ram_start, ram_size = ((0x6300, 0xF00 + 9) if args.original else (0x5DB0, 18))
     if args.mesen:
         fields = OBSERVATION_FIELDS
         if not args.original and order in (*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES,
-                                           *SCORE_ASSET_ORDERS, *BRR_CASES):
+                                           *SCORE_ASSET_ORDERS, *BRR_CASES, *APPENDED_SAMPLE_CASES):
             fields = 400
-        if args.original and order in (*SCORE_ASSET_ORDERS, *BRR_CASES):
+        if args.original and order in (*SCORE_ASSET_ORDERS, *BRR_CASES, *APPENDED_SAMPLE_CASES):
             fields = 1000
         if order in RAPID_FALLBACK_ECHO_CASES:
             fields = 600
@@ -271,7 +277,7 @@ def run(args, order, work):
             ram = work / f'{order}-aram.bin'
             command.extend(('--apu-ram-output', ram))
         if order in (ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES,
-                     *REJECTED_PRELOAD_SCHEDULES, *SCORE_ASSET_ORDERS, *BRR_CASES):
+                     *REJECTED_PRELOAD_SCHEDULES, *SCORE_ASSET_ORDERS, *BRR_CASES, *APPENDED_SAMPLE_CASES):
             command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -345,6 +351,23 @@ def run(args, order, work):
             matched = matched and all(note['envelope'] == [0x8E, 0xAF, 0x60]
                                       for note in notes if note['time'] >= requests[0])
         extra = {'passages': passages, 'sample_address': ram_start, 'sample_bytes': sample_bytes.hex()}
+    elif order in APPENDED_SAMPLE_CASES:
+        passages = [[(note['pitch'], note['sample']) for note in notes if start <= note['time'] < end]
+                    for start, end in zip(requests, (*requests[1:], float('inf')))]
+        opening = [(1602, 4), (1698, 4), (3210, 4)]
+        updated = [(1602, 4), (1698, 5), (3210, 4)]
+        prior_brr = bytes.fromhex('a355443322eeddbbaa') if order == 'sample-append-and-patch' else INITIAL_BRR
+        if order == 'sample-append-overlap-invalid':
+            expected, added_brr = [opening, opening], bytes(9)
+        else:
+            expected = [opening, updated] if order in TWO_PLAYS else [updated]
+            added_brr = REPLACEMENT_BRR
+        if args.original:
+            samples = sample_bytes[-9:] + sample_bytes[:9]
+        else:
+            samples = sample_bytes
+        matched = score_requested and passages == expected and samples == prior_brr + added_brr
+        extra = {'passages': passages, 'prior_and_added_brr': samples.hex()}
     elif order in BRR_CASES:
         expected = [] if order.endswith('-invalid') else [(1602, 4), (1698, 4), (3210, 4)]
         observed = [(note['pitch'], note['sample']) for note in notes if note['time'] >= requests[0]] if requests else []
@@ -465,6 +488,8 @@ def main():
         parser.error('the malformed catalog rejection control applies to the portable player')
     if args.original and any(order in BRR_CASES and order.endswith('-invalid') for order in args.order or ()):
         parser.error('the malformed sample rejection controls apply to the portable player')
+    if args.original and 'sample-append-overlap-invalid' in (args.order or ()):
+        parser.error('the overlapping sample rejection control applies to the portable player')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
