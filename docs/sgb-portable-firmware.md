@@ -1026,6 +1026,29 @@ on the emulator. A [source build of bsnes with the open boot images](#bsnes-with
 can exercise the entire start-up path without relying on the core's embedded
 GB bootstrap or IPL.
 
+The Debian bsnes-mercury Accuracy 094 core uses a different ICD scanout
+model. It accepts both boards in both regions when the raw program is
+paired with the matching open bootstrap named `sgb.boot.rom` in the
+Libretro system directory. Its 512×224 output has doubled horizontal
+pixels. After normalizing that output, all four viewport checks fail.
+On NTSC SGB1, the 23,040 viewport pixels stay white through field 500
+while the authored tile pattern is present in guest VRAM.
+
+An instrumented SGB1 comparison records several bank changes within
+each tile row on Mercury. For example, the status passes through
+`48, 49, 4A, 4B, 48` without changing the row. The same sample on
+bsnes v115 observes its bank advancing with the row. The Mercury
+instrumentation accepts multiple isolated row reads, but its last
+128 accepted rows reach only rows 0 through 3 and publish no complete
+viewport. Waiting for the row number in a diagnostic image reaches
+a multicolor viewport with incorrect rows. A sweep of fixed bank
+offsets also fails full-pixel comparison. These experiments do not
+establish a safe address selection rule for this core. The production
+receiver keeps its bank-ownership checks. The hashes, patches and
+reduced observations are in
+`cooperative-promotion-v2/mercury-row-observation/` and the
+`mercury-*.json` files in `boot-ipl-byte-loop-trial/`.
+
 In **Mesen 2.1.1**, select Super Game Boy as the Game Boy model and choose
 the desired board. Place the program in its `Firmware` directory as
 `SGB1.sfc` or `SGB2.sfc`, using the corresponding raw `.program.rom`.
@@ -7323,6 +7346,18 @@ profiles played five notes. PAL SGB2 produced its third note 11 PCM
 samples after the second request, which missed the timing assertion.
 This sweep uses the one-unit echo delay of the larger 56-field control.
 
+A 40-field exploratory replay keeps the same `$7900` samples and
+changes only the interval between play requests from the 48-field
+fixture. It has SHA-256
+`44fb0f200f91d1697dd7386e19bbd743b60b233223328112804482cb3ee1804a`.
+All four `4fc0875` controls produce two notes followed by three
+notes after reselect. Using 32 bytes per polling slice moves the
+first note earlier by 1,988–2,370 output sample frames in GBB.
+Both passes through the fixture still yield five key-ons and leave
+every packed byte intact. The longer slice therefore stays outside
+the production path. The matched reports and patch are in
+`cooperative-promotion-v2/fallback-poll-slice-32-trial/`.
+
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
 for NTSC and `4dea950216197951db3c9471a00c6861e0c0e8d95418daf025dc787a6a26d27e`
@@ -8494,6 +8529,17 @@ quiet tail still need verification against a phase-aligned reference.
 Only image hashes, input steps and PCM measurements are retained in
 `build-sgb-portable/sound-hook-extension-v1/arcade-*.json`.
 
+The `4fc0875` archives repeat the same 22 steps and cartridge hash on
+both boards in each region. Each matches 20 viewport hashes from its
+earlier replacement run. The two changed checkpoints depend on the
+profile. The NTSC Arcade Start step reaches peaks of 17,662 and 17,206.
+The earlier PAL Start step reaches 17,303 and 17,364, followed by
+peaks of 1,966 and 1,921 in the next observation. Each profile still
+shows two distinct viewport hashes across the last four samples. The
+reports are `arcade-*.json` in
+`cooperative-promotion-v2/boot-ipl-byte-loop-trial/`. These bounded
+observations leave phase-aligned gameplay and the quiet tail open.
+
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently
 authored JUMP program requests the IPL, waits for `AA BB`, and changes the
@@ -8593,7 +8639,8 @@ sample preload and the rapid full-size sample bank. Stock bsnes
 passes cold boot, eight-button input and reset on all four profiles.
 Its eight additional short-stop and 48-field replay runs pass. Mesen
 with the open IPL passes the cold and reset viewport checkpoints on all
-four profiles.
+four profiles. GBB passes all ten pinned paired-score startup timing
+cases on each regional export.
 In ares v147 with the open IPL, both cartridge-callable sound upload
 addresses complete the standalone SPC takeover on all four profiles.
 Each run presents the full green completion screen and quits through
