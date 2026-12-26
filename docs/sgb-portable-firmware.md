@@ -98,6 +98,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `57166bf0` images support
+[BRR loops stored in a separate sample upload](#brr-loops-in-separate-uploaded-ranges).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-57166bf0/`.
+Two builds from the source export reproduce both archives. All seven
+extracted images per region match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d12c285b0e450d2965952a9950443a196a2b0b3a675ec87dd04ab6d5e68979f6` |
+| `sgb-firmware-pal.tar.gz` | `de4e899c7c0de5dedc2160bc22845824b91c10c7eb4a979e30cede5f23c92ab5` |
+| `sgb-firmware-source-57166bf0.tar.gz` | `3f11284c194e6e38fd42cf7e77434724f5eae6d3079e05e2a557ed8c9a4c9a2c` |
+
 The standard `d2ee743a` images include
 [BRR loop-bit compatibility](#brr-loop-bits-before-the-end-block).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-d2ee743a/`.
@@ -3940,6 +3952,67 @@ python3 -B scripts/probe_sgb_asset_order.py "$suite" brr-loop.json \
   --trace "$trace" --model sgb2 --order brr-end-loop \
   --order brr-nonterminal-loop --order brr-nonterminal-loop-invalid --require-match
 ctest --test-dir build -R '^gameboy_sgb_portable_brr_flags_' --output-on-failure
+```
+
+#### BRR loops in separate uploaded ranges
+
+The DSP source directory stores two independent addresses. When the BRR
+decoder reaches END with LOOP set, it resumes at the directory's loop
+address. The authored cartridge uploads a silent intro at `$7200` and
+an audible two-block loop at `$6300`. Both NTSC reference programs store
+those two addresses and play notes at DSP pitch words 1602, 1698 and 3210
+with source 4. [SNESdev BRR format](https://snes.nesdev.org/wiki/BRR_samples).
+
+The portable loader at `d2ee743a` used the start range's relocation for
+both addresses and required the loop pointer to appear in the initial
+walk. It received SOUND but produced zero key-ons. The new loader
+locates the independent loop range when the first walk ends with LOOP
+set and has not visited the requested loop address. It translates that
+range separately, validates its complete BRR chain and keeps the
+relocated intro address. The DSP directory holds start `$5DC2` and loop
+`$5DB0`. The two walks each stop at the end of their admitted range.
+A pointer into a gap, a truncated loop, and an unvisited pointer into
+the initial packed range still reject. Legacy uploads still have one
+possible sample range.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `brr-split-loop` | `aa9e5185969d40149180924170a29fde17042c410f8c4258877994720fd21022` |
+| `brr-split-loop-gap-invalid` | `520100d6193f4e26ea716d40b3d2515ad113b0767cad99329459871e413e7879` |
+| `brr-split-loop-short-invalid` | `b90a13b5ca918f323c4bad73328610e6b52612c608a089ee144194b04f8e2973` |
+
+Across both boards and regions, GBB changes from 8/12 to 12/12.
+Mesen 2.1.1 with the open IPL also passes 12/12. Both verify the
+relocated pointers, the uploaded BRR bytes and all three notes.
+All-open bsnes passes 12/12, including post-startup silence in both
+malformed controls and sustained output from the silent-intro case.
+Ares v147 with the open IPL passes cold boot, all eight forwarded inputs,
+viewport replay and clean quit on the four profiles.
+All twelve native CTest groups pass, covering the earlier BRR flag cases,
+the new split loops and the bound-catalog cases. The 180-field all-row
+samples preserve every counter and viewport pixel on all four profiles.
+The predecessor's distinct updates are 146/152 in NTSC and 174/176 in PAL
+after 250 settling fields, in SGB1/SGB2 order. The new images repeat those
+sequences.
+The valid split loop and its truncated control also pass all eight
+ASan/UBSan observations with leak detection disabled.
+
+Reduced reports and exact images are under
+`build-sgb-portable/cooperative-promotion-v2/brr-split-loop/`.
+The full suite manifest SHA-256 values are
+`41084795cdbcbcef4e8268a2c50bf0108d44b2b5be450e2c60ac6f81dbe3785a` and
+`a30793bc315681adce45cfd1d0a17948161ad70307a217f8b69780bf9fa0af6e`
+for NTSC and PAL. The standard Libretro matrix now includes the three
+new cartridges on both boards, for 830 checks per region.
+
+```sh
+python3 -B scripts/probe_sgb_asset_order.py "$suite" split-loop.json \
+  --trace "$trace" --model sgb2 --order brr-split-loop \
+  --order brr-split-loop-gap-invalid --order brr-split-loop-short-invalid --require-match
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 \
+  split-loop-bsnes --uploaded-music brr-split-loop
+ctest --test-dir build -R '^gameboy_sgb_portable_(brr_flags|brr_split_loop|bound_catalog)_' \
+  --output-on-failure
 ```
 
 #### Score replacement qualification
