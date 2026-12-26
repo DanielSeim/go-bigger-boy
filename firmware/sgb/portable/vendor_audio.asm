@@ -541,8 +541,20 @@ service_vendor_install:
     bne upload_vendor_extension
 upload_vendor_program:
     lda f:$018000+(vendor_spc-resident_spc),x
-    jsr send_vendor_program_byte
-    bcc vendor_install_failed
+    sta APU1
+    txa
+    sta APU0
+    ; Acknowledge each byte in the hot loop without two nested calls.
+    ; Keep the same bounded wait and return to polling at the slice limit.
+    ldy #$FFFF
+wait_vendor_program_byte:
+    cmp APU0
+    beq vendor_program_byte_sent
+    dey
+    bne wait_vendor_program_byte
+    jmp vendor_install_failed
+vendor_program_byte_sent:
+    inx
     cpx #vendor_spc_end - vendor_spc
     beq vendor_program_installed
     dec vendor_install_slice

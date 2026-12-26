@@ -2797,7 +2797,7 @@ if(GAMEBOY_BUILD_TESTS)
                                 --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                                 --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                     set_tests_properties(${first_play_test} PROPERTIES TIMEOUT 240 LABELS "sgb")
-                    foreach(replay IN ITEMS rapid 56)
+                    foreach(replay IN ITEMS rapid 56 48)
                         if(replay STREQUAL "rapid")
                             set(fallback_echo_test gameboy_sgb_portable_fallback_echo_${region}_${model})
                         else()

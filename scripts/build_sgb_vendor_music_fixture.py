@@ -88,8 +88,10 @@ ECHO_PRELOAD_CASES = {
     'echo-preload-fallback': (ECHO_HIGH_PRELOAD_SIZE, 6, 96),
     'echo-preload-fallback-rapid': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 64),
     'echo-preload-fallback-56': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 56),
+    'echo-preload-fallback-48': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 48),
 }
-RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallback-56')
+RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallback-56',
+                            'echo-preload-fallback-48')
 
 
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,

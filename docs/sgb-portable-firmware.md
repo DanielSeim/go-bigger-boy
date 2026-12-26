@@ -7182,9 +7182,8 @@ before the first passage's third note. GBB and Mesen observe five key-ons
 on both boards in both regions. A twelve-byte trial is sufficient in PAL
 in GBB and still misses the note on both NTSC boards. Sixteen-byte slices
 let the first passage complete on all four profiles in GBB and Mesen.
-Each slice
-still returns to the host poll and acknowledges each IPL byte. The
-addressing and handoff protocol stay the same.
+Each slice still returns to the host poll and acknowledges each IPL byte.
+The addressing and handoff protocol stay the same.
 
 An independent GBB sweep with `$9FB0` packed bytes also completes both
 passages on all four profiles. That sweep uses a one-unit echo delay
@@ -7225,6 +7224,34 @@ python3 -B scripts/probe_sgb_asset_order.py "$suite" fallback-56.json \
   --order echo-preload-fallback-56 --require-match
 python3 -B scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so "$suite" \
   "$checkpoint/qualify-62ba9e2-ntsc" --jobs 2 --resume
+```
+
+##### Acknowledging main-player bytes inside the slice
+
+At 48 guest fields between play requests, all four `62ba9e2` profiles
+play five of six authored notes in GBB. The `$7900` packed sample band
+has already overwritten the boot cache. The main player's upload loop
+now waits for the IPL byte acknowledgment in place. It keeps its
+16-byte slice, timeout and failure path. The rest of the installer still
+uses the common byte helper.
+
+The 48-field cartridge SHA-256 is
+`5615f27d251e69ee636cb2938c7b7e2198b8b9cf9c647b7ad29c6ffbbc43ee8e`.
+GBB's NTSC SGB1 trace sees the same play requests at PCM sample indices
+179,417 and 204,528. The first and last byte of the `$2900`-byte main
+player's transfer move from 179,429–195,829 to 179,429–191,398.
+The first note moves from 200,187 to 195,665. The third note now starts
+at 203,934, before the second request. All four profiles in GBB and Mesen
+play six notes and retain every packed sample byte. The bus trace retains the
+handshake interval, cartridge and program hashes, and authored key-ons
+in `fallback-transfer-loop-trial/timing-ntsc-sgb1.json`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_fallback_echo_48_'
+python3 -B scripts/probe_sgb_asset_order.py "$suite" fallback-48.json \
+  --mesen /path/to/Mesen --model sgb1 --region ntsc \
+  --order echo-preload-fallback-48 --require-match
 ```
 
 The GBB serial probe used to start the exchange on the same button press
