@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_PRELOAD_CASES, RAPID_FALLBACK_ECHO_CASES,
-    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
+    ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, BRR_SPLIT_CASES,
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES)
@@ -616,6 +616,7 @@ def add_witness_options(parser, *, libretro=False):
                                + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
                                + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES) + tuple(BOUND_SAMPLE_UPDATES)
+                               + tuple(BRR_SPLIT_CASES)
                                + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES
                                + tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
                                + tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
@@ -3142,7 +3143,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                    'asset-stream-sparse-separate-overlap-invalid',
                    'score-upper-bank-invalid',
                    'score-rapid-bank-invalid', 'score-six-frame-bank-invalid', 'score-word-page-invalid',
-                   'percussion-invalid', 'pitch-slide-paired-invalid'):
+                   'percussion-invalid', 'pitch-slide-paired-invalid',
+                   'brr-split-loop-gap-invalid', 'brr-split-loop-short-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
     elif not active or active[-1] - active[0] < 1024:

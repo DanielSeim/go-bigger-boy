@@ -86,6 +86,30 @@ BRR_FLAG_CASES = {
     'brr-nonterminal-loop': ('score-and-looping-sample-with-early-loop-bit', 'play'),
     'brr-nonterminal-loop-invalid': ('score-and-truncated-sample-with-early-loop-bit', 'play'),
 }
+BRR_SPLIT_CASES = {
+    'brr-split-loop': ('score-and-disjoint-intro-and-loop', 'play'),
+    'brr-split-loop-gap-invalid': ('score-with-loop-pointer-in-gap', 'play'),
+    'brr-split-loop-short-invalid': ('score-with-truncated-disjoint-loop', 'play'),
+}
+
+
+def brr_split_samples(case):
+    intro = bytes((0xA3,)) + bytes(8)
+    loop = bytes((0xA0,)) + INITIAL_BRR[1:] + REPLACEMENT_BRR
+    if case == 'brr-split-loop-short-invalid':
+        loop = loop[:-1]
+    return loop, intro
+
+
+def brr_split_fixture(case):
+    source = 0x7200
+    loop_address = 0x6300 if case != 'brr-split-loop-gap-invalid' else 0x6312
+    catalog = ((0x4B10, struct.pack('<HH', source, loop_address)),
+               (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
+    loop, intro = brr_split_samples(case)
+    screens = (payload(((0x2B00, bank(echo=False)), *catalog, (0x6300, loop), (source, intro))),)
+    return build_cartridge(screens, ((85, b'\x41\x00\x00\x00\x01', None),),
+                           io_writes=(((0x80, 0x57),),))
 
 
 def brr_flags_fixture(case):
@@ -460,6 +484,8 @@ def bound_asset_fixture(case):
 
 
 def build(case='complete', fault=None):
+    if case in BRR_SPLIT_CASES:
+        return brr_split_fixture(case)
     if case in BRR_FLAG_CASES:
         return brr_flags_fixture(case)
     if case in SCORE_ASSET_ORDERS:

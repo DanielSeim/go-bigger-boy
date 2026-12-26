@@ -4,6 +4,7 @@ local ipl = os.getenv("GBB_ORDER_IPL")
 local fields = assert(tonumber(os.getenv("GBB_ORDER_FIELDS")))
 local sampleStart = tonumber(os.getenv("GBB_ORDER_SAMPLE_START"))
 local sampleSize = tonumber(os.getenv("GBB_ORDER_SAMPLE_SIZE"))
+local directoryStart = tonumber(os.getenv("GBB_ORDER_DIRECTORY_START"))
 if ipl ~= "" then
     local file = assert(io.open(ipl, "rb"))
     local image = file:read("*a")
@@ -45,6 +46,12 @@ emu.addEventCallback(function(cpu)
     if cpu ~= emu.cpuType.snes then return end
     field = field + 1
     if field == fields then
+        if directoryStart ~= nil then
+            for address = directoryStart, directoryStart + 3 do
+                local value = emu.read(address, emu.memType.spcDebug)
+                output:write(string.format("S,%d,%d,%d\n", field, address, value))
+            end
+        end
         if sampleStart ~= nil then
             for address = sampleStart, sampleStart + sampleSize - 1 do
                 local value = emu.read(address, emu.memType.spcDebug)

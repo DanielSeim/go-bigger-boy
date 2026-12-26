@@ -208,6 +208,8 @@ def build_payload(*, selection_wait=False, portable=False):
         # BRR's loop flag is only consulted when the decoder reaches END.
         source = replace(source, '    bne vendor_asset_end\n    mov a, $67\n'
                          '    and a, #$02\n    bne vendor_bad\n', '    bne vendor_asset_end\n')
+        source = replace(source, '    mov a, $64\n    beq vendor_bad\nvendor_asset_copy:\n',
+                         '    mov a, $64\n    beq vendor_asset_split_loop\nvendor_asset_copy:\n')
         directory_start = source.index('    .byte $cd, $00\nvendor_asset_directory:\n')
         directory_end = source.index('; Authored pitch curve', directory_start)
         source = (source[:directory_start] + '    jmp vendor_copy_asset_directory\n'

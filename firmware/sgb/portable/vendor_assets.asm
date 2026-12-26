@@ -3,9 +3,9 @@
 ; Validate the complete catalog and every referenced BRR chain at restart.
 vendor_load_asset:
     mov $51, #$02            ; First nonresident sample slot
-vendor_validate_source:
+local_validate_source:
     call vendor_source_available
-    bcc vendor_next_source
+    bcc local_next_source
     mov a, $51
     .byte $1c,$1c,$5d        ; ASL A / ASL A / MOV X,A
     mov $58, a
@@ -18,23 +18,23 @@ vendor_validate_source:
     mov a, $4B03+x
     mov $63, a
     call vendor_locate_sample
-    ; Reject an original address outside the supplied runs before adding
-    ; the per-run translation. Both BRR walk and looping stay in that run.
+    ; Relocate the start using its admitted run. Try the same delta for the
+    ; loop first because it usually points at a block in that same chain.
     .byte $ba,$60,$7a,$68,$da,$60,$da,$6c
     .byte $ba,$6a,$7a,$68,$da,$6a
     .byte $ba,$62,$7a,$68,$da,$62
     mov $64, #$00
     call vendor_asset_header
-vendor_next_source:
+local_next_source:
     inc $51
     mov a, $51
     cmp a, #$20
-    bne vendor_validate_source
+    bne local_validate_source
     mov $52, #$00
-vendor_validate_instrument:
+local_validate_instrument:
     mov a, $52
     call vendor_instrument_available
-    bcc vendor_next_instrument
+    bcc local_next_instrument
     mov a, $52
     call vendor_read_instrument
     mov a, $59
@@ -44,13 +44,33 @@ vendor_validate_instrument:
     mov a, $56
     or a, $57
     beq vendor_bad
-vendor_next_instrument:
+local_next_instrument:
     inc $52
     mov a, $52
     cmp a, #$40
-    bne vendor_validate_instrument
+    bne local_validate_instrument
     mov $54, #$01
     ret
+
+vendor_asset_split_loop:
+    ; A looping END can name a different supplied run. Keep the start
+    ; intact, translate the original loop pointer, and walk its chain.
+    mov a, $0524
+    beq local_split_loop_bad  ; Legacy uploads have only one span.
+    mov x, $58
+    mov a, $4B02+x
+    mov $60, a
+    mov a, $4B03+x
+    mov $61, a
+    .byte $ba,$6a,$da,$65    ; Save the original run's packed end.
+    call vendor_locate_sample
+    .byte $ba,$6a,$7a,$68,$da,$6a,$5a,$65
+    beq local_split_loop_bad  ; An unvisited block in the same run is invalid.
+    .byte $ba,$60,$7a,$68,$da,$60,$da,$62
+    ; The first block sets $64, so the second walk cannot re-enter here.
+    jmp vendor_asset_header
+local_split_loop_bad:
+    jmp vendor_bad
 
 vendor_copy_asset_directory:
     mov x, $58
@@ -68,15 +88,15 @@ vendor_copy_asset_directory:
 vendor_source_available:
     mov a, $51
     cmp a, #$02
-    bcc vendor_asset_unmatched
+    bcc local_asset_unmatched
     cmp a, #$20
-    bcs vendor_asset_unmatched
+    bcs local_asset_unmatched
     mov $53, a
     call vendor_asset_bit
     mov a, $0516+x
 vendor_compare_mask:
     and a, $53
-    beq vendor_asset_unmatched
+    beq local_asset_unmatched
     .byte $80                ; SETC
     ret
 
@@ -132,15 +152,15 @@ local_legacy_sample:
 vendor_is_uploaded_instrument:
     mov a, $36
     call vendor_instrument_available
-    bcc vendor_asset_unmatched
+    bcc local_asset_unmatched
     mov a, $36
     jmp vendor_read_instrument
 vendor_instrument_available:
     mov $53, a
     cmp a, #$40
-    bcs vendor_asset_unmatched
+    bcs local_asset_unmatched
     mov a, $0512
-    beq vendor_asset_unmatched
+    beq local_asset_unmatched
     call vendor_asset_bit
     mov a, $051A+x
     bra vendor_compare_mask
@@ -157,7 +177,7 @@ vendor_asset_bit:
     .byte $5d,$ae           ; MOV X,A / POP A
     mov $53, a
     ret
-vendor_asset_unmatched:
+local_asset_unmatched:
     clrc
     ret
 
@@ -166,7 +186,7 @@ vendor_read_instrument:
     mov $55, a               ; Byte offset within the descriptor table
     .byte $dd                 ; MOV A,Y. A product above 255 uses the high table.
     mov $50, a
-    bne vendor_read_high_instrument
+    bne local_read_high_instrument
     mov a, $4C30+x
     mov $59, a
     mov a, $4C34+x
@@ -175,7 +195,7 @@ vendor_read_instrument:
     mov $56, a
     .byte $80                ; SETC
     ret
-vendor_read_high_instrument:
+local_read_high_instrument:
     mov a, $4D30+x
     mov $59, a
     mov a, $4D34+x
