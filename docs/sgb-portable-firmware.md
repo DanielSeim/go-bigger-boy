@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `1d695ee` standard archives
+The `bd7dbe7` standard archives include
+[boot-time installation of the score extension](#installing-the-score-extension-at-boot).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-bd7dbe7/`.
+Two builds from the extracted source reproduce all seven images per
+region. The extracted archives match the images under
+`boot-extension-trial/final-ntsc/` and `boot-extension-trial/final-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `46b937bc90ca40205ac9e45bf25069b2988cca0935eb4b693e490366fb32ac2f` |
+| `sgb-firmware-pal.tar.gz` | `31e966d97be74c16e0de8acc7b9713aa948532ac0347cd29030444273facfbe1` |
+| `sgb-firmware-source-bd7dbe7.tar.gz` | `3bcfc1f5d22ac746f8954e3782a08790db8a9f87f1d44552fa3b4bc291ecde73` |
+
+The preceding `1d695ee` standard archives
 [keep the score cache above larger sample preloads](#keeping-the-score-cache-above-sample-preloads).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-1d695ee/`.
 Two builds from the extracted source reproduce each regional archive.
@@ -7078,6 +7091,66 @@ uses the same seven firmware images. Suite manifest SHA-256 values are
 for NTSC and
 `cf8bf250a33add0d5277c7fdc85f7a5d1de7b506a701bff7c282b045c142c2a8`
 for PAL.
+
+##### Installing the score extension at boot
+
+With a `$7900`-byte sample preload and 64-field replay, `1d695ee`
+plays only two notes before the second request on both boards in both
+regions. The first play requires an incremental transfer of both driver
+blocks. The boot installer can load the extension at `$5000`, where
+the resident driver and admitted data do not write. The remaining
+boot cache is the `$2900`-byte main player at `$D600–$FEFF`.
+It tolerates up to `$7850` packed bytes. A `$7900` preload still
+crosses the cache start and forces incremental main-player upload.
+The host skips the already installed extension only while its ownership
+flag is valid. An external program or failure clears the flag and leaves
+the complete reinstall path available. The smaller cache also leaves a
+shorter potentially dirty echo range after use.
+
+The fallback fixture SHA-256 is
+`e6695c5ab02dfa9083ca83d66ba2b856cbe2d227349ed314fb76ef357becb385`.
+The four GBB profiles now key on three notes after each play, retain
+all `$7900` packed bytes and produce PCM peaks of 266–270. All 13
+selected native echo, first-play and sound-hook contracts pass. Mesen
+restores all 101 timed writes for the independent mid-promotion replay
+on both boards and in both regions. A separate Mesen trace for the
+`$7900` preload improves from one to four passing profiles. The old PAL
+SGB2 schedule already produces all six notes in Mesen. The short-stop,
+shared-repeat, rapid-capacity, full rapid-capacity and smaller-preload
+replay witnesses pass in bsnes, for 20 runs total. The short restart gap makes the two
+fallback passages contiguous under bsnes's generic 8,192-sample grouping
+rule. All four bsnes fallback runs pass the explicit peak, total audible
+span and quiet-tail checks. The fallback's key-on and sample preservation
+checks use GBB and Mesen, which can resolve individual notes.
+The bsnes 180-field all-row sample stays pixel-coherent on all four
+profiles, with 141/156 distinct updates in NTSC and 176/178 in PAL.
+All four ares v147 runs with the open IPL complete startup, eight
+button checks, state replay and clean quit. The reports are in
+`boot-extension-trial/`. Its full suite manifest hashes are
+`f194adcbe94086f32f5744ec055959576e938132f0593a10b7b15c7538a3c7b8`
+for NTSC and
+`11c8cf8f2703081805d186146cbe4ad5251dbb61b8df46f274e80aefff699074`
+for PAL. The 812-case regional matrix has separate resumable
+checkpoints at `qualify-bd7dbe7-ntsc/` and `qualify-bd7dbe7-pal/`.
+
+```sh
+checkpoint=build-sgb-portable/cooperative-promotion-v2
+root="$checkpoint/boot-extension-trial"
+core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$root/final-ntsc" sgb1 \
+  rapid-fallback --uploaded-music echo-preload-fallback-rapid
+python3 -B scripts/check_sgb_portable_suite.py "$core" "$root/final-ntsc" \
+  "$checkpoint/qualify-bd7dbe7-ntsc" --jobs 2 --resume
+```
+
+The GBB serial probe used to start the exchange on the same button press
+that disabled the Game Boy LCD. The PAL SGB2 trial completed all eight
+bits inside a host step before the mid-byte checkpoint, even though
+both handlers received the right byte. The fixture now acknowledges the
+LCD disable, gives the last staged viewport time to transfer and waits
+for button release to arm serial. Both firmwares still complete the
+disconnected control and reproduce the byte-exact three-bit snapshot
+replay with each clock owner in both regions. These are fixture changes.
 
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
