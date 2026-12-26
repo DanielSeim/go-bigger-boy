@@ -1074,12 +1074,15 @@ in `cooperative-promotion-v2/fallback-retained-cache-trial/retroarch-cold.json`
 and `retroarch-direct-cold.json`.
 
 Direct loading also preserves the authored MBC1 battery record on
-both NTSC boards. Each test writes with Start, verifies the record in
-a fresh process, erases with Select, and verifies the empty marker
-after another restart. Both runs write an 8 KiB `battery.srm` with
-the two expected record bytes before the erase stage. Their reduced
-reports are `retroarch-battery-direct-ntsc-sgb1.json` and
-`retroarch-battery-direct-ntsc-sgb2.json` beside the boot reports.
+both boards in NTSC and PAL. Each test writes with Start, verifies
+the record in a fresh process, erases with Select, and verifies the
+empty marker after another restart. All 16 stages pass. The four runs
+write an 8 KiB `battery.srm` with the two expected record bytes before
+the erase stage. The reduced reports are `retroarch-battery-direct-*.json`
+beside the boot reports. A separate subsystem run on NTSC SGB1 verifies
+the same four stages in an isolated directory and confirms its `.srm`
+filename. The NTSC SGB2 subsystem run reaches the empty marker and
+requires termination during frontend teardown.
 
 ### Older Libretro cores
 
