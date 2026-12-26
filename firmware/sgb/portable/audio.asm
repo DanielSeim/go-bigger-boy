@@ -34,6 +34,7 @@ boot_audio:
     stz pending_sound
     stz vendor_ready_budget
     stz vendor_install_phase
+    stz vendor_prefetch
     stz vendor_sample_staged
     stz vendor_deferred_install
     stz vendor_staged_catalog
@@ -292,6 +293,7 @@ audio_offline:
     stz pending_sound
     stz vendor_ready_budget
     stz vendor_install_phase
+    stz vendor_prefetch
     stz vendor_sample_staged
     stz vendor_deferred_install
     stz vendor_staged_catalog

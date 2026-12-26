@@ -2797,16 +2797,20 @@ if(GAMEBOY_BUILD_TESTS)
                                 --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                                 --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                     set_tests_properties(${first_play_test} PROPERTIES TIMEOUT 240 LABELS "sgb")
-                    foreach(replay IN ITEMS rapid 56 48 40)
+                    foreach(replay IN ITEMS rapid 56 48 40 near-capacity-40 full-capacity-40)
                         if(replay STREQUAL "rapid")
                             set(fallback_echo_test gameboy_sgb_portable_fallback_echo_${region}_${model})
                         else()
                             set(fallback_echo_test gameboy_sgb_portable_fallback_echo_${replay}_${region}_${model})
                         endif()
+                        set(fallback_echo_fixture echo-preload-fallback-${replay})
+                        if(replay MATCHES "capacity")
+                            set(fallback_echo_fixture echo-preload-${replay})
+                        endif()
                         add_test(NAME ${fallback_echo_test}
                             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py
                                     $<TARGET_FILE:gameboy_snes_65c816_apu_trace>
-                                    --fallback-echo echo-preload-fallback-${replay} --region ${region} --model ${model}
+                                    --fallback-echo ${fallback_echo_fixture} --region ${region} --model ${model}
                                     --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                                     --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                         set_tests_properties(${fallback_echo_test} PROPERTIES TIMEOUT 300 LABELS "sgb")

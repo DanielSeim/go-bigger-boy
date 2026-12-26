@@ -16,6 +16,11 @@ upload_sound_transfer:
 reject_sound_upload:
     rts
 sound_list_valid:
+    lda vendor_prefetch
+    cmp #1
+    bne start_sound_list
+    jsr interrupt_vendor_prefetch
+start_sound_list:
     rep #$20
     .a16
     lda vendor_new_regions
@@ -168,7 +173,7 @@ finish_sound_upload:
     ; the host captures another screen before playback.
     lda vendor_cache_valid
     bne promote_vendor_cache
-    rts
+    jmp prefetch_vendor_program
 restart_resident_after_preload:
     jmp restart_resident_sound
 promote_vendor_cache:
@@ -214,6 +219,19 @@ finish_ordinary_upload:
 external_sound_started:
     rts
 .segment "LATE_CODE"
+service_sound_transfer:
+    lda vendor_ready_budget
+    ora vendor_promoting
+    bne sound_prefetch_not_ready
+    lda vendor_install_phase
+    beq submit_sound_transfer
+    lda vendor_prefetch
+    beq sound_prefetch_not_ready
+submit_sound_transfer:
+    jmp upload_sound_transfer
+sound_prefetch_not_ready:
+    rts
+
 restart_resident_sound:
     ; The packed samples and admitted catalog are outside the
     ; resident image. Keep the resident SOUND interface available
@@ -303,6 +321,10 @@ begin_deferred_vendor_install:
     stz vendor_deferred_install
     lda vendor_cache_active
     bne start_promoted_vendor
+    lda vendor_prefetch
+    beq deferred_full_install
+    jmp launch_prefetched_vendor
+deferred_full_install:
     jsr finish_vendor_transfer
     bcc lose_sound_driver
     rts

@@ -582,21 +582,21 @@ vendor_program_installed:
     jmp promote_vendor_suffix
 check_vendor_extension:
     lda vendor_boot_extension
-    bne vendor_driver_image_ready
+    bne jump_vendor_driver_ready
     ; Keep resident code out of the writable sample directory and
     ; per-voice records. The IPL loads this block above caller assets.
     stz APU2
     lda #$50
     sta APU3
     jsr start_vendor_block
-    bcc vendor_install_failed
+    bcc jump_vendor_install_failed
     ldx #0
     inc vendor_install_phase
     bra pause_vendor_install
 upload_vendor_extension:
     lda f:$018000+(vendor_extension-resident_spc),x
     jsr send_vendor_program_byte
-    bcc vendor_install_failed
+    bcc jump_vendor_install_failed
     cpx #vendor_extension_end - vendor_extension
     beq vendor_extension_installed
     dec vendor_install_slice
@@ -604,14 +604,21 @@ upload_vendor_extension:
 pause_vendor_install:
     stx vendor_install_offset
     rts
+jump_vendor_driver_ready:
+    jmp vendor_driver_image_ready
+jump_vendor_install_failed:
+    jmp lose_sound_driver
 vendor_extension_installed:
     txa
     clc
     adc #2
     ora #1
     sta sound_upload_token
+.segment "LATE_CODE"
 vendor_driver_image_ready:
     stz vendor_install_phase
+    lda vendor_prefetch
+    bne vendor_prefetch_finished
     jsr send_vendor_install_descriptor
     bcc vendor_install_failed
     ; A full retired suffix takes roughly eight NTSC fields to clear.
@@ -619,10 +626,13 @@ vendor_driver_image_ready:
     lda #16
     sta vendor_ready_budget
     jmp complete_sound_upload
+vendor_prefetch_finished:
+    inc vendor_prefetch
+    rts
 vendor_install_failed:
     jmp lose_sound_driver
-.segment "LATE_CODE"
 promote_vendor_suffix:
+    stz vendor_prefetch
     ; The IPL has restored the overwritten prefix at its final address.
     ; Start the existing copier at the first page still owned by the cache.
     ldx #VENDOR_CACHE_CURSOR
@@ -652,6 +662,52 @@ send_vendor_program_byte:
     inx
     rts
 .segment "LATE_CODE"
+prefetch_vendor_program:
+    lda vendor_prefetch
+    ora vendor_cache_active
+    bne vendor_prefetch_done
+    lda vendor_boot_extension
+    beq vendor_prefetch_done
+    ldx vendor_cache_cutoff
+    beq vendor_prefetch_done
+    ; Start a block even if the next request can interrupt the first
+    ; slice. The IPL needs an accepted byte zero before any new header.
+    inc vendor_prefetch
+    jsr begin_vendor_install
+    bcc vendor_prefetch_failed
+    ldx #0
+    lda f:$018000+(vendor_spc-resident_spc),x
+    jsr send_vendor_program_byte
+    bcc vendor_prefetch_failed
+    stx vendor_install_offset
+    rts
+vendor_prefetch_failed:
+    jmp audio_offline
+vendor_prefetch_done:
+    rts
+
+interrupt_vendor_prefetch:
+    ; A validated SOU_TRN consumes the next IPL block header. The
+    ; token starts after the last acknowledged byte and wraps at 256.
+    lda vendor_install_offset
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    stz vendor_prefetch
+    stz vendor_install_phase
+    rts
+
+launch_prefetched_vendor:
+    stz vendor_prefetch
+    jsr send_vendor_install_descriptor
+    bcs :+
+    jmp lose_sound_driver
+:
+    lda #16
+    sta vendor_ready_budget
+    jmp complete_sound_upload
+
 send_vendor_install_descriptor:
     ; A subsequent external program or the score parser may have reused
     ; this scratch area, so install the cleanup helper only when needed.

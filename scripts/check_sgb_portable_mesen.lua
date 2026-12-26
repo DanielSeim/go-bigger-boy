@@ -82,7 +82,9 @@ end
 if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     local suffixReplay = witness == "cache-suffix-replay"
     local armed, savedFrame, events, count = false, nil, nil, 0
-    local replayFields = 96
+    -- Early installation can reach the suffix during the 96 guest fields
+    -- before the first play. Include both requests and their final notes.
+    local replayFields = suffixReplay and 192 or 96
     local function startTrace(label)
         soundClock = assert(emu.getState()["memoryManager.masterClock"])
         soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F

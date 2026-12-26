@@ -148,6 +148,7 @@ vendor_descriptor = $0420     ; Twenty-two common bytes transferred to SPC RAM a
 vendor_sample_start = $0436   ; Word. First original sample address.
 vendor_new_sample_start = $0438
 resident_image_valid = $043A   ; Original replacement code loaded at reset.
+vendor_prefetch = $043B        ; 0 idle, 1 uploading early, 2 installed and waiting.
 vendor_score_changed = $043C  ; Word. This list uploads score data.
 vendor_install_phase = $043E ; Zero, program, or extension.
 vendor_install_offset = $043F ; Word. IPL offset in the current driver block.
@@ -1013,11 +1014,7 @@ process_pending_commands:
 check_sound_pending:
     lda sound_transfer_ready
     beq check_attribute_pending
-    lda vendor_install_phase
-    ora vendor_ready_budget
-    ora vendor_promoting
-    bne check_attribute_pending
-    jsr upload_sound_transfer
+    jsr service_sound_transfer
 check_attribute_pending:
     lda attribute_pending
     beq continue_poll

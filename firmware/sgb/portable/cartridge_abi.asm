@@ -93,11 +93,7 @@ legacy_sound:
     bcc legacy_return
     ; A previous upload can still be installing its score driver. Leave the
     ; completed capture queued for the normal owner in that case.
-    lda vendor_install_phase
-    ora vendor_ready_budget
-    ora vendor_promoting
-    bne legacy_return
-    jsr upload_sound_transfer
+    jsr service_sound_transfer
     bra legacy_return
 
 legacy_capture_block:

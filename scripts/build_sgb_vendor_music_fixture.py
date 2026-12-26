@@ -89,9 +89,12 @@ ECHO_PRELOAD_CASES = {
     'echo-preload-fallback-rapid': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 64),
     'echo-preload-fallback-56': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 56),
     'echo-preload-fallback-48': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 48),
+    'echo-preload-near-capacity-40': (0x9FB0, 1, 40),
+    'echo-preload-full-capacity-40': (0xA150, 1, 40),
 }
 RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallback-56',
-                            'echo-preload-fallback-48')
+                            'echo-preload-fallback-48', 'echo-preload-near-capacity-40',
+                            'echo-preload-full-capacity-40')
 
 
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
@@ -128,8 +131,13 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
         # A nonzero marker at an unaligned sample end makes writes into
         # the occupied part of a cache page observable.
         samples = bytes(preload_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
-        chunks[:0] = [payload(((0x4DB0 + offset, samples[offset:offset + 0xFF8]),))
-                      for offset in range(0, len(samples), 0xFF8)]
+        sample_blocks = [(0x4DB0 + offset, samples[offset:offset + 0xFF8])
+                         for offset in range(0, len(samples), 0xFF8)]
+        if len(sample_blocks) + 1 + (replay_after is not None) > 12:
+            # Share the final transfer with the score when an extra
+            # screen would exceed the cartridge author's command limit.
+            chunks = [payload((sample_blocks.pop(), (0x2B00, bytes(score))))]
+        chunks[:0] = [payload((block,)) for block in sample_blocks]
         commands.extend((16, bytes((0x49,)), index) for index in range(1, len(chunks)))
     commands.append((96, play, None))
     if replay_after is not None:

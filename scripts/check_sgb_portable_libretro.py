@@ -3039,7 +3039,9 @@ def verify_rapid_fallback_pcm(intervals, variant):
     # Each eight fewer guest fields moves replay about 6,400 output
     # samples earlier at 48 kHz. Preserve each prior control's bound.
     minimum_span = {'echo-preload-fallback-56': 29000,
-                    'echo-preload-fallback-48': 23000}.get(variant, 36000)
+                    'echo-preload-fallback-48': 23000,
+                    'echo-preload-near-capacity-40': 16600,
+                    'echo-preload-full-capacity-40': 16600}.get(variant, 36000)
     if not minimum_span <= span <= 80000 or not 128 <= peak < 512:
         raise ValueError(f'wrong rapid fallback PCM span or peak: {span}, {peak}')
     return {'span': span, 'peak': peak}
