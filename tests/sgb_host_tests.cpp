@@ -147,9 +147,11 @@ void install_serial_exchange(std::vector<std::uint8_t>& rom,
         // can then stop generating long viewport DMAs while the cable is
         // in flight, so each host instruction is a viable checkpoint.
         const std::uint8_t quiet_lcd[]{
-            0xf0, 0x40, 0xcb, 0x7f, 0x28, 0x09, // Skip if LCDC.7 is already clear.
+            0xf0, 0x40, 0xcb, 0x7f, 0x28, 0x08, // Skip if LCDC.7 is already clear.
             0xf0, 0x44, 0xfe, 0x90, 0x38, 0xfa, // Wait for LY >= 144.
             0xaf, 0xe0, 0x40,
+            0x3e, 0x51, 0xea, 0x02, 0xc0,       // Publish that the LCD is off.
+            0xf0, 0x00, 0xcb, 0x47, 0x28, 0xfa, // Wait for A to be released.
         };
         std::copy(std::begin(quiet_lcd), std::end(quiet_lcd), rom.begin() + entry);
         entry += sizeof(quiet_lcd);
@@ -369,7 +371,17 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
     const auto ready = clock() + gameboy::snes_field_lines(region) * 1364ULL * 12;
     while (clock() < ready) tick();
     host.set_button(gameboy::Button::a, true);
-    const auto serial_bound = clock() + gameboy::snes_field_lines(region) * 1364ULL * 3;
+    const auto field = gameboy::snes_field_lines(region) * 1364ULL;
+    const auto lcd_bound = clock() + 3 * field;
+    while (clock() < lcd_bound && guest_bus().debug_cpu_read8(0xc002) != 0x51) tick();
+    if (guest_bus().debug_cpu_read8(0xc002) != 0x51 || (guest_bus().debug_cpu_read8(0xff40) & 0x80) != 0)
+        throw std::runtime_error("serial witness did not disable its LCD");
+    // Let any complete image already staged before LCD off finish its DMA.
+    // The guest arms its serial port only when it observes the A release.
+    const auto drained = clock() + 2 * field;
+    while (clock() < drained) tick();
+    host.set_button(gameboy::Button::a, false);
+    const auto serial_bound = clock() + 3 * field;
     while (clock() < serial_bound && guest_port().bits_shifted() < (connected ? 3 : 8))
         tick();
     if (!connected) {
