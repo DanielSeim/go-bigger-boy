@@ -8572,7 +8572,22 @@ A press after each boot. The matched cold field scan is in
 The new four reports are under `cooperative-promotion-v2/boot-ipl-byte-loop-trial/`.
 All four exact-image ares runs also pass cold boot, eight-button input
 and viewport replay. The Mesen open-IPL replay reproduces all 101 timed
-SPC writes on each board and in each region.
+SPC writes on each board and in each region. After 650 settling fields,
+all 180 all-row bsnes samples remain pixel-coherent on each profile.
+The changed boot phase yields 143/154 NTSC and 172/176 PAL complete
+updates out of 179, in board order.
+The exact images also pass 21 native audio and firmware contracts,
+12 all-open bsnes audio checks and all 16 bsnes battery stages. The
+audio checks cover short score stop, 48-field replay after a large
+sample preload and the rapid full-size sample bank. Stock bsnes
+passes cold boot, eight-button input and reset on all four profiles.
+In ares v147 with the open IPL, both cartridge-callable sound upload
+addresses complete the standalone SPC takeover on all four profiles.
+Each run presents the full green completion screen and quits through
+the emulator hotkey. The GBB link witness passes the disconnected SGB1
+control and replays the exchange from a three-bit snapshot with either
+SGB2 clock owner in both regions.
+
 The latest full matrix remains 816 cases per region. Its manifest hashes
 are `db1c318cfd47397e7ed12d6d079fe9236c8843195e4a998637f2b2ed4f66e0b8`
 for NTSC and `034a207061bef72b9bc6a8b3de2100bec804d4b83210a8abdc5e7a8f578fde88`
