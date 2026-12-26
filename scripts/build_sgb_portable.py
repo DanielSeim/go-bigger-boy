@@ -189,8 +189,10 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_ATTRIBUTE_WITNESS=1')
     if witness == 'transfers':
         defines.append('-DGBB_TRANSFER_WITNESS=1')
-    if witness == 'attribute-files':
+    if witness in ('attribute-files', 'attribute-only'):
         defines.append('-DGBB_ATTRIBUTE_FILE_WITNESS=1')
+    if witness == 'attribute-only':
+        defines.append('-DGBB_ATTRIBUTE_ONLY_WITNESS=1')
     if witness == 'borders':
         defines.append('-DGBB_BORDER_WITNESS=1')
     if witness == 'multiplayer':
@@ -231,7 +233,8 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'video-rate': b'GBB SGB RATE',
                        'video-rate-all-rows': b'GBB SGB ROWS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
-                       'attribute-files': b'GBB SGB ATF ', 'borders': b'GBB SGB BDR ',
+                       'attribute-files': b'GBB SGB ATF ', 'attribute-only': b'GBB SGB ATF ',
+                       'borders': b'GBB SGB BDR ',
                        'multiplayer': b'GBB SGB PADS', 'audio': b'GBB SGB TONE',
                        'all-effects': b'GBB SGB FX  ',
                        'resident-music': b'GBB SGB BGM ',
@@ -317,6 +320,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['attribute-commands.gb'] = build_fixture(directory, tools, witness='attributes')
         files['palette-transfer.gb'] = build_fixture(directory, tools, witness='transfers')
         files['attribute-files.gb'] = build_fixture(directory, tools, witness='attribute-files')
+        files['attribute-only.gb'] = build_fixture(directory, tools, witness='attribute-only')
         files['border-commands.gb'] = build_fixture(directory, tools, witness='borders')
         files['multiplayer.gb'] = build_fixture(directory, tools, witness='multiplayer')
         files['audio-commands.gb'] = build_fixture(directory, tools, witness='audio')

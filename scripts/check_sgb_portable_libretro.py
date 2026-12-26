@@ -51,7 +51,8 @@ HEADER_CASES = tuple(name.removeprefix('header-') for name in MONOCHROME_WITNESS
     'invalid-logo', 'invalid-checksum')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
-                'attribute-files': 'attribute-files.gb', 'borders': 'border-commands.gb',
+                'attribute-files': 'attribute-files.gb', 'attribute-only': 'attribute-only.gb',
+                'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
                 'all-effects': 'all-effects.gb', 'attraction': 'attraction.gb',
@@ -296,6 +297,12 @@ def verify_attribute_file_frame(rgb, boot_model, step):
     verify_tile_palettes(rgb, boot_model, step, palettes, grid, changed=changed)
 
 
+def verify_attribute_only(rgb, boot_model, step):
+    palette = 0 if step == 'upload-attributes' else 1
+    verify_tile_palettes(rgb, boot_model, step, ('wrgb', 'wgbr', 'wycm', 'wmyc'),
+                         [[palette] * 20] * 18)
+
+
 def verify_border_frame(rgb, boot_model, step):
     if step == 'low-tiles':
         verify_picture(rgb, boot_model, witness='borders')
@@ -379,6 +386,9 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
         return
     if witness == 'attribute-files' and step:
         verify_attribute_file_frame(rgb, boot_model, step)
+        return
+    if witness == 'attribute-only' and step:
+        verify_attribute_only(rgb, boot_model, step)
         return
     if witness == 'transfers' and step:
         verify_transfer_frame(rgb, boot_model, step)
@@ -507,6 +517,9 @@ def add_witness_options(parser, *, libretro=False):
                            help='run the palette transfer witness')
     selection.add_argument('--attribute-files', action='store_const', const='attribute-files',
                            dest='witness', help='run the attribute file transfer witness')
+    if libretro:
+        selection.add_argument('--attribute-only', action='store_const', const='attribute-only',
+                               dest='witness', help='apply PAL_SET attributes before loading a palette bank')
     selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
                            help='run the game border transfer witness')
     selection.add_argument('--wram', action='store_const', const='wram', dest='witness',
@@ -649,6 +662,8 @@ def witness_steps(witness):
         return zip(BUTTONS, TRANSFER_STEPS)
     if witness == 'attribute-files':
         return zip(BUTTONS, ATTRIBUTE_FILE_STEPS)
+    if witness == 'attribute-only':
+        return zip(BUTTONS, ('upload-attributes', 'pal-set-attributes', 'attr-set-control'))
     if witness == 'borders':
         return zip(BUTTONS, BORDER_STEPS)
     if witness == 'wram':

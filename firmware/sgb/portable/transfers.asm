@@ -47,8 +47,8 @@ clear_screen_transfer:
 
 receive_palette_set:
     lda system_palettes_valid
-    ; The mask flag also applies when no palette bank has completed.
-    beq read_palette_set_mask
+    ; Attribute files and mask control are independent of the palette bank.
+    beq read_palette_set_flags
     ldy #0
 next_palette_index:
     rep #$20
@@ -91,10 +91,10 @@ stored_color_zero:
     bne next_palette_index
     lda #1
     jsr game_palette_changed
+read_palette_set_flags:
     lda packet+9
     bpl palette_set_mask
     jsr apply_attribute_file
-read_palette_set_mask:
     lda packet+9
 palette_set_mask:
     and #$40
