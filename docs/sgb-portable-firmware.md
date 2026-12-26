@@ -97,6 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `d25c088` images include the
+[40-tile one-pixel drawing pool and corrected slot conversion](#forty-one-pixel-characters).
+The reproducible archives and checksums are in
+`build-sgb-portable/cooperative-promotion-v2/archives-d25c088/`.
+Two independent builds from the source archive produced identical
+binary archives. All seven files in each archive match the full
+regional validation suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `187fb729970055a117ca70015857c52810ff3c39876268faa5f385a31e1466b7` |
+| `sgb-firmware-pal.tar.gz` | `7ad337b4ac54b87e403134f7679fc42aece0b926e1308f4eefa07a8715b68728` |
+| `sgb-firmware-source-d25c088.tar.gz` | `16bfb9eb0267e0a02727044d78c49aabcd5959c51e539d25cecf5a9728ecb81a` |
+
 The `62a4775` standard archives reuse [untouched driver cache pages](#reusing-the-untouched-part-of-the-driver-cache)
 after a large sample upload. They are in
 `build-sgb-portable/cooperative-promotion-v2/archives-62a4775/`.
@@ -10310,6 +10324,66 @@ The [desktop smoke procedure](sgb-host.md#experimental-desktop-playback)
 describes the frontend options. The four logs are in
 `build-sgb-portable/pixel-pool-32-v1/frontend-*.log`. The sanitizer log
 is in `build-sgb-portable/decimal-export-v1/native-sanitizers.log`.
+
+#### Forty one-pixel characters
+
+The `d25c088` images keep up to 40 visible tiles with independent
+one-pixel marks. The live planes fit beneath the cartridge work RAM
+window and just before the relocated canvas words. The four Undo
+sections per plane fit below the stack, after the two border palettes,
+under the tilemap mirror and below the writable cartridge hook. The
+assembler checks each boundary.
+
+The previous 32-slot image misses the expanded drawing at (93,20).
+An isolated 40-slot trial keeps all the marks through Clear, Undo and
+slot reuse, then changes a neighboring tile when a yellow 2×2 square
+is completed. At the fold, the canvas word changes from `F127` to
+`F027`. Detail has only 32 slots, so writing detail slot 39 overwrites
+the early part of the one-pixel Undo buffer. The firmware now obtains
+a free detail slot when changing a tile's representation. If the
+detail pool is full, the existing fallback keeps it in the pixel pool.
+Selecting the two-pixel cursor over a one-pixel tile also uses its
+original planes, so the preview avoids reading an unrelated detail slot.
+
+The updated `--paint-pixel` check verifies the 41st mark is ignored
+while the pool is full. It then verifies Clear, all 40 restored marks,
+erasure, slot reuse, the fold, Undo replay and reuse in a previously
+empty tile. All 17 pixel checkpoints, cold boot and reset pass on
+SGB1 and SGB2 in NTSC and PAL using all-open bsnes v115.
+Reports, the 40-slot trial patch and the failing state trace are in
+`build-sgb-portable/cooperative-promotion-v2/paint-pixel-40/`.
+The firmware layout changed, so the replay evidence applies to
+states saved with the same firmware image.
+
+The exact images also pass ares v147 cold boot, all eight forwarded
+buttons and viewport replay on all four profiles with the open IPL.
+Mesen 2.1.1 restores the score-cache copier and reproduces all 245/236
+timed writes in NTSC and 236/241 in PAL, in board order. GBB passes
+all nine selected native contracts, including the four 40-field
+large-sample replay cases, plus the disconnected and connected
+cable checks in both regions. All 180 full-pixel cadence samples are
+coherent per profile. After 250 settling fields, complete updates
+are 145/153 in NTSC and 177/177 in PAL. The preceding image measured
+146/152 and 175/176 at the same settle.
+Stock bsnes passes all 16 fresh-process MBC1 battery stages and all
+12 timer-only MBC3 stages. The 14 optional palette tests and the
+13 qualification-runner tests pass. The full-suite manifests hash to
+`0cf672518abed63ad5f6e0e20b7fcd32c0516b745284241f4fc69ff726a7f280`
+for NTSC and
+`f40d48cc0ed7b2eb299a5dc5706c9c519639d72bb0a5bf8f666457a8209b3b06`
+for PAL.
+
+```sh
+suite=build-sgb-portable/cooperative-promotion-v2/paint-pixel-40
+for region in ntsc pal; do
+  for model in sgb1 sgb2; do
+    python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite/fixed-$region" "$model" "$suite/repro-$region-$model" --paint-pixel
+  done
+done
+```
+
+#### Earlier drawing checks
 
 ```sh
 suite=build-sgb-portable/pixel-pool-32-v1
