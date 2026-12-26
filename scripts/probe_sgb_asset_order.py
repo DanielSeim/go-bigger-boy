@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES, ECHO_PRELOAD_CASES,
-    ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, REPLACEMENT_BRR,
+    ECHO_PRELOAD_MARKER, INITIAL_BRR, RAPID_FALLBACK_ECHO_CASES, REPLACEMENT_BRR, SCORE_ASSET_ORDERS,
     active_catalog_fixture, bank, bound_asset_fixture, build, compound_echo_score, payload,
 )
 
@@ -47,15 +47,16 @@ SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, FALLBACK_ECHO_SCHEDULE),
              **REJECTED_PRELOAD_SCHEDULES,
              **ACTIVE_CATALOG_ORDERS,
+             **SCORE_ASSET_ORDERS,
              **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
 BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
 TWO_PLAYS = ('early-sound', ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES,
-             *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES)
+             *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, 'score-only-after-play')
 TRACE_LIMITS = {LARGE_ASSET_ORDER: '11200000', ECHO_ASSET_ORDER: '8600000',
                 **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, '8500000'),
                 **dict.fromkeys(REJECTED_PRELOAD_SCHEDULES, '8500000'),
-                **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES), '5200000')}
+                **dict.fromkeys((*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *SCORE_ASSET_ORDERS), '5200000')}
 OBSERVATION_FIELDS = 720
 FIRST = 0x7200
 SECOND = 0xEE00
@@ -64,7 +65,7 @@ SECOND = 0xEE00
 def fixture(order):
     if order == ECHO_ASSET_ORDER:
         return echo_overlap_fixture()
-    if order in RAPID_FALLBACK_ECHO_CASES:
+    if order in RAPID_FALLBACK_ECHO_CASES or order in SCORE_ASSET_ORDERS:
         return build(order)
     if order in REJECTED_PRELOAD_SCHEDULES:
         return compound_echo_score('resize-send', old_delay=1, new_delay=1, preload_size=0x9FB0,
@@ -219,10 +220,15 @@ def run(args, order, work):
         ram_start, ram_size = (0x4B10 if args.original else 0x0610), 4
     elif order in BOUND_SAMPLE_UPDATES:
         ram_start, ram_size = (0x7200 if args.original else 0x5DB0), len(REPLACEMENT_BRR)
+    elif order in SCORE_ASSET_ORDERS:
+        legacy = order in ('score-only-legacy', 'score-only-legacy-overlap')
+        ram_start, ram_size = (0x3B00 if legacy else (0x7200 if args.original else 0x5DB0)), len(INITIAL_BRR)
     if args.mesen:
         fields = OBSERVATION_FIELDS
-        if not args.original and (order in ACTIVE_CATALOG_ORDERS or order in BOUND_ASSET_UPDATES):
+        if not args.original and order in (*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES, *SCORE_ASSET_ORDERS):
             fields = 400
+        if args.original and order in SCORE_ASSET_ORDERS:
+            fields = 1000
         if order in RAPID_FALLBACK_ECHO_CASES:
             fields = 600
         if order in REJECTED_PRELOAD_SCHEDULES:
@@ -242,7 +248,7 @@ def run(args, order, work):
             ram = work / f'{order}-aram.bin'
             command.extend(('--apu-ram-output', ram))
         if order in (ECHO_ASSET_ORDER, *RAPID_FALLBACK_ECHO_CASES, *ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES,
-                     *REJECTED_PRELOAD_SCHEDULES):
+                     *REJECTED_PRELOAD_SCHEDULES, *SCORE_ASSET_ORDERS):
             command.append('--sound-notes-only')
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
@@ -291,7 +297,28 @@ def run(args, order, work):
     if not args.mesen or not args.original:
         images += (ipl,)
     extra = {}
-    if order in ACTIVE_CATALOG_ORDERS:
+    if order in SCORE_ASSET_ORDERS:
+        passages = [[(note['pitch'], note['sample']) for note in notes if start <= note['time'] < end]
+                    for start, end in zip(requests, (*requests[1:], float('inf')))]
+        replacement = [(1602, 4), (1698, 4), (1800, 4)]
+        if order == 'score-with-instrument':
+            replacement = [(1068, 4), (1132, 4), (1200, 4)]
+        if order == 'score-only-legacy-overlap':
+            replacement = [(1068, 0), (1132, 0), (1199, 0)]
+        expected = [replacement]
+        if order == 'score-only-after-play':
+            expected.insert(0, [(1602, 4), (1698, 4), (3210, 4)])
+        expected_brr = bytes(ram_size) if order == 'score-only-legacy-overlap' else INITIAL_BRR
+        matched = score_requested and passages == expected and sample_bytes == expected_brr
+        if order == 'score-only-legacy-overlap' and args.original:
+            # The reference observes an overwritten BRR source. Its
+            # subsequent playback is outside the portable bounds contract.
+            matched = None
+        if order == 'score-with-instrument':
+            matched = matched and all(note['envelope'] == [0x8E, 0xAF, 0x60]
+                                      for note in notes if note['time'] >= requests[0])
+        extra = {'passages': passages, 'sample_address': ram_start, 'sample_bytes': sample_bytes.hex()}
+    elif order in ACTIVE_CATALOG_ORDERS:
         opening, uploaded = [], []
         if len(requests) == 2:
             start, replace = requests
@@ -410,8 +437,9 @@ def main():
                        'time_unit': 'SNES fields' if args.mesen else 'PCM sample indices',
                        'cases': results}, stream, indent=2)
             stream.write('\n')
-        if args.require_match and not all(case['matched'] for case in results.values()):
-            raise ValueError(f'upload-order contract failed; see {args.output}')
+        failed = [name for name, result in results.items() if not result['matched']]
+        if args.require_match and failed:
+            raise ValueError(f'upload-order contract failed for {", ".join(failed)}; see {args.output}')
         if args.require_resident and not results['early-sound']['resident_before_score']:
             raise ValueError(f'resident playback did not precede the score upload; see {args.output}')
     except (OSError, ValueError, subprocess.SubprocessError) as error:

@@ -370,8 +370,7 @@ qualify_vendor_extents:
     cpx #VENDOR_SCORE_BASE + 6
     bcc invalid_vendor_list
     stx vendor_new_end
-    ldy #0
-    jmp check_staged_assets_for_first_score
+    jmp check_prior_assets_for_score
 invalid_vendor_list:
     clc
     rts
@@ -1113,17 +1112,40 @@ qualify_staged_assets:
 reject_assets_before_score:
     jmp invalid_vendor_list
 
-check_staged_assets_for_first_score:
-    ; Preserve assets that arrived before the first score. A replacement
-    ; of an already admitted score retains its existing invalidation rules.
+check_prior_assets_for_score:
     lda vendor_deferred_install
-    beq qualify_first_score_assets
+    beq check_active_score_assets
     ldx vendor_bank_end
-    bne qualify_first_score_assets
+    bne check_retained_score_assets
+    ; Bind assets that arrived before the first score.
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES
     bne qualify_new_first_score_assets
     ldy vendor_sample_end
+    jsr restore_vendor_extent_metadata
+    jsr merge_vendor_catalog
+    jmp vendor_extents_ready
+check_active_score_assets:
+    lda audio_state
+    cmp #1
+    bne qualify_first_score_assets
+    lda audio_version
+    cmp #$DB
+    bne qualify_first_score_assets
+check_retained_score_assets:
+    lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
+    bne qualify_first_score_assets
+    ldy vendor_sample_end
+    beq qualify_first_score_assets
+    ; A new score can reuse the sample bank and update selected catalog slots.
+    ; Legacy samples share score memory and lose their binding on overlap.
+    ldx vendor_sample_start
+    cpx #VENDOR_SAMPLE_DOCUMENTED
+    bcs reuse_score_assets
+    cpx vendor_new_end
+    bcc qualify_first_score_assets
+reuse_score_assets:
     jsr restore_vendor_extent_metadata
     jsr merge_vendor_catalog
     jmp vendor_extents_ready
@@ -1137,4 +1159,5 @@ qualify_new_first_score_assets:
     ora vendor_asset_flags
     sta vendor_asset_flags
 qualify_first_score_assets:
+    ldy #0
     jmp qualify_vendor_assets

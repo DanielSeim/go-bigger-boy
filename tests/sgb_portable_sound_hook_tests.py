@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
-    ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, build, compound_echo_score,
+    ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
+    build, compound_echo_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
@@ -149,6 +150,7 @@ def main():
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
     witness.add_argument('--bound-samples', action='store_true', help='check writes to samples already in the catalog')
+    witness.add_argument('--score-only', action='store_true', help='check sample bindings across score replacements')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
@@ -192,12 +194,14 @@ def main():
                                                   preload_size=0x9FB0, delay=1, reject_before_play=True,
                                                   preload_catalog=catalog)
                         continue
-                    if args.active_catalog or args.bound_catalog or args.bound_samples:
+                    if args.active_catalog or args.bound_catalog or args.bound_samples or args.score_only:
                         asset_cases = BOUND_SAMPLE_UPDATES
                         if args.active_catalog:
                             asset_cases = ACTIVE_CATALOG_ORDERS
                         elif args.bound_catalog:
                             asset_cases = BOUND_CATALOG_UPDATES
+                        elif args.score_only:
+                            asset_cases = SCORE_ASSET_ORDERS
                         subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_asset_order.py',
                                         suite, work / f'{region}-{model}-catalog.json',
                                         '--trace', args.trace.resolve(), '--model', model,
