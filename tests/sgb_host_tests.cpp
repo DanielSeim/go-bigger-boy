@@ -305,7 +305,7 @@ std::vector<std::uint8_t> link_image(const std::filesystem::path& path, std::siz
 }
 
 void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareModel model,
-                          bool guest_clocks) {
+                          bool guest_clocks, bool live_viewport = false) {
     const bool connected = model == gameboy::HardwareModel::sgb2;
     const std::string name = connected ? "sgb2" : "sgb1";
     gameboy::SgbHostConfig cfg;
@@ -322,7 +322,7 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
     std::copy(ipl.begin(), ipl.end(), cfg.spc_ipl.begin());
     cfg.game_rom = link_image(suite / "viewport.gb", 0x8000);
     auto peer_rom = cfg.game_rom;
-    install_serial_exchange(cfg.game_rom, 0xa6, guest_clocks, true, true);
+    install_serial_exchange(cfg.game_rom, 0xa6, guest_clocks, true, !live_viewport);
     install_serial_exchange(peer_rom, 0x39, !guest_clocks);
     gameboy::Emulator peer(gameboy::Cartridge(std::move(peer_rom)), gameboy::HardwareModel::dmg);
     // The test observes serial and SNES PCM. Leave the unrelated DMG
@@ -370,20 +370,38 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
     // publication. Stop updating peer time only at snapshot boundaries.
     const auto ready = clock() + gameboy::snes_field_lines(region) * 1364ULL * 12;
     while (clock() < ready) tick();
-    host.set_button(gameboy::Button::a, true);
     const auto field = gameboy::snes_field_lines(region) * 1364ULL;
-    const auto lcd_bound = clock() + 3 * field;
-    while (clock() < lcd_bound && guest_bus().debug_cpu_read8(0xc002) != 0x51) tick();
-    if (guest_bus().debug_cpu_read8(0xc002) != 0x51 || (guest_bus().debug_cpu_read8(0xff40) & 0x80) != 0)
-        throw std::runtime_error("serial witness did not disable its LCD");
-    // Let any complete image already staged before LCD off finish its DMA.
-    // The guest arms its serial port only when it observes the A release.
-    const auto drained = clock() + 2 * field;
-    while (clock() < drained) tick();
-    host.set_button(gameboy::Button::a, false);
+    if (live_viewport) {
+        // Arm close enough to VBlank that a byte is still in flight when
+        // firmware queues a viewport transfer. Snapshot after the MDMAEN
+        // write, while the host is still about to service the DMA.
+        const auto first_frame = host.cpu().timing().frames() + 2;
+        while (host.cpu().timing().frames() < first_frame || host.cpu().timing().line() < 223)
+            tick();
+        host.set_button(gameboy::Button::a, true);
+        const auto dma_bound = clock() + field;
+        const auto vram_requests = host.cpu().dma_destination_count(0x18);
+        while (clock() < dma_bound && host.cpu().dma_destination_count(0x18) == vram_requests)
+            tick();
+        if (clock() >= dma_bound || (guest_bus().debug_cpu_read8(0xff40) & 0x80) == 0)
+            throw std::runtime_error("serial witness did not queue a live viewport DMA");
+    } else {
+        host.set_button(gameboy::Button::a, true);
+        const auto lcd_bound = clock() + 3 * field;
+        while (clock() < lcd_bound && guest_bus().debug_cpu_read8(0xc002) != 0x51) tick();
+        if (guest_bus().debug_cpu_read8(0xc002) != 0x51 || (guest_bus().debug_cpu_read8(0xff40) & 0x80) != 0)
+            throw std::runtime_error("serial witness did not disable its LCD");
+        // Let any complete image already staged before LCD off finish its DMA.
+        // The guest arms its serial port only when it observes the A release.
+        const auto drained = clock() + 2 * field;
+        while (clock() < drained) tick();
+        host.set_button(gameboy::Button::a, false);
+    }
     const auto serial_bound = clock() + 3 * field;
-    while (clock() < serial_bound && guest_port().bits_shifted() < (connected ? 3 : 8))
-        tick();
+    if (!live_viewport) {
+        while (clock() < serial_bound && guest_port().bits_shifted() < (connected ? 3 : 8))
+            tick();
+    }
     if (!connected) {
         while (clock() < serial_bound && guest_bus().debug_cpu_read8(0xc000) != 0x7e) tick();
         check(guest_bus().debug_cpu_read8(0xc000) == 0x7e &&
@@ -394,7 +412,7 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
     } else {
         const auto bits = guest_port().bits_shifted();
         if (!guest_port().transfer_active() || !peer_port.transfer_active() ||
-            bits < 3 || bits >= 8 || peer_port.bits_shifted() != bits ||
+            bits < (live_viewport ? 1U : 3U) || bits >= 8 || peer_port.bits_shifted() != bits ||
             guest_port().internal_clock() != guest_clocks || peer_port.internal_clock() == guest_clocks ||
             guest_bus().debug_cpu_read8(0xc000) || peer.bus().debug_cpu_read8(0xc000)) {
             std::cerr << name << ' ' << (guest_clocks ? "guest-clock" : "peer-clock")
@@ -406,6 +424,14 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
         }
         const auto first_host = host.save_state(), first_peer = peer.save_state();
         const auto end = clock() + 60'000;
+        if (live_viewport) {
+            const auto before = clock();
+            tick();
+            check(clock() - before >= 8 * 2'880 && !guest_port().transfer_active() &&
+                      !peer_port.transfer_active(),
+                  "the two cable ports complete during the queued half or full viewport DMA");
+            std::cout << "DMA step " << before << ".." << clock() << ". ";
+        }
         while (clock() < end) tick();
         check(guest_bus().debug_cpu_read8(0xc000) == 0x7e &&
               guest_bus().debug_cpu_read8(0xc001) == 0x39 && guest_port().transfers_completed() == 1 &&
@@ -1331,14 +1357,16 @@ void batch_fault_phase_oracle() {
 }
 int main(int argc, char** argv) {
     if (argc != 1) {
-        if (argc != 3 || std::string_view(argv[1]) != "--portable-link") {
-            std::cerr << "usage: gameboy_sgb_host_tests [--portable-link SUITE]\n";
+        const std::string_view mode = argv[1];
+        if (argc != 3 || (mode != "--portable-link" && mode != "--portable-link-live-dma")) {
+            std::cerr << "usage: gameboy_sgb_host_tests [--portable-link|--portable-link-live-dma SUITE]\n";
             return 2;
         }
         try {
-            exported_serial_link(argv[2], gameboy::HardwareModel::sgb, true);
-            exported_serial_link(argv[2], gameboy::HardwareModel::sgb2, true);
-            exported_serial_link(argv[2], gameboy::HardwareModel::sgb2, false);
+            const bool live_viewport = mode == "--portable-link-live-dma";
+            if (!live_viewport) exported_serial_link(argv[2], gameboy::HardwareModel::sgb, true);
+            exported_serial_link(argv[2], gameboy::HardwareModel::sgb2, true, live_viewport);
+            exported_serial_link(argv[2], gameboy::HardwareModel::sgb2, false, live_viewport);
         } catch (const std::exception& error) {
             std::cerr << "FAIL: " << error.what() << '\n';
             return 1;

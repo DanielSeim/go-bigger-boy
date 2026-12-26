@@ -11706,8 +11706,20 @@ The host test still requires both transferred bytes, both interrupts and
 byte-exact replay of both snapshots. It passes for SGB1 and both SGB2 clock
 directions in each region on `af81753`. Results are in
 `build-sgb-portable/spc-handoff-phases-v1/functional/serial/`.
-Observation during an overlapping full SNES DMA remains a separate
-qualification case.
+
+A separate `--portable-link-live-dma` case keeps the LCD on and arms
+the exchange shortly before SNES VBlank. It snapshots both machines
+after the viewport's `MDMAEN` write, with one bit shifted when SGB2
+owns the clock or two when the DMG owns it. The next host step services
+the queued transfer and completes the byte on both ports. On exact
+`62a4775` images the step takes 47,522 master clocks in NTSC and 23,778
+in PAL. Both IRQ handlers receive `39` and `A6`, respectively. Restoring
+the paired snapshot reproduces both final states byte for byte in all
+four clock-owner and region combinations. The same observations pass
+with ASan and UBSan using `halt_on_error=1` and leak detection disabled.
+The logs are in `cooperative-promotion-v2/fallback-retained-cache-trial/`
+under `build-sgb-portable/`, in `link-cmake-portable-link-live-dma-*.log`
+and `link-live-dma-sanitized-*.log`.
 
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
@@ -11716,5 +11728,10 @@ for region in ntsc pal; do
   suite="build-sgb-portable/pixel-pair-packing-v1/checked/$region"
   (cd "$suite" && sha256sum -c SHA256SUMS)
   build/gameboy_sgb_host_tests --portable-link "$suite"
+done
+# Use the exact retained-cache images for the DMA overlap witness.
+for region in ntsc pal; do
+  suite="build-sgb-portable/cooperative-promotion-v2/fallback-retained-cache-trial/suite-$region"
+  build/gameboy_sgb_host_tests --portable-link-live-dma "$suite"
 done
 ```
