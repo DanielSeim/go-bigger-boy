@@ -98,6 +98,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `96283f70` images include
+[sample patches within a replacement score upload](#patching-a-sample-in-a-replacement-score-upload).
+Find them in `build-sgb-portable/cooperative-promotion-v2/archives-96283f70/`.
+Two independent builds from the source export reproduce each regional
+archive. All seven extracted images per region match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `c42b4e3e9fd72a14ccc4fe122f65ac7fb3c5ae33aefdfb916d1a8f31a0fd8cb3` |
+| `sgb-firmware-pal.tar.gz` | `27d72b9c7876dc600d731654aad75a44fd3c1b153c3403bd3d7d88dec1c4e5f2` |
+| `sgb-firmware-source-96283f70.tar.gz` | `48b54cef0af8e07ef0c991afea7f5eee3d0597beea3c8bf7da290b75062bce7e` |
+
 The standard `1b6a1270` images include
 [attribute selection without a stored palette bank](#stored-attribute-files)
 and the earlier audio fixes. The archives are under
@@ -3727,6 +3739,75 @@ The portable player then falls back to source 0. The original programs
 issue source-4 key-ons to the overwritten address. In the first NTSC
 observation SGB1 issued all three key-ons and SGB2 issued one.
 Playback from that overwritten BRR source remains a known difference.
+
+#### Patching a sample in a replacement score upload
+
+Three authored SOU_TRN lists replace the score and patch the data bytes
+of an admitted looping BRR sample at `$7201`. Two vary whether the
+driver has played the first score. The third puts the sample write
+before the score and also updates its instrument. In that case the
+sample is the second packed run. Both original board programs preserve
+the sample header at `$7200` and use the resulting source-4 sample.
+
+The `1b6a1270` loader treats the eight-byte data patch as a new sample
+bank. It stores those bytes in place of the old BRR header at `$5DB0`
+and falls back to source 0. When the list also updates an instrument
+without resending its directory, the old loader rejects the list and
+plays the prior score with the prior waveform.
+
+The host now checks each sample block against the saved ranges after
+the score and metadata parser accepts the list. If all sample writes
+fit, it keeps their packed offsets, retains the existing directory and
+merges instrument updates. The SPC still validates the resulting
+directory and BRR chain. A new range follows the normal asset upload
+path. The checks cover already bound documented ranges and do not
+change the legacy sample range inside the score partition.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `score-with-sample-patch` | `395a069638d1cc881f9af99ac9d774d8a246ddcc04e99503d34a14ceb6fd7a5d` |
+| `score-with-live-sample-patch` | `49c43b21aa201a6c5aaf77b2475295e2d713138572fdebdeb31c92280593e9cf` |
+| `score-with-patch-and-instrument` | `a6936f420d8bc5bb04033ccfc0b38240f698425768dcd8ed40d9ca5dbb2bade3` |
+
+The checks cover the full nine-byte sample, source IDs, changed
+pitches and the new `8E/AF/60` envelope when an instrument is supplied.
+Both local NTSC references pass all three. GBB moves from 0/12 to 12/12
+across the two boards and both regions. Mesen 2.1.1 with the open IPL
+also passes 12/12. The reports preserve the hashes of the cartridges,
+programs, boot images and tools. Twelve native CTest groups pass,
+including the established separate catalog and sample updates. The
+instrument-plus-patch case passes under ASan/UBSan on all four
+profiles with leak detection disabled. All 13 runner unit tests pass.
+
+The same program images in all-open bsnes reproduce the 180 complete
+viewport samples per profile. Distinct updates are 146/152 in NTSC
+and 174/176 in PAL after 250 settling fields, in SGB1/SGB2 order.
+A bounded local Tetris Attack run presents five distinct viewport
+samples per NTSC board and six per PAL board, with audible output
+after input release. Ares v147 with the local open IPL passes cold
+boot, all eight forwarded inputs and pixel-exact viewport replay
+on all four profiles.
+
+Reports are in
+`build-sgb-portable/cooperative-promotion-v2/mixed-score-sample-patch/`.
+The regional full-suite manifest SHA-256 values are
+`6b8813178a1de9d383bb3a2123257d8d1bd1abe9eacf7213a9200745a894e6c7` and
+`e519b55bde93e0f76699e5192e835e80470b4b5db7bae04f00eb2d0db7dbb6da`,
+in NTSC/PAL order. The `1b6a1270` full matrix was superseded after
+60 NTSC and 59 PAL passes of 822 cases per region, with no observed
+failures in the retained runs. The current matrix uses independent,
+resumable `qualify-96283f70-ntsc/` and `qualify-96283f70-pal/` runs.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_asset_order.py "$suite" sample-patch.json \
+  --trace "$trace" --model sgb2 --order score-with-sample-patch \
+  --order score-with-live-sample-patch --order score-with-patch-and-instrument --require-match
+ctest --test-dir build -R '^gameboy_sgb_portable_(score_only|bound_samples|bound_catalog)_' \
+  --output-on-failure
+```
+
+#### Score replacement qualification
 
 The native contract checks the requested passages, pitches, source IDs
 and all nine sample bytes. The instrument update also checks the
