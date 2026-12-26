@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `1a0c3cf` standard archives restore
+The `3185950` standard archives add
+[fallback echo cleanup](#retiring-the-cache-after-a-large-sample-preload).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-3185950/`.
+Two builds from the extracted source reproduce each regional archive
+byte for byte. All seven files match the corresponding full suite under
+`exact-3185950/` and the images used for the focused emulator checks.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4a89c0baccdaea33d5ab7cb0ee0d97f821df45cc40ce3825f7c415e4314a01eb` |
+| `sgb-firmware-pal.tar.gz` | `06341990b17298fb304147230ee310f3cdcee52d812e765f0a58818ab12dc547` |
+| `sgb-firmware-source-3185950.tar.gz` | `45cde9deb5c994ac8243c345fb96a4cc9c8d8e1757a3e616cf41445e00a1be9d` |
+
+The preceding `1a0c3cf` standard archives restore
 [short scores and rapid uploads](#cooperative-score-driver-promotion).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-1a0c3cf/`.
 Two builds from the extracted source reproduce each regional archive
@@ -6906,6 +6919,70 @@ Land 2, Donkey Kong v1.1, Street Fighter II, and Harvest Moon GB. They
 record cartridge hashes and output measurements in
 `exact-platform/cartridges/`.
 
+##### Retiring the cache after a large sample preload
+
+The cache starts at `$A000`. A preload of `$4400` packed bytes reaches
+`$A1B0`, so the host must install the score driver from the SNES ROM.
+That path previously left the cache bytes above the occupied sample
+range in audio RAM. The first large echo can read the remaining bytes.
+The authored regression keeps a nonzero BRR marker just below `$A1B0`
+and requests the same three-note score twice. The fixture checks both
+note sequences, the maximum PCM level, and the complete packed sample
+range including the marker. It spaces the two requests 96 GB fields
+apart to allow the incremental installer to finish the first score.
+The authored cartridge SHA-256 is
+`a261e0451b42eb8cf75be8ac5ad30dc0aac7ac16109384edec6d0f8f09a1cb3a`.
+
+The fallback uploads a short SPC routine to the copier's former RAM
+area. It clears the unused cache range before entering the score driver.
+The bounds come from the current packed sample end and the length of
+the boot cache. The routine preserves an unaligned sample end, stops
+before the first byte beyond the cache, and handles an empty range.
+The normal relocated-driver path still clears each source byte during
+promotion. The fallback's readiness budget covers the extra cleanup
+time and the normal driver handshake.
+
+The four preceding profiles reach peaks of 10,696–10,889 in the
+native replay. With cleanup, all four keep the full note sequence and
+packed RAM marker, and stay below the regression's peak bound of 512.
+The matched GBB results are under `fallback-echo-complete.log` in the
+cooperative promotion checkpoint. The same build passes 16 separate
+all-open bsnes checks for short playback, rapid sample uploads, the full
+sample address range and echo restart. The 64-field exploratory version of
+the preload probe provides separate bsnes before and after PCM peak
+measurements, with peaks falling from 12,043–13,495 to 246–247 across
+the four profiles. This shorter version does not assert completion of
+each passage. See `cache-fallback-build6/bsnes-echo-preload.log`.
+
+With the same 96-field fixture used by the native regression, bsnes
+observes both audible passages on each exact archive image. This table
+shows peak sample magnitude after the startup cue.
+
+| Profile | First passage, before → after | Second passage, before → after |
+| --- | ---: | ---: |
+| NTSC SGB1 | 13,193 → 279 | 210 → 210 |
+| NTSC SGB2 | 13,501 → 278 | 212 → 212 |
+| PAL SGB1 | 12,338 → 287 | 211 → 211 |
+| PAL SGB2 | 13,480 → 288 | 212 → 212 |
+
+The first passage begins about 5,120–6,144 frames later at the core's
+48 kHz sample rate because of the one-time cleanup. The second passage
+keeps its original first audible block on every profile. These are
+1,024-frame PCM analysis blocks. They do not measure key-on timing.
+See `cache-fallback-build6/bsnes-echo-complete.log` for the measurements.
+
+The exact `3185950` packages also pass startup, input and viewport state
+replay in ares v147 and the page-copy yield replay in Mesen 2.1.1 on both
+boards and in both regions. Both engines use the open IPL. The new
+first-play and fallback echo CTest selection passes 8/8. The broad bsnes
+checkpoint remains bound to the exact regional manifest, with reports
+under `qualify-3185950-ntsc/` and `qualify-3185950-pal/`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_(fallback_echo|first_play)_'
+```
+
 ```sh
 checkpoint=build-sgb-portable/cooperative-promotion-v2
 core=build-sgb-portable/open-ipl-reset-vector-bsnes/bsnes_libretro.so
@@ -6915,7 +6992,7 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   "$checkpoint/exact-1a0c3cf/ntsc" sgb1 promotion-replay \
   --open-ipl --promotion-replay --timeout 200
 python3 -B scripts/check_sgb_portable_suite.py "$core" \
-  "$checkpoint/exact-1a0c3cf/ntsc" "$checkpoint/qualify-1a0c3cf-ntsc" --jobs 2 --resume
+  "$checkpoint/exact-3185950/ntsc" "$checkpoint/qualify-3185950-ntsc" --jobs 2 --resume
 ```
 
 ```sh
