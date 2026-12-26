@@ -97,6 +97,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `4148df24` images include the
+[rejected-transfer recovery](#preserving-a-waiting-score-after-a-rejected-transfer).
+The archives and checksums are in
+`build-sgb-portable/cooperative-promotion-v2/archives-4148df24/`.
+Two separate builds from the source export reproduce both archives.
+Each extracted file matches the corresponding full qualification suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `8a9c9b7592a05ad3c3f49c11c879b7eaabd71b3b67a2603619c94a7a260a0cbe` |
+| `sgb-firmware-pal.tar.gz` | `d0bb06c3a8f372aea36edf129b3ba54df05ff1693e45f0753e8fee7abb0ac79c` |
+| `sgb-firmware-source-4148df24.tar.gz` | `ba4ebec8f96532633d82b475a42c4c7f6b72a3212554193e9dd3d4ef1462529c` |
+
 The standard `f8f2d14` images include [earlier score-driver preparation](#preparing-the-score-driver-before-the-first-play)
 for near-capacity and full-capacity sample uploads. The packages are in
 `build-sgb-portable/cooperative-promotion-v2/archives-f8f2d14/`.
@@ -2428,6 +2441,19 @@ overlapping rows and columns, rectangle edges and interiors, a rectangle
 record that spans packets, all 360 viewport tiles in six packets, vertical
 traversal across a column boundary and truncated data. The checker compares
 the whole SNES picture after each input.
+
+An edge probe also checks end-of-screen traversal separately from ordinary
+row or column wrapping. It modifies the authored attribute cartridge to
+request four palette-1 cells from column 18, row 17 in row order, then four
+from column 19, row 16 in column order. Each request changes the final two
+cells along its path. The sampled cells at the top and left of the viewport
+retain their previous colors. Both local original programs in stock bsnes
+v115 and the two `4148df24` NTSC images in all-open bsnes agree at every
+sampled position. This supports stopping at the end of the viewport.
+The derived cartridge SHA-256 is
+`15f9057e21abaa56de6fd6af50c509a75b57ca128818a87a42665c9a860714c6`.
+The authored cartridge, the probe and its eight sampled RGB values per
+checkpoint are under `cooperative-promotion-v2/attribute-screen-wrap/`.
 
 ## Cold-boot checkpoint qualification
 
@@ -7723,6 +7749,103 @@ python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 \
   full-capacity-replay --uploaded-music echo-preload-full-capacity-40
 python3 -B scripts/check_sgb_portable_suite.py "$core" "$suite" \
   build-sgb-portable/cooperative-promotion-v2/qualify-f8f2d14-ntsc --resume --jobs 1
+```
+
+##### Preserving a waiting score after a rejected transfer
+
+A well-framed SOU_TRN list can fail the host's score or asset bounds
+check before any SPC port writes. The preflight uses the same descriptor
+and region table that the waiting score will need for its first play.
+The old path returns with that scratch state partly cleared or replaced.
+With a 40,880-byte sample preload and a one-byte score replacement, the
+previous score still produces three notes. The damaged descriptor allows
+echo writes into its retained sample range. An armed catalog exposes a
+second symptom. A source from the rejected list replaces the already
+admitted source mask and leaves the score silent.
+
+The host now rebuilds the waiting descriptor from the previously
+admitted score and sample extents, packed region records and catalog
+masks when semantic preflight rejects a list. It clears the provisional
+masks before restoring the admitted slots. The rejection does not send
+another IPL header or cancel the driver preparation. Structural failures
+return before touching these records. Accepted lists still take the
+ordinary handoff route.
+
+| Authored preload without a catalog | GBB differing sample bytes before | Mesen 2.1.1 differing sample bytes before | Both after |
+| --- | ---: | ---: | ---: |
+| NTSC SGB1 | 798 | 825 | 0 |
+| NTSC SGB2 | 799 | 819 | 0 |
+| PAL SGB1 | 807 | 835 | 0 |
+| PAL SGB2 | 807 | 822 | 0 |
+
+The catalog variant lets the rejected screen name an extra source
+before the truncated score. The restored score uses source 4 for all
+three notes with pitches 1602, 1698 and 1800. The native contract also
+checks the relocated source address in the DSP directory, the untouched
+slot 5 and every packed byte. Mesen verifies the same three pitches and
+source IDs on both boards in both regions with the open IPL. The
+no-catalog test retains the three resident-instrument pitches and the
+PCM peak check. The new native contract fails on all four preceding
+images. The first attempted fix kept the packed sample data but passed
+the sample start in place of the score end, leaving the score silent.
+Both key-ons and packed bytes are necessary to catch that failure.
+Removing only the mask clear leaves the no-catalog witness passing on
+NTSC SGB1 and makes its catalog variant silent. This isolates the need
+to clear provisional slots, independently of restoring the packed range.
+
+| Authored cartridge | SHA-256 |
+| --- | --- |
+| Rejected score | `653361be02ff7d7a449068dc2b2c50b391a42cddb3fefca1a85b701d4433f70c` |
+| Rejected score with an extra catalog slot | `f6d6389e9907edd07821d9259831717051f08ac3936d5e52771601c31a545e04` |
+
+The exact regional images, before and after reports, and bounded traces
+are under `build-sgb-portable/cooperative-promotion-v2/score-prefetch-rejected-list/`.
+The reports use authored sound data and keep scalar observations and
+input hashes. The native and Mesen probes remove their temporary
+cartridges, traces and RAM captures.
+
+All 24 focused native contracts pass, including the eight rejected-list
+cases grouped by model and region, the large-preload replay controls and
+the catalog and sample replacement controls. The optional palette build
+and 13 suite-runner tests pass. Mesen also reproduces 241–246 timed writes
+across the score-driver suffix copy and both passages on each of the
+four profiles. All 28 focused all-open bsnes runs pass across the four
+profiles, including cold boot, input, start-up checkpoints, one-pixel
+drawing, ordinary sound transfers and rapid large-sample playback.
+
+The ares v147 trials use exact program and bootstrap images with both the
+stock and open IPLs. Both IPL configurations pass the cold viewport,
+eight button press and release pairs, save-state replay, clean quit and
+all 16 battery stages. Two open-IPL NTSC SGB2 launches reached the
+default cold-picture timeout. Fresh-display retries with a 60-second
+boot window passed the same checks. The reports preserve both attempts.
+GBB also passes the SGB1 disconnect control and SGB2 link replay, including
+overlapping viewport DMA with either clock owner in both regions.
+All 180 bsnes viewport samples per profile have coherent rows. The
+distinct update counts after 250 settling fields remain 146/152 in NTSC
+and 174/176 in PAL. The complete 820-case regional matrices are tracked
+by the resumable `qualify-4148df24-ntsc/` and `qualify-4148df24-pal/`
+directories. The preceding `f8f2d14` runs stopped at 64 passes per
+region with zero recorded failures.
+
+The full suite manifest hashes are
+`f2300d0e20454a0f4ab8b2ad63855b2f8a75b86fcba67dee0fc09c22e389469a`
+for NTSC and
+`5dfc90bf73eb76c402cadb9bfc5189744dafaa5b7ded0e86693b77f481f22999`
+for PAL.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_rejected_preload_'
+root=build-sgb-portable/cooperative-promotion-v2/score-prefetch-rejected-list
+for region in ntsc pal; do
+  for model in sgb1 sgb2; do
+    python3 -B scripts/probe_sgb_asset_order.py "$root/qualified-$region" \
+      "$root/repro-$region-$model.json" --mesen /path/to/Mesen \
+      --region "$region" --model "$model" --require-match \
+      --order rejected-preload --order rejected-preload-catalog
+  done
+done
 ```
 
 The latest `655a940` full suite has 816 cases per region. Its manifest
