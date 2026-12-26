@@ -97,7 +97,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The `655a940` standard archives include
+The `4fc0875` standard archives include
+[the faster cold-boot upload](#cartridge-start-up-checks).
+They are in `build-sgb-portable/cooperative-promotion-v2/archives-4fc0875/`.
+All seven images per region match two builds from the extracted source
+archive and the full suites in `boot-ipl-byte-loop-trial/qualified-ntsc/`
+and `boot-ipl-byte-loop-trial/qualified-pal/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `030fdcdeed206ac90f9ceec730b2a7fad436b6e965469215e137d31bb3360d77` |
+| `sgb-firmware-pal.tar.gz` | `60651d6c763bc0fac119c9a8d4bf46041c3ee3295f41c2fa417e38abf698fd21` |
+| `sgb-firmware-source-4fc0875.tar.gz` | `380e86e5ea6caf98814846a7792ba1188aed2b454230642b6aca5b3a8a7a7257` |
+
+The preceding `655a940` standard archives include
 [the faster acknowledged byte loop](#acknowledging-main-player-bytes-inside-the-slice).
 They are in `build-sgb-portable/cooperative-promotion-v2/archives-655a940/`.
 All seven images per region match two builds from the extracted source
@@ -8557,6 +8570,25 @@ after reset. The same witness checks the complete viewport and a forwarded
 A press after each boot. The matched cold field scan is in
 `cooperative-promotion-v2/fallback-transfer-loop-trial/startup-field-scan.json`.
 The new four reports are under `cooperative-promotion-v2/boot-ipl-byte-loop-trial/`.
+All four exact-image ares runs also pass cold boot, eight-button input
+and viewport replay. The Mesen open-IPL replay reproduces all 101 timed
+SPC writes on each board and in each region.
+The latest full matrix remains 816 cases per region. Its manifest hashes
+are `db1c318cfd47397e7ed12d6d079fe9236c8843195e4a998637f2b2ed4f66e0b8`
+for NTSC and `034a207061bef72b9bc6a8b3de2100bec804d4b83210a8abdc5e7a8f578fde88`
+for PAL. The superseded `655a940` matrix stopped at 111 passes and the
+startup failure in NTSC, with 109 passes and zero failures in PAL.
+Both checkpoints retain their results and input identities.
+
+```sh
+checkpoint=build-sgb-portable/cooperative-promotion-v2
+suite="$checkpoint/boot-ipl-byte-loop-trial/qualified-ntsc"
+core=/path/to/all-open/bsnes_libretro.so
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 \
+  startup-ntsc-sgb1 --startup
+python3 -B scripts/check_sgb_portable_suite.py "$core" "$suite" \
+  "$checkpoint/qualify-4fc0875-ntsc" --jobs 2 --resume
+```
 
 ```sh
 suite=build-sgb-portable/startup-splash-v1
