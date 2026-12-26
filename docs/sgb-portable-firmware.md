@@ -9664,6 +9664,34 @@ xvfb-run -a python3 scripts/check_sgb_portable_ares.py /path/to/ares \
   /path/to/Database "$suite" sgb2 "$suite-sgb2-battery-ares" --battery --boot-timeout 35
 ```
 
+#### Timer-only MBC3 cartridges
+
+The separate RTC checker assembles an authored MBC3 cartridge with a
+battery, a clock and no SRAM. Start writes and halts a known timestamp.
+The next process sees the same frozen timestamp. A resumes the clock,
+and the checker waits for the seconds to advance before Select clears
+the marker. The third process confirms that the saved marker is gone.
+Each observation checks all viewport pixels, including the board
+marker. The original held-A trial continually rewrote the day-high
+register and failed to observe an advancing second. The fixture now
+writes one resume edge.
+
+The `4fc0875` builds pass all three stages on both boards in each
+region in all-open and stock bsnes v115. Both cores leave a 48-byte
+save for the timer-only cartridge. The guest fixture SHA-256 is
+`83b87e09988e79af2048a3ce0492c4aa42f1d546efa893b484aef31e6e856994`.
+The RTC test leaves the firmware and existing cartridge suite bytes
+unchanged. Its reports are under
+`cooperative-promotion-v2/boot-ipl-byte-loop-trial/`, including the
+earlier held-input result. Physical clock behavior and longer periods
+with power off remain unverified.
+
+```sh
+python3 -B scripts/check_sgb_portable_rtc.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/cooperative-promotion-v2/boot-ipl-byte-loop-trial/qualified-pal \
+  sgb2 pal-sgb2-rtc.json
+```
+
 ## Mouse in the settings panel
 
 The firmware detects a SNES Mouse on port 2 from the automatic controller

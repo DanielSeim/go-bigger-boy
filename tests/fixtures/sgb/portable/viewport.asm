@@ -71,6 +71,10 @@ IF DEF(GBB_VIDEO_RATE_WITNESS)
     xor a
     ld [frame_counter], a
 ENDC
+IF DEF(GBB_RTC_WITNESS)
+    xor a
+    ld [rtc_last_a], a
+ENDC
 
 .sample:
     ldh a, [$FF44]
@@ -150,6 +154,9 @@ ELSE
 IF DEF(GBB_BATTERY_WITNESS)
     call battery_marker
 ENDC
+IF DEF(GBB_RTC_WITNESS)
+    call rtc_marker
+ENDC
 ENDC
 ENDC
 ENDC
@@ -206,6 +213,10 @@ battery_marker:
     xor a
     ld [$0000], a
     ret
+ENDC
+
+IF DEF(GBB_RTC_WITNESS)
+    INCLUDE "rtc.asm"
 ENDC
 
 IF DEF(GBB_VIDEO_RATE_WITNESS)
