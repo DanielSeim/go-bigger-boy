@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
-    ECHO_HIGH_PRELOAD_SIZE, ECHO_PRELOAD_MARKER, ECHO_PRELOAD_SIZE, build, compound_echo_score,
+    ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, build, compound_echo_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
@@ -55,7 +55,7 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
                                               replay_after=replay_after, preload_size=preload_size))
     inputs = work / 'preload-before-echo.input'
     inputs.write_text('GBB SGB input v1\n0 none\n')
-    events = work / f'{suite.name}-{model}-preload-echo.csv'
+    events = work / f'{suite.name}-{model}-preload-echo-{preload_size:x}.csv'
     pcm = events.with_suffix('.wav')
     ram = events.with_suffix('.ram')
     result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
@@ -65,7 +65,8 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
                              '--sound-event-trace-output', events, '--sound-notes-only', '--pcm-output', pcm,
                              '--apu-ram-output', ram], capture_output=True, timeout=220)
     if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
-        raise ValueError(f'{suite.name} {model}: incomplete fallback echo capture')
+        detail = result.stderr.decode(errors='replace').strip().splitlines()[-1:]
+        raise ValueError(f'{suite.name} {model}: incomplete preload echo capture ({result.returncode}): {detail}')
     plays = [int(sample) for sample in re.findall(
         rb'^host SOUND delivery [^\n]*PCM_sample=(\d+) packet= 41 00 00 00 01 ', result.stdout,
         re.MULTILINE)]
@@ -148,12 +149,14 @@ def main():
                         verify_first_play(args.trace.resolve(), suite, work, model)
                         continue
                     if args.fallback_echo:
+                        size, delay, replay = ECHO_PRELOAD_CASES['echo-preload-fallback-rapid']
                         verify_preloaded_echo(args.trace.resolve(), suite, work, model,
-                                              preload_size=ECHO_HIGH_PRELOAD_SIZE, delay=6, replay_after=96)
+                                              preload_size=size, delay=delay, replay_after=replay)
                         continue
                     if args.cached_echo:
+                        size, delay, replay = ECHO_PRELOAD_CASES['echo-preload-replay']
                         verify_preloaded_echo(args.trace.resolve(), suite, work, model,
-                                              preload_size=ECHO_PRELOAD_SIZE, delay=11, replay_after=64)
+                                              preload_size=size, delay=delay, replay_after=replay)
                         continue
                     if args.active_catalog or args.bound_catalog or args.bound_samples:
                         asset_cases = BOUND_SAMPLE_UPDATES

@@ -3029,6 +3029,18 @@ def verify_echo_restart_pcm(intervals):
     return passages
 
 
+def verify_rapid_fallback_pcm(intervals):
+    # This cartridge's replay can begin before the first echo tail has
+    # reached silence. Check its active span and peak here. The GBB and
+    # Mesen traces check each note and the packed sample data independently.
+    active = [(frame, peak) for frame, peak in intervals if peak >= 32]
+    span = active[-1][0] - active[0][0]
+    peak = max(level for _, level in active)
+    if not 36000 <= span <= 80000 or not 128 <= peak < 512:
+        raise ValueError(f'wrong rapid fallback PCM span or peak: {span}, {peak}')
+    return {'span': span, 'peak': peak}
+
+
 def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     samples = array('h')
     harness.samples = samples
@@ -3038,6 +3050,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         frames = {'fade': 500, 'repeat-loop': 400, 'asset-stream-capacity-full': 500,
                   'asset-stream-capacity-full-rapid': 500,
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
+                  'echo-preload-fallback-rapid': 600,
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,
                   'notes-1280-tie': 550}.get(variant, 340)
@@ -3156,11 +3169,13 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
               'first_score_sample': first_score_sample,
               'peak': max(map(abs, samples)), 'terminal_span': terminal_span,
               'active_loud_frames': [active[0], active[-1]] if active else []}
-    if variant == 'echo-restart' or variant in ECHO_PRELOAD_CASES:
+    if variant == 'echo-preload-fallback-rapid':
+        report['rapid_fallback_pcm'] = verify_rapid_fallback_pcm(intervals)
+    elif variant == 'echo-restart' or variant in ECHO_PRELOAD_CASES:
         report['passages'] = verify_echo_restart_pcm(intervals)
-    if variant in ECHO_PRELOAD_CASES and any(not 128 <= passage['peak'] < 512
-                                             for passage in report['passages']):
-        raise ValueError(f'{variant}: preloaded echo peak outside bounds: {report["passages"]}')
+        if variant in ECHO_PRELOAD_CASES and any(not 128 <= passage['peak'] < 512
+                                                 for passage in report['passages']):
+            raise ValueError(f'{variant}: preloaded echo peak outside bounds: {report["passages"]}')
     if waveform_ratios is not None:
         report['waveform_difference_energy_ratios'] = waveform_ratios
     return report

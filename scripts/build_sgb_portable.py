@@ -259,17 +259,16 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         # Place the cache as high as possible below the echo/sample ceiling.
         # Packed samples grow upward. Before promotion the resident player
         # keeps DSP echo writes disabled, so the unused ceiling is safe.
-        cache_page = (0xFF00 - len(vendor) - len(extension)) >> 8
+        cache_page = (0xFF00 - len(vendor)) >> 8
         if len(vendor) % 256:
             raise ValueError('SPC driver must occupy whole pages before the extension')
         if cache_page < 0x5E:
             raise ValueError('SPC cache does not fit above the installed driver')
+        if 0x5000 + len(extension) > 0x5DB0:
+            raise ValueError('SPC extension overlaps packed samples')
         promote = assemble((FIRMWARE / 'vendor_promote.asm').read_text(), 'spc', 0x4F00,
                            {'main_pages': len(vendor) >> 8,
                             'cache_page': cache_page,
-                            'whole_pages': (len(vendor) + len(extension)) >> 8,
-                            'extension_size_lo': len(extension) & 255,
-                            'extension_tail_page': 0x50 + (len(extension) >> 8),
                             'cursor_lo': 0x7F, 'cursor_hi': 0x4F})
         if len(promote) > 0x80:
             raise ValueError('SPC promotion routine overlaps the vendor extension')

@@ -552,6 +552,8 @@ vendor_program_installed:
     adc #2
     ora #1
     sta sound_upload_token
+    lda vendor_boot_extension
+    bne vendor_driver_image_ready
     ; Keep resident code out of the writable sample directory and
     ; per-voice records. The IPL loads this block above caller assets.
     stz APU2
@@ -579,6 +581,7 @@ vendor_extension_installed:
     adc #2
     ora #1
     sta sound_upload_token
+vendor_driver_image_ready:
     stz vendor_install_phase
     jsr send_vendor_install_descriptor
     bcc vendor_install_failed

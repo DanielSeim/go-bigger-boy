@@ -81,10 +81,12 @@ ECHO_RESIZE_FOLLOW = {
 }
 ECHO_PRELOAD_SIZE = 0x4400
 ECHO_HIGH_PRELOAD_SIZE = 0x6E00
+ECHO_FALLBACK_PRELOAD_SIZE = 0x7900
 ECHO_PRELOAD_MARKER = bytes.fromhex('a3445566778899aabb')
 ECHO_PRELOAD_CASES = {
     'echo-preload-replay': (ECHO_PRELOAD_SIZE, 11, 64),
     'echo-preload-fallback': (ECHO_HIGH_PRELOAD_SIZE, 6, 96),
+    'echo-preload-fallback-rapid': (ECHO_FALLBACK_PRELOAD_SIZE, 4, 64),
 }
 
 

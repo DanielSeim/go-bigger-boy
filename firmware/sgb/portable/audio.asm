@@ -18,6 +18,7 @@ boot_audio:
     stz vendor_cache_valid
     stz vendor_cache_active
     stz vendor_promoting
+    stz vendor_boot_extension
     ldx #0
     stx vendor_bank_end
     stx vendor_sample_end
@@ -52,45 +53,13 @@ upload_resident_byte:
     bne upload_resident_byte
     lda #(((resident_spc_end - resident_spc + 2) | 1) & $FF)
     sta sound_upload_token
-    stz APU2
-    lda #>VENDOR_CACHE_START
-    sta APU3
-    jsr start_vendor_block
+    jsr boot_vendor_cache
     bcc boot_audio_done
-    ldx #0
-upload_vendor_cache:
-    lda f:$018000+(vendor_cache-resident_spc),x
-    sta APU1
-    txa
-    sta APU0
-    jsr wait_audio_echo
-    bcc boot_audio_done
-    inx
-    cpx #vendor_cache_end - vendor_cache
-    bne upload_vendor_cache
-    lda #(((vendor_cache_end - vendor_cache + 2) | 1) & $FF)
-    sta sound_upload_token
-    stz APU2
-    lda #$4F
-    sta APU3
-    jsr start_vendor_block
-    bcc boot_audio_done
-    ldx #0
-upload_vendor_promote:
-    lda f:$018000+(vendor_promote-resident_spc),x
-    sta APU1
-    txa
-    sta APU0
-    jsr wait_audio_echo
-    bcc boot_audio_done
-    inx
-    cpx #vendor_promote_end - vendor_promote
-    bne upload_vendor_promote
     stz APU1
     stz APU2
     lda #2
     sta APU3
-    lda #(((vendor_promote_end - vendor_promote + 2) | 1) & $FF)
+    lda sound_upload_token
     sta APU0
     jsr wait_audio_echo
     bcc boot_audio_done
@@ -100,6 +69,55 @@ upload_vendor_promote:
     inc vendor_cache_valid
 boot_audio_done:
     rts
+.segment "LATE_CODE"
+boot_vendor_cache:
+    ; The resident player and its score and sample inputs end below
+    ; the extension's installed address, $5000.
+    stz APU2
+    lda #$50
+    sta APU3
+    jsr start_vendor_block
+    bcc boot_cache_done
+    ldx #0
+boot_cache_extension:
+    lda f:$018000+(vendor_extension-resident_spc),x
+    jsr send_vendor_program_byte
+    bcc boot_cache_done
+    cpx #vendor_extension_end - vendor_extension
+    bne boot_cache_extension
+    lda #(((vendor_extension_end - vendor_extension + 2) | 1) & $FF)
+    sta sound_upload_token
+    ldx #VENDOR_CACHE_START
+    stx APU2
+    jsr start_vendor_block
+    bcc boot_cache_done
+    ldx #0
+boot_cache_program:
+    lda f:$018000+(vendor_spc-resident_spc),x
+    jsr send_vendor_program_byte
+    bcc boot_cache_done
+    cpx #vendor_spc_end - vendor_spc
+    bne boot_cache_program
+    lda #(((vendor_spc_end - vendor_spc + 2) | 1) & $FF)
+    sta sound_upload_token
+    ldx #$4F00
+    stx APU2
+    jsr start_vendor_block
+    bcc boot_cache_done
+    ldx #0
+boot_cache_copier:
+    lda f:$018000+(vendor_promote-resident_spc),x
+    jsr send_vendor_program_byte
+    bcc boot_cache_done
+    cpx #vendor_promote_end - vendor_promote
+    bne boot_cache_copier
+    lda #(((vendor_promote_end - vendor_promote + 2) | 1) & $FF)
+    sta sound_upload_token
+    inc vendor_boot_extension
+    sec
+boot_cache_done:
+    rts
+.segment "CODE"
 sound_done:
     rts
 
@@ -257,6 +275,7 @@ audio_offline:
     stz vendor_cache_valid
     stz vendor_cache_active
     stz vendor_promoting
+    stz vendor_boot_extension
     rts
 
 send_commander_mute:
@@ -308,14 +327,12 @@ audio_acknowledged:
 resident_spc:
     .incbin "resident-spc.bin"
 resident_spc_end:
-vendor_cache:
 vendor_spc:
     .incbin "vendor-spc.bin"
 vendor_spc_end:
 vendor_extension:
     .incbin "vendor-extension.bin"
 vendor_extension_end:
-vendor_cache_end:
 vendor_promote:
     .incbin "vendor-promote.bin"
 vendor_promote_end:
