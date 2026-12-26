@@ -7363,6 +7363,25 @@ the packed sample bytes. The exact results in
 `cooperative-promotion-v2/fallback-poll-slice-64-trial/` show why a
 larger slice alone is insufficient for this witness.
 
+A 128-byte trial produces six key-ons in GBB on every profile. On
+NTSC and PAL SGB1, the first passage's third note still arrives 39
+and 19 output samples after the second request. Unrolling the
+retired-cache clear from eight to sixteen bytes saves 51–57 output
+samples. With both changes, the third note leads the request by
+16, 387, 37 and 280 samples, in NTSC SGB1, NTSC SGB2, PAL SGB1
+and PAL SGB2 order. The packed sample bytes remain intact.
+
+Mesen 2.1.1 still produces five key-ons on NTSC SGB1 with the same
+firmware and same 40-field cartridge. The other three Mesen profiles
+play all six notes and retain their sample data. The candidate also
+passes sixteen all-open bsnes controls covering early stop, the
+48-field replay, and six-field score and full-capacity sample uploads.
+The longer slice and cache-clear change remain experimental because
+the independent NTSC SGB1 check still fails. The patches, firmware
+inventories and reports are under `fallback-poll-slice-128-trial/`,
+`fallback-echo-clear-16-trial/` and `fallback-poll-slice-128-clear16-trial/`
+in the cooperative promotion checkpoint.
+
 The latest `655a940` full suite has 816 cases per region. Its manifest
 SHA-256 is `743d8c17ca093da30338b32c1cf032cfabfb8770a348a2bdf4544219089ded0f`
 for NTSC and `4dea950216197951db3c9471a00c6861e0c0e8d95418daf025dc787a6a26d27e`
