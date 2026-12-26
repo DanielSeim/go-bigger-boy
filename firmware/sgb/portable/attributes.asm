@@ -265,17 +265,9 @@ attr_div:
     bne invalid_lines
     lda packet+1
     sta attr_colors
-    and #$40
-    beq divide_columns
+    ; A division beyond the viewport colors every visible cell with
+    ; the above/left palette. Keep the coordinate for the bounded scan.
     lda packet+2
-    cmp #ROWS
-    bcs invalid_lines
-    bra divide_screen
-divide_columns:
-    lda packet+2
-    cmp #COLS
-    bcs invalid_lines
-divide_screen:
     sta attr_left               ; Division coordinate on the chosen axis
     stz attr_y
 division_row:

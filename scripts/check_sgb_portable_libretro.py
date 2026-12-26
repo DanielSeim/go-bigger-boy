@@ -31,6 +31,8 @@ ATTR_STEPS = ('palette-pairs', 'vertical-split', 'horizontal-split', 'lines',
               'blocks', 'row-major-360', 'column-major', 'invalid-counts')
 ATTR_BOUND_STEPS = ('palette-pairs', 'right-edge', 'bottom-edge', 'both-edges',
                     'wholly-outside', 'far-edge', 'in-range')
+ATTR_DIVIDER_STEPS = ('palette-pairs', 'outside-right', 'outside-bottom', 'far-right',
+                      'far-bottom', 'last-column', 'last-row')
 TRANSFER_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-while-frozen',
                   'cancel-freeze', 'black-transfer', 'set-replacement', 'unmasked-transfer')
 ATTRIBUTE_FILE_STEPS = ('before-transfer', 'setup-freeze', 'first-transfer', 'set-last-file',
@@ -55,6 +57,7 @@ WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
                 'attribute-files': 'attribute-files.gb', 'attribute-only': 'attribute-only.gb',
                 'attribute-bounds': 'attribute-bounds.gb',
+                'attribute-divider': 'attribute-divider.gb',
                 'borders': 'border-commands.gb',
                 'multiplayer': 'multiplayer.gb', 'audio': 'audio-commands.gb',
                 'sound-transfers': 'sound-transfers.gb', 'wram': 'wram-commands.gb',
@@ -260,6 +263,16 @@ def verify_attribute_bounds(rgb, boot_model, step):
     verify_tile_palettes(rgb, boot_model, step, ('wrgb', 'wgbr', 'wycm', 'wmyc'), grid)
 
 
+def verify_attribute_divider(rgb, boot_model, step):
+    grid = [[0 if step == 'palette-pairs' else 3] * 20 for _ in range(18)]
+    if step == 'last-column':
+        for row in grid:
+            row[-1] = 2
+    elif step == 'last-row':
+        grid[-1] = [2] * 20
+    verify_tile_palettes(rgb, boot_model, step, ('wrgb', 'wgbr', 'wycm', 'wmyc'), grid)
+
+
 def verify_transfer_frame(rgb, boot_model, step):
     if step == 'before-transfer':
         verify_picture(rgb, boot_model, witness='transfers')
@@ -422,6 +435,9 @@ def verify_picture(rgb, boot_model, button=None, *, witness='viewport', step=Non
     if witness == 'attribute-bounds' and step:
         verify_attribute_bounds(rgb, boot_model, step)
         return
+    if witness == 'attribute-divider' and step:
+        verify_attribute_divider(rgb, boot_model, step)
+        return
     if witness == 'commands' and step:
         verify_command_frame(rgb, boot_model, step)
         return
@@ -548,6 +564,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='apply PAL_SET attributes before loading a palette bank')
         selection.add_argument('--attribute-bounds', action='store_const', const='attribute-bounds',
                                dest='witness', help='check visible intersections of attribute rectangles')
+        selection.add_argument('--attribute-divider', action='store_const', const='attribute-divider',
+                               dest='witness', help='check attribute divisions at and beyond the viewport edge')
     selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
                            help='run the game border transfer witness')
     selection.add_argument('--wram', action='store_const', const='wram', dest='witness',
@@ -689,6 +707,8 @@ def witness_steps(witness):
         return zip(BUTTONS, ATTR_STEPS)
     if witness == 'attribute-bounds':
         return zip(BUTTONS, ATTR_BOUND_STEPS)
+    if witness == 'attribute-divider':
+        return zip(BUTTONS, ATTR_DIVIDER_STEPS)
     if witness == 'transfers':
         return zip(BUTTONS, TRANSFER_STEPS)
     if witness == 'attribute-files':
