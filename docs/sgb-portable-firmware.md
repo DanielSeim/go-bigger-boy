@@ -1887,6 +1887,16 @@ bsnes. The mixed result and small gain leave the committed receiver
 in place. The patch, image hashes and reports are under
 `cooperative-promotion-v2/viewport-retained-resume-trial/`.
 
+The ordinary-poll trial recovers a skipped visible row while its bank
+could still be retained. Screen transfers and the VBlank alias keep
+their established paths. In bsnes with `4fc0875` as the control, all
+180 full-pixel samples per run stay coherent. At the 250- and 650-field
+settle points, both NTSC boards and PAL SGB1 reproduce all counters
+exactly. PAL SGB2 drops from 176 to 174 updates at the 250-field point
+and stays at 176 at the 650-field point. This does not support changing
+the receiver. The patch, image checksums and paired counter reports
+remain in `cooperative-promotion-v2/viewport-poll-skipped-row-trial/`.
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
@@ -8581,12 +8591,23 @@ The exact images also pass 21 native audio and firmware contracts,
 audio checks cover short score stop, 48-field replay after a large
 sample preload and the rapid full-size sample bank. Stock bsnes
 passes cold boot, eight-button input and reset on all four profiles.
+Its eight additional short-stop and 48-field replay runs pass. Mesen
+with the open IPL passes the cold and reset viewport checkpoints on all
+four profiles.
 In ares v147 with the open IPL, both cartridge-callable sound upload
 addresses complete the standalone SPC takeover on all four profiles.
 Each run presents the full green completion screen and quits through
-the emulator hotkey. The GBB link witness passes the disconnected SGB1
+the emulator hotkey. All 16 ares battery stages pass after a PAL SGB2
+retry. Its first run verified the restored picture and timed out
+closing that launch. Both reports are retained.
+The GBB link witness passes the disconnected SGB1
 control and replays the exchange from a three-bit snapshot with either
 SGB2 clock owner in both regions.
+The GBB SDL adapter reaches its 240-frame bound with audio initialized
+in all four configurations. On the shared test host it measured
+7.26–8.86 fps and 237–238 empty audio submissions per run. These dummy
+driver checks establish startup and progression. The SNES cores above
+provide the rendered viewport, and GBB real-time playback remains open.
 
 The latest full matrix remains 816 cases per region. Its manifest hashes
 are `db1c318cfd47397e7ed12d6d079fe9236c8843195e4a998637f2b2ed4f66e0b8`
