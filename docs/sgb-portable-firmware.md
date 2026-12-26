@@ -8703,6 +8703,34 @@ hashes are retained in `deferred-promotion-trial/toshinden-*.json`.
 The strict final-interval result remains recorded. The pulse check
 establishes activity after input and leaves longer gameplay unqualified.
 
+The standard `62a4775` images also boot local copies of Donkey Kong
+Land 2, Killer Instinct, Mole Mania, Pokémon Gold and Pokémon Yellow
+in all-open bsnes v115 on both boards in both regions. The latter two
+boot through the monochrome Game Boy path. All twenty runs produce
+distinct viewport pictures and some audible output. Eighteen pass the
+strict seven-stage check, which also requires sound in the last interval.
+The two NTSC Killer Instinct runs reach four distinct pictures and early
+PCM peaks of 6,535 and 6,460, then finish the original A and Right
+sequence with quiet intervals. The PAL runs reach final peaks of 9,547
+and 9,217 at the same host-field counts.
+
+A fresh NTSC run of each board reproduces all seven original
+measurements, including the quiet tail. Append Start, A, B and
+A+Right presses of four fields each, with neutral intervals of 60,
+60, 56 and 56 fields respectively. The viewport continues changing
+and the final PCM peaks reach 11,405 and 10,920. This confirms
+the quiet tail can end after input. The original strict results and
+the separate extended runs remain in `cartridge-startup-extended/`
+under `cooperative-promotion-v2/fallback-retained-cache-trial/`.
+Reports contain hashes, input intervals and audio peaks. These runs
+cover startup and limited input sequences.
+
+```sh
+python3 -B scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \
+  build-sgb-portable/cooperative-promotion-v2/fallback-retained-cache-trial/suite-ntsc \
+  sgb2 /path/to/your/cartridge.gb title-smoke.json
+```
+
 The North American Space Invaders cartridge with SHA-256
 `1d272eb5ea816c24a6dc8a6c09e3068f1948a636bd9a7e4b7f9cb23aab609d79`
 exercised the extra entry points. The previous firmware reached an absent
