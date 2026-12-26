@@ -7682,6 +7682,9 @@ stopped at 105 of 816 in NTSC and 98 of 816 in PAL with no failures.
 The five ASan/UBSan core contracts also pass, covering the host,
 link, IPL, APU engine and DSP timing with halt on error enabled
 and leak detection disabled.
+The 55-test native selection passes, including all eight capacity
+replay contracts and the existing first-play, resident and cartridge
+upload, cache fallback, asset-order and catalog controls.
 
 The two unmarked cartridges hash to
 `94b19bf5560d129d13e50ebb9e5f5306d4d7e3180f6420ee8a8fea8eeac1ce21`
@@ -11846,6 +11849,16 @@ It verifies the firmware hash from the suite, runs from a temporary
 cartridge copy, and records the input sequence, viewport hashes and PCM
 peaks. The report identifies the cartridge by hash and stores no ROM,
 save, screenshot or PCM data.
+
+The `f8f2d14` exports also pass that startup and input sequence on
+both boards and in both regions with caller-owned Tetris Attack
+(US revision 1.0) and Mario's Picross (US/Europe). All eight runs
+record four to six distinct viewports and audible output through
+the final release. The cartridge SHA-256 values are
+`b8765e752153310f835e10d6ceaee80b0e0913cdadf832b9516af8bf974e9666`
+and `0d479d68a4ac800ab9fde8b3db016af718c13a979163b3eb34b00af96550cd3e`,
+respectively. The scalar reports are in
+`cooperative-promotion-v2/full-cache-prefetch-trial/cartridge-smoke/`.
 
 A Wario Land II NTSC/PAL smoke check on the 30-region images reports
 several changing viewport hashes and audible output through the 130-field
