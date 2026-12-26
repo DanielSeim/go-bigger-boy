@@ -81,6 +81,7 @@ The builder creates a fresh directory with these files.
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
+| `attribute-only.gb` | Owned GB fixture for applying a stored attribute file with PAL_SET before PAL_TRN |
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
 | `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
 | `resident-music.gb` | Owned SOUND requests for all fifteen resident IDs, with restart, stop and mute controls |
@@ -96,6 +97,20 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The standard `1b6a1270` images include
+[attribute selection without a stored palette bank](#stored-attribute-files)
+and the earlier audio fixes. The archives are under
+`build-sgb-portable/cooperative-promotion-v2/archives-1b6a1270/`.
+The source archive includes the authored portable Game Boy fixtures.
+Two builds reproduce both archives, and every extracted emulator image
+matches its full qualification suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `3272854b56c3bd3fcca2146dad7662354044700d0c42b3208b4fdacb1f99b416` |
+| `sgb-firmware-pal.tar.gz` | `46f69b08a121b6eedad53b14bc0cf4aa4662189403da1698cd4f773d626ba54a` |
+| `sgb-firmware-source-1b6a1270.tar.gz` | `3b5742bf9713c815a68276bc5596f842295bd705845d780fe322a59c90fde9d7` |
 
 The standard `980c004b` images include
 [sample and instrument retention across score uploads](#reusing-uploaded-samples-in-a-replacement-score).
@@ -2608,6 +2623,62 @@ unavailable or out-of-range file leaves the tile attributes as they were.
 The host processes those changes together before publishing the palette and
 tilemap in the next VBlank.
 
+The attribute request also works when only the attribute bank has been
+loaded. The host checks palette-bank availability before copying colors,
+then processes both the attribute and mask flags. In the previous build,
+the missing-palette branch jumped over the attribute flag and only
+processed the mask.
+
+The `attribute-only.gb` cartridge selects two distinct live palettes
+with `PAL01`, uploads an attribute file that assigns palette one to
+the whole viewport and sends `PAL_SET` with its apply flag. Its span
+of live RGB555 colors comes from the explicit `PAL01` command.
+The portable player preserves those colors until a palette bank is
+available. Both original programs in stock bsnes apply an already
+uploaded attribute file with the explicit `ATTR_SET` control.
+Their following `PAL_SET` with no initialized palette bank also
+changes the palette colors, with different final sampled colors by
+board and cartridge sequence. That unsupported palette-bank input
+does not establish a stable reference palette. The portable check
+tests the attribute flag with defined live colors and keeps the
+existing deterministic handling of unavailable palette data.
+[PAL_SET flags and palette-bank prerequisites](https://eldred.fr/pandocs/SGB_Command_Palettes.html#sgb-command-0a--pal_set).
+
+The full-viewport witness checks before the apply, after the apply,
+after a separate `ATTR_SET` and after reset. Its cartridge SHA-256 is
+`2e33f091cf26e6bd6e99af8291af634dca0379b666ccb4aac2b2549ddfa0e049`.
+All four preceding images fail at the first viewport pixel after
+`PAL_SET`. The updated images pass all four new checks and the eight
+existing attribute-file and palette-transfer controls in all-open
+bsnes. Mesen 2.1.1 restores the live-effect witness and reproduces all
+15 timed DSP writes on each of the four profiles with the open IPL.
+Ares v147 passes cold boot, eight button press and release pairs,
+viewport replay and clean quit on each profile using its open IPL.
+The extracted archives reproduce the attribute-only checks. All 180
+bsnes scanout samples per profile have coherent rows, with 146/152
+distinct NTSC updates and 174/176 distinct PAL updates after 250 fields.
+GBB reproduces SGB2 serial transfers and mid-byte replay over viewport
+DMA with both clock sources in both regions.
+The native palette build and all four score-replacement regression
+groups pass on the final source.
+The original comparison and the before/after runs are in
+`build-sgb-portable/cooperative-promotion-v2/pal-set-independent/`.
+The full suite manifest SHA-256 values are
+`d04e50c9a5baa4936e929bd4a156b57d18465bcf8e0b45c3c4ac5037e3014e21`
+for NTSC and
+`18c0b5f5e49d5dd9e28224dd98a0b7662da1dea86f87b3a84106c6e60480096c`
+for PAL.
+
+The expanded 822-case regional matrices are tracked in
+`qualify-1b6a1270-ntsc/` and `qualify-1b6a1270-pal/`, alongside the
+unchanged reports from prior builds.
+
+```sh
+suite=build-sgb-portable/cooperative-promotion-v2/pal-set-independent/suite-ntsc
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-attribute-only" --attribute-only
+```
+
 Add `--attribute-files` to each emulator checker and use a new output
 directory. The fixture checks selection before upload, transfer under a freeze
 without changing the visible tilemap, files 0 and 44, rejection of index 45
@@ -3689,6 +3760,11 @@ replay cases pass in GBB across both regions, including the queued
 viewport DMA. Four local Tetris Attack smoke checks show changing
 viewports and audible output after the final input release. These
 reports retain only hashes and scalar observations.
+
+The resumable `qualify-980c004b-ntsc/` and `qualify-980c004b-pal/`
+matrices stopped at 95 and 91 passes, respectively, out of 820 per
+region, with zero observed failures. They preserve the result identity
+for that commit and its exact checker.
 
 Reports and before/after hashes are in
 `build-sgb-portable/cooperative-promotion-v2/score-after-admitted-assets/`.
