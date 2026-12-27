@@ -10,12 +10,13 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_TIES, long_score
+from build_sgb_vendor_music_fixture import (
+    FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_REJECTION, LONG_SCORE_TIES, long_score,
+)
 from check_sgb_portable_duet import observe
 
 
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
-LIMIT_CASES = ('notes-1409-limit',)
 
 
 def run(args):
@@ -85,7 +86,7 @@ def verify(report, *, check_timing=True):
             if not 127_000 <= length <= 135_000 or any(
                     tied[0] < off < tied[0] + length // 2 for off in report['voice2_keyoffs']):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
-    if report['case'] in LIMIT_CASES and not report['original']:
+    if report['case'] == LONG_SCORE_REJECTION and not report['original']:
         expected = []
         state = report['player_state']
         counted = state['events_low'] + (state['events_high_at_71'] << 8)

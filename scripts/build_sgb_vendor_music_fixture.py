@@ -66,12 +66,16 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-page-tie': (1, 270), 'notes-1024': (1, 1024),
                     'notes-1025': (1, 1025), 'notes-1280-tie': (1, 1280),
                     'notes-1281-limit': (1, 1281), 'notes-1408-tie': (1, 1408),
-                    'notes-1409-limit': (1, 1409), 'notes-page-loop': (2, 256)}
+                    'notes-1409-limit': (1, 1409), 'notes-1536-tie': (1, 1536),
+                    'notes-1537-limit': (1, 1537), 'notes-page-loop': (2, 256)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
                    'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276),
-                   'notes-1408-tie': (1280, 1281, 1287, 1288, 1406, 1407)}
-FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit')
+                   'notes-1408-tie': (1280, 1281, 1287, 1288, 1406, 1407),
+                   'notes-1536-tie': (1408, 1409, 1415, 1416, 1534, 1535)}
+FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
+                         'notes-1536-tie', 'notes-1537-limit')
+LONG_SCORE_REJECTION = 'notes-1537-limit'
 
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),

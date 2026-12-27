@@ -2,8 +2,8 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; Packed masks at $5D00–$5DAF cover 1408 solo events without taking space
-; from the uploaded samples or the pending mixer actions. $72:$73 is the
+; Packed masks at $5CF0–$5DAF cover 1536 solo events, immediately after
+; the phrase-list high bytes and before packed samples. $72:$73 is the
 ; next solo event, $AE its current high byte. $46/$71 counts all events.
 .org $0DF8
 vendor_write_tie_flag:
@@ -13,23 +13,23 @@ vendor_write_tie_flag:
     .byte $AE                 ; POP A
     or a, #$00                ; POP leaves flags unchanged.
     beq local_clear_tie
-    mov a, $5D00+x
+    mov a, $5CF0+x
     or a, $4a
     bra local_store_tie
 local_clear_tie:
     mov a, $4a
     .byte $48,$FF             ; EOR A,#$FF
     mov $4a, a
-    mov a, $5D00+x
+    mov a, $5CF0+x
     and a, $4a
 local_store_tie:
-    .byte $D5,$00,$5D         ; MOV !$5D00+X,A
+    .byte $D5,$F0,$5C         ; MOV !$5CF0+X,A
     .byte $CE                 ; POP X
     ret
 vendor_read_tie_flag:
     .byte $4D                 ; PUSH X
     call vendor_tie_index
-    mov a, $5D00+x
+    mov a, $5CF0+x
     and a, $4a
     .byte $CE
     ret
@@ -81,11 +81,8 @@ vendor_reset_event_cursors:
     ret
 vendor_count_timed_event:
     mov a, $71
-    cmp a, #$05
+    cmp a, #$06               ; 192 packed bytes × eight bits = $0600.
     bcc local_count_event
-    ; The monotonic counter stops at $0580, before packed sample RAM.
-    ; Neither validation nor the replay of a validated loop can reach $0600.
-    .byte $F3,$46,$03         ; BBC $46.7, local_count_event.
     jmp vendor_bad
 local_count_event:
     inc $46

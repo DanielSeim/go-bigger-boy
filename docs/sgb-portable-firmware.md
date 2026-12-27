@@ -7242,6 +7242,59 @@ python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
 ctest --test-dir build -R '^gameboy_sgb_portable_score_limits_' --output-on-failure
 ```
 
+##### Extending the table up to the phrase-history boundary
+
+Mesen 2.1.1 with the two caller-supplied original programs plays the
+unchanged 1,409-event case in order. The new 1,536-event witness plays
+1,530 key-ons and six continuations on each original program, from
+fields 504–749 on SGB1 and 424–669 on SGB2. Its SHA-256 is
+`8eebbea59122091d540da33c4bf1b782ca3308586b0a32d2dc481c892742941c`.
+The original-program runs use isolated settings with zero-initialized RAM.
+An initial Mesen launch on this host aborts before the guest starts.
+Use the system `libstdc++.so.6` and an isolated bundle directory
+as in the [Mesen reproduction](#installing-the-score-extension-at-boot).
+
+The preceding SGB1 reaches 1,408 events and rejects both larger
+cartridges before its first key-on. The replacement extends the packed
+table down to `$5CF0`, immediately after the high-byte phrase history
+ending at `$5CEF`. The table ends at `$5DAF` and covers 192 bytes,
+or 1,536 events. Packed samples still begin at `$5DB0`.
+The count, read budget and phrase history continue to bound the silent
+validation pass. The 1,537-event control rejects before playback with
+6,623 reads remaining. Both original programs play all 1,537 key-ons
+in order. The remaining limit is therefore observable on this authored
+input. Its SHA-256 is
+`9a3e1de92fe840bd3fac8e49cbfd9321dc6ed991add24e91cfe57ff9734c3d6c`.
+This bound follows the replacement's storage layout.
+
+The 24 native observations pass across the four profiles, including
+the 1,409-event case, the 1,536-event tie timing, the 1,537-event
+rejection and the page-crossing loop. All six selected native contracts
+and 15 suite-runner unit tests pass as well.
+All four profiles pass the complete 41,296-byte sample-span check in
+GBB, including both endpoint loop addresses. All-open bsnes measures
+the full 1,409- and 1,536-event PCM spans, keeps the rejected control
+silent, and passes the full sample-span cartridge on all four profiles.
+The four 180-field all-row cadence samples reproduce the prior counters
+and coherent pictures. Mesen 2.1.1 with the open IPL replays all 15
+timed DSP writes on each of the four profiles after restore. The two
+new fixtures extend the full regional inventories to 431 files.
+The previous inputs are byte-identical except for the two board
+programs and their matching combined images. The regional manifest
+SHA-256 values are
+`8c2f04e0bbdd15be58fdb74bba8d55d420f34e014e55c7292c4fd1c7a470b124`
+and `d09421db0581e604d3b1c682dd2ed55599ef9807f275fc0aef0ded6cd403cae1`
+in NTSC and PAL order. Results are in
+`build-sgb-portable/cooperative-promotion-v2/score-limit-1536/`.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/score-limit-1536
+python3 -B scripts/probe_sgb_score_limits.py /path/to/gameboy_snes_65c816_apu_trace \
+  "$root/pal" score-1536-sgb2.json --model sgb2 --case notes-1536-tie --verify
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
+  /path/to/local/reference-images score-1536-reference --score-case notes-1536-tie --timeout 720
+```
+
 Uploaded songs can branch back to their own phrase list. A counted branch
 plays the opening pattern twice more when its count is two, then continues
 to the next pattern. A terminal unconditional branch repeats until the
