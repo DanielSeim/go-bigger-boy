@@ -10586,6 +10586,18 @@ for NTSC and
 for PAL. The preset colors are the existing authored colors. Other boot
 ROM revisions or additional title entries remain unverified.
 
+A later NTSC control changes the SGB header flag and licensee on the
+same authored cartridge. Both original boards and both `80c9685b`
+programs use the known title palette for `TETRIS`, `KIRBY DREAM LAND`
+and `MARIOLAND2` on the ordinary path. With an enhanced header, each
+starts on the standard palette and accepts the subsequent `PAL01`
+request. The unknown title starts on the standard palette on either
+path. It accepts the packet only with the enhanced header. All 16
+paired observations match by title selection and packet acceptance.
+The probe and reports are `observe-enhanced-title.py` and
+`enhanced-title-*.json` in `cooperative-promotion-v2/icon-retention-v1/`
+under `build-sgb-portable/`.
+
 | Fixture | SHA-256 |
 | --- | --- |
 | `header-alleyway-unlicensed.gb` | `14014129f00bbb26e219e6845bbc5815bc357962aa0b1e56701429d33bcb95a8` |
