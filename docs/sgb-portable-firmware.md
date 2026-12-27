@@ -100,6 +100,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `80c9685b` images preserve the active user palette when
+[a game locks palette selection](#palette-ownership-through-the-icon-lock).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-80c9685b/`.
+Builds from the checkout and extracted source reproduce both archives
+byte for byte. All seven images in each archive match the full regional
+test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `57839ee7e85b0de188fdfab9aaeabd63933b98daec03bacee275c72fed695474` |
+| `sgb-firmware-pal.tar.gz` | `acfe5c83e9961c93ab8aa28938c8932ad628415da2c6a2268e31dc0714bd11f7` |
+| `sgb-firmware-source-80c9685b.tar.gz` | `5dea14082e35b8c5312dbca737c02c7e360b0dc454384d67a93b8d20fabf68a8` |
+
 The standard `1cb4648c` images follow the
 [gameplay palette shortcut rules during cartridge masks](#palette-shortcut-during-an-active-mask).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-1cb4648c/`.
@@ -1307,6 +1320,20 @@ beside the boot reports. A separate subsystem run on NTSC SGB1 verifies
 the same four stages in an isolated directory and confirms its `.srm`
 filename. The NTSC SGB2 subsystem run reaches the empty marker and
 requires termination during frontend teardown.
+
+RetroArch 1.22.2 also passes both loading paths with the exact `1cb4648c`
+archives. All eight runs exit cleanly after 260 fields, verify all 57,344
+picture pixels and report the expected 60.10 or 50.01 fields per second.
+Direct loading passes all 16 battery stages on those same images. Each
+profile writes the two expected bytes in an 8 KiB `battery.srm`, reads
+them after a restart, erases the record and verifies the cleared marker
+after a second restart. The two SGB2 battery attempts initially failed
+to load because RetroArch read the preceding SGB1 core option from a
+shared default profile. Using a fresh `XDG_CONFIG_HOME` and
+`XDG_DATA_HOME` per profile resolves the failure with the same archives.
+The boot reports, battery reports, small reproduction scripts and
+initial failure log are under
+`build-sgb-portable/cooperative-promotion-v2/mask-toggle-qualified/`.
 
 ### Older Libretro cores
 
@@ -2787,6 +2814,14 @@ shortcut, cancel, and resumed X shortcut. All eight captured
 checkpoints pass per profile, with byte-identical pictures on the
 three replayed checkpoints. The preceding NTSC SGB1 image fails the
 two checks after cancel. The 15 qualification-runner unit tests pass.
+
+A separate stock-bsnes comparison starts from a saved neutral state
+for each button. The two original programs respond to L+R in live,
+frozen, black and color-zero modes. The full picture changes in all
+eight chord observations. Tile-center samples alone can miss the
+change. The original programs ignore X under all three active masks.
+The `mask-menu-full-reference-*.json` reports keep the input hashes and
+picture comparisons.
 
 Results and hashes are in `mask-toggle-qualified/` under
 `build-sgb-portable/cooperative-promotion-v2/`. The independent
@@ -9220,15 +9255,113 @@ The game's B action distinguishes the two mappings. The packet-lock check
 attempts both a palette change and an unlock after the lock takes effect.
 A cold reset then restores packet handling. The owned cartridge SHA-256
 is `58f48982f9662001193f1b6a9e53c68ebcc219538094143dcee02281338ec8ef`.
-All 29 checkpoints pass in bsnes v115 on both boards. The fixture
-adds coverage to the existing implementation without changing
-either SNES program or the existing display-command cartridge.
+The first version of the check passed 29 checkpoints on both boards
+in bsnes v115. The updated check includes 37 checkpoints per profile
+with the same cartridge.
+
+### Palette ownership through the icon lock
+
+Both privately supplied original board programs keep the active user
+palette when the cartridge sets `ICON_EN` bit 0. X is ignored while the
+bit is set. When `PAL_PRI` is clear, subsequent game palette commands
+update the game colors behind the active user selection. Clearing the
+icon bit preserves that selection until X reveals the queued colors. When
+`PAL_PRI` is set, the next game palette command takes ownership even
+while X is disabled. A game palette already on screen before the icon
+command can still receive new colors immediately.
+
+The paired observations use the same `menu-commands.gb` input. Each starts
+from an idle snapshot, selects a game palette and uses X to select a user
+palette before sending the icon command. Controls swap the two game
+palettes and test with priority both clear and set. The `1cb4648c` images
+fail the enhanced full-picture check at `disable-colors` because they
+clear `menu_palette` on receipt. The updated command changes only the
+icon bits. The existing game palette handler continues to resolve priority.
+The original-system panel observations use hashes of the complete picture.
+A separate check takes the same menu route to the decimal editor with
+palette controls enabled, palette controls disabled, and only button
+mapping disabled. On both boards the route opens the editable password
+when palette controls are enabled, including the mapping-disabled control.
+With palette controls disabled the password is unavailable on that route.
+The portable panel continues to gate its editor and palette actions.
+The observations are in `icon-editor-reference-*.json`.
+
+The `icon-active-reference-*.json`, `icon-policy-*` controls, and logs
+from the failure are in `mask-toggle-qualified/` under
+`build-sgb-portable/cooperative-promotion-v2/`. The matching runs of the
+updated images are in the adjacent `icon-retention-v1/` directory.
+All 37 checkpoints pass on each board and region in all-open bsnes
+v115. The three matched retail observation sequences also give the same
+palette-ownership decisions on each replacement profile. The fixture,
+GB bootstraps and SPC700 IPL match the preceding build. The four callable
+addresses `$BBED`, `$C573`, `$C576` and `$C58D` retain their entry bytes
+on all four profiles. The native sound-hook contract exercises both
+addresses and the cartridge's SPC port ownership in both regions.
+
+Ares v147 with the open IPL verifies all eight button presses and
+releases, viewport state replay and clean quit on each profile. The
+all-open bsnes cadence check reproduces the previous 180-counter series
+on each profile, with 140 and 153 distinct NTSC updates and 177 and 176
+PAL updates. The extracted archives also boot directly and through
+the subsystem in RetroArch 1.22.2 using the same open core. All eight
+runs match the preceding picture at field 260 and exit cleanly.
+All 16 fresh-process MBC1 battery stages pass in all-open bsnes.
+RetroArch direct loading also passes all 16 battery stages from the
+extracted archives. Its first PAL SGB1 attempt verifies the final empty
+picture and times out on the quit hotkey. Both PAL profiles subsequently
+complete using a 260-field frontend exit for the final read-only launch.
+The four profiles also pass the stock bsnes viewport, eight buttons and
+reset, along with the open core's settings, cartridge-mask and palette
+still-preview checks. The two repeated commercial smoke runs reproduce
+the previous picture counts and final PCM peaks.
+Mesen 2.1.1 with the open IPL passes the eight frozen-fill and palette
+checks per profile, including deterministic replay after the saved cyan
+fill. The native source, boot, CPU, SPC700, IPL, host, serial,
+palette and sound-hook contracts pass. The 15 suite unit tests and
+14 palette-build unit tests also pass. GBB checks four Commander speed
+and four amplifier cases per region using measured boot and SOUND
+events. Its serial witness completes the disconnected SGB1 control
+and both SGB2 clock directions in both regions. All four live-DMA
+snapshots replay through a viewport transfer with both serial results
+and final states intact.
+
+The full-suite manifests hash to
+`108cdea6fea846fd2c347774269f1bcefac55147aed839b496854421b2c76cba`
+for NTSC and
+`343056060f1f51d5a3916dc9ac5fe3a4ecddf8ac3250854e000429273a68af4e`
+for PAL.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/icon-retention-v1
+python3 -B scripts/build_sgb_portable.py "$root/pal" --region pal
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$root/pal" sgb2 "$root/repro-icon-lock" --menu-commands
+```
+
+Pin the source archive when expanding the Libretro run. The split below
+matches the reports-only checkpoint for this build. Use `--resume` with
+the same output, inputs and shard after interruption. The interrupted
+`1cb4648c` run separately retains 106 NTSC and 104 PAL passes with zero
+recorded failures. Those reports qualify their own earlier inputs.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/icon-retention-v1
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+tar -xf "$root/../archives-80c9685b/sgb-firmware-source-80c9685b.tar.gz" \
+  --strip-components=1 -C "$scratch"
+python3 -B "$scratch/scripts/check_sgb_portable_suite.py" \
+  /path/to/open/bsnes_libretro.so "$root/pal" "$root/qualification-07-pal" \
+  --jobs 1 --shard 7/8 --case-timeout 1800 --resume
+```
+
+### Settings controls and input
 
 Use the `settings-final` build and pass `--menu` to the Libretro checker. It
 checks the displayed cursor, color changes, gameplay input suppression,
-alternate controls, game color restoration and reset. The original
-firmware's custom-color/password editor, built-in border art, drawing
-tools, mouse controls and timed attraction mode remain separate milestones.
+alternate controls, game color restoration and reset. The later chapters
+cover the custom color editor, passwords, user borders, drawing tools,
+mouse controls and attraction mode.
 
 Both models passed all fourteen menu steps in bsnes and the viewport and
 border regressions in ares. The pre-menu firmware failed when the panel
