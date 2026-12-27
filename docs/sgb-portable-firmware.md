@@ -105,7 +105,23 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `c1bdd7ec` images play authored scores with
+The standard `eaf20bc2` images play the authored
+[8,200-note repeated score](#read-budget-reference). They validate up to
+16,384 checked reads per traversal and reject the over-limit control
+before it plays a note. The archives reproduce from both the checkout
+and the extracted source bundle, and the seven emulator images match
+their full suites. The four ares v147 and four Mesen 2.1.1 profiles
+pass the standalone boot and save-state checks with the open IPL.
+The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-eaf20bc2/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `5a6173e4c8e7813a858ca2c07482e357b5aa529ec57102edcbd7fd9c10f6099f` |
+| `sgb-firmware-pal.tar.gz` | `49538978622a3d1f05c5820f4681592ff8b0e9dac801872504e12f5912c78f37` |
+| `sgb-firmware-source-eaf20bc2.tar.gz` | `5ca05595cb4ee337d301c9a7c95763199462c9b12ed297cff94aad6fe8630411` |
+
+The preceding `c1bdd7ec` images play authored scores with
 [up to 255 phrase entries](#255-phrase-entries), including a loop
 after the 254th entry. Both regional archives reproduce byte for byte
 from both the checkout and the extracted source bundle. All seven
@@ -8038,7 +8054,7 @@ order. The largest pitch difference is five DSP units against either
 local original program. The former 8,192-read build rejects it at
 event 8,153 before any key-on.
 
-The new rejection witness uses eight calls through the same note body
+The new rejection witness takes eight passes through the same note body
 and has SHA-256
 `6187ebeab39f7d15ea45dec8c9be6b427a0789556d0c66d29bfdbe86023aa885`.
 The 16,384-read build reaches status `E2` with 16,341 timed events
@@ -8049,7 +8065,31 @@ The longer observation reaches the original rejection assertion. The
 first accepted-score checker also expected a continuous pitch sequence
 across the call boundary. Its corrected expectation restarts the pitch
 sequence each time, as the cartridge and both original traces show.
+All eight GBB observations and eight all-open bsnes PCM checks pass
+across both models and regions. The 452-file NTSC and PAL full suite
+manifest hashes are
+`a277a6bb3a44a0d37c6d9735509f6a87a0a23a991d4a4c21776822f2e49f995e`
+and `5b1a37dd7929654e79e7fd7649b555bee6e67bfd521c30f4ca480c781ef2d371`.
 Reports are in `cooperative-promotion-v2/read-budget-16k-qualified/`.
+
+The next phrase witness contains 384 ordinary entries. Both local
+original programs play all 384 pitches in order in Mesen. The authored
+cartridge hash is
+`226fea39d795a267505df71438a562fc8926598a7c08a6f59a6fbb3a69fdd5df`.
+Both originals also play all 512 notes in a second authored cartridge
+with SHA-256
+`d181a5693276121bc47dc1e4ff70f10e08ced998750c654a0d35042c00c6d186`.
+These observations establish a larger target than the replacement's
+one-byte history index. The observer and its reports are under
+`cooperative-promotion-v2/phrase-long-reference-v1/`.
+
+The preceding `c1bdd7ec` images also pass 12 bounded commercial
+startup and input checks in all-open bsnes. Donkey Kong rev. 1.1,
+Mario's Picross and Kirby's Dream Land 2 each show changing pixels
+and audible playback on both boards and in both regions. These runs
+observe gameplay progress and final audio energy. The reports retain
+input sequences, viewport hashes and audio peaks under
+`cooperative-promotion-v2/phrase-255-qualified/commercial-*.json`.
 
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
@@ -13397,7 +13437,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 255 phrases and 8,192 checked reads per traversal. Both original boards play the authored 256-phrase and 8,200-event scores. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 255 phrases and 16,384 checked reads per traversal. Both original boards play the authored 256-phrase score. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
