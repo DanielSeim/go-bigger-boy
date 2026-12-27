@@ -160,7 +160,9 @@ local_primary_load:
     mov a, $5CF0+x
     ret
 
-.org $04C0
+; The descriptor and cache-cleanup bounds end at $0529. The pan
+; records at $0480-$04FF and vibrato records from $0540 stay writable.
+.org $052A
 vendor_tie_store:
     cmp x, #$C0
     bcc local_primary_store

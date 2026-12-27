@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from build_sgb_vendor_music import build_payload
 import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
 from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm
@@ -39,6 +40,15 @@ class AresIplResourceTests(unittest.TestCase):
                     ares.patch_ipl(image, bytes(64))
             with self.assertRaisesRegex(ValueError, 'original IPL'):
                 ares.patch_ipl(image, replacement)
+
+
+class VendorPlayerMemoryTests(unittest.TestCase):
+    def test_uploaded_code_leaves_voice_records_clear(self):
+        resident, _ = build_payload(portable=True)
+        for start, end in ((0x0480, 0x0500), (0x0540, 0x05C0)):
+            with self.subTest(address=hex(start)):
+                # The player overwrites these live records during playback.
+                self.assertEqual(resident[start - 0x0200:end - 0x0200], bytes(end - start))
 
 
 class CadenceScanoutTests(unittest.TestCase):
