@@ -42,7 +42,12 @@ def main():
                                  help='check the 1280-event traversal')
     long_score_case.add_argument('--score-case', dest='long_score', choices=FAST_LONG_SCORE_CASES,
                                  help='check an authored long score in pitch order')
+    parser.add_argument('--model', choices=(1, 2), type=int,
+                        help='check one original board instead of both')
+    parser.add_argument('--timeout', type=int, help='set a wall-clock limit in seconds')
     args = parser.parse_args()
+    if args.timeout is not None and not 1 <= args.timeout <= 1200:
+        parser.error('--timeout must be between 1 and 1200 seconds')
     mesen, images, output = (path.resolve() for path in (args.mesen, args.images, args.output))
     lua = Path(__file__).with_suffix('.lua').resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -54,7 +59,8 @@ def main():
         app = root / 'Mesen'
         shutil.copy2(mesen, app)
         (root / 'settings.json').write_text('{}\n')
-        for model in (1, 2):
+        models = (args.model,) if args.model else (1, 2)
+        for model in models:
             program = f'sgb{model}.program.rom'
             shutil.copyfile(images / program, firmware / f'SGB{model}.sfc')
             boot = 'sgb.boot.rom' if model == 1 else 'sgb2.boot.rom'
@@ -63,7 +69,7 @@ def main():
         for case in cases:
             rom = root / f'{case}.gb'
             rom.write_bytes(long_score(case) if args.long_score else late_voice_opcode_probe(case))
-            for model in (1, 2):
+            for model in models:
                 label = f'sgb{model}-{case}'
                 keys = root / f'{label}.csv'
                 env = dict(os.environ, GBB_SGB_KEYONS=str(keys))
@@ -72,7 +78,7 @@ def main():
                 if args.long_score:
                     env.update(GBB_SGB_MAX_KEYONS='2048', GBB_SGB_LAST_FIELD='950')
                 env.setdefault('SDL_AUDIODRIVER', 'dummy')
-                timeout = 420 if args.long_score else 120
+                timeout = args.timeout or (420 if args.long_score else 120)
                 command = [str(app), '--testRunner', f'--timeout={timeout}', '--snes.region=Ntsc',
                            '--gameBoy.model=SuperGameboy', f'--gameBoy.useSgb2={str(model == 2).lower()}',
                            '--snes.ramPowerOnState=AllZeros', '--gameBoy.ramPowerOnState=AllZeros',

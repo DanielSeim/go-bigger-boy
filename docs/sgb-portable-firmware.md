@@ -100,6 +100,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `50586211` images
+[play uploaded scores through 1,408 events](#full-use-of-the-packed-tie-table).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-50586211/`.
+Independent builds from the checkout and extracted source reproduce
+both archives byte for byte. All seven files in each region match
+the corresponding full test suite's firmware.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `18d378e4bc955e745ca67094af4adef21f7c06b1bdd69a5a933f089a953280ef` |
+| `sgb-firmware-pal.tar.gz` | `ebc2b592232e3c3e8fb0c533c632f4a83b49d9d00f14d536f6a3b82ea1ba8076` |
+| `sgb-firmware-source-50586211.tar.gz` | `657871a15df9eb5a1a3cd43dcd34b1a12ffbe4344eae49327ef8569f97746fa3` |
+
 The standard `8049637f` images
 [close the active editor when palette selection is locked](#locking-an-editor-already-in-use).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-8049637f/`.
@@ -7137,10 +7150,20 @@ hash to `fe5ce9fc17958145c159fe60b78dc4f3dd355a8c6c7d6026f4fb8ac6953468b5`
 and `ee8918f718da536cf19a2dd99d9865c80fbf4565baec5661d23dab293c07fbd4`
 in NTSC and PAL order. Before and after reports are under
 `build-sgb-portable/cooperative-promotion-v2/score-limit-1408/`.
+All-open bsnes also passes the three new playback and rejection
+checks per profile. Its four 180-field cadence samples produce the
+same counters and coherent rows as the editor-lock milestone, and
+the 47-step menu checks pass again. Mesen 2.1.1 observes the full
+1,402-key-on sequence in pitch order on both original programs.
+The first original SGB2 trial ends with exit 255 under concurrent
+load. The isolated retry with the same cartridge and a 720-second
+wall bound passes. Its result is in `original-1408-sgb2-retry/report.json`.
 
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
   /path/to/local/reference-images score-1281-reference --score-case notes-1281-limit
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
+  /path/to/local/reference-images score-1408-sgb2 --score-case notes-1408-tie --model 2 --timeout 720
 ctest --test-dir build -R '^gameboy_sgb_portable_score_limits_' --output-on-failure
 ```
 
