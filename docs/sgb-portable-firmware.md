@@ -9331,6 +9331,16 @@ and both SGB2 clock directions in both regions. All four live-DMA
 snapshots replay through a viewport transfer with both serial results
 and final states intact.
 
+On the same images, ares v147 executes the authored Game Boy
+cartridge's SPC payload through each of the two entry points, `$C573`
+and `$C576`. All eight runs with the open IPL show the full green
+completion backdrop and quit through the emulator hotkey. Two PAL
+profiles initially time out in the parallel Xvfb run. The three
+remaining checks pass in separate serial displays using the same inputs.
+All 12 fresh-process timer-only MBC3 stages also pass in all-open
+bsnes. Reports are `ares-takeover-*.json` and `rtc-*.json` under
+`icon-retention-v1/`.
+
 The full-suite manifests hash to
 `108cdea6fea846fd2c347774269f1bcefac55147aed839b496854421b2c76cba`
 for NTSC and
@@ -9344,9 +9354,13 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$root/pal" sgb2 "$root/repro-icon-lock" --menu-commands
 ```
 
-Pin the source archive when expanding the Libretro run. The split below
-matches the reports-only checkpoint for this build. Use `--resume` with
-the same output, inputs and shard after interruption. The interrupted
+Shard 7 of the Libretro matrix passes 108/108 checks in each region
+using both boards and source extracted from the pinned archive. The
+reports are `qualification-07-{ntsc,pal}/report.json`. They record the
+regional manifests above and bsnes core SHA-256
+`6e86b4720be03777b1959ebdc88a32742a82eefd56063f9e80e7995712d5d483`.
+Use `--resume` with the same output, inputs and shard after interruption.
+The interrupted
 `1cb4648c` run separately retains 106 NTSC and 104 PAL passes with zero
 recorded failures. Those reports qualify their own earlier inputs.
 
@@ -10277,6 +10291,17 @@ shows two distinct viewport hashes across the last four samples. The
 reports are `arcade-*.json` in
 `cooperative-promotion-v2/boot-ipl-byte-loop-trial/`. These bounded
 observations leave phase-aligned gameplay and the quiet tail open.
+
+The `80c9685b` images repeat the same authored input plan. In order
+SGB1 NTSC, SGB2 NTSC, SGB1 PAL and SGB2 PAL, the Arcade Start stages
+peak at 17,504, 17,496, 17,423 and 17,090. Each run has two distinct
+viewport hashes across its final four samples. Both SGB2 profiles
+match all 22 earlier viewport hashes. Both SGB1 profiles match 20
+of 22. The generic Start/A/Right smoke check reaches changing pictures
+but its final audio window stays quiet, and it does not exercise the
+Arcade entry plan. The exact plan, input hashes, measurements and
+local replay script are in `icon-retention-v1/arcade-replay/` under
+`cooperative-promotion-v2/`. The suite retains only scalar results.
 
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently
