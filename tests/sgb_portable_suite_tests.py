@@ -45,25 +45,16 @@ class AresIplResourceTests(unittest.TestCase):
 class VendorPlayerMemoryTests(unittest.TestCase):
     def test_uploaded_code_leaves_voice_records_clear(self):
         resident, _ = build_payload(portable=True)
-        for start, end in ((0x0480, 0x0500), (0x0540, 0x05C0), (0x05F8, 0x0600)):
+        for start, end in ((0x0480, 0x0500), (0x0540, 0x05C0), (0x05F8, 0x0600),
+                           (0x0608, 0x0680)):
             with self.subTest(address=hex(start)):
                 # The player overwrites these live records during playback.
                 self.assertEqual(resident[start - 0x0200:end - 0x0200], bytes(end - start))
 
-    def test_solo_tie_map_does_not_overlap_live_score_state(self):
-        from probe_sgb_score_limits import TIE_MASK_SPANS
-
-        self.assertEqual(sum(end - start for start, end in TIE_MASK_SPANS), 512)
-        occupied = {address for start, end in TIE_MASK_SPANS for address in range(start, end)}
-        self.assertEqual(len(occupied), 512)
-        for start, end in ((0x01A0, 0x0200), (0x4F80, 0x4F90),
-                           (0x4FE0, 0x5000), (0x5000, 0x5D90), (0x5DB0, 0x10000)):
-            self.assertTrue(occupied.isdisjoint(range(start, end)))
-        for voice in range(8):
-            gain, send = 0x4E90 + voice * 16, 0x4E11 + voice * 16
-            with self.subTest(voice=voice):
-                self.assertTrue(occupied.isdisjoint(range(gain, gain + 10)))
-                self.assertTrue(occupied.isdisjoint(range(send, send + 14)))
+    def test_extension_leaves_phrase_and_voice_records_clear(self):
+        _, extension = build_payload(portable=True)
+        self.assertLessEqual(0x5000 + len(extension), 0x5B20)
+        self.assertLessEqual(0x5B20 + 3 * 128 + 8 * 16, 0x5DB0)
 
 
 class CadenceScanoutTests(unittest.TestCase):

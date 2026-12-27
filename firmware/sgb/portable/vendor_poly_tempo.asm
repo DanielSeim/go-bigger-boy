@@ -1,9 +1,9 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Tempo and song gain use offsets 8–15 of each $5C10+voice*16
+; Tempo and song gain use offsets 8–15 of each $5CA0+voice*16
 ; tremolo record. No score ticks elapse between commands on one pending event. Keep the
 ; final fade, the last tempo set before it, and the last set after it.
-; $5C18/$5C19 hold target/duration. With duration zero, target 0 means no
-; fade command and target 1 means cancel. $5C1C/$5C1D hold the two sets.
+; $5CA8/$5CA9 hold target/duration. With duration zero, target 0 means no
+; fade command and target 1 means cancel. $5CAC/$5CAD hold the two sets.
 ; Per-voice masks at $CE/$CF mark present assignments before/after a fade.
 .org $1440
 vendor_prepare_poly_startup:
@@ -51,22 +51,22 @@ local_store_tempo_fade:
 local_cancel_tempo:
     mov a, #$01
 local_store_tempo_target:
-    .byte $d5,$18,$5c
+    .byte $d5,$A8,$5c
     mov a, $49
-    .byte $d5,$19,$5c
+    .byte $d5,$A9,$5c
     jmp vendor_track
 
 vendor_apply_pending_tempo:
     call vendor_set_tempo_before_fade
-    mov a, $5C19+x
+    mov a, $5CA9+x
     bne local_start_fade
-    mov a, $5C18+x
+    mov a, $5CA8+x
     beq local_tempo_after_fade
     mov $6D, #$00
     bra local_tempo_after_fade
 local_start_fade:
     mov $6D, a
-    mov a, $5C18+x
+    mov a, $5CA8+x
     mov $6E, a
     call vendor_start_tempo_fade
     mov x, $9A
@@ -85,7 +85,7 @@ local_queue_tempo_change:
     or a, $9E
     mov $CF, a
     mov a, $49
-    .byte $d5,$1d,$5c
+    .byte $d5,$AD,$5c
     jmp vendor_track
 
 .org $248D
@@ -130,7 +130,7 @@ vendor_begin_tempo_queue:
     or a, $9E
     mov $A1, a
     mov a, #$00
-    .byte $d5,$18,$5c,$d5,$19,$5c
+    .byte $d5,$A8,$5c,$d5,$A9,$5c
     mov a, $9E
     .byte $48,$ff
     jmp vendor_clear_tempo_presence
@@ -140,14 +140,14 @@ local_tempo_queue_ready:
 ; TEMPO_HELPERS
 .org $24B5
 vendor_set_tempo_before_fade:
-    mov a, $5C1C+x
+    mov a, $5CAC+x
     mov $4B, a
     mov a, $CE
     jmp vendor_set_present_tempo
 
 .org $2374
 vendor_set_tempo_after_fade:
-    mov a, $5C1D+x
+    mov a, $5CAD+x
     mov $4B, a
     mov a, $CF
     jmp vendor_set_present_tempo
@@ -187,6 +187,6 @@ vendor_clear_tempo_after:
 .org $07F2
 vendor_fold_tempo_assignment:
     .byte $09,$9e,$ce         ; OR $CE,$9E
-    mov a, $5C1D+x
-    .byte $d5,$1c,$5c
+    mov a, $5CAD+x
+    .byte $d5,$AC,$5c
     jmp vendor_clear_tempo_after

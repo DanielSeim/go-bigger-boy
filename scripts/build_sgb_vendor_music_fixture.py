@@ -76,7 +76,8 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-4095': (1, 4095), 'notes-4095-tie': (1, 4095),
                     'notes-4096-limit': (1, 4096), 'notes-7800': (1, 7800),
                     'notes-4097-edge-tie': (1, 4097), 'notes-4098-late-tie': (1, 4098),
-                    'notes-8200-read-limit': (1, 8200)}
+                    'notes-8200-read-limit': (1, 8200),
+                    'notes-wide-call-tie': (1, 4105)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
                    'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276),
@@ -85,6 +86,7 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-1920-tie': (1536, 1537, 1543, 1544, 1918, 1919),
                    'notes-1921-edge-tie': (1920,), 'notes-1922-late-tie': (1921,),
                    'notes-4097-edge-tie': (4096,), 'notes-4098-late-tie': (4097,),
+                   'notes-wide-call-tie': (4098, 4100, 4102, 4103),
                    # Exercise both sides of each RAM span boundary and more
                    # late ties than a 32-entry sparse overflow could hold.
                    'notes-4095-tie': tuple(sorted({
@@ -93,7 +95,7 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                        3711, 3712, 3713, 3839, 3840, 3841, 4094, *range(2100, 2400, 7),
                    }))}
 WIDE_SCORE_CASES = ('notes-4096-limit', 'notes-7800', 'notes-4097-edge-tie',
-                    'notes-4098-late-tie', 'notes-8200-read-limit')
+                    'notes-4098-late-tie', 'notes-8200-read-limit', 'notes-wide-call-tie')
 MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4095-tie', *WIDE_SCORE_CASES)
 LONG_SCORE_TEMPOS = {'notes-4095-tie': 128}
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
@@ -101,7 +103,7 @@ FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
 # The repeated body consumes 8,153 of the 8,192 admitted reads. Selection,
 # the channel table, setup, the call and three returns consume the other 39.
-LONG_SCORE_REJECTIONS = {'notes-4098-late-tie': 4098, 'notes-8200-read-limit': 8153,
+LONG_SCORE_REJECTIONS = {'notes-8200-read-limit': 8153,
                          'patterns-129-limit': 129}
 
 SCORE_ASSET_ORDERS = {
@@ -386,11 +388,23 @@ def long_score(case):
         timed[127] = 0x98          # Tie into the first packed flag.
     for index in LONG_SCORE_TIES.get(case, ()):
         timed[index] = 0xC8
-    events += timed + b'\0'
+    if case == 'notes-wide-call-tie':
+        # The first call starts with a tie. Its repeat runs into a new tie,
+        # and two more ties follow the return. The literal C8 in the ED
+        # command is a gain operand, followed by a real C8 tie.
+        call_target = 0x2BC0
+        repeat_body = bytes((0xED, 0xC8, 0xC8, 0x98 + 4099 % 12, 0))
+        score[0xC0:0xC0 + len(repeat_body)] = repeat_body
+        events += timed[:4097] + bytes((timed[4097], 0xF9, 0, 0, 0x98,
+                                       0xEF, call_target & 255, call_target >> 8, 2,
+                                       0xEB, 0, 0, 0, 0xEC, 0xC8, 0xC8, timed[-1], 0))
+        score.extend(bytes(max(0, event + len(events) - len(score))))
+    else:
+        events += timed + b'\0'
     score[event:event + len(events)] = events
     requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
     if case in ('notes-page-loop', 'patterns-late-loop'):
-        # A nonzero gate cursor must be restored at the loop boundary.
+        # The player must renew its read budget without dropping the loop's tie.
         # In the late-phrase variant the history lookup also crosses slot 80.
         if case == 'notes-page-loop':
             struct.pack_into('<4H', score, 0x20, 0x2C40, 0x2B40, 0xFF, 0x2B22)

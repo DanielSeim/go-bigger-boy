@@ -261,7 +261,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $96\n    bne vendor_duet_track_end\n'
                          '    jmp vendor_end_solo_pattern\nvendor_resume_call:\n')
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $96, #$00\n'
-                         '    mov $9a, #$00\n    mov $AD, #$00\n    call vendor_reset_event_cursors\n'
+                         '    mov $9a, #$00\n    mov $AD, #$00\n    call vendor_reset_phrase_progress\n'
                          '    mov $95, #$00\n    mov $97, #$00\n    mov $9C, #$00\n'
                          '    mov $C0, #$00\n    mov $C1, #$00\n    mov $C3, #$00\n    mov $9B, #$00\n'
                          '    mov $6D, #$00\n    mov $10, #$00\n    mov $1F, #$00\n'
@@ -287,7 +287,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
                          '    cmp a, #$81\n    bcs vendor_bad\n    call vendor_record_phrase\n')
-        # Bound the parser independently of the 16-bit solo gate cursor.
+        # Track the number of timed events independently of the read budget.
         # The diagnostic player keeps its older, separate bound.
         source = replace(source, '    inc $46\n    mov a, $46\n    cmp a, #$81\n    bcs vendor_bad\n',
                          '    call vendor_count_timed_event\n')
@@ -560,20 +560,17 @@ local_pitch_slide_tick_done:
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_setup_solo_modulation\n    call vendor_play\n')
-        tie, tie_load = tie.split('\n.org $11EE\n', 1)
-        tie_load, tie_store = tie_load.split('\n.org $052A\n', 1)
-        source = replace(source, '.org $1200', '.org $11EE\n' + tie_load + '\n.org $1200')
-        tie_flags, tie = tie.split('\n.org $2230\n', 1)
-        tie, event_cursors = tie.split('\n.org $1400\n', 1)
-        event_cursors, solo_entry = event_cursors.split('\n.org $0E3A\n', 1)
+        tie = tie.split('.org $2230\n', 1)[1]
+        tie, count_events = tie.split('\n.org $1400\n', 1)
+        count_events, solo_entry = count_events.split('\n.org $0E3A\n', 1)
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
         convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
-        source = replace(source, '.org $0E4C\n', tie_flags + '\n.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
+        source = replace(source, '.org $0E4C\n', '.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
         source = replace(source, '.org $0E3A\n', solo_voice_origin + '\n.org $0E3A\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
         source += '\n.org $2230\n' + tie
-        source = replace(source, '.org $1440\n', '.org $1400\n' + event_cursors + '\n.org $1440\n')
+        source = replace(source, '.org $1440\n', '.org $1400\n' + count_events + '\n.org $1440\n')
         source = replace(source, '.org $1240\n', '.org $1240\n' +
                          (effects / 'vendor_gate.asm').read_text() + '\n')
         source += '\n' + solo_voice_command + '\n.org $229B\n' + tempo_key
@@ -603,7 +600,12 @@ local_pitch_slide_tick_done:
         echo_code, echo_boundary, echo_restart = re.split(
             r'\n(?=\.org \$(?:0450|0793)\n)', (effects / 'vendor_echo_config.asm').read_text())
         source = replace(source, '.org $0600\n',
-                         echo_boundary + '\n.org $052A\n' + tie_store + '\n.org $0600\n')
+                         echo_boundary + '\n.org $0600\n')
+        scan, scan_controls = (effects / 'vendor_tie_lookahead.asm').read_text().split('; SOLO_LOOKAHEAD_CONTROLS\n', 1)
+        scan_controls, scan_lengths = scan_controls.split('; SOLO_LOOKAHEAD_LENGTHS\n', 1)
+        scan_lengths, scan_call = scan_lengths.split('; SOLO_LOOKAHEAD_CALL\n', 1)
+        source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
+        source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n.org $0E24\n')
         source = replace(source, '.org $07A0\n', echo_restart + '\n.org $07A0\n')
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.
@@ -616,7 +618,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5A90  # Phrase histories begin immediately after the extension.
+        extension_end = 0x5B20  # The phrase histories follow the executable extension.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
@@ -644,7 +646,7 @@ local_pitch_slide_tick_done:
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
-                                          + '\n' + (effects / 'vendor_score_state.asm').read_text()),
+                                          + '\n' + (effects / 'vendor_score_state.asm').read_text() + scan + scan_call),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

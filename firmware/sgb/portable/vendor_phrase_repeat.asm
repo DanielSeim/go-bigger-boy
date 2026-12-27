@@ -49,9 +49,9 @@ local_check_channel_overlap:
     ; A previously visited channel table contains eight two-byte pointers.
     ; Its null channels cannot also serve as phrase-list terminators.
     ; Read its pointer from the already validated phrase word.
-    mov a, $5A8F+x
+    mov a, $5B1F+x
     mov $2C, a
-    mov a, $5B0F+x
+    mov a, $5B9F+x
     mov $2D, a
     .byte $8D,$00             ; MOV Y,#0
     mov a, $43
@@ -72,8 +72,7 @@ vendor_next_channel_check:
     bne local_check_channel_overlap
     ret
 
-; Three 128-entry histories fill $5A90–$5C0F. Both solo cursor bytes
-; occupy $5C90–$5D8F.
+; The three 128-entry histories fill $5B20–$5C9F.
 ; The last timed phrase index is enough to detect loop progress.
 ; X starts at one, just past each indexed operand.
 vendor_record_phrase:
@@ -81,18 +80,14 @@ vendor_record_phrase:
     bne local_record_phrase_done
     mov x, $45
     mov a, $B4
-    .byte $D5,$8F,$5B         ; Countdown, $5B90–$5C0F.
+    .byte $D5,$1F,$5C         ; Countdown, $5C20–$5C9F.
     mov a, $22                ; Address just past the pattern's pointer.
     .byte $80                 ; SETC
     .byte $A8,$02             ; SBC A,#$02
-    .byte $D5,$8F,$5A         ; Phrase-list address low, $5A90–$5B0F.
+    .byte $D5,$1F,$5B         ; Phrase-list address low, $5B20–$5B9F.
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
-    .byte $D5,$0F,$5B         ; Phrase-list address high, $5B10–$5B8F.
-    mov a, $72
-    .byte $D5,$8F,$5C         ; Solo event cursor low, $5C90–$5D0F.
-    mov a, $73
-    .byte $D5,$0F,$5D         ; Solo event cursor high, $5D10–$5D8F.
+    .byte $D5,$9F,$5B         ; Phrase-list address high, $5BA0–$5C1F.
 local_record_phrase_done:
     ret
 
@@ -125,7 +120,7 @@ local_validate_counted_loop:
     .byte $C5,$ef,$4f
     mov a, $B4
     mov $B2, a
-    bra vendor_save_loop_cursor
+    ret
 local_repeat_not_cyclic:
     jmp vendor_branch_phrase
 
@@ -143,32 +138,23 @@ vendor_terminal_loop:
     mov a, $44
     cmp a, $B6
     bne local_lookup_loop_target
-    mov a, #$00               ; The root can begin with a branch command.
-    .byte $C5,$f0,$4f         ; Loop cursor high byte.
-    bra vendor_save_loop_low
+    ret                       ; The root can begin with a branch command.
 local_lookup_loop_target:
     call vendor_find_phrase_state
     bcc vendor_bad
-    ; Reject loops where only the introduction contained timed events.
-    call vendor_require_loop_progress
-    bra vendor_save_loop_cursor
-vendor_save_loop_low:
-    .byte $C5,$ed,$4f         ; Retained solo loop cursor, after the pending fades.
-    ret
-vendor_save_loop_cursor:
-    jmp vendor_save_wide_loop_cursor
+    jmp vendor_require_loop_progress
 
 vendor_find_phrase_state:
     mov x, $45
     beq local_no_loop_target
 local_find_loop_target:
-    mov a, $5B8F+x
+    mov a, $5C1F+x
     cmp a, $B4
     bne local_previous_loop_entry
-    mov a, $5B0F+x
+    mov a, $5B9F+x
     cmp a, $44
     bne local_previous_loop_entry
-    mov a, $5A8F+x
+    mov a, $5B1F+x
     cmp a, $43
     bne local_previous_loop_entry
     .byte $80                 ; SETC
@@ -191,12 +177,6 @@ vendor_require_loop_progress:
 local_loop_progressed:
     ret
 
-vendor_save_wide_loop_cursor:
-    mov a, $5D0F+x
-    .byte $C5,$f0,$4f
-    mov a, $5C8F+x
-    jmp vendor_save_loop_low
-
 .org $14E6
 vendor_reset_loop_budget:
     mov a, #$00
@@ -206,8 +186,4 @@ vendor_reset_loop_budget:
     mov $71, a
     mov $29, #$20             ; Same 8 KiB read budget as a fresh score.
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
-    mov a, $4FED
-    mov $72, a                ; Reuse only the loop's solo gate masks.
-    mov a, $4FF0
-    mov $73, a
     ret
