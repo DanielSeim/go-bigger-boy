@@ -7888,6 +7888,25 @@ and pitch order. The patch and trace are in
 `late-tie-loop-lookahead-v2/` beside the previous experiment. The trial
 still borrows space from the phrase histories.
 
+A separate table-free trial removes the saved solo cursor per phrase.
+It scans the already-validated successor stream from the current cursor
+without publishing controls or consuming the live read budget. Its three
+128-byte phrase histories occupy `$5B20–$5C9F`, and eight sixteen-byte
+modulation records occupy `$5CA0–$5D1F`. The uploaded sample directory
+and packed samples retain their existing ranges. The executable extension
+ends before `$5B20`. The trial retains exactly these allocations in NTSC
+and PAL.
+
+GBB's NTSC SGB1 traces verify all 4,101 call-fixture key-ons, all 128 notes
+in the phrase-capacity fixture, continued playback with a held gate in
+the late phrase loop, and all pitches and gate intervals in the dense
+4,095-event score. The all-open bsnes runs cover both regions and boards
+across six checks for ties, phrase capacity, paired tremolo, the finite
+call and rejection at the read limit. Further startup, dense-score and
+cross-emulator timing checks remain necessary before using this design
+for the standard archives. The patch and results are in
+`streamed-solo-gates-v1/` beside the earlier trials.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'
