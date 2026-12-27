@@ -100,6 +100,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `8049637f` images
+[close the active editor when palette selection is locked](#locking-an-editor-already-in-use).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-8049637f/`.
+Independent builds from the checkout and extracted source reproduce
+the archives byte for byte. All seven files in each region match
+the corresponding full test suite's firmware.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ee5aeda457c00a1cbed4d265009bbe6d0591d6977c345d75f897bcb4b9d963c6` |
+| `sgb-firmware-pal.tar.gz` | `2ff4e71123e9683bf259dee3afca12ae17c4b681a1e6fb741fd33396b5a9dde4` |
+| `sgb-firmware-source-8049637f.tar.gz` | `6190ecc24deded70f36df0b4d1d62615d0b2cdc117121a378ba13ed3681aae27` |
+
 The standard `80c9685b` images preserve the active user palette when
 [a game locks palette selection](#palette-ownership-through-the-icon-lock).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-80c9685b/`.
@@ -9403,6 +9416,23 @@ their mapping-lock controls and the local probe are in
 `icon-retention-v1/observe-icon-editor-unlock.py`. The before/after
 logs are under `editor-lock-v1/`. Both directories are under
 `build-sgb-portable/cooperative-promotion-v2/`.
+
+The NTSC and PAL full suite manifest hashes are
+`8bffd248b1821af01a275b07d4c1baa420ceb0fbf28c0517ea073bda9342f677`
+and `bd0347e288e691ceb6fe5d3648a92b5cd93eec52f6eb205662966e7adf5968e4`.
+All four bsnes cadence runs reproduce the complete `80c9685b`
+180-field sequences, with all 18 rows coherent. Distinct updates
+are 140/153 in NTSC and 177/176 in PAL, in board order.
+The full menu command check passes all 47 steps on each profile.
+The same profiles also pass bsnes boot, eight buttons and reset.
+Mesen 2.1.1 with the open IPL replays all eight frozen-fill and
+palette checkpoints per profile. RetroArch 1.22.2 boots the extracted
+archives both directly and through the SGB subsystem. All eight runs
+verify the full 256×224 picture at field 260, the selected region,
+and clean exit. The extracted images also pass ares v147 viewport,
+all eight button press and release pairs, save-state replay and
+clean quit with the open IPL in all four profiles. Reports are in
+`editor-lock-v1/`.
 
 ```sh
 suite=build-sgb-portable/cooperative-promotion-v2/editor-lock-v1/pal
