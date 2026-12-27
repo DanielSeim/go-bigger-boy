@@ -8425,9 +8425,12 @@ The previous `patterns-384-empty-loop` cartridge is unchanged. Its
 branch falls after an empty table and is unreachable. The reachable
 zero-time-loop guard now uses a populated table with a setup-only
 track, so the player reaches the branch and still detects a loop
-with no timed event. The existing odd-target guard is unchanged.
-The historical empty-loop rejection evidence stays with the previous
-images. The new comparison is against the same cartridge bytes.
+with no timed event. The historical odd-target cartridge has the same
+empty tables, so its branch is unreachable too. The new odd-target
+control keeps that pointer misalignment and uses the populated,
+setup-only suffix to make the branch reachable. The old cartridges
+and their rejection evidence stay intact. The four-profile before and
+after comparisons use identical bytes for each historical fixture.
 Both original programs and all four updated native profiles play the
 same 383-note sequence before the empty table. The new reachable
 zero-time loop still returns `E2` at phrase 384 without a key-on
@@ -8446,6 +8449,7 @@ with the open IPL on both boards and in both regions.
 | Empty middle, unreachable assignment | `391316ad32b7b59969d249d16577f0cd6c768d514fc5d129a459eb7a41d8c777` |
 | No empty table, reachable assignment | `6b2b66f8597d2ee147f2ec10a7c9933c1c62aad85196a2e3bd96364e181129bc` |
 | Reachable zero-time loop | `6d8d51eae176643472649b85481a16dd42e2d98ede88a7b30db5b105a2b360bb` |
+| Reachable odd target | `7ffddf8a42fa7dd91f93fd8708b5e9b2621b001e0ae39f0d40c87ba28108d454` |
 
 Reference and previous-build reports are in
 `cooperative-promotion-v2/empty-channel-unreachable-tail-v1/`.
@@ -8456,6 +8460,15 @@ The manifest hashes are
 for NTSC and
 `747632c3fd14f7a98abccb76b66970eb86bce8ec82e4d2f4e8c6f75c60ba6d69`
 for PAL.
+The `empty-channel-unreachable-final-v2/` suite adds the reachable
+odd-target fixture while keeping all seven emulator images byte-identical.
+Its NTSC and PAL full suite manifest hashes are
+`1dfc1f2cb2191dc9266013068e4c109256ab66752afb2b1221b65443df169d69`
+and `ac65202641c54586a2f80caf90bbf05550d341f8816ef45ccdb7cbfa4dff2dc2`.
+All eight native rechecks pass. The four original odd-loop cartridge
+runs play 383 notes in order, within five pitch units of both original
+programs. The four reachable odd-target controls report `E2` at
+phrase 384 before any key-on.
 
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \

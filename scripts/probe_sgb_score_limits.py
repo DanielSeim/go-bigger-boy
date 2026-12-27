@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from build_sgb_vendor_music_fixture import (
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
-    MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASE, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
+    MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_LOOP_CASE, WIDE_SEQUENTIAL_COUNTED_CASE, empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
@@ -46,7 +46,7 @@ def run(args):
             instruction_limit = 7_000_000
         elif not args.original and args.case in LONG_SCORE_REJECTIONS:
             instruction_limit = 4_500_000
-        elif args.case in ('patterns-384', 'patterns-512', PHRASE_EMPTY_STOP_CASE,
+        elif args.case in ('patterns-384', 'patterns-512', *PHRASE_EMPTY_STOP_CASES,
                            *WIDE_PHRASE_LOOP_CASES, *WIDE_COUNTED_CASES):
             instruction_limit = 38_000_000 if args.original else 20_000_000
         elif args.case.startswith('patterns-'):
@@ -120,7 +120,7 @@ def verify(report, *, check_timing=True):
     patterns, notes = LONG_SCORE_CASES[case]
     body = LONG_SCORE_CALL_BODY_NOTES.get(report['case'], notes)
     expected = [PITCHES[(index % body) % len(PITCHES)] for index in range(notes)] * patterns
-    if case == PHRASE_EMPTY_STOP_CASE:
+    if case in PHRASE_EMPTY_STOP_CASES:
         intro = phrase_loop_intro(case)
         expected = expected[:intro] + [PITCHES[9], PITCHES[10]]
     if report['case'] == 'patterns-320-counted':
