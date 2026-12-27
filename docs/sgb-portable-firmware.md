@@ -79,6 +79,7 @@ The builder creates a fresh directory with these files.
 | `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
 | `menu-commands.gb` | Owned GB fixture for palette priority, user controls and the packet lock |
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
+| `attribute-divider.gb` | Owned GB fixture for splits on or beyond the last visible row or column |
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `attribute-only.gb` | Owned GB fixture for applying a stored attribute file with PAL_SET before PAL_TRN |
@@ -97,6 +98,42 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The standard `95b686e3` images validate
+[alternate BRR loops](#brr-loop-targets-within-an-uploaded-range).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-95b686e3/`.
+Two builds from the source export reproduce each regional archive.
+All seven extracted images per region match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `b2787001a62b1d9ba31ff8e6859018a60e3c03d71ab3c949317d6eed0fc8f100` |
+| `sgb-firmware-pal.tar.gz` | `2e7e04635ee474cfbeb08403f43009df4ac198e7622b02f1998bc95a49b26b6a` |
+| `sgb-firmware-source-95b686e3.tar.gz` | `c363ededbb16658d1716c3e8e57b1419f8470588aefb45cd9b3ccb839c16d971` |
+
+The standard `7363a7b1` images handle
+[attribute dividers beyond the viewport](#attribute-dividers-beyond-the-viewport).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-7363a7b1/`.
+Two builds from the source export reproduce each regional archive.
+All seven extracted images per region match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d1be01293517a1f50cb78bc572b6d7b060c7a6db91e739a35794da2721b7fd3d` |
+| `sgb-firmware-pal.tar.gz` | `a683b84d8f2e5fa704b1ea489a7c46b5d7207e4a83ee29ce8bb0908ec65e3164` |
+| `sgb-firmware-source-7363a7b1.tar.gz` | `4d9f34cc7202ab1e5be0c1e8012397ae3810952392a73b41a32a9d6f576eb4be` |
+
+The standard `83a9d2d2` images support
+[adding samples to an existing catalog](#adding-a-sample-to-a-bound-catalog).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-83a9d2d2/`.
+Two builds from the source export reproduce both archives. All seven
+extracted images per region match the full test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `97b6e2edb237e2f2c644386964f66224ffdf111ce6900d9dd9cde8abaa99d5d7` |
+| `sgb-firmware-pal.tar.gz` | `95aca19eaa9f7ff45a9591f0ddf041d4de59fdf384a365d617be79bbd1415bd8` |
+| `sgb-firmware-source-83a9d2d2.tar.gz` | `9c780b8bbb115ca6988094c067edee8f056818661644902d03ac82a340e1fcb2` |
 
 The standard `57166bf0` images support
 [BRR loops stored in a separate sample upload](#brr-loops-in-separate-uploaded-ranges).
@@ -1790,6 +1827,22 @@ under `build-sgb-portable/`, in `pan-assign-v2-cadence-*`,
 `viewport-no-deferral-v1-*`, and `viewport-edge-row-v1-*`. High sustained
 throughput near the ring-reclaim boundary remains open.
 
+An isolated `83a9d2d2` trial precomputes the final WRAM row addresses
+for one of the staging banks. The saved arithmetic does not give a
+consistent gain. All 24 runs retain 180 coherent samples. The firmware
+keeps its existing address calculation. The trial patch, inventories
+and raw counter series are in
+`build-sgb-portable/cooperative-promotion-v2/viewport-address-table-trial/`.
+
+| Checker | Region | Settling fields | SGB1 control → trial | SGB2 control → trial |
+| --- | --- | ---: | ---: | ---: |
+| All-open bsnes v115 | NTSC | 250 | 146 → 147 | 152 → 154 |
+| All-open bsnes v115 | NTSC | 650 | 143 → 138 | 157 → 156 |
+| All-open bsnes v115 | PAL | 250 | 174 → 176 | 176 → 177 |
+| All-open bsnes v115 | PAL | 650 | 176 → 176 | 175 → 177 |
+| Mesen 2.1.1 with the open IPL | NTSC | 279 | 130 → 129 | 138 → 140 |
+| Mesen 2.1.1 with the open IPL | PAL | 279 | 173 → 174 | 174 → 173 |
+
 A third trial split the prepared VRAM upload when the ICD head was
 ahead of the next row. Both halves stayed coherent. The split reduced
 complete outputs to 128/140 in NTSC and 153/148 in PAL in bsnes, and
@@ -2517,6 +2570,46 @@ overlapping rows and columns, rectangle edges and interiors, a rectangle
 record that spans packets, all 360 viewport tiles in six packets, vertical
 traversal across a column boundary and truncated data. The checker compares
 the whole SNES picture after each input.
+
+#### Attribute dividers beyond the viewport
+
+The supplied divider coordinate can lie beyond the last visible column
+or row. Both local NTSC reference programs then use the above-or-left
+palette for every visible tile. A divider on the final column or row
+still applies the boundary palette to that edge. The replacement keeps
+the packet's full coordinate and uses its bounded 20×18 comparison
+to select the color on each tile.
+[Pan Docs attribute commands](https://eldred.fr/pandocs/SGB_Command_Attribute.html).
+
+The authored `attribute-divider.gb` tests coordinates 19, 20 and 255
+for columns and 17, 18 and 255 for rows. It resets the tile attributes
+before each split and uses distinct shading on the two sides and at the
+boundary. Its SHA-256 is
+`0b1bbbef2e7c2b1629e58df84516caf8bd7f49fa704873f88d5e5e8559ad0cae`.
+Stock bsnes v115 with either local original agrees at all 360 tile
+centers for each of the six splits. The preceding `83a9d2d2` programs
+fail the first offscreen split on all four profiles. The new images
+pass the whole display check after press, release and reset. The
+ordinary attribute and clipped-rectangle controls also pass on both
+boards and regions, for 12/12 focused checks in all-open bsnes.
+Ares v147 additionally passes cold boot, all eight forwarded inputs,
+viewport replay and clean quit with the open IPL on all four profiles.
+Mesen 2.1.1 with the open IPL also passes viewport and timed DSP
+replay on all four.
+
+The exact regional suites and reports are under
+`build-sgb-portable/cooperative-promotion-v2/attribute-divider-edge/`.
+The manifest SHA-256 values are
+`68a46f1a5cb421c30ddca5b93dc99bf2045a9dc607aaf072a46d9604d3d19153` and
+`61fe7e23a1345a92c9498e75e452833d6dcd9831eef3989e4267a1f0c1b66aec`
+for NTSC and PAL. The Libretro inventory now contains 840 cases per
+region, including two new divider cases.
+
+```sh
+python3 -B scripts/build_sgb_portable.py "$suite" --region ntsc
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 \
+  "$suite-attribute-divider" --attribute-divider
+```
 
 #### Attribute rectangles beyond the viewport
 
@@ -3895,6 +3988,86 @@ ctest --test-dir build -R '^gameboy_sgb_portable_(score_only|bound_samples|bound
   --output-on-failure
 ```
 
+#### Adding a sample to a bound catalog
+
+The authored cartridge first binds source 4 to a sample at `$7200`.
+Its second transfer adds source 5 at `$6300` and replaces the score
+with a passage using both sources. A second version requests the first
+score before the update. A third also patches the data bytes of source 4
+in the same transfer. Both NTSC reference programs use source IDs 4, 5
+and 4 for the updated passage, at pitches 1602, 1698 and 3210.
+[Game Boy Programming Manual, APU RAM map](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=183).
+
+At `57166bf0` the replacement loader reuses the start of the packed
+area for the new sample and drops the older instrument and directory
+slots. The new source still plays, while the two older notes fall back
+to source 0. The host now retains the existing regions of a ready or
+deferred score with a bound packed catalog. It appends disjoint new
+ranges and writes patches within old ranges at their existing offsets.
+The host merges the catalog masks after preflight. The SPC validates the
+resulting catalog again, and the host keeps the original RAM and region
+limits. The portable overlap control rejects a block that starts inside
+an older range and runs past its end. Both earlier playback and admitted
+sample bytes survive that rejection.
+
+An intermediate implementation clobbered the register holding the old
+sample end during catalog-flag calculation. The near-capacity rejection
+test observed an empty descriptor and source 0 despite intact BRR bytes.
+With that register preserved, both cases in each of the four existing
+rejected-preload CTests pass again. The failing and corrected evidence
+remain in `regression.log`, `rejected-catalog-state.json` and
+`rejected-preload-final.log`.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `sample-append-before-play` | `55c58fa29de8b4fc8a633665bfcc5fc81f518258e172a369c36aa69c42303732` |
+| `sample-append-live` | `79e036119f2e857679d9ded72bf9b2f134762fc8a93bc1b1eedaacfee9a8bc4c` |
+| `sample-append-and-patch` | `f4a3a9763bbb5c2e63d6c781b145cefc5e1728acaa6916b026590fb7bde513ba` |
+| `sample-append-overlap-invalid` | `928871cd9a2b7fba211240f6fce270968671e64a3229d66c6ed4f8f5c70b10d5` |
+
+The four new cartridges fail on each of the four preceding GBB profiles.
+Both local reference boards pass the three well-formed cartridges. The
+reports retain all nine bytes of the earlier and newly added BRR blocks
+and the full observed note sequence for each request. The malformed
+control is a portable rejection contract.
+
+The final images pass 20/20 in GBB and Mesen 2.1.1 with the open IPL.
+Each of the four profiles runs the four new cases plus the original
+near-capacity rejected-catalog witness. All-open bsnes passes both
+the add-and-patch and the partial-overlap replay cases on every
+profile. The exact NTSC images pass all 50 streamed-asset checks.
+The add-and-patch case also passes all four profiles under ASan/UBSan
+with leak detection disabled. One shared-host attempt reached the
+observation timeout. The same-input rerun completed.
+Ares v147 with the open IPL passes cold boot, all eight
+forwarded inputs, viewport replay and clean quit. GBB repeats the
+SGB1 disconnected-link control and SGB2 save replay with either side
+providing the clock. Its queued viewport DMA case passes in both
+regions. Fresh-process MBC1 and MBC3 RTC checks in bsnes pass all
+28 stages. A bounded Tetris Attack run in bsnes presents distinct game
+frames and audible output through the final release on all four
+profiles.
+
+The full suites and reports are under
+`build-sgb-portable/cooperative-promotion-v2/append-sample-catalog/`.
+The final NTSC/PAL manifest SHA-256 values are
+`652737df7888689cacccd00c5c8b85e6e32e11608aea4ad05585a5e3d7401c63` and
+`07690e9bd05fe09b030e6f8ca18c3de46d34285da3b125a2a697c626352fd7d5`.
+The expanded Libretro inventory has 838 cases per region.
+The full all-open bsnes runs pass 838/838 in NTSC and 838/838 in PAL.
+The exact-image reports are in `qualify-83a9d2d2-ntsc/` and
+`qualify-83a9d2d2-pal/`. The superseded `d2ee743a` runs retain
+109 NTSC passes and 95 PAL passes, with zero observed failures.
+
+```sh
+python3 -B scripts/probe_sgb_asset_order.py "$suite" append-sample.json \
+  --trace "$trace" --model sgb2 --order sample-append-before-play \
+  --order sample-append-live --order sample-append-and-patch \
+  --order sample-append-overlap-invalid --order rejected-preload-catalog --require-match
+ctest --test-dir build -R '^gameboy_sgb_portable_(appended_sample|rejected_preload)_' \
+  --output-on-failure
+```
+
 #### BRR loop bits before the end block
 
 The SNES DSP follows the loop pointer on a block with both END and LOOP
@@ -3971,9 +4144,10 @@ set and has not visited the requested loop address. It translates that
 range separately, validates its complete BRR chain and keeps the
 relocated intro address. The DSP directory holds start `$5DC2` and loop
 `$5DB0`. The two walks each stop at the end of their admitted range.
-A pointer into a gap, a truncated loop, and an unvisited pointer into
-the initial packed range still reject. Legacy uploads still have one
-possible sample range.
+This milestone rejects pointers into a gap, truncated loops and
+unvisited pointers into the initial packed range. The
+[next milestone](#brr-loop-targets-within-an-uploaded-range) extends
+the second walk to the initial range and retains both bounds checks.
 
 | Authored cartridge suffix | SHA-256 |
 | --- | --- |
@@ -4013,6 +4187,52 @@ python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 \
   split-loop-bsnes --uploaded-music brr-split-loop
 ctest --test-dir build -R '^gameboy_sgb_portable_(brr_flags|brr_split_loop|bound_catalog)_' \
   --output-on-failure
+```
+
+#### BRR loop targets within an uploaded range
+
+The DSP can follow a directory loop address before or after a sample's
+first decoded chain, including when both chains came from one upload.
+The `7363a7b1` portable loader rejected such a target if the first
+walk never visited it. The loader now locates the original loop pointer
+and validates its full decode path within the admitted bytes. This
+works inside one packed range, across two ranges and inside an unpacked
+legacy span. The relocated start remains the same. A truncated alternate
+chain still rejects before any note can play.
+[SNESdev BRR format](https://snes.nesdev.org/wiki/BRR_samples).
+
+Both privately supplied NTSC programs in Mesen 2.1.1 play the three
+authored notes at pitches 1602, 1698 and 3210 with source 4 for each
+well-formed cartridge. The observations include the exact directory
+words and the authored BRR bytes. The one-shot tail uses an END without
+the LOOP bit so the second walk can terminate without another jump.
+The malformed-tail test is a portable bounds contract.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `brr-loop-forward` | `5270d2fbd253d58b6a28b1749edf1e96269103edec69a505d3e847c874e704e5` |
+| `brr-loop-backward` | `c041b1e489cdd29138f489fa589554fd2f742e21d5fde1ddc980f89a03b5e364` |
+| `brr-loop-tail-once` | `37e31869138723a6cb53121e412ff018faf5e0c480182f956cde573d0f826f40` |
+| `brr-loop-tail-invalid` | `71bd6ee6931fed113ce858d2178a95f7dcbdb8e262ee283f6fa8b5d323177163` |
+| `brr-loop-legacy-range` | `22036fdf22c28072ccb798167523ffc6edb3b6eae5277d062174ba2208a904b0` |
+
+With the same cartridge hashes, the GBB observations improve from
+4/20 to 20/20 across the four profiles. The four focused CTest groups
+pass. GBB also passes all 12 earlier split-loop observations.
+All-open bsnes passes 12/12 for
+the forward loop, backward loop and silent truncated-tail control.
+The Libretro inventory now contains 850 cases per region. The suites
+and reduced observations are under
+`build-sgb-portable/cooperative-promotion-v2/brr-same-range-target/`.
+The NTSC and PAL full suite manifest hashes are
+`1d5e9bdcbf7d009bdac65c3fbb0dba58aedbf7ca01a6641a2d56d7396170982c` and
+`7a87f9ea062fb5a6cf8a6fadab72fb5ff7ec4bd6456837ed7660df2527be05f2`.
+
+```sh
+python3 -B scripts/probe_sgb_asset_order.py "$suite" alternate-loop.json \
+  --trace "$trace" --model sgb2 --order brr-loop-forward --order brr-loop-backward \
+  --order brr-loop-tail-once --order brr-loop-tail-invalid --order brr-loop-legacy-range --require-match
+ctest --test-dir build -R '^gameboy_sgb_portable_brr_alternate_loop_' --output-on-failure
 ```
 
 #### Score replacement qualification
