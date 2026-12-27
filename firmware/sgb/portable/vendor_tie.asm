@@ -53,12 +53,7 @@ local_single_leading_done:
 .org $0712
 vendor_convert_leading_tie:
     ; A tie at the opening of a later pattern consumes a silent slot.
-    mov a, $45
-    or a, $B3                 ; Bit 1 is set after the loop budget renews.
-    lsr a                     ; The first pattern has only bit 0 set.
-    beq vendor_bad
-    mov $42, #$C9
-    ret
+    jmp vendor_convert_wide_leading_tie
 
 .org $0690
 vendor_poly_leading_tie:
@@ -68,3 +63,17 @@ vendor_poly_leading_tie:
     bne vendor_bad
     call vendor_convert_leading_tie
     jmp poly_note_non_tie
+
+.org $11EE
+vendor_convert_wide_leading_tie:
+    mov a, $AE
+    bne local_wide_leading_tie
+    mov a, $45
+    or a, $B3                 ; Bit 1 is set after the loop budget renews.
+    lsr a                     ; The first phrase has only bit 0 set.
+    beq local_wide_leading_bad
+local_wide_leading_tie:
+    mov $42, #$C9
+    ret
+local_wide_leading_bad:
+    jmp vendor_bad

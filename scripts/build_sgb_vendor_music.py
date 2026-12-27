@@ -271,7 +271,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_reset_mix_slides\n')
         # A long phrase list can consume over 2 KiB in repeated table reads.
         # Keep a traversal bound separate from the checked upload extent.
-        source = replace(source, '    mov $29, #$08\n', '    mov $29, #$40\n')
+        source = replace(source, '    mov $29, #$08\n', '    mov $29, #$41\n    mov $AE, #$00\n')
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
         source = replace(source, '    mov $21, a\nvendor_phrase:\n',
@@ -286,7 +286,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
-                         '    beq vendor_bad\n    call vendor_record_phrase\n')
+                         '    call vendor_count_phrase\n')
         # Track the number of timed events independently of the read budget.
         # The diagnostic player keeps its older, separate bound.
         source = replace(source, '    inc $46\n    mov a, $46\n    cmp a, #$81\n    bcs vendor_bad\n',
@@ -505,7 +505,8 @@ def build_payload(*, selection_wait=False, portable=False):
                                 '\n.org $1000\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
-        counted_target, wide_loop = counted_target.split('\n.org $1460\n', 1)
+        counted_target, count_phrase = counted_target.split('\n.org $052A\n', 1)
+        count_phrase, wide_loop = count_phrase.split('\n.org $1460\n', 1)
         wide_loop, rewind_loop = wide_loop.split('\n.org $14E6\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
@@ -565,6 +566,7 @@ local_pitch_slide_tick_done:
         count_events, solo_entry = count_events.split('\n.org $0E3A\n', 1)
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
         convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
+        poly_entry, wide_tie = poly_entry.split('\n.org $11EE\n', 1)
         source = replace(source, '.org $0E4C\n', '.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
         source = replace(source, '.org $0E3A\n', solo_voice_origin + '\n.org $0E3A\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
@@ -606,6 +608,8 @@ local_pitch_slide_tick_done:
         scan_lengths, scan_call = scan_lengths.split('; SOLO_LOOKAHEAD_CALL\n', 1)
         source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
         source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n.org $0E24\n')
+        source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase + '\n.org $05C0\n')
+        source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')
         source = replace(source, '.org $07A0\n', echo_restart + '\n.org $07A0\n')
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.

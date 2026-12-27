@@ -8083,6 +8083,31 @@ These observations establish a larger target than the replacement's
 one-byte history index. The observer and its reports are under
 `cooperative-promotion-v2/phrase-long-reference-v1/`.
 
+##### Longer linear phrase lists
+
+The portable player now counts phrase entries in 16 bits. Once the
+count exceeds 255, it leaves the compact branch history untouched.
+Long linear lists and timed root loops can continue until they reach
+the read bound. Counted branches and non-root loop targets still
+require a complete history and are rejected beyond 255 visited entries.
+Both paths keep their existing rule for a leading tie after the first
+phrase, including when the low byte of the count wraps to zero.
+
+The first wider-counter trial played all 384 notes on NTSC SGB1 and
+SGB2. The 512-phrase case reached phrase 512 with 511 timed events
+and no reads left. Both originals play that complete list. The accepted
+512-entry score consumes 16,388 checked reads, including its initial
+and terminal words. The revised 16,640-read bound is the next page
+boundary above that workload. It leaves 252 reads at completion.
+The NTSC SGB1 and PAL SGB2 traces each contain all 512 key-ons with
+exactly the same pitches as the two black-box references. The earlier
+observations and rejected assembly layouts remain under
+`cooperative-promotion-v2/phrase-long-linear-trial/`. The revised builds
+and traces are under `phrase-long-linear-v2/`.
+The new eight-pass rejection cartridge reaches `E2` with 16,597 timed
+events and zero reads left, before any key-on. Its SHA-256 is
+`17230b713976aed4fdce54c98180b92e8af17fa534f251414878edf56a245b2a`.
+
 The preceding `c1bdd7ec` images also pass 12 bounded commercial
 startup and input checks in all-open bsnes. Donkey Kong rev. 1.1,
 Mario's Picross and Kirby's Dream Land 2 each show changing pixels
@@ -13437,7 +13462,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 255 phrases and 16,384 checked reads per traversal. Both original boards play the authored 256-phrase score. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores use a 16-bit phrase count and the 16,640-read bound. Counted branches and non-root loops still use a 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

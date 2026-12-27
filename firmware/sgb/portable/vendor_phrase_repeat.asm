@@ -37,6 +37,7 @@ vendor_branch_phrase:
     jmp vendor_phrase
 
 vendor_check_counted_target:
+    call vendor_require_small_phrase_history
     mov a, $43
     .byte $44,$B5             ; EOR A, original phrase-list start.
     and a, #$01
@@ -76,6 +77,8 @@ vendor_next_channel_check:
 ; The countdown plane reuses the finished IPL copier and unused RAM below
 ; the installed sample area. See vendor_phrase_countdown_address.
 vendor_record_phrase:
+    mov a, $AE
+    bne local_record_phrase_done
     mov a, $3D
     bne local_record_phrase_done
     mov x, $45
@@ -141,6 +144,7 @@ vendor_terminal_loop:
     bne local_lookup_loop_target
     ret                       ; The root can begin with a branch command.
 local_lookup_loop_target:
+    call vendor_require_small_phrase_history
     call vendor_find_phrase_state
     bcc vendor_bad
     jmp vendor_require_loop_progress
@@ -169,6 +173,7 @@ local_no_loop_target:
     ret
 local_replay_terminal_loop:
     call vendor_reset_loop_budget
+    mov $AE, #$00
     jmp vendor_branch_phrase
 
 ; Map the countdown index to one of three RAM spans. The two bytes at
@@ -191,6 +196,21 @@ local_countdown_page:
     mov $2D, #$4F
     ret
 
+.org $052A
+vendor_count_phrase:
+    mov a, $45
+    bne vendor_record_phrase
+    inc $AE                   ; Add the high byte on low-byte wrap.
+    jmp vendor_record_phrase
+
+; Branch validation needs the complete table of previously visited phrases.
+vendor_require_small_phrase_history:
+    mov a, $AE
+    beq local_small_phrase_history
+    jmp vendor_bad
+local_small_phrase_history:
+    ret
+
 .org $1460
 vendor_require_loop_progress:
     .byte $7D,$65,$f5,$4f     ; MOV A,X / CMP A,!$4FF5
@@ -206,6 +226,6 @@ vendor_reset_loop_budget:
     mov $45, a
     mov $46, a
     mov $71, a
-    mov $29, #$40             ; Same 16 KiB read budget as a fresh score.
+    mov $29, #$41             ; Same 16,640-read budget as a fresh score.
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
     ret

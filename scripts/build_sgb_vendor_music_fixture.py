@@ -64,6 +64,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-81': (81, 1), 'patterns-112': (112, 1),
                     'patterns-128': (128, 1), 'patterns-129-limit': (129, 1),
                     'patterns-255': (255, 1), 'patterns-256-limit': (256, 1),
+                    'patterns-384': (384, 1), 'patterns-512': (512, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
@@ -79,6 +80,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-4096-limit': (1, 4096), 'notes-7800': (1, 7800),
                     'notes-4097-edge-tie': (1, 4097), 'notes-4098-late-tie': (1, 4098),
                     'notes-8200-read-limit': (1, 8200), 'notes-16400-read-limit': (1, 16400),
+                    'notes-16656-read-limit': (1, 16656),
                     'notes-wide-call-tie': (1, 4105)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
@@ -98,18 +100,17 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    }))}
 WIDE_SCORE_CASES = ('notes-4096-limit', 'notes-7800', 'notes-4097-edge-tie',
                     'notes-4098-late-tie', 'notes-8200-read-limit', 'notes-wide-call-tie',
-                    'notes-16400-read-limit')
+                    'notes-16656-read-limit')
 MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4095-tie', *WIDE_SCORE_CASES)
 LONG_SCORE_TEMPOS = {'notes-4095-tie': 128}
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
                          'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
-# The repeated body consumes 16,341 of the 16,384 admitted reads. Selection,
+# The repeated body consumes 16,597 of the 16,640 admitted reads. Selection,
 # the channel table, setup, the call and seven returns consume the other 43.
-LONG_SCORE_REJECTIONS = {'notes-16400-read-limit': 16341,
-                         'patterns-256-limit': 0}  # The one-based index wraps at 256.
-LONG_SCORE_CALL_BODY_NOTES = 2050
-LONG_SCORE_CALL_CASES = ('notes-8200-read-limit', 'notes-16400-read-limit')
+LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597}
+LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
+                              'notes-16656-read-limit': 2082}
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop')
 
 SCORE_ASSET_ORDERS = {
@@ -358,10 +359,10 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
 
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
-    if case in LONG_SCORE_CALL_CASES:
+    if case in LONG_SCORE_CALL_BODY_NOTES:
         # Re-read one compact body through a finite call. Vary the count
         # while keeping the upload extent, pitches and setup unchanged.
-        body_size = LONG_SCORE_CALL_BODY_NOTES
+        body_size = LONG_SCORE_CALL_BODY_NOTES[case]
         score = bytearray(0x160 + body_size + 1)
         struct.pack_into('<H', score, 0, 0x2B20)
         struct.pack_into('<H', score, 0x20, 0x2C40)

@@ -295,7 +295,7 @@ def main():
                         if args.phrase_capacity:
                             cases = ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
                                      'patterns-late-loop', 'patterns-255', 'patterns-255-late-loop',
-                                     'patterns-256-limit')
+                                     'patterns-256-limit', 'patterns-384', 'patterns-512')
                         elif args.score_capacity:
                             cases = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095', 'notes-4095-tie')
                         elif args.wide_score:
@@ -305,7 +305,8 @@ def main():
                                      'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit')
                         for case in cases:
                             print(f'{region} {model} {case}', flush=True)
-                            timeout = (540 if case in ('notes-7800', 'notes-8200-read-limit') else
+                            timeout = (540 if case in ('notes-7800', 'notes-8200-read-limit',
+                                                       'patterns-384', 'patterns-512') else
                                        300 if case in MAX_COUNT_SCORE_CASES else 180)
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
                                             args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',

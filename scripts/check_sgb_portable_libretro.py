@@ -3291,13 +3291,15 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
                   **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, 600),
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
-                  'patterns-255': 600,
+                  'patterns-255': 600, 'patterns-256-limit': 600,
+                  'patterns-384': 750, 'patterns-512': 950,
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
                   'notes-1024': 1400, 'notes-1025': 1400,
                   **dict.fromkeys(FAST_LONG_SCORE_CASES, 550),
                   **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000),
                   # At tempo 128, 4095 events take about 16.4 seconds.
-                  'notes-4095-tie': 1350, 'notes-7800': 1900, 'notes-8200-read-limit': 2000}.get(
+                  'notes-4095-tie': 1350, 'notes-7800': 1900, 'notes-8200-read-limit': 2000,
+                  'notes-16400-read-limit': 3700}.get(
                       variant, 430 if variant.startswith('patterns-') else 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
@@ -3389,7 +3391,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                 waveform_ratios.append(sum((a - b) ** 2 for a, b in zip(window, window[1:])) / energy)
             if waveform_ratios[1] < 3 * waveform_ratios[0]:
                 raise ValueError(f'{variant}: the second note retained the old waveform: {waveform_ratios}')
-    if variant in FAST_LONG_SCORE_CASES and variant not in LONG_SCORE_REJECTIONS:
+    if (variant in FAST_LONG_SCORE_CASES or variant == 'notes-16400-read-limit') and variant not in LONG_SCORE_REJECTIONS:
         notes = LONG_SCORE_CASES[variant][1]
         # Compare against the 192-tempo reference duration scaled by the
         # fixture's tempo. The dense-tie score runs for two pulses per event.
@@ -3397,7 +3399,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         if not (155000 * notes * 192 // (1280 * tempo)
                 <= active[-1] - active[0] <= 172000 * notes * 192 // (1280 * tempo)):
             raise ValueError(f'{variant}: PCM does not span the complete long score')
-    if variant in ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit', 'patterns-255'):
+    if variant in ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
+                   'patterns-255', 'patterns-256-limit', 'patterns-384', 'patterns-512'):
         # A pattern in this cartridge plays one three-tick note.
         patterns = LONG_SCORE_CASES[variant][0]
         if not 735 * patterns <= active[-1] - active[0] <= 790 * patterns:
