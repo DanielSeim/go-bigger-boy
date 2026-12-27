@@ -123,6 +123,8 @@ WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop', *WIDE_PHRASE_LOOP_CASES)
 PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-loop', 'patterns-384-empty-loop')
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd')
+EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
+                       'empty-channels-middle', 'empty-channels-tail')
 
 
 def phrase_loop_intro(case):
@@ -392,6 +394,27 @@ def wide_counted_score(patterns, *, odd):
     target = 0x20 + 2 * (patterns - 2)
     struct.pack_into('<6H', score, target, *tables[1:3], 2, 0x2B00 + target + int(odd), tables[3], 0)
     return build_cartridge((payload(((0x2B00, score),)),), ((35, b'\x41\0\0\0\1', None),))
+
+
+def empty_channel_score(case):
+    # The first score can terminate early. The second request checks
+    # that the driver and its samples remain usable after termination.
+    score = bytearray(0xB0)
+    struct.pack_into('<2H', score, 0, 0x2B10, 0x2B1A)
+    tables = [0x2B20, 0x2B30, 0x2B40]
+    position = {'empty-channels-head': 0, 'empty-channels-middle': 1,
+                'empty-channels-tail': 3}.get(case)
+    if position is not None:
+        tables.insert(position, 0x2B50)
+    struct.pack_into('<' + 'H' * (len(tables) + 1), score, 0x10, *tables, 0)
+    struct.pack_into('<2H', score, 0x1A, 0x2B60, 0)
+    for table, track, pitch in ((0x20, 0x70, 0x98), (0x30, 0x80, 0x9C),
+                                (0x40, 0x90, 0xA1), (0x60, 0xA0, 0xA2)):
+        struct.pack_into('<H', score, table + 4, 0x2B00 + track)
+        score[track:track + 14] = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96,
+                                          12, 127, pitch, 0))
+    return build_cartridge((payload(((0x2B00, score),)),),
+                           ((35, b'\x41\0\0\0\1', None), (105, b'\x41\0\0\0\2', None)))
 
 
 def long_score(case):

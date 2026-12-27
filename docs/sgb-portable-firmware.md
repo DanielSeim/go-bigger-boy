@@ -8206,7 +8206,7 @@ first traversal of that form, with 383 key-ons. The replacement
 continues that loop. The exact input hash and both observations remain
 in `phrase-long-terminal-loop-v3/`. The qualified suffix uses explicit
 rests and keeps the original tie-length and hold checks. Handling of
-empty channel tables in otherwise valid scores remains open.
+empty channel tables was isolated in the shorter cartridges below.
 
 The 459-file full NTSC and PAL suite manifests hash to
 `42f414c180b4c311300f00bd4f6600a8f54f492b3d8caf7743f1221102f99594`
@@ -8232,7 +8232,7 @@ and `phrase-long-terminal-loop-v4/`.
 
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
-  -R '^gameboy_sgb_portable_phrase_capacity_(ntsc|pal)_sgb[12]$'
+  -R '^gameboy_sgb_portable_wide_phrase_branches_(ntsc|pal)_sgb[12]$'
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
   late-loop-reference --score-case patterns-384-late-loop
 ```
@@ -8267,12 +8267,68 @@ NTSC and PAL full suite manifest hashes are
 `5af5cdf52597dd6d3aba6441ee88492357f34455129da4bfed6e4951a23746e6`
 and `15b7b9495b834bcb4fbcaafc52d8153b02ac01e2d9672f1c94513d5e03569004`.
 Results are in `cooperative-promotion-v2/phrase-long-counted-v2/`.
+CTest runs the late branches separately from the original phrase
+capacity cases. Both groups retain their pitch, gate and rejection
+checks. The aggregate wide-score run on the preceding terminal-loop
+images hit the wall-clock bound under concurrent qualification. The
+individual phrase and audio reports distinguish completed observations
+from timeouts.
 
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
   late-counted-reference --score-case patterns-320-counted
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite late-counted.json --model sgb1 --case patterns-320-counted --verify
+```
+
+##### A pattern with no active channels
+
+Both locally supplied original programs treat a table of eight zero
+channel pointers as the end of the current song in the authored
+reproduction. This differs from a populated pattern that contains an
+explicit rest. The previous replacement stepped over the empty table
+and continued the following patterns. A second SOUND request still
+works on both original boards, which distinguishes this behavior from
+a stopped SPC processor or failed score transport.
+
+| Empty table location | Key-ons from the first request | Key-ons from the second request |
+| --- | ---: | ---: |
+| None | 3 | 1 |
+| First pattern | 0 | 1 |
+| After the first pattern | 1 | 1 |
+| After all three patterns | 3 | 1 |
+
+The portable player now completes the current song at this table in
+the playback pass. Its silent pass still checks the supplied path,
+including the termination and read bounds. The table therefore cannot
+hide a late invalid stream or permit a zero-time loop before playback.
+The split is also covered by the existing malformed loop control.
+The trial that placed the relocated solo loader inside the live mix
+records was rejected after the emulator executed a changed operand.
+The final loader uses a gap below the solo modulation records. The
+builder now also checks that the live mix slide records contain no code.
+
+Both original boards produce all four sequences in the table. The
+patched player matches the native note traces for an empty first or
+middle pattern on both boards and in both regions. All four malformed
+empty-loop controls still report `E2` before issuing any key-on.
+The same program images pass open-IPL startup, input and save replay
+in ares v147 and Mesen 2.1.1 on all four profiles.
+
+The original and previous replacement reports are under
+`cooperative-promotion-v2/empty-channel-table-reference-v1/`. The regional
+manifests and reports are under `empty-channel-table-v3/`. Manifest
+SHA-256 values are
+`3e8699de455930e130ed819f239c81e1fceb245753890b87d232e1671b5cd6b7`
+for NTSC and
+`e955f431120fda2b04ad178b1a822eae0e48609b20bd1cc82e93294e4daf0237`
+for PAL.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  empty-table-reference --score-case empty-channels-middle
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_empty_channels_(ntsc|pal)_sgb[12]$'
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch

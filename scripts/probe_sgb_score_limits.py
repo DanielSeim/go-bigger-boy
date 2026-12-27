@@ -12,10 +12,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
+    EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
-    long_score, phrase_loop_intro,
+    empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
 
@@ -37,7 +37,7 @@ def run(args):
     with TemporaryDirectory(prefix='gbb-sgb-score-limits-') as name:
         work = Path(name)
         game, inputs, trace = work / 'score.gb', work / 'input.txt', work / 'events.csv'
-        game.write_bytes(long_score(args.case))
+        game.write_bytes(empty_channel_score(args.case) if args.case in EMPTY_CHANNEL_CASES else long_score(args.case))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         instruction_limit = (12_500_000 if args.original else 7_100_000)
         if args.case in ('notes-1024', 'notes-1025'):
@@ -99,8 +99,22 @@ def run(args):
 
 
 def verify(report, *, check_timing=True):
-    patterns, notes = LONG_SCORE_CASES[report['case']]
+    case = report['case']
     keyons = report['keyons']
+    if case in EMPTY_CHANNEL_CASES:
+        prefixes = {'empty-channels-none': (0, 4, 9), 'empty-channels-head': (),
+                    'empty-channels-middle': (0,), 'empty-channels-tail': (0, 4, 9)}
+        expected = [PITCHES[pitch] for pitch in (*prefixes[case], 10)]
+        if not report['original'] and report['player_state']['status'] != 0:
+            raise ValueError(f'{case}: the next song did not finish normally')
+        if len(keyons) != len(expected):
+            raise ValueError(f'{case}: expected {len(expected)} key-ons, observed {len(keyons)}')
+        for (_, mask, pitches), pitch in zip(keyons, expected):
+            note = pitches.get(2, pitches.get('2'))
+            if mask != 4 or len(pitches) != 1 or note is None or abs(note - pitch) > 5:
+                raise ValueError(f'{case}: expected voice 2 at {pitch}, observed {pitches}')
+        return
+    patterns, notes = LONG_SCORE_CASES[case]
     body = LONG_SCORE_CALL_BODY_NOTES.get(report['case'], notes)
     expected = [PITCHES[(index % body) % len(PITCHES)] for index in range(notes)] * patterns
     if report['case'] == 'patterns-320-counted':
@@ -183,7 +197,7 @@ def main():
     parser.add_argument('images', type=lambda path: Path(path).resolve())
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
-    parser.add_argument('--case', choices=LONG_SCORE_CASES, required=True)
+    parser.add_argument('--case', choices=(*LONG_SCORE_CASES, *EMPTY_CHANNEL_CASES), required=True)
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify', action='store_true', help='require all notes, in pitch order')
     parser.add_argument('--timeout', type=int, default=420, help='trace wall-clock limit (seconds)')

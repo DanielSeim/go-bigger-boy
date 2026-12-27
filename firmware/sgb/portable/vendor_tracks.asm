@@ -39,15 +39,13 @@ vendor_next_voice:
     bra vendor_scan_voice
 local_table_done:
     mov a, $AA
+    bne local_populated_table
+    jmp vendor_finish_empty_table
+local_populated_table:
     cmp a, #$02
     bcs vendor_duet_begin
     ; Only the solo dispatcher needs the last populated track pointer.
-    mov x, $9A
-    mov a, $2680+x
-    mov $24, a
-    mov a, $2681+x
-    mov $25, a
-    jmp vendor_select_solo_renderer
+    jmp vendor_load_solo_track
 vendor_voice_bits:
     .byte $01,$02,$04,$08,$10,$20,$40,$80
 

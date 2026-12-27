@@ -20,7 +20,8 @@ from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
-    MAX_COUNT_SCORE_CASES, PHRASE_LOOP_REJECTIONS, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES,
+    EMPTY_CHANNEL_CASES, MAX_COUNT_SCORE_CASES, PHRASE_LOOP_REJECTIONS, WIDE_COUNTED_CASES,
+    WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES,
     build, compound_echo_score, modulation_peer_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
@@ -213,6 +214,10 @@ def main():
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--score-capacity', action='store_true', help='check maximum count and final tie bits')
     witness.add_argument('--phrase-capacity', action='store_true', help='check long phrase lists and loop targets')
+    witness.add_argument('--wide-phrase-branches', action='store_true',
+                         help='check branch admission and rejection beyond the compact phrase history')
+    witness.add_argument('--empty-channels', action='store_true',
+                         help='check termination at an empty channel table and playback of the next song')
     witness.add_argument('--wide-score', action='store_true', help='check long traversal and solo gate timing')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
@@ -292,12 +297,16 @@ def main():
                     if args.modulation_voices:
                         verify_modulation_voices(args.trace.resolve(), suite, work, model)
                         continue
-                    if args.score_limits or args.score_capacity or args.phrase_capacity or args.wide_score:
+                    if (args.score_limits or args.score_capacity or args.phrase_capacity
+                            or args.wide_phrase_branches or args.empty_channels or args.wide_score):
                         if args.phrase_capacity:
                             cases = ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
                                      'patterns-late-loop', 'patterns-255', 'patterns-255-late-loop',
-                                     'patterns-256-limit', 'patterns-384', 'patterns-512',
-                                     *WIDE_PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS, *WIDE_COUNTED_CASES)
+                                     'patterns-256-limit', 'patterns-384', 'patterns-512')
+                        elif args.wide_phrase_branches:
+                            cases = (*WIDE_PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS, *WIDE_COUNTED_CASES)
+                        elif args.empty_channels:
+                            cases = EMPTY_CHANNEL_CASES
                         elif args.score_capacity:
                             cases = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095', 'notes-4095-tie')
                         elif args.wide_score:

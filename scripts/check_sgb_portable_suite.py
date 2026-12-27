@@ -32,7 +32,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES,
-    SOUND_UPLOAD_ORDER_CASES, LONG_SCORE_CASES)
+    SOUND_UPLOAD_ORDER_CASES, LONG_SCORE_CASES, EMPTY_CHANNEL_CASES)
 
 CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--attribute-bounds',),
@@ -88,7 +88,7 @@ MUSIC += tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES
                if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring'))
 MUSIC += tuple(PATTERN_HANDOFF_CASES)
 MUSIC += TRANSPOSE_OWNER_CASES + TRANSPOSE_TAIL_CASES
-MUSIC += tuple(LONG_SCORE_CASES)
+MUSIC += tuple(LONG_SCORE_CASES) + EMPTY_CHANNEL_CASES
 
 
 def verify_inventory(suite):

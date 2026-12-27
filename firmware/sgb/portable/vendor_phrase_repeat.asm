@@ -281,3 +281,22 @@ vendor_reset_loop_budget:
     mov $29, #$41             ; Same 16,640-read budget as a fresh score.
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
     ret
+
+.org $14F6
+vendor_finish_empty_table:
+    ; Finish normal teardown and accept another score request. The
+    ; silent pass still checks skipped words and their termination.
+    mov a, $3D
+    bne local_empty_table_playing
+    jmp vendor_pattern_done
+local_empty_table_playing:
+    ret
+
+.org $05DB
+vendor_load_solo_track:
+    mov x, $9A
+    mov a, $2680+x
+    mov $24, a
+    mov a, $2681+x
+    mov $25, a
+    jmp vendor_select_solo_renderer

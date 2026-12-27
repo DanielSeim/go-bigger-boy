@@ -22,7 +22,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
-    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
+    EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
     PHRASE_LOOP_CASES, WIDE_PHRASE_LOOP_CASES)
 
 WIDTH, HEIGHT = 256, 224
@@ -629,6 +629,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'vibrato-fade', 'vibrato-fade-zero', 'vibrato-fade-paired',
                                                           'tremolo',
                                                           'long-form', 'long-form-invalid', *LONG_SCORE_CASES,
+                                                          *EMPTY_CHANNEL_CASES,
                                                           'poly-tie', 'poly-tie-rest', 'poly-tie-invalid',
                                                           'repeat-two', 'repeat-loop', 'repeat-invalid',
                                                           'pan-phase', 'pan-phase-paired',
@@ -3294,6 +3295,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'patterns-255': 600, 'patterns-256-limit': 600,
                   'patterns-384': 750, 'patterns-512': 950, 'patterns-320-counted': 750,
+                  **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
                   **dict.fromkeys(WIDE_PHRASE_LOOP_CASES, 1100),
                   'notes-1024': 1400, 'notes-1025': 1400,
@@ -3363,6 +3365,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
     waveform_ratios = None
+    if variant in EMPTY_CHANNEL_CASES:
+        passages = 1 + sum(after - before > 49_152 for before, after in zip(active, active[1:]))
+        expected = 1 if variant == 'empty-channels-head' else 2
+        if passages != expected:
+            raise ValueError(f'{variant}: expected {expected} playback passages, observed {passages}')
     if variant in APPENDED_SAMPLE_CASES:
         passages = 1 + sum(after - before > 8192 for before, after in zip(active, active[1:]))
         expected = 1 if variant == 'sample-append-before-play' else 2

@@ -511,6 +511,7 @@ def build_payload(*, selection_wait=False, portable=False):
         wide_loop, wide_counted = wide_loop.split('\n.org $226B\n', 1)
         wide_counted, wide_repeat_store = wide_counted.split('\n.org $1473\n', 1)
         wide_repeat_store, rewind_loop = wide_repeat_store.split('\n.org $14E6\n', 1)
+        rewind_loop, solo_dispatch = rewind_loop.split('\n.org $05DB\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
         poly_tempo, tempo_set = poly_tempo.split('.org $07D8\n', 1)
@@ -649,6 +650,7 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $1485\n', '.org $146C\n' + wide_progress + '\n.org $1473\n'
                          + wide_repeat_store + '\n.org $1485\n')
         source = replace(source, '.org $2289\n', '.org $226B\n' + wide_counted + '\n.org $2289\n')
+        source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
@@ -669,6 +671,8 @@ local_pitch_slide_tick_done:
             raise ValueError('portable vendor code overlaps the solo vibrato and tremolo state')
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')
+        if any(combined[0x2620 - 0x0200:0x2632 - 0x0200]):
+            raise ValueError('portable vendor code overlaps the live mix slide records')
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:
