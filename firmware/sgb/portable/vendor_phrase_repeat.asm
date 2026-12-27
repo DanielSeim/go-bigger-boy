@@ -25,6 +25,7 @@ vendor_counted_phrase:
 vendor_begin_repeat:
     mov a, $B0
     mov $B4, a
+    jmp vendor_first_counted_loop
 vendor_take_repeat:
     jmp vendor_counted_loop
 vendor_repeat_done:
@@ -96,7 +97,7 @@ local_record_phrase_done:
 
 vendor_counted_loop:
     mov a, $AE
-    bne vendor_check_wide_counted
+    bne vendor_check_wide_repeat_active
     call vendor_check_counted_target
     mov a, $3D
     beq local_validate_counted_loop
@@ -247,20 +248,20 @@ local_loop_progressed:
 
 .org $226B
 vendor_check_wide_counted:
-    ; A single backward repeat after an unbranched prefix stays within
-    ; the section already admitted by the silent traversal. Record the
-    ; command's next word, so a different counted site requires history.
+    ; A new counted branch may only visit the linear segment following
+    ; the previous count. Nested or cross-segment branches need history.
     mov a, $B3
-    and a, #$04
-    bne vendor_check_wide_repeat_cursor
-    mov a, $B3
+    beq local_wide_segment_ready
+    cmp a, #$04
     bne vendor_bad
+    call vendor_compare_wide_segment
+    bcc vendor_bad
+local_wide_segment_ready:
     mov a, $3D
     bne local_replay_wide_counted
     call vendor_check_linear_target
 local_replay_wide_counted:
-    call vendor_store_wide_repeat
-    jmp vendor_branch_phrase
+    jmp vendor_store_wide_repeat
 
 .org $1473
 vendor_store_wide_repeat:
@@ -269,7 +270,7 @@ vendor_store_wide_repeat:
     .byte $C5,$FA,$4F
     mov a, $21
     .byte $C5,$FB,$4F
-    ret
+    jmp vendor_branch_phrase
 
 .org $14E6
 vendor_reset_loop_budget:
@@ -300,3 +301,27 @@ vendor_load_solo_track:
     mov a, $2681+x
     mov $25, a
     jmp vendor_select_solo_renderer
+
+vendor_compare_wide_segment:
+    mov a, $43
+    .byte $65,$FA,$4F         ; CMP A,!$4FFA (low byte of segment start).
+    mov a, $44
+    .byte $A5,$FB,$4F         ; SBC A,!$4FFB (carry is target >= segment start).
+    ret
+
+.org $0715
+vendor_first_counted_loop:
+    mov a, $AE
+    beq local_first_counted_narrow
+    jmp vendor_check_wide_counted
+local_first_counted_narrow:
+    jmp vendor_counted_loop
+
+.org $0533
+vendor_check_wide_repeat_active:
+    mov a, $B3
+    and a, #$04
+    beq local_unadmitted_wide_repeat
+    jmp vendor_check_wide_repeat_cursor
+local_unadmitted_wide_repeat:
+    jmp vendor_bad

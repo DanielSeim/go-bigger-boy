@@ -21,7 +21,7 @@ from build_sgb_vendor_music_fixture import (
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
     EMPTY_CHANNEL_CASES, MAX_COUNT_SCORE_CASES, PHRASE_LOOP_REJECTIONS, WIDE_COUNTED_CASES,
-    WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES,
+    WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES, WIDE_SEQUENTIAL_COUNTED_CASE,
     build, compound_echo_score, modulation_peer_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
@@ -318,7 +318,7 @@ def main():
                             print(f'{region} {model} {case}', flush=True)
                             timeout = (540 if case in ('notes-7800', 'notes-8200-read-limit',
                                                        'patterns-384', 'patterns-512', *WIDE_PHRASE_LOOP_CASES,
-                                                       'patterns-320-counted') else
+                                                       'patterns-320-counted', WIDE_SEQUENTIAL_COUNTED_CASE) else
                                        300 if case in MAX_COUNT_SCORE_CASES else 180)
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
                                             args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',

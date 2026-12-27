@@ -23,7 +23,7 @@ from build_sgb_vendor_music_fixture import (
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
-    PHRASE_LOOP_CASES, WIDE_PHRASE_LOOP_CASES)
+    PHRASE_LOOP_CASES, WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -3295,6 +3295,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'patterns-255': 600, 'patterns-256-limit': 600,
                   'patterns-384': 750, 'patterns-512': 950, 'patterns-320-counted': 750,
+                  WIDE_SEQUENTIAL_COUNTED_CASE: 750,
                   **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
                   **dict.fromkeys(WIDE_PHRASE_LOOP_CASES, 1100),
@@ -3408,10 +3409,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         if not (155000 * notes * 192 // (1280 * tempo)
                 <= active[-1] - active[0] <= 172000 * notes * 192 // (1280 * tempo)):
             raise ValueError(f'{variant}: PCM does not span the complete long score')
+    repeat_notes = {'patterns-320-counted': 5, WIDE_SEQUENTIAL_COUNTED_CASE: 7}
     if variant in ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
-                   'patterns-255', 'patterns-256-limit', 'patterns-384', 'patterns-512', 'patterns-320-counted'):
+                   'patterns-255', 'patterns-256-limit', 'patterns-384', 'patterns-512', *repeat_notes):
         # A pattern in this cartridge plays one three-tick note.
-        patterns = LONG_SCORE_CASES[variant][0] + (5 if variant == 'patterns-320-counted' else 0)
+        patterns = LONG_SCORE_CASES[variant][0] + repeat_notes.get(variant, 0)
         if not 735 * patterns <= active[-1] - active[0] <= 790 * patterns:
             raise ValueError(f'{variant}: PCM does not span the complete phrase list')
     if variant == 'effects' and (not active or active[-1] - active[0] < 14000):

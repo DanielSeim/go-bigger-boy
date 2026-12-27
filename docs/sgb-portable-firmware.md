@@ -8345,6 +8345,46 @@ ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_empty_channels_(ntsc|pal)_sgb[12]$'
 ```
 
+##### Sequential counted repeats after a long prefix
+
+The authored `patterns-322-counted-twice` cartridge plays 318
+opening notes, two separately counted two-pattern repeats, then a
+final note. Both locally supplied original programs play all 329
+notes in order with the identical cartridge bytes. The earlier portable
+program rejects the second branch at pattern 326 during its silent
+pass. Its output contains no key-ons.
+
+The current player distinguishes entering a new repeat from taking
+another pass on an active repeat. A new late branch can target the
+linear suffix after the previous branch's operands. The silent pass
+checks the target alignment and bounds. An active branch must return
+through its recorded command site. The same saved site now marks the
+lower bound for the next new repeat. The checked read limit is
+unchanged. A late branch that crosses into a previously repeated
+segment is still rejected.
+
+The positive cartridge hashes to
+`7aa85efe2f6c6d0b84cfac31297e9b5bce5f8084b842dcceaaea6002e6a285a7`.
+The cross-segment control hashes to
+`b67015ba9e331caf70c44973e68ab4f14b5fdf8e341dc45536ee6d71392e2717`.
+The matched original and failing native reports are in
+`cooperative-promotion-v2/phrase-multiple-counted-witness-v1/`.
+Updated native and independent results use
+`cooperative-promotion-v2/phrase-multiple-counted-final-v1/`.
+All four exact-image native traces play the full 329-note sequence
+within five DSP pitch units of their reference. The cross-segment
+control reaches `E2` at pattern 326 with no key-ons on every
+profile. All-open bsnes also passes the eight corresponding playback
+and silence checks. Open-IPL ares v147 and Mesen 2.1.1 pass boot,
+input and replay for both boards in both regions.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  sequential-counted-reference --score-case patterns-322-counted-twice
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite sequential-counted.json --model sgb1 --case patterns-322-counted-twice --verify
+```
+
 Uploaded songs can branch back to their own phrase list. A counted branch
 plays the opening pattern twice more when its count is two, then continues
 to the next pattern. A terminal unconditional branch repeats until the
@@ -13682,7 +13722,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores support terminal loops and a single late backward counted repeat. Other counted-branch paths still use a 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores support terminal loops and sequential late repeats over separate linear segments. Other counted-branch paths still use a 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

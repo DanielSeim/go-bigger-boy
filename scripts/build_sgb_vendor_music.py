@@ -512,6 +512,8 @@ def build_payload(*, selection_wait=False, portable=False):
         wide_counted, wide_repeat_store = wide_counted.split('\n.org $1473\n', 1)
         wide_repeat_store, rewind_loop = wide_repeat_store.split('\n.org $14E6\n', 1)
         rewind_loop, solo_dispatch = rewind_loop.split('\n.org $05DB\n', 1)
+        solo_dispatch, first_counted = solo_dispatch.split('\n.org $0715\n', 1)
+        first_counted, check_repeat_active = first_counted.split('\n.org $0533\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
         poly_tempo, tempo_set = poly_tempo.split('.org $07D8\n', 1)
@@ -613,7 +615,8 @@ local_pitch_slide_tick_done:
         scan_lengths, scan_call = scan_lengths.split('; SOLO_LOOKAHEAD_CALL\n', 1)
         source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
         source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n.org $0E24\n')
-        source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase + '\n.org $05C0\n')
+        source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
+                         '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
         source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')
         source = replace(source, '.org $07A0\n', echo_restart + '\n.org $07A0\n')
         # A separate IPL block keeps caller score, samples, directory and
@@ -651,6 +654,7 @@ local_pitch_slide_tick_done:
                          + wide_repeat_store + '\n.org $1485\n')
         source = replace(source, '.org $2289\n', '.org $226B\n' + wide_counted + '\n.org $2289\n')
         source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
+        source = replace(source, '.org $0720\n', '.org $0715\n' + first_counted + '\n.org $0720\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

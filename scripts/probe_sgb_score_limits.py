@@ -15,7 +15,7 @@ from build_sgb_vendor_music_fixture import (
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
-    empty_channel_score, long_score, phrase_loop_intro,
+    WIDE_SEQUENTIAL_COUNTED_CASE, empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
 
@@ -119,6 +119,9 @@ def verify(report, *, check_timing=True):
     expected = [PITCHES[(index % body) % len(PITCHES)] for index in range(notes)] * patterns
     if report['case'] == 'patterns-320-counted':
         expected = [PITCHES[0]] * (patterns - 2) + [PITCHES[4], PITCHES[9]] * 3 + [PITCHES[10]]
+    if report['case'] == WIDE_SEQUENTIAL_COUNTED_CASE:
+        expected = [PITCHES[0]] * (patterns - 4) + [PITCHES[4], PITCHES[9]] * 3
+        expected += [PITCHES[10], PITCHES[11]] * 2 + [PITCHES[0] * 2]
     if report['case'] in LOOP_CASES:
         intro = notes if report['case'] == 'notes-page-loop' else phrase_loop_intro(report['case'])
         if len(keyons) < intro + 4:
