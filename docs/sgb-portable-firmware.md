@@ -100,6 +100,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The `5f616d9c` build adds the
+[four-player request correction](#original-program-controller-comparison).
+It is in `build-sgb-portable/cooperative-promotion-v2/archives-5f616d9c/`.
+The checkout and extracted source reproduce the same regional archives.
+The seven emulator images match the full test suite in both regions.
+All four extracted profiles pass ares v147 cold boot, eight buttons,
+viewport save and restore, and clean quit using the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `88bad3ac6fcd478093c574546ec7485064c0872e76115733d60c5ed77fcbb70b` |
+| `sgb-firmware-pal.tar.gz` | `28861e95b2f58cc15addd17decd7610afc714d8b356757e826bc6f1bdc1aadc2` |
+| `sgb-firmware-source-5f616d9c.tar.gz` | `39ad98c1042f01204968a47708928151efa5d2912aa88edbdd3969779ab8a99e` |
+
 The standard `50586211` images
 [play uploaded scores through 1,408 events](#full-use-of-the-packed-tie-table).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-50586211/`.
@@ -9504,12 +9518,15 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$root/pal" sgb2 "$root/repro-icon-lock" --menu-commands
 ```
 
-Shards 1, 2 and 7 of the Libretro matrix pass 108/108 checks each in
+Shards 1, 2, 3 and 7 of the Libretro matrix pass 108/108 checks each in
 each region using both boards and source extracted from the pinned
-archive. The reports are in `qualification-{01,02,07}-{ntsc,pal}/`.
+archive. The reports are in `qualification-{01,02,03,07}-{ntsc,pal}/`.
 They record the regional manifests above and bsnes core SHA-256
 `6e86b4720be03777b1959ebdc88a32742a82eefd56063f9e80e7995712d5d483`.
 Use `--resume` with the same output, inputs and shard after interruption.
+Shard 4 was stopped when the multiplayer milestone superseded these
+images. Its logs retain 8 NTSC and 13 PAL passes and zero recorded
+failures.
 The interrupted
 `1cb4648c` run separately retains 106 NTSC and 104 PAL passes with zero
 recorded failures. Those reports qualify their own earlier inputs.
