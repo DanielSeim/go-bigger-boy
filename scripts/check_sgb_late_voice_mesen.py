@@ -80,7 +80,8 @@ def main():
                     env.pop(setting, None)
                 if args.long_score:
                     env.update(GBB_SGB_MAX_KEYONS='2048', GBB_SGB_LAST_FIELD='950')
-                if args.long_score in ('patterns-384', 'patterns-512'):
+                if args.long_score in ('patterns-384', 'patterns-512',
+                                       'patterns-384-late-loop', 'patterns-384-suffix-loop'):
                     env['GBB_SGB_LAST_FIELD'] = '1900'
                 if args.long_score in MAX_COUNT_SCORE_CASES:
                     env.update(GBB_SGB_MAX_KEYONS='8192', GBB_SGB_LAST_FIELD='1400')

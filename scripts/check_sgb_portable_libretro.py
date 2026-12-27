@@ -22,7 +22,8 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
-    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES)
+    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
+    PHRASE_LOOP_CASES, WIDE_PHRASE_LOOP_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -3294,6 +3295,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'patterns-255': 600, 'patterns-256-limit': 600,
                   'patterns-384': 750, 'patterns-512': 950,
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
+                  **dict.fromkeys(WIDE_PHRASE_LOOP_CASES, 1100),
                   'notes-1024': 1400, 'notes-1025': 1400,
                   **dict.fromkeys(FAST_LONG_SCORE_CASES, 550),
                   **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000),
@@ -3411,7 +3413,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         raise ValueError('finite calls did not produce the repeated body and continuation')
     loop_span = {'repeat-loop': 120000, 'loop-offset': 66000, 'loop-offset-tie': 66000,
                  'repeat-shared-11': 66000, 'repeat-shared-12': 66000, 'repeat-shared-21': 66000,
-                 'patterns-255-late-loop': 220000}
+                 'patterns-255-late-loop': 220000,
+                 **dict.fromkeys(WIDE_PHRASE_LOOP_CASES, 335000)}
     loop_span.update((case, 39000) for case in PATTERN_LEADING_CASES if '-loop-' in case)
     if variant in loop_span and active[-1] - active[0] < loop_span[variant]:
         raise ValueError('persistent phrase stopped before the explicit stop request')

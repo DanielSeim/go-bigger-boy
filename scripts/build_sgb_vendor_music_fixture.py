@@ -65,6 +65,10 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-128': (128, 1), 'patterns-129-limit': (129, 1),
                     'patterns-255': (255, 1), 'patterns-256-limit': (256, 1),
                     'patterns-384': (384, 1), 'patterns-512': (512, 1),
+                    'patterns-384-late-loop': (384, 1),
+                    'patterns-384-suffix-loop': (384, 1),
+                    'patterns-384-odd-loop': (384, 1),
+                    'patterns-384-empty-loop': (384, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
@@ -108,10 +112,21 @@ FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
 # The repeated body consumes 16,597 of the 16,640 admitted reads. Selection,
 # the channel table, setup, the call and seven returns consume the other 43.
-LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597}
+LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
+                         'patterns-384-odd-loop': 384, 'patterns-384-empty-loop': 384}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082}
-PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop')
+WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
+PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop', *WIDE_PHRASE_LOOP_CASES)
+PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-loop', 'patterns-384-empty-loop')
+
+
+def phrase_loop_intro(case):
+    # The suffix witness ends in two rest-only patterns. The malformed
+    # controls instead use empty patterns and point mid-word or past the
+    # last timed event.
+    return LONG_SCORE_CASES[case][0] - (3 if case == 'patterns-384-suffix-loop'
+                                       or case in PHRASE_LOOP_REJECTIONS else 1)
 
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
@@ -411,7 +426,7 @@ def long_score(case):
         events += timed + b'\0'
     score[event:event + len(events)] = events
     requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
-    if case in ('notes-page-loop', *PHRASE_LOOP_CASES):
+    if case in ('notes-page-loop', *PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS):
         # The player must renew its read budget without dropping the loop's tie.
         # In the late-phrase variant the history lookup also crosses slot 80.
         if case == 'notes-page-loop':
@@ -419,21 +434,30 @@ def long_score(case):
             struct.pack_into('<H', score, 0x44, 0x2B60)
             loop_track = 0x60
         else:
-            loop_pointer = 0x20 + (patterns - 1) * 2
+            loop_pointer = 0x20 + phrase_loop_intro(case) * 2
             loop_table = len(score)
             loop_track = loop_table + 16
             score.extend(bytes(23))
-            struct.pack_into('<3H', score, loop_pointer, 0x2B00 + loop_table,
-                             0xFF, 0x2B00 + loop_pointer)
+            target = loop_pointer + {'patterns-384-odd-loop': 1,
+                                     'patterns-384-empty-loop': 2}.get(case, 0)
+            struct.pack_into('<H', score, loop_pointer, 0x2B00 + loop_table)
+            if loop_pointer < 0x20 + (patterns - 1) * 2:
+                tail_table = len(score)
+                score.extend(bytes(16))
+                struct.pack_into('<2H', score, loop_pointer + 2, *([0x2B00 + tail_table] * 2))
+                if case == 'patterns-384-suffix-loop':
+                    struct.pack_into('<H', score, tail_table + 4, 0x2B00 + len(score))
+                    score.extend((3, 0x7F, 0xC9, 0))
+            struct.pack_into('<2H', score, 0x20 + patterns * 2, 0xFF, 0x2B00 + target)
             struct.pack_into('<H', score, loop_table + 4, 0x2B00 + loop_track)
         score[loop_track:loop_track+7] = bytes((12, 0x7F, 0xA1, 0xC8, 0xA2, 0xC9, 0))
         stop = (128, bytes((0x41, 0, 0, 0, 0x80)), None)
         # HRAM writes give the cartridge an instruction to run between the
         # bounded waits. They do not interact with the SNES or its sound.
-        requests += ((128, None, None),) * 3 + (stop,)
+        wait_packets = 5 if case in WIDE_PHRASE_LOOP_CASES else 3
+        requests += ((128, None, None),) * wait_packets + (stop,)
         return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests,
-                               io_writes=((), ((0x80, 1),), ((0x80, 2),),
-                                          ((0x80, 3),), ()))
+                               io_writes=((), *(((0x80, index),) for index in range(1, wait_packets + 1)), ()))
     if len(score) > 0xFF8:
         chunks = tuple(payload(((0x2B00 + offset, bytes(score[offset:offset + 0xFF8])),))
                        for offset in range(0, len(score), 0xFF8))

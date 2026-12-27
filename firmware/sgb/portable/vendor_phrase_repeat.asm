@@ -115,6 +115,7 @@ vendor_counted_loop:
     inc $B3
     jmp vendor_branch_phrase
 local_validate_counted_loop:
+    .byte $02,$B3             ; SET1 $B3.0: the validation path branched.
     call vendor_find_phrase_state
     bcc local_repeat_not_cyclic
     call vendor_require_loop_progress
@@ -144,10 +145,7 @@ vendor_terminal_loop:
     bne local_lookup_loop_target
     ret                       ; The root can begin with a branch command.
 local_lookup_loop_target:
-    call vendor_require_small_phrase_history
-    call vendor_find_phrase_state
-    bcc vendor_bad
-    jmp vendor_require_loop_progress
+    jmp vendor_check_terminal_target
 
 vendor_find_phrase_state:
     mov x, $45
@@ -199,8 +197,9 @@ local_countdown_page:
 .org $052A
 vendor_count_phrase:
     mov a, $45
-    bne vendor_record_phrase
+    bne local_phrase_low_ready
     inc $AE                   ; Add the high byte on low-byte wrap.
+local_phrase_low_ready:
     jmp vendor_record_phrase
 
 ; Branch validation needs the complete table of previously visited phrases.
@@ -210,6 +209,29 @@ vendor_require_small_phrase_history:
     jmp vendor_bad
 local_small_phrase_history:
     ret
+
+.org $1409
+vendor_check_terminal_target:
+    mov a, $AE
+    bne local_terminal_linear_history
+    call vendor_find_phrase_state
+    bcc local_terminal_bad
+    jmp vendor_require_loop_progress
+local_terminal_linear_history:
+    ; A traversal with no taken branch validates consecutive words from
+    ; $B5:$B6. A valid target must contain a timed event in its suffix.
+    mov a, $B3
+    bne local_terminal_bad
+    .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
+    bcc local_terminal_bad
+    .byte $5A,$2A             ; CMPW YA,$2A (exclusive timed end).
+    bcs local_terminal_bad
+    .byte $44,$B5             ; EOR A,$B5 (root alignment).
+    and a, #$01
+    bne local_terminal_bad
+    ret
+local_terminal_bad:
+    jmp vendor_bad
 
 .org $1460
 vendor_require_loop_progress:

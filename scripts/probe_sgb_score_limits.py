@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from build_sgb_vendor_music_fixture import (
     FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
-    MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, long_score,
+    MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, WIDE_PHRASE_LOOP_CASES, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
 
@@ -45,7 +45,7 @@ def run(args):
             instruction_limit = 7_000_000
         elif not args.original and args.case in LONG_SCORE_REJECTIONS:
             instruction_limit = 4_500_000
-        elif args.case in ('patterns-384', 'patterns-512'):
+        elif args.case in ('patterns-384', 'patterns-512', *WIDE_PHRASE_LOOP_CASES):
             instruction_limit = 38_000_000 if args.original else 20_000_000
         elif args.case.startswith('patterns-'):
             instruction_limit = 18_000_000 if args.original else 9_000_000
@@ -103,7 +103,7 @@ def verify(report, *, check_timing=True):
     body = LONG_SCORE_CALL_BODY_NOTES.get(report['case'], notes)
     expected = [PITCHES[(index % body) % len(PITCHES)] for index in range(notes)] * patterns
     if report['case'] in LOOP_CASES:
-        intro = notes if report['case'] == 'notes-page-loop' else patterns - 1
+        intro = notes if report['case'] == 'notes-page-loop' else phrase_loop_intro(report['case'])
         if len(keyons) < intro + 4:
             raise ValueError(f'expected the {intro}-note introduction and at least two loops, got {len(keyons)} notes')
         suffix = (PITCHES[9], PITCHES[10])

@@ -506,7 +506,8 @@ def build_payload(*, selection_wait=False, portable=False):
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         counted_target, count_phrase = counted_target.split('\n.org $052A\n', 1)
-        count_phrase, wide_loop = count_phrase.split('\n.org $1460\n', 1)
+        count_phrase, wide_loop = count_phrase.split('\n.org $1409\n', 1)
+        check_wide_terminal, wide_loop = wide_loop.split('\n.org $1460\n', 1)
         wide_loop, rewind_loop = wide_loop.split('\n.org $14E6\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
@@ -572,7 +573,8 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
         source += '\n.org $2230\n' + tie
-        source = replace(source, '.org $1440\n', '.org $1400\n' + count_events + '\n.org $1440\n')
+        source = replace(source, '.org $1440\n', '.org $1400\n' + count_events + '\n.org $1409\n'
+                         + check_wide_terminal + '\n.org $1440\n')
         source = replace(source, '.org $1240\n', '.org $1240\n' +
                          (effects / 'vendor_gate.asm').read_text() + '\n')
         source += '\n' + solo_voice_command + '\n.org $229B\n' + tempo_key
@@ -640,6 +642,9 @@ local_pitch_slide_tick_done:
             position, body = part.split('\n', 1)
             marker = f'.org ${echo_order_gaps[position]}\n'
             source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
+        score_state = (effects / 'vendor_score_state.asm').read_text()
+        score_state, wide_progress = score_state.split('\n.org $146C\n', 1)
+        source = replace(source, '.org $1485\n', '.org $146C\n' + wide_progress + '\n.org $1485\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
@@ -650,7 +655,7 @@ local_pitch_slide_tick_done:
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
-                                          + '\n' + (effects / 'vendor_score_state.asm').read_text() + scan + scan_call),
+                                          + '\n' + score_state + scan + scan_call),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')
