@@ -192,8 +192,10 @@ def build_fixture(directory, tools, *, witness='viewport'):
         defines.append('-DGBB_ATTRIBUTE_BOUNDS_WITNESS=1')
     if witness == 'attribute-divider':
         defines.append('-DGBB_ATTRIBUTE_DIVIDER_WITNESS=1')
-    if witness == 'transfers':
+    if witness in ('transfers', 'masked-palettes'):
         defines.append('-DGBB_TRANSFER_WITNESS=1')
+    if witness == 'masked-palettes':
+        defines.append('-DGBB_MASKED_PALETTE_WITNESS=1')
     if witness in ('attribute-files', 'attribute-only'):
         defines.append('-DGBB_ATTRIBUTE_FILE_WITNESS=1')
     if witness == 'attribute-only':
@@ -238,6 +240,7 @@ def build_fixture(directory, tools, *, witness='viewport'):
                        'video-rate': b'GBB SGB RATE',
                        'video-rate-all-rows': b'GBB SGB ROWS',
                        'attributes': b'GBB SGB ATTR', 'transfers': b'GBB SGB XFER',
+                       'masked-palettes': b'GBB SGB XFER',
                        'attribute-bounds': b'GBB SGB RECT',
                        'attribute-divider': b'GBB SGB RECT',
                        'attribute-files': b'GBB SGB ATF ', 'attribute-only': b'GBB SGB ATF ',
@@ -328,6 +331,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['attribute-bounds.gb'] = build_fixture(directory, tools, witness='attribute-bounds')
         files['attribute-divider.gb'] = build_fixture(directory, tools, witness='attribute-divider')
         files['palette-transfer.gb'] = build_fixture(directory, tools, witness='transfers')
+        files['masked-palettes.gb'] = build_fixture(directory, tools, witness='masked-palettes')
         files['attribute-files.gb'] = build_fixture(directory, tools, witness='attribute-files')
         files['attribute-only.gb'] = build_fixture(directory, tools, witness='attribute-only')
         files['border-commands.gb'] = build_fixture(directory, tools, witness='borders')

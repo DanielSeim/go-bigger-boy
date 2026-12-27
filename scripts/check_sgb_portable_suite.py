@@ -36,7 +36,7 @@ from build_sgb_vendor_music_fixture import (
 
 CHECKER = Path(__file__).with_name('check_sgb_portable_libretro.py')
 WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--attribute-bounds',),
-             ('--attribute-divider',), ('--transfers',),
+             ('--attribute-divider',), ('--transfers',), ('--masked-palettes',),
              ('--attribute-files',), ('--attribute-only',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--menu-commands',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
              ('--palette-chart',), ('--palette-presets',),

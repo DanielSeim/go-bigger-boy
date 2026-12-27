@@ -369,6 +369,13 @@ restore_user_palette:
     bra mark_palette_dirty
 
 game_palette_changed:
+    lda mask_mode
+    beq game_palette_visible
+    lda #1
+    sta masked_game_palette_pending
+    rts
+game_palette_visible:
+    stz masked_game_palette_pending
     lda palette_editor
     bne mark_palette_dirty
     lda palette_priority

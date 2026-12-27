@@ -56,6 +56,7 @@ HEADER_CASES = tuple(name.removeprefix('header-') for name in MONOCHROME_WITNESS
     'invalid-logo', 'invalid-checksum')
 WITNESS_ROMS = {'viewport': 'viewport.gb', 'commands': 'display-commands.gb',
                 'attributes': 'attribute-commands.gb', 'transfers': 'palette-transfer.gb',
+                'masked-palettes': 'masked-palettes.gb',
                 'attribute-files': 'attribute-files.gb', 'attribute-only': 'attribute-only.gb',
                 'attribute-bounds': 'attribute-bounds.gb',
                 'attribute-divider': 'attribute-divider.gb',
@@ -288,7 +289,7 @@ def verify_transfer_frame(rgb, boot_model, step):
     palettes = {
         'setup-freeze': ('wrgb', 'wgbr', 'wycm', 'wmyc'),
         'first-transfer': ('wrgb', 'wgbr', 'wycm', 'wmyc'),
-        'set-while-frozen': ('ymcg', 'yrgb', 'ybry', 'ycyr'),
+        'set-while-frozen': ('wrgb', 'wgbr', 'wycm', 'wmyc'),
         'cancel-freeze': ('wrgb', 'wmcg', 'wcyr', 'wbry'),
         'set-replacement': ('mryc', 'mgbr', 'myrg', 'mybc'),
         'unmasked-transfer': ('ymcg', 'yrgb', 'ybry', 'ycyr'),
@@ -567,6 +568,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='check visible intersections of attribute rectangles')
         selection.add_argument('--attribute-divider', action='store_const', const='attribute-divider',
                                dest='witness', help='check attribute divisions at and beyond the viewport edge')
+        selection.add_argument('--masked-palettes', action='store_const', const='masked-palettes',
+                               dest='witness', help='check palette updates held by MASK_EN')
     selection.add_argument('--borders', action='store_const', const='borders', dest='witness',
                            help='run the game border transfer witness')
     selection.add_argument('--wram', action='store_const', const='wram', dest='witness',
@@ -906,6 +909,51 @@ def exercise_display(harness, output, boot_model, witness):
                              witness=witness, step='black-before-first-palette')
         harness.exercise(output, boot_model, 'reset-uninitialized-store', 60, 'right',
                          witness=witness, step='before-transfer')
+
+
+def exercise_masked_palettes(harness, output, boot_model):
+    indices = expected_frame(boot_model, command_fixture=True)
+
+    def observe(label, button, shades, *, black=False):
+        pixels = b''.join(RGB[shades[index]] for index in indices)
+        if black:
+            pixels = bytearray(pixels)
+            for y in range(TOP, TOP + 144):
+                offset = (y * WIDTH + LEFT) * 3
+                pixels[offset:offset+160*3] = bytes(160*3)
+        expected = with_default_border(pixels, boot_model)
+        harness.exercise(output, boot_model, label, 44, button,
+                         verifier=lambda rgb: verify_rgb(rgb, expected, label))
+        harness.pressed.clear()
+        harness.core.retro_run()
+
+    harness.exercise(output, boot_model, 'cold', 150, witness='masked-palettes')
+    observe('initial', 'right', 'yrgb')
+    state = harness.snapshot()
+    steps = []
+    for mode, button in (('freeze', 'left'), ('black', 'up'), ('color-zero', 'down')):
+        harness.restore(state)
+        shades = 'yyyy' if mode == 'color-zero' else 'yrgb'
+        for action, key in (('mask', button), ('direct', 'a'), ('upload', 'b'), ('stored', 'start')):
+            label = f'{mode}-{action}'
+            observe(label, key, shades, black=mode == 'black')
+            steps.append(label)
+        observe(f'{mode}-reveal', 'select', 'mcyg')
+        steps.append(f'{mode}-reveal')
+    # A direct palette change must also survive on its own.
+    harness.restore(state)
+    observe('direct-only-freeze', 'left', 'yrgb')
+    observe('direct-only-queued', 'a', 'yrgb')
+    queued = harness.snapshot()
+    observe('direct-only-reveal', 'select', 'cmyr')
+    steps.append('direct-only-reveal')
+    harness.restore(queued)
+    observe('restored-freeze', None, 'yrgb')
+    observe('restored-reveal', 'select', 'cmyr')
+    steps.extend(('restored-freeze', 'restored-reveal'))
+    harness.core.retro_reset()
+    harness.exercise(output, boot_model, 'reset', 150, witness='masked-palettes')
+    return steps
 
 
 def exercise_header(harness, output, boot_model, witness):
@@ -3467,6 +3515,10 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 replay = exercise_replay(harness, output, boot_model)
+            elif args.witness == 'masked-palettes':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = exercise_masked_palettes(harness, output, boot_model)
             else:
                 multiplayer_steps = []
                 audio_results = {}

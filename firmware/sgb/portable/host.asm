@@ -284,6 +284,7 @@ CARTRIDGE_HOOK = $0800
 CARTRIDGE_HOOK_END = $0B00     ; Includes the legacy SOU_TRN initialization workspace.
 LEGACY_COMMAND = $02C2
 LEGACY_ROW_DATA = $0284        ; Word. DATA_TRN intermediate area in bank $7E.
+VISIBLE_GAME_PALETTES = $02A0  ; Four RGB555 palettes held while the display is masked.
 LEGACY_PACKET = $0600
 paint_pixel = $0610            ; One-pixel brush selected.
 paint_pixel_used = $0611       ; One bit per character.
@@ -429,6 +430,7 @@ menu_hide_border = $EB
 menu_mapping = $EC
 icon_disable = $ED
 palette_priority = $EE
+masked_game_palette_pending = $EF
 data_target = $F0             ; Three-byte SNES address
 jump_target = $F3
 cartridge_mode = $F6           ; 0 awaiting header, 1 DMG, 2 enhanced, $80 invalid
@@ -517,6 +519,8 @@ attribute_pending = $1F
 .assert PAINT_ERASE + 32 * 28 / 2 <= $7EB000, error, "erase marks overlap cartridge WRAM"
 .assert PAINT_MAP + MAP_SIZE / 2 <= USER_BORDER_MAP, error, "drawing map overlaps border"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
+.assert VISIBLE_GAME_PALETTES >= LEGACY_ROW_DATA + 2, error, "held colors overlap capture ABI"
+.assert VISIBLE_GAME_PALETTES + 32 <= LEGACY_COMMAND, error, "held colors overlap command ABI"
 .assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
 .assert MENU_TILES + $1000 <= USER_BORDER_TILES, error, "menu overlaps user border tiles"
@@ -556,6 +560,7 @@ reset:
     stz viewport_prepared
     stz in_vblank
     stz mask_mode
+    stz masked_game_palette_pending
     stz pending_packets
     stz cartridge_mode
     stz startup_visible

@@ -170,6 +170,12 @@ set_mask_mode:
     cmp mask_mode
     beq packet_done
     sta mask_mode
+    cmp #0
+    bne mask_capture_changed
+    lda masked_game_palette_pending
+    beq mask_capture_changed
+    jsr game_palette_changed
+mask_capture_changed:
     ; Freeze preserves the displayed tile set. Discard any partial frame or
     ; half-written inactive tile set and capture again from row zero on resume.
     ldx transfer_dest
@@ -242,12 +248,28 @@ default_color_byte:
 apply_palettes:
     stz CGADD
     lda menu_palette
-    beq apply_game_palettes
+    bne apply_visible_user_palette
+    jmp publish_visible_game_palette
+apply_visible_user_palette:
     jmp apply_user_palette
-apply_game_palettes:
+
+.segment "LATE_CODE"
+publish_visible_game_palette:
     ldx #0
+    lda masked_game_palette_pending
+    beq publish_palette_byte
+    ; Restore the held game colors when the menu releases an override.
+publish_masked_palette_byte:
+    lda VISIBLE_GAME_PALETTES,x
+    sta CGDATA
+    inx
+    cpx #32
+    bne publish_masked_palette_byte
+    stz palette_dirty
+    rts
 publish_palette_byte:
     lda palettes,x
+    sta VISIBLE_GAME_PALETTES,x
     sta CGDATA
     inx
     cpx #32
@@ -255,6 +277,7 @@ publish_palette_byte:
     stz palette_dirty
     rts
 
+.segment "CODE"
 set_mask_display:
     lda mask_mode
     cmp #3
