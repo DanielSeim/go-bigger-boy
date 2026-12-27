@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import build, compound_echo_score
+from build_sgb_vendor_music_fixture import WIDE_COUNTED_THEN_LOOP_CASE, build, compound_echo_score
 from check_sgb_portable_libretro import (
     HEIGHT, RGB, WIDTH, verify_cartridge_labels, verify_masked_palette, verify_picture,
 )
@@ -219,6 +219,46 @@ def verify_promotion_replay(output, *, cache_suffix=False):
                                  'identical_timed_writes': identical}}, passed
 
 
+def verify_counted_loop_replay(output):
+    remaining = int((output / 'counted-loop-phase.txt').read_text())
+    if remaining not in (1, 2):
+        raise ValueError(f'wrong saved repeat phase: {remaining}')
+    traces = []
+    for label in ('original', 'restored'):
+        rows = (output / f'counted-loop-{label}.csv').read_text().splitlines()
+        if not 1 <= len(rows) <= 4096:
+            raise ValueError(f'{label}: invalid counted-loop replay write count')
+        writes = []
+        for row in rows:
+            cycle, register, value = map(int, row.split(','))
+            if cycle < 0 or writes and cycle < writes[-1][0] or not 0 <= register <= 0x7F or not 0 <= value <= 0xFF:
+                raise ValueError(f'{label}: invalid counted-loop replay write {row}')
+            writes.append((cycle, register, value))
+        traces.append(writes)
+    pitches = []
+    regs = {}
+    for _, register, value in traces[0]:
+        if register in (0x22, 0x23):
+            regs[register] = value
+        if register == 0x4C and value & 4:
+            if value != 4 or len(regs) != 2:
+                raise ValueError('missing voice 2 pitch or an unexpected voice retrigger')
+            pitches.append(regs[0x22] | regs[0x23] << 8)
+    terminal = next((index for index, pitch in enumerate(pitches) if abs(pitch - 1908) <= 5), len(pitches))
+    # Mesen can run several SPC writes before the SNES snapshot callback.
+    # Require the tail of the saved repeat and two complete terminal pairs.
+    counted_tail = [1348, 1800] * remaining
+    expected = counted_tail[-terminal:] + [1908 if i % 2 == 0 else 2020 for i in range(len(pitches) - terminal)]
+    complete_transition = (2 * remaining - 1 <= terminal <= 2 * remaining
+                           and len(pitches) - terminal >= 4
+                           and all(abs(x - y) <= 5 for x, y in zip(expected, pitches)))
+    identical = traces[0] == traces[1]
+    return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
+                                    'voice_2_pitches': pitches,
+                                    'complete_transition': complete_transition,
+                                    'identical_timed_writes': identical}}, complete_transition and identical
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mesen', type=Path, help='Linux single-file Mesen executable')
@@ -240,6 +280,8 @@ def main():
                          help='restore between a page-copy yield and the next sound upload')
     witness.add_argument('--cache-suffix-replay', action='store_true',
                          help='restore during a retained cache copy after a large sample preload')
+    witness.add_argument('--counted-loop-replay', action='store_true',
+                         help='restore in a finite repeat and replay the following terminal loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
@@ -275,6 +317,7 @@ def main():
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
                     'audio-commands.gb' if args.sound_replay else
+                    f'uploaded-music-{WIDE_COUNTED_THEN_LOOP_CASE}.gb' if args.counted_loop_replay else
                     'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     if args.reset:
@@ -287,6 +330,7 @@ def main():
                     'echo-replay' if args.echo_replay else
                     'promotion-replay' if args.promotion_replay else
                     'cache-suffix-replay' if args.cache_suffix_replay else
+                    'counted-loop-replay' if args.counted_loop_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     if args.mask_replay:
@@ -303,7 +347,8 @@ def main():
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if (args.all_rows or args.apu_takeover or args.row_recovery or args.echo_replay
-                             or args.promotion_replay or args.cache_suffix_replay or args.mask_replay)
+                             or args.promotion_replay or args.cache_suffix_replay or args.mask_replay
+                             or args.counted_loop_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -369,6 +414,11 @@ def main():
                 evidence, passed = verify_promotion_replay(Path(captures), cache_suffix=args.cache_suffix_replay)
             except (OSError, ValueError, KeyError) as error:
                 evidence, passed = {'promotion_replay_error': str(error)}, False
+        elif args.counted_loop_replay:
+            try:
+                evidence, passed = verify_counted_loop_replay(Path(captures))
+            except (OSError, ValueError) as error:
+                evidence, passed = {'counted_loop_replay_error': str(error)}, False
         elif args.apu_takeover:
             try:
                 lines = (Path(captures) / 'apu-ports.csv').read_text().splitlines()
@@ -418,6 +468,8 @@ def main():
         print(f'{args.model}: identical DSP writes after restoring the echo {args.echo_replay} wait')
     elif args.promotion_replay or args.cache_suffix_replay:
         print(f'{args.model}: identical promotion status and DSP writes after restoring the copier')
+    elif args.counted_loop_replay:
+        print(f'{args.model}: identical timed DSP writes from the finite repeat into the terminal loop')
     elif args.apu_takeover:
         print(f'{args.model}: both uploaded SPC programs and the intervening IPL ran')
     else:

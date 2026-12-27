@@ -19,7 +19,8 @@ from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_re
 from check_sgb_portable_video_rate import decode_frame
 from check_sgb_portable_vblank_path import verify_trace
 from check_sgb_portable_mesen import (
-    MASK_STEPS, verify_counters, verify_echo_replay, verify_mask_replay, verify_row_recovery,
+    MASK_STEPS, verify_counted_loop_replay, verify_counters, verify_echo_replay, verify_mask_replay,
+    verify_row_recovery,
 )
 from probe_sgb_echo_order import read_ring_state
 import prepare_sgb_portable_ares as ares
@@ -56,6 +57,35 @@ class VendorPlayerMemoryTests(unittest.TestCase):
         self.assertLessEqual(0x5000 + len(extension), 0x5B20)
         self.assertLessEqual(0x5B20 + 2 * 255, 0x5D20)
         self.assertLessEqual(0x5D20 + 8 * 16, 0x5DB0)
+
+
+class CountedLoopReplayTests(unittest.TestCase):
+    def test_requires_the_finite_tail_and_timed_terminal_replay(self):
+        pitches = (1348, 1800, 1348, 1800, 1908, 2020, 1908, 2020)
+        rows = [f'{tick},{register},{value}\n'
+                for tick, pitch in enumerate(pitches, start=1)
+                for register, value in ((0x22, pitch & 255), (0x23, pitch >> 8), (0x4C, 4))]
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            (output / 'counted-loop-phase.txt').write_text('2\n')
+            original = output / 'counted-loop-original.csv'
+            restored = output / 'counted-loop-restored.csv'
+            original.write_text(''.join(rows))
+            restored.write_text(''.join(rows))
+            self.assertTrue(verify_counted_loop_replay(output)[1])
+
+            original.write_text(''.join(rows[3:]))
+            restored.write_text(''.join(rows[3:]))
+            self.assertTrue(verify_counted_loop_replay(output)[1])
+            original.write_text(''.join(rows))
+
+            restored.write_text(''.join(rows[:-1]) + '9,76,4\n')
+            self.assertFalse(verify_counted_loop_replay(output)[1])
+
+            incomplete = ''.join(rows[:12])
+            original.write_text(incomplete)
+            restored.write_text(incomplete)
+            self.assertFalse(verify_counted_loop_replay(output)[1])
 
 
 class CadenceScanoutTests(unittest.TestCase):

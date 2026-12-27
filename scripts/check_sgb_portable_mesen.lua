@@ -133,6 +133,70 @@ if witness == "mask-replay" then
     return
 end
 
+if witness == "counted-loop-replay" then
+    local armed, savedFrame, events, count = false, nil, nil, 0
+    local replayFields = 24
+    local function startTrace(label)
+        soundClock = assert(emu.getState()["memoryManager.masterClock"])
+        soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
+        events = assert(io.open(outputDirectory .. "/counted-loop-" .. label .. ".csv", "w"))
+        count = 0
+    end
+    emu.addMemoryCallback(function(_, value)
+        if armed or value ~= 2 or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
+        -- Request the snapshot as the live repeat counter is initialized.
+        -- The SNES instruction boundary can follow its first DSP key-on.
+        armed = true
+        onNextInstruction(function()
+            local repeatCount = emu.read(0xB4, emu.memType.spcRam)
+            assert(repeatCount == 1 or repeatCount == 2, "wrong repeat phase")
+            local phase = assert(io.open(outputDirectory .. "/counted-loop-phase.txt", "w"))
+            phase:write(string.format("%d\n", repeatCount))
+            phase:close()
+            savedFrame = frame
+            snapshot = assert(emu.createSavestate())
+            startTrace("original")
+        end)
+    end, emu.callbackType.write, 0xB4, 0xB4, emu.cpuType.spc, emu.memType.spcMemory)
+    emu.addMemoryCallback(function(address, value)
+        if address == 0xF2 then
+            soundRegister = value & 0x7F
+            return
+        end
+        if soundRegister == nil then return end
+        if not events then return end
+        count = count + 1
+        assert(count <= 4096, "counted loop replay exceeded its write bound")
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        events:write(string.format("%d,%d,%d\n", clock - soundClock, soundRegister, value))
+    end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes then return end
+        frame = frame + 1
+        assert(frame < 1200, "counted loop checkpoint was not reached")
+        if not savedFrame then return end
+        if frame == savedFrame + replayFields - 8 then timingStart = assert(emu.getState()["memoryManager.masterClock"]) end
+        if frame ~= savedFrame + replayFields then return end
+        events:close()
+        events = nil
+        if not replaying then
+            onNextInstruction(function()
+                replaying = true
+                frame = savedFrame
+                emu.loadSavestate(assert(snapshot))
+                startTrace("restored")
+            end)
+            return
+        end
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        local timing = assert(io.open(outputDirectory .. "/frame-clocks.txt", "w"))
+        timing:write(string.format("%d\n", clock - timingStart))
+        timing:close()
+        emu.stop(0)
+    end, emu.eventType.endFrame)
+    return
+end
+
 if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     local suffixReplay = witness == "cache-suffix-replay"
     local armed, savedFrame, events, count = false, nil, nil, 0

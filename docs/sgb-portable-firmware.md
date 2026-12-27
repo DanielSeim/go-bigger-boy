@@ -8472,6 +8472,15 @@ by silence after the explicit stop on all four profiles, with no
 score output on the four rejection controls.
 Both boards in both regions also pass boot, input and save replay
 with the open IPL in ares v147 and Mesen 2.1.1.
+The separate Mesen counted-loop replay requests a save when the live
+SPC repeat counter is set to two. The actual snapshot occurs at the
+next SNES instruction boundary. Depending on the profile, that can
+fall just after the first key-on of the repeat. The verifier checks the
+remaining repeat notes and at least two terminal pairs, then compares
+every DSP register write and timestamp against the restored execution.
+All four profiles pass. NTSC SGB1 and SGB2 each reproduce 312 writes.
+PAL SGB1 and SGB2 reproduce 377 and 366 writes, respectively.
+Results are in `phrase-counted-then-terminal-final-v1/mesen-counted-v4-*/`.
 CTest runs the terminal-only and counted-branch contracts separately
 after the combined PAL SGB2 contract reached its wall-clock bound.
 Both groups retain all earlier cases, including the rejection checks.
@@ -8494,6 +8503,8 @@ python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/f
   counted-terminal-reference --score-case patterns-322-counted-then-loop
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite counted-terminal.json --model sgb1 --case patterns-322-counted-then-loop --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb1 counted-terminal-replay --open-ipl --counted-loop-replay
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
