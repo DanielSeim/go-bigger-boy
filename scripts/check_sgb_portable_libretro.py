@@ -48,6 +48,7 @@ RETAIL_COMMAND_STEPS = tuple(zip(tuple(BUTTONS)[:6], (
 MONOCHROME_WITNESSES = tuple(f'header-{case}' for case in (
     'dmg', 'old-license', 'marioland', 'marioland2', 'same-prefix', 'same-title',
     'marioland-new-license', 'marioland2-alternate', 'marioland-dual',
+    'alleyway-unlicensed', 'tetris-unrelated', 'tetris-prefix',
     'alleyway', 'balloon-kid', 'baseball', 'cookie-japan', 'dr-mario', 'f1race', 'gbwars', 'golf', 'hoshinoka-bi',
     'kaeru', 'kaeru-other-license', 'kaeru-prefix', 'kid-icarus', 'kirby',
     'kirby-pinball', 'kirby-pinball-other-license',
@@ -475,12 +476,16 @@ def verify_battery_picture(rgb, boot_model, button=None, *, saved):
 
 def verify_monochrome_picture(rgb, boot_model, button, witness):
     expected = expected_frame(boot_model, button, command_fixture=True)
+    palette_witness = {
+        'header-alleyway-unlicensed': 'header-alleyway',
+        'header-marioland-new-license': 'header-marioland',
+        'header-marioland2-alternate': 'header-marioland2',
+        'header-same-title': 'header-marioland',
+        'header-tetris-unrelated': 'header-tetris',
+    }.get(witness, witness)
     colors = {
         'header-marioland': (0x7BFF, 0x4F5F, 0x2D5A, 0x1C89),
-        'header-same-title': (0x7BFF, 0x4F5F, 0x2D5A, 0x1C89),
-        'header-marioland-new-license': (0x7BFF, 0x4F5F, 0x2D5A, 0x1C89),
         'header-marioland2': (0x7FBB, 0x6AB5, 0x49D4, 0x202B),
-        'header-marioland2-alternate': (0x7FBB, 0x6AB5, 0x49D4, 0x202B),
         'header-alleyway': (0x7FFF, 0x7F13, 0x614A, 0x2803),
         'header-baseball': (0x7BDE, 0x5AD5, 0x354B, 0x1803),
         'header-cookie-japan': (0x7FFE, 0x67B7, 0x3ECB, 0x0903),
@@ -509,7 +514,7 @@ def verify_monochrome_picture(rgb, boot_model, button, witness):
         'header-yoshi-japan': (0x73FF, 0x5F31, 0x3A89, 0x1203),
         'header-zelda': (0x7FBE, 0x6F31, 0x396E, 0x21A8),
         'header-zelda-other-license': (0x7FBE, 0x6F31, 0x396E, 0x21A8),
-    }.get(witness, (0x7FFF, 0x56B5, 0x294A, 0x0842))
+    }.get(palette_witness, (0x7FFF, 0x56B5, 0x294A, 0x0842))
     shades = tuple(bytes(round(((word >> shift) & 31) * 255 / 31) for shift in (0, 5, 10))
                    for word in colors)
     for y in range(TOP, TOP + 144):

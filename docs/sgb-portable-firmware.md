@@ -100,6 +100,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `46cc22d3` images recognize both
+[Mario Land startup titles across license headers](#cartridge-start-up-checks).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-46cc22d3/`.
+Two builds from the source export reproduce each regional archive. All
+seven extracted images per region match the full test suite's firmware.
+The exact images pass cold boot, input and viewport state replay in
+Mesen 2.1.1 and ares v147 using the open IPL on both boards in NTSC and PAL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d9cf71f7f8c602bde4c872032a51424e7f4290af5906d9e23e397a5481f45fa5` |
+| `sgb-firmware-pal.tar.gz` | `488c54c88a8401a1e821fa0880e3843de1569189a234e0e2913d322ebe658d8c` |
+| `sgb-firmware-source-46cc22d3.tar.gz` | `71b06eba095cfaefc089f6eb592cbb14c2fde7c52704d1cffbf4d3c32e9b0019` |
+
 The standard `388a26d4` images hold
 [pending game palettes under an active mask](#direct-palette-and-mask-commands).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-388a26d4/`.
@@ -10172,8 +10186,9 @@ supplied original programs still recognize the tested exact titles when
 the licensee fields change. A longer title with the same prefix and a
 variant whose final title byte is the CGB compatibility flag retain the
 standard palette. The older replacement required old licensee `01` for
-these titles. The two entries now use the same title-only lookup as Qix
-and Zelda. Broader title and licensee coverage remains open.
+these titles. The initial correction changed just the two Mario Land
+entries. The full-table follow-up below tests the same policy for all
+26 recognized titles.
 [Documented palette selections](https://gbasp.ru/sgb-gb-en.html#well-known-game-boy-cartridges-that-sgb-can-recognize).
 
 Each of the three alternate-license cartridges failed the full-picture
@@ -10196,6 +10211,40 @@ observations and exact baseline, corrected and reference reports are under
 root=build-sgb-portable/cooperative-promotion-v2/startup-title-header-policy
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$root/corrected-pal" sgb2 "$root/repro-new-license" --header marioland-new-license
+```
+
+#### License-independent lookup for the known title table
+
+Both locally supplied original programs select a nondefault palette for
+all 26 exact titles in the current table even with old licensee `A4` and
+new licensee bytes `ZZ`. Both use the standard palette for the unknown
+title in the same authored cartridge. The matched NTSC observations are
+in `all-licenses-reference-sgb1.json` and `all-licenses-reference-sgb2.json`.
+The host now stores a preset after each 16-byte title and drops the
+licensee test from this lookup. The full title comparison, cartridge
+header validation and SGB-enhancement detection retain their own rules.
+The checks cover the table beginning and end, a longer Tetris title,
+and the dual-mode header control. Tetris and Alley Way now select their
+presets with the tested alternate licenses. Both preceding NTSC images
+fail those two exact cartridges. All 40 focused checks pass across SGB1,
+SGB2, NTSC and PAL. The suite contains 864 Libretro cases per region and
+the manifest hashes are
+`ae3614ecacca77cc61d43db7984720eff07368bfd02a3f48e0ebbfc086bf90bf`
+for NTSC and
+`9b6d99e6bc40d97c0e28f0303c221e017a3b2916dfaf6fdc5fb9b8c0ade8ab5d`
+for PAL. The preset colors are the existing authored colors. Other boot
+ROM revisions or additional title entries remain unverified.
+
+| Fixture | SHA-256 |
+| --- | --- |
+| `header-alleyway-unlicensed.gb` | `14014129f00bbb26e219e6845bbc5815bc357962aa0b1e56701429d33bcb95a8` |
+| `header-tetris-unrelated.gb` | `235723961558ac06c95d27e18940d23ea806fe7d0aa0f331c6b64f38ca4c9ce0` |
+| `header-tetris-prefix.gb` | `6753e5cd7e21aa7dfc1df9f3b10ce5ff7943a4d9e5903081b162b2e229ef485a` |
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/startup-title-header-policy
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$root/title-only-pal" sgb2 "$root/repro-title-only" --header tetris-unrelated
 ```
 
 ```sh
@@ -10261,9 +10310,10 @@ with old licensee `01`. The same cartridge with an unknown title
 provides the default control. A second test uses old licensee `02` for
 `QIX` and `ZELDA`. Both originals still choose their respective title
 palettes. These title matches now use the full 16-byte field in the
-portable programs. `QIX` and `ZELDA` accept either tested licensee and
-the other new entries retain the `01` match. The existing title and
-license policy for Super Mario Land has separate controls.
+portable programs. That milestone let `QIX` and `ZELDA` accept either
+tested licensee and required `01` for the other new entries. The later
+[full-table qualification](#license-independent-lookup-for-the-known-title-table)
+removes the licensee requirement for all entries.
 
 | Title field | Authored preset |
 | --- | ---: |

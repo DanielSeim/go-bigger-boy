@@ -148,12 +148,7 @@ compare_startup_title:
     iny
     cpy #16
     bne compare_startup_title
-    lda f:$028000 + (monochrome_titles - $8000),x  ; Required old licensee, or zero.
-    beq startup_palette_index
-    cmp CARTRIDGE_HEADER + $14B - $104
-    bne next_startup_title
-startup_palette_index:
-    lda f:$028000 + (monochrome_titles + 1 - $8000),x
+    lda f:$028000 + (monochrome_titles - $8000),x
     plx
     dec a
     .repeat 3
@@ -176,7 +171,7 @@ next_startup_title:
 .a16
     txa
     clc
-    adc #18
+    adc #17
     tax
     sep #$20
 .a8
@@ -229,40 +224,40 @@ header_offsets:
 cartridge_logo:
     .incbin "cartridge-logo.bin"
 .segment "CHART_DATA"
-.macro monochrome_title title, preset, licensee
+.macro monochrome_title title, preset
     .assert .strlen(title) <= 16, error, "cartridge title exceeds the header field"
     .assert preset >= 1 .and preset <= USER_PALETTE_COUNT, error, "invalid cartridge palette preset"
     .byte title
     .res 16 - .strlen(title), 0
-    .byte licensee, preset
+    .byte preset
 .endmacro
 monochrome_titles:
-    monochrome_title "SUPER MARIOLAND", 6, 0
-    monochrome_title "MARIOLAND2", 21, 0
-    monochrome_title "ALLEY WAY", 7, 1
-    monochrome_title "BASEBALL", 9, 1
-    monochrome_title "DR.MARIO", 13, 1
-    monochrome_title "F1RACE", 20, 1
-    monochrome_title "GBWARS", 28, 1
-    monochrome_title "GOLF", 16, 1
-    monochrome_title "HOSHINOKA-BI", 10, 1
-    monochrome_title "KAERUNOTAMENI", 22, 0
-    monochrome_title "KID ICARUS", 24, 1
-    monochrome_title "KIRBY DREAM LAND", 10, 1
-    monochrome_title "KIRBY'S PINBALL", 10, 0
-    monochrome_title "MARIO & YOSHI", 27, 1
-    monochrome_title "METROID2", 26, 1
-    monochrome_title "QIX", 25, 0
-    monochrome_title "SOLARSTRIKER", 31, 1
-    monochrome_title "SUPERMARIOLAND3", 19, 1
-    monochrome_title "TENNIS", 15, 1
-    monochrome_title "TETRIS", 29, 1
-    monochrome_title "X", 30, 1
-    monochrome_title "YAKUMAN", 23, 1
-    monochrome_title "YOSHI'S COOKIE", 5, 1
-    monochrome_title "YOSSY NO COOKIE", 5, 1
-    monochrome_title "YOSSY NO TAMAGO", 27, 1
-    monochrome_title "ZELDA", 12, 0
+    monochrome_title "SUPER MARIOLAND", 6
+    monochrome_title "MARIOLAND2", 21
+    monochrome_title "ALLEY WAY", 7
+    monochrome_title "BASEBALL", 9
+    monochrome_title "DR.MARIO", 13
+    monochrome_title "F1RACE", 20
+    monochrome_title "GBWARS", 28
+    monochrome_title "GOLF", 16
+    monochrome_title "HOSHINOKA-BI", 10
+    monochrome_title "KAERUNOTAMENI", 22
+    monochrome_title "KID ICARUS", 24
+    monochrome_title "KIRBY DREAM LAND", 10
+    monochrome_title "KIRBY'S PINBALL", 10
+    monochrome_title "MARIO & YOSHI", 27
+    monochrome_title "METROID2", 26
+    monochrome_title "QIX", 25
+    monochrome_title "SOLARSTRIKER", 31
+    monochrome_title "SUPERMARIOLAND3", 19
+    monochrome_title "TENNIS", 15
+    monochrome_title "TETRIS", 29
+    monochrome_title "X", 30
+    monochrome_title "YAKUMAN", 23
+    monochrome_title "YOSHI'S COOKIE", 5
+    monochrome_title "YOSSY NO COOKIE", 5
+    monochrome_title "YOSSY NO TAMAGO", 27
+    monochrome_title "ZELDA", 12
     .byte 0
 cartridge_startup_message:
     .res 11 * 32 * 2, 0
