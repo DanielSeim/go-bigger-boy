@@ -7853,6 +7853,31 @@ in NTSC and PAL order. Results and previous failures are in
 `build-sgb-portable/cooperative-promotion-v2/wide-linear-score-v1/`
 and `score-limit-reference-v3/` beside it.
 
+At a 650-field settle, the exact `8ebdb3da` images produced 148 and
+156 distinct updates in NTSC and 177 on each board in PAL, over 179
+sample intervals. The all-open bsnes checker verified every pixel in
+all 180 sampled frames per profile. Reports are in `wide-linear-score-v1/cadence/`.
+
+An isolated NTSC SGB1 experiment looked ahead from solo events beyond
+the retained map. The original 4,098-event cartridge that rejects on
+`8ebdb3da` reaches status `00` with 4,097 correctly ordered key-ons in
+two layouts. In both, the final key-off followed the last key-on by
+2,926 SPC clocks. That result falls outside the 4,900–5,800-clock
+window for the different 4,097-event fixture, whose note starts at a
+different tempo accumulator phase. The original-program note observer
+records SNES fields and gives no independent sub-field release bound
+for this late tie.
+
+The first layout uses live sample-directory space. The second keeps
+the directory intact and uses room taken from the phrase histories.
+It therefore cannot preserve the 128-phrase contract. Neither layout
+entered production. The latter patch, manifests and raw observations
+are in `full-late-ties-trial/`. A production implementation needs
+disjoint storage and validation of its simulated command, call and
+return paths. An alternative is to retain a rolling gate map and rebuild
+its next segment from a saved parser cursor without running live score
+controls early.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'
