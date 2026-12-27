@@ -73,6 +73,8 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-320-counted-odd': (320, 1),
                     'patterns-322-counted-twice': (322, 1),
                     'patterns-322-counted-cross-segment': (322, 1),
+                    'patterns-322-counted-then-loop': (322, 1),
+                    'patterns-322-counted-then-cross-loop': (322, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
@@ -119,15 +121,18 @@ FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie',
 LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
                          'patterns-384-odd-loop': 384, 'patterns-384-empty-loop': 384,
                          'patterns-320-counted-odd': 320,
-                         'patterns-322-counted-cross-segment': 326}
+                         'patterns-322-counted-cross-segment': 326,
+                         'patterns-322-counted-then-cross-loop': 326}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082}
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop', *WIDE_PHRASE_LOOP_CASES)
 PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-loop', 'patterns-384-empty-loop')
 WIDE_SEQUENTIAL_COUNTED_CASE = 'patterns-322-counted-twice'
+WIDE_COUNTED_THEN_LOOP_CASE = 'patterns-322-counted-then-loop'
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_SEQUENTIAL_COUNTED_CASE,
-                      'patterns-322-counted-cross-segment')
+                      'patterns-322-counted-cross-segment', WIDE_COUNTED_THEN_LOOP_CASE,
+                      'patterns-322-counted-then-cross-loop')
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
                        'empty-channels-middle', 'empty-channels-tail')
 
@@ -383,14 +388,17 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     return build_cartridge(chunks, commands)
 
 
-def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=False):
+def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=False, terminal=False):
     # Each call to the two-pattern repeat should end before the final note.
     # Keep the original one-repeat fixture layout. The sequential fixture
     # needs six extra words for two branches, a final note and termination.
-    score = bytearray(0x20 + patterns * 2 + (12 if sequential else 10))
+    endings = 8 if terminal else 12 if sequential else 10
+    score = bytearray(0x20 + patterns * 2 + endings)
     struct.pack_into('<H', score, 0, 0x2B20)
     tables = []
     pitches = (0x98, 0x9C, 0xA1, 0xA2, 0xA3, 0xA4) if sequential else (0x98, 0x9C, 0xA1, 0xA2)
+    if terminal:
+        pitches = pitches[:-1]
     for pitch in pitches:
         table = len(score)
         score.extend(bytes(16))
@@ -404,9 +412,19 @@ def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=F
     words = (*tables[1:3], 2, 0x2B00 + target + int(odd), tables[3], 0)
     if sequential:
         second_target = 0x2B00 + target + (0 if cross_segment else 8)
-        words = (*words[:4], *tables[3:5], 1, second_target, tables[5], 0)
+        if terminal:
+            words = (*words[:4], *tables[3:5], 0xFF, second_target)
+        else:
+            words = (*words[:4], *tables[3:5], 1, second_target, tables[5], 0)
     struct.pack_into('<' + 'H' * len(words), score, target, *words)
-    return build_cartridge((payload(((0x2B00, score),)),), ((35, b'\x41\0\0\0\1', None),))
+    chunks = (payload(((0x2B00, score),)),)
+    request = (35, b'\x41\0\0\0\1', None)
+    if not terminal:
+        return build_cartridge(chunks, (request,))
+    waits = ((128, None, None),) * 5
+    stop = (128, b'\x41\0\0\0\x80', None)
+    writes = ((), *(((0x80, index),) for index in range(1, len(waits) + 1)), ())
+    return build_cartridge(chunks, (request, *waits, stop), io_writes=writes)
 
 
 def empty_channel_score(case):
@@ -434,7 +452,8 @@ def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
     if case in WIDE_COUNTED_CASES:
         return wide_counted_score(patterns, odd=case.endswith('-odd'), sequential=patterns == 322,
-                                  cross_segment=case.endswith('-cross-segment'))
+                                  cross_segment=case.endswith(('-cross-segment', '-cross-loop')),
+                                  terminal=case.endswith('-loop'))
     if case in LONG_SCORE_CALL_BODY_NOTES:
         # Re-read one compact body through a finite call. Vary the count
         # while keeping the upload extent, pitches and setup unchanged.

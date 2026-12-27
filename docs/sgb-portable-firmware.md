@@ -7918,6 +7918,18 @@ and its checker sources. Its predecessor retains completed cases and
 the reason the mixed-inventory run was stopped in
 `late-tie-ram-map-v1/qualification/superseded.json`.
 
+The later terminal-loop and 8,200-note aggregate CTest run exceeded
+its wall-clock limits while other emulator qualification was active.
+The incomplete run and 52 completed individual observations are in
+`phrase-long-terminal-loop-v3/ctest-duration.log` and
+`phrase-long-terminal-loop-v3/ctest-timeout-observations/`.
+Three profiles completed the subsequent separated wide-branch group.
+PAL SGB2 reached its last case before timing out. Its seven completed
+observations and run log are in `phrase-long-counted-v2/`.
+These aggregate runs span more than one development image.
+Use the per-image manifests and independent observations for exact
+milestone results.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/build_sgb_portable.py ./phrase-check --region ntsc
@@ -8395,11 +8407,64 @@ profile. All-open bsnes also passes the eight corresponding playback
 and silence checks. Open-IPL ares v147 and Mesen 2.1.1 pass boot,
 input and replay for both boards in both regions.
 
+The four complete 180-field all-row samples from these images are
+pixel coherent in all-open bsnes. At a 650-field settle they show
+149 and 160 complete NTSC updates and 175 and 175 PAL updates,
+in SGB1 and SGB2 order. The per-field counter series are in
+`phrase-multiple-counted-final-v1/cadence-*/report.json`.
+
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
   sequential-counted-reference --score-case patterns-322-counted-twice
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite sequential-counted.json --model sgb1 --case patterns-322-counted-twice --verify
+```
+
+##### Terminal loops after a counted repeat
+
+The authored `patterns-322-counted-then-loop` cartridge replaces the
+second counted repeat with a terminal loop over two distinct pitches.
+A later SOUND request stops the score. Both original programs play
+the opening 318 notes, the six notes of the first counted group and
+the repeated pair. The fixed cartridge input gives 781 key-ons in
+Mesen on SGB1 and 802 on SGB2 through the end of the observation.
+The previous portable validator reports `E2` at pattern 326 with
+no key-ons on the identical SGB1 witness.
+
+The terminal target now uses the same lower bound as the next finite
+repeat. It must start in the linear suffix after the previous branch's
+operands and reach a timed event before returning to the terminal
+branch. A terminal branch starting inside a previously repeated
+segment is still rejected. The existing loop budget renewal applies
+only after validation succeeds.
+
+Across NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 the native
+observation contains 685, 704, 692 and 704 correctly ordered key-ons,
+respectively. The available original key-ons match that prefix within
+five DSP pitch units. The observation bounds and stop phase differ
+between the two emulators. All four negative controls reject at
+pattern 326. All-open bsnes also observes sustained playback followed
+by silence after the explicit stop on all four profiles, with no
+score output on the four rejection controls.
+Both boards in both regions also pass boot, input and save replay
+with the open IPL in ares v147 and Mesen 2.1.1.
+CTest runs the terminal-only and counted-branch contracts separately
+after the combined PAL SGB2 contract reached its wall-clock bound.
+Both groups retain all earlier cases, including the rejection checks.
+
+The reference and prior reports are in
+`cooperative-promotion-v2/phrase-counted-then-terminal-witness-v1/`.
+Updated results are in `phrase-counted-then-terminal-final-v1/`.
+The positive cartridge hashes to
+`93a420e41eb04c53f38c0c6ca17dc3a95828d5a8eb4da9c928325c7625178c8f`.
+The cross-segment control hashes to
+`04b72622c082696551d883983d466d94ab5f273b0916ac7330b2b10a5505cf52`.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  counted-terminal-reference --score-case patterns-322-counted-then-loop
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite counted-terminal.json --model sgb1 --case patterns-322-counted-then-loop --verify
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
@@ -13739,7 +13804,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores support terminal loops and sequential late repeats over separate linear segments. Other counted-branch paths still use a 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores support sequential late repeats and terminal loops over separate linear segments. Branches across earlier segments still require the compact 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

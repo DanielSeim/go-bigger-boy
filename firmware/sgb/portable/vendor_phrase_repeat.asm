@@ -212,10 +212,9 @@ vendor_check_terminal_target:
     bcc local_terminal_bad
     jmp vendor_require_loop_progress
 local_terminal_linear_history:
-    ; A traversal with no taken branch validates consecutive words from
-    ; $B5:$B6. A valid target must contain a timed event in its suffix.
-    mov a, $B3
-    bne local_terminal_bad
+    ; A terminal branch may repeat the linear suffix after a finite
+    ; repeat. Both terminal and counted branches require timed progress.
+    call vendor_validate_wide_segment
 vendor_check_linear_target:
     .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
     bcc local_terminal_bad
@@ -248,20 +247,26 @@ local_loop_progressed:
 
 .org $226B
 vendor_check_wide_counted:
-    ; A new counted branch may only visit the linear segment following
-    ; the previous count. Nested or cross-segment branches need history.
-    mov a, $B3
-    beq local_wide_segment_ready
-    cmp a, #$04
-    bne vendor_bad
-    call vendor_compare_wide_segment
-    bcc vendor_bad
-local_wide_segment_ready:
+    call vendor_validate_wide_segment
     mov a, $3D
     bne local_replay_wide_counted
     call vendor_check_linear_target
 local_replay_wide_counted:
     jmp vendor_store_wide_repeat
+
+vendor_validate_wide_segment:
+    ; A new counted branch may only visit the linear segment following
+    ; the previous count. Nested or cross-segment branches need history.
+    mov a, $B3
+    beq local_wide_segment_ready
+    cmp a, #$04
+    bne local_wide_segment_bad
+    call vendor_compare_wide_segment
+    bcc local_wide_segment_bad
+local_wide_segment_ready:
+    ret
+local_wide_segment_bad:
+    jmp vendor_bad
 
 .org $1473
 vendor_store_wide_repeat:
