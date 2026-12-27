@@ -10165,16 +10165,38 @@ done
 ```
 
 For Super Mario Land and Super Mario Land 2, the host selects authored
-presets from the corresponding palette slots `1F` and `3D`. The matcher
-uses the full header title and old licensee `01` on the ordinary cartridge
-path. It stores the colors as the game's default, so the existing X toggle
-returns to them. Other titles keep the regular default. The fixtures use
-locally written cartridge code and vary only the title and license fields.
-They cover both matching titles, a longer title with the same prefix and
-the same title with a different licensee. The previous firmware keeps
-ordinary grayscale in the positive controls. The new colors are the
-replacement's existing authored colors. Retail title recognition is only
-partially covered. [Documented palette selections](https://gbasp.ru/sgb-gb-en.html#well-known-game-boy-cartridges-that-sgb-can-recognize).
+presets from the corresponding palette slots `1F` and `3D`. It uses the
+full 16-byte title on the ordinary cartridge path and stores the colors
+as the game's default, so the X toggle returns to them. Both locally
+supplied original programs still recognize the tested exact titles when
+the licensee fields change. A longer title with the same prefix and a
+variant whose final title byte is the CGB compatibility flag retain the
+standard palette. The older replacement required old licensee `01` for
+these titles. The two entries now use the same title-only lookup as Qix
+and Zelda. Broader title and licensee coverage remains open.
+[Documented palette selections](https://gbasp.ru/sgb-gb-en.html#well-known-game-boy-cartridges-that-sgb-can-recognize).
+
+Each of the three alternate-license cartridges failed the full-picture
+palette check on both preceding NTSC programs. All 24 checks across
+both boards and both regions now pass, including the old normal-license
+case, the longer title and the CGB header. The controls retain the
+monochrome border and the ordinary path's packet filtering. The
+observations and exact baseline, corrected and reference reports are under
+`cooperative-promotion-v2/startup-title-header-policy/` in
+`build-sgb-portable/`.
+
+| Fixture | SHA-256 |
+| --- | --- |
+| `header-same-title.gb` | `3d2fde32cf3f8f51c4288c13079b2c0b563b8476af4fce4892ade3a0ff780632` |
+| `header-marioland-new-license.gb` | `2944b47a7bd8a84eb8fc8a03ea1fa5d85327a0ad362e15c3e063660d73c4779a` |
+| `header-marioland2-alternate.gb` | `7b3a1b74886eeacdcce07a69fafce1ccda1b0b01a1ed9022fae14b8517cbd77e` |
+| `header-marioland-dual.gb` | `825e6d1d9c725e93cc86b7d82ceee61c6fa5711f90b6d8faa2723c1aefe0fe59` |
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/startup-title-header-policy
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$root/corrected-pal" sgb2 "$root/repro-new-license" --header marioland-new-license
+```
 
 ```sh
 suite=build-sgb-portable/automatic-palette-v3

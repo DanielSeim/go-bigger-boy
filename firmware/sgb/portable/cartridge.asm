@@ -237,8 +237,8 @@ cartridge_logo:
     .byte licensee, preset
 .endmacro
 monochrome_titles:
-    monochrome_title "SUPER MARIOLAND", 6, 1
-    monochrome_title "MARIOLAND2", 21, 1
+    monochrome_title "SUPER MARIOLAND", 6, 0
+    monochrome_title "MARIOLAND2", 21, 0
     monochrome_title "ALLEY WAY", 7, 1
     monochrome_title "BASEBALL", 9, 1
     monochrome_title "DR.MARIO", 13, 1
