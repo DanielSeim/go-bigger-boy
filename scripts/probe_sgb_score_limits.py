@@ -11,7 +11,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_REJECTION, LONG_SCORE_TIES, long_score,
+    FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
+    MAX_COUNT_SCORE_CASES, long_score,
 )
 from check_sgb_portable_duet import observe
 
@@ -32,8 +33,14 @@ def run(args):
         instruction_limit = (12_500_000 if args.original else 7_100_000)
         if args.case in ('notes-1024', 'notes-1025'):
             instruction_limit = 104_000_000 if args.original else 26_000_000
+        elif not args.original and args.case in LONG_SCORE_REJECTIONS:
+            instruction_limit = 4_500_000
+        elif args.case in MAX_COUNT_SCORE_CASES:
+            instruction_limit = 54_000_000 if args.original else 26_000_000
         elif args.case in FAST_LONG_SCORE_CASES:
-            instruction_limit = 34_000_000 if args.original else 14_000_000
+            # The fast 1,920-note passage is fully observed at 10.4 million
+            # host instructions. Leave margin for the slower PAL profile.
+            instruction_limit = 34_000_000 if args.original else 12_000_000
         elif args.case == 'notes-page-loop':
             instruction_limit = 18_000_000 if args.original else 12_500_000
         command = [args.trace, firmware, ipl, f'--sync-gb-{args.model}', game, boot,
@@ -48,13 +55,14 @@ def run(args):
             command.extend(('--apu-ram-output', ram))
         result = subprocess.run(command, capture_output=True, timeout=args.timeout)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
-            raise ValueError(f'GBB trace exited with {result.returncode} before the observation bound')
+            detail = '\n'.join(result.stderr.decode(errors='replace').strip().splitlines()[-3:])
+            raise ValueError(f'GBB trace exited with {result.returncode} before the observation bound\n{detail}')
         events = observe(trace)
         report = {'case': args.case, 'model': args.model, 'original': args.original,
                   'instruction_limit': instruction_limit, 'timeout_seconds': args.timeout,
                   'keyons': events, 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                              for image in (game, firmware, boot, ipl)}}
-        if args.case == 'notes-page-loop':
+        if args.case in ('notes-page-loop', 'notes-1921-edge-tie') and not args.original:
             with trace.open() as stream:
                 report['voice2_keyoffs'] = [int(row['spc_cycle']) for row in csv.DictReader(stream)
                                            if row['kind'] == 'D' and int(row['address']) == 0x5C
@@ -86,12 +94,15 @@ def verify(report, *, check_timing=True):
             if not 127_000 <= length <= 135_000 or any(
                     tied[0] < off < tied[0] + length // 2 for off in report['voice2_keyoffs']):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
-    if report['case'] == LONG_SCORE_REJECTION and not report['original']:
-        expected = []
+    if not report['original']:
         state = report['player_state']
-        counted = state['events_low'] + (state['events_high_at_71'] << 8)
-        if counted != notes - 1 or state['read_budget'] <= 0 or state['status'] != 0xE2:
-            raise ValueError(f'expected rejection at the timed-event limit, observed {state}')
+        if report['case'] in LONG_SCORE_REJECTIONS:
+            expected = []
+            counted = state['events_low'] + (state['events_high_at_71'] << 8)
+            if counted != LONG_SCORE_REJECTIONS[report['case']] or state['read_budget'] <= 0 or state['status'] != 0xE2:
+                raise ValueError(f'expected rejection at the score boundary, observed {state}')
+        elif state['status'] != 0:
+            raise ValueError(f'the score stopped with parser status {state["status"]:#04x}')
     ties = LONG_SCORE_TIES.get(report['case'], ())
     if report['case'] == 'notes-upper-tie':
         expected[127] = PITCHES[0]
@@ -111,6 +122,11 @@ def verify(report, *, check_timing=True):
             low, high = (2450, 2900) if report['case'] in FAST_LONG_SCORE_CASES else (16_225, 16_500)
             if not low * steps <= interval <= high * steps:
                 raise ValueError(f'{after - before - 1} ties after key-on {index + 1} lasted {interval} clocks')
+    if report['case'] == 'notes-1921-edge-tie' and not report['original']:
+        last_key_on = keyons[-1][0]
+        release = next((off - last_key_on for off in report['voice2_keyoffs'] if off > last_key_on), None)
+        if release is None or not 4900 <= release <= 5800:
+            raise ValueError(f'final tie released after {release} SPC clocks instead of two score ticks')
 
 
 def main():

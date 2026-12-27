@@ -12,7 +12,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    FAST_LONG_SCORE_CASES, LATE_VOICE_OPCODES, late_voice_opcode_probe, long_score,
+    FAST_LONG_SCORE_CASES, LATE_VOICE_OPCODES, MAX_COUNT_SCORE_CASES, late_voice_opcode_probe, long_score,
 )
 from probe_sgb_score_limits import verify as verify_score_limits
 
@@ -77,6 +77,8 @@ def main():
                     env.pop(setting, None)
                 if args.long_score:
                     env.update(GBB_SGB_MAX_KEYONS='2048', GBB_SGB_LAST_FIELD='950')
+                if args.long_score in MAX_COUNT_SCORE_CASES:
+                    env.update(GBB_SGB_MAX_KEYONS='8192', GBB_SGB_LAST_FIELD='1400')
                 env.setdefault('SDL_AUDIODRIVER', 'dummy')
                 timeout = args.timeout or (420 if args.long_score else 120)
                 command = [str(app), '--testRunner', f'--timeout={timeout}', '--snes.region=Ntsc',

@@ -22,7 +22,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
-    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTION)
+    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, MAX_COUNT_SCORE_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -3292,7 +3292,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, 600),
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,
-                  **dict.fromkeys(FAST_LONG_SCORE_CASES, 550)}.get(variant, 340)
+                  **dict.fromkeys(FAST_LONG_SCORE_CASES, 550),
+                  **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000)}.get(variant, 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -3320,7 +3321,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     with (output / 'uploaded-music.pcm').open('wb') as stream:
         samples.tofile(stream)
     if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'call-recursive-invalid',
-                   'long-form-invalid', LONG_SCORE_REJECTION, 'poly-tie-invalid', 'repeat-invalid',
+                   'long-form-invalid', *LONG_SCORE_REJECTIONS, 'poly-tie-invalid', 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'loop-offset-empty-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',
@@ -3383,7 +3384,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                 waveform_ratios.append(sum((a - b) ** 2 for a, b in zip(window, window[1:])) / energy)
             if waveform_ratios[1] < 3 * waveform_ratios[0]:
                 raise ValueError(f'{variant}: the second note retained the old waveform: {waveform_ratios}')
-    if variant in FAST_LONG_SCORE_CASES and variant != LONG_SCORE_REJECTION:
+    if variant in FAST_LONG_SCORE_CASES and variant not in LONG_SCORE_REJECTIONS:
         notes = LONG_SCORE_CASES[variant][1]
         if not 155000 * notes // 1280 <= active[-1] - active[0] <= 172000 * notes // 1280:
             raise ValueError(f'{variant}: PCM does not span the complete long score')

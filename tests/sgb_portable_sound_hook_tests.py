@@ -20,7 +20,7 @@ from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
-    build, compound_echo_score, modulation_peer_score,
+    MAX_COUNT_SCORE_CASES, build, compound_echo_score, modulation_peer_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
@@ -210,6 +210,7 @@ def main():
                          help='check BRR loop targets in unvisited parts of an uploaded range')
     witness.add_argument('--appended-sample', action='store_true', help='check catalog retention when adding samples')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
+    witness.add_argument('--score-capacity', action='store_true', help='check maximum count and final tie bits')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
@@ -288,13 +289,19 @@ def main():
                     if args.modulation_voices:
                         verify_modulation_voices(args.trace.resolve(), suite, work, model)
                         continue
-                    if args.score_limits:
-                        for case in ('notes-1280-tie', 'notes-1281-limit', 'notes-1536-tie',
-                                     'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit'):
+                    if args.score_limits or args.score_capacity:
+                        if args.score_capacity:
+                            cases = ('notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
+                        else:
+                            cases = ('notes-1280-tie', 'notes-1281-limit', 'notes-1536-tie',
+                                     'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit')
+                        for case in cases:
                             print(f'{region} {model} {case}', flush=True)
+                            timeout = 300 if case in MAX_COUNT_SCORE_CASES else 180
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
                                             args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',
-                                            '--model', model, '--case', case, '--verify'], check=True, timeout=180)
+                                            '--model', model, '--case', case, '--verify', '--timeout', str(timeout)],
+                                           check=True, timeout=timeout + 10)
                         continue
                     if args.asset_order:
                         print(f'{region} {model} uploads before the first score', flush=True)

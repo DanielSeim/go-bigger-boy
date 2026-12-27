@@ -5,11 +5,15 @@
 ; Packed masks at $5CF0–$5DAF and $4F50–$4F7F cover 1920 solo events.
 ; The second span reuses IPL promotion and cleanup space after launch.
 ; $72:$73 is the next solo event, $AE its current high byte.
-; $46/$71 counts all timed events, including concurrent tracks.
+; $46/$71 counts up to 4095 events, including concurrent tracks.
+; A solo tie still requires a mask bit for its preceding event.
 .org $0DF8
 vendor_write_tie_flag:
     .byte $4D,$2D             ; PUSH X / PUSH A
-    call vendor_tie_index
+    call vendor_try_tie_index
+    bcc local_tie_write_present
+    jmp local_tie_write_missing
+local_tie_write_present:
     call vendor_tie_load
     mov $2B, a
     .byte $AE                 ; POP A
@@ -25,13 +29,6 @@ local_clear_tie:
 local_store_tie:
     call vendor_tie_store
     .byte $CE                 ; POP X
-    ret
-vendor_read_tie_flag:
-    .byte $4D                 ; PUSH X
-    call vendor_tie_index
-    call vendor_tie_load
-    and a, $4a
-    .byte $CE
     ret
 .org $2230
 vendor_single_index_event:
@@ -81,11 +78,11 @@ vendor_reset_event_cursors:
     ret
 vendor_count_timed_event:
     mov a, $71
-    cmp a, #$07               ; 240 packed bytes × eight bits = $0780.
+    cmp a, #$0F               ; Phrase history stores each upper count in a nibble.
     bcc local_count_event
-    bne local_count_rejected
-    .byte $F3,$46,$03         ; BBC $46.7, local_count_event.
-local_count_rejected:
+    mov a, $46
+    cmp a, #$FF
+    bcc local_count_event
     jmp vendor_bad
 local_count_event:
     inc $46
@@ -171,3 +168,43 @@ vendor_tie_store:
 local_primary_store:
     .byte $D5,$F0,$5C         ; MOV !$5CF0+X,A
     ret
+
+; Above the live per-voice modulation records and below the solo
+; modulation variables at $05F8-$05FE.
+.org $05C0
+vendor_try_tie_index:
+    mov a, $AE
+    cmp a, #$07               ; Mask covers indices $0000–$077F.
+    bcc local_tie_has_index
+    bne local_tie_no_index
+    mov a, x
+    bmi local_tie_no_index
+local_tie_has_index:
+    call vendor_tie_index
+    clrc
+    ret
+local_tie_no_index:
+    .byte $80                 ; SETC
+    ret
+local_tie_write_missing:
+    ; A late ordinary note needs no marker. A tie beyond the represented
+    ; range fails during the silent pass, before any partial playback.
+    .byte $AE,$CE             ; POP A / POP X
+    or a, #$00
+    bne local_late_tie
+    ret
+local_late_tie:
+    jmp vendor_bad
+vendor_read_tie_flag:
+    .byte $4D                 ; PUSH X
+    call vendor_try_tie_index
+    bcs local_read_no_tie
+    call vendor_tie_load
+    and a, $4a
+    .byte $CE                 ; POP X
+    ret
+local_read_no_tie:
+    mov a, #$00
+    .byte $CE                 ; POP X
+    ret
+.org $05F8

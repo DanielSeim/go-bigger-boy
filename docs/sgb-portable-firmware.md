@@ -6,6 +6,11 @@ program must drive the SNES PPU, ICD2, controllers, and SPC700 through their
 hardware interfaces. The replacement menus, graphics and sounds use
 independently authored assets.
 
+For standalone use, choose the [NTSC or PAL archive](#build-and-load) and
+the board profile supported by the emulator. Each archive includes the
+SNES program, Game Boy bootstrap and SPC700 IPL. Save-state behavior is
+qualified with the matching replacement images for that emulator.
+
 The first milestone runs an owned cartridge from a cold start, displays a
 centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
 buttons from SNES controller 1. The current program also receives ICD2 packets
@@ -19,7 +24,7 @@ behavior.
 
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
-| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [Mesen](#mesen-211-viewport-and-input), and [ares with the open IPL](#ares-with-all-three-replacement-images) cover NTSC and PAL. |
+| Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [Mesen](#mesen-211-viewport-and-input), and [ares with the open IPL](#ares-with-all-three-replacement-images) cover NTSC and PAL. An emulator must support selecting these program and bootstrap images. |
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
@@ -7423,10 +7428,10 @@ on both sides of the spill area and at the final byte. The regression
 trace filters to voice parameters and key-on/off writes before recording
 so unrelated DSP writes cannot fill its bounded event buffer.
 
-The 1,921-event rejection remains a portability limit. Both original
-programs play all 1,921 notes in NTSC Mesen 2.1.1. All four replacement
-profiles reject the input before the first note. Both fixtures are
-independently authored. Their SHA-256 values are
+At this checkpoint, both original programs play all 1,921 notes in NTSC
+Mesen 2.1.1 and all four replacement profiles reject the input before
+the first note. Both fixtures are independently authored. Their SHA-256
+values are
 `8f9a7f071c8b458a162390473c06c9973943d593e098528efa54f3b2b4155c38`
 and `a55fed9a2b3665bb144cebb76169ddb5804b22d907f4418ccbe5e2165c053642`.
 
@@ -7452,6 +7457,11 @@ for NTSC and PAL. The exact reports are in
 `build-sgb-portable/cooperative-promotion-v2/score-limit-1920/`.
 The original 1,920-event reference reports and the isolated shared-loop
 trial remain beside the preceding milestone's evidence.
+The bsnes reports-only run on the `92141f32` manifest completed shards
+1, 2 and 7 of the eight-shard regional selection. Each region passed
+329 checks. A partial fourth shard recorded 44 more NTSC and 23 more
+PAL passes before the run stopped for the voice-record corrections.
+These are historical results for that exact build.
 
 ```sh
 root=build-sgb-portable/cooperative-promotion-v2/score-limit-1920
@@ -7538,6 +7548,13 @@ All four 180-field all-row bsnes cadence samples reproduce the preceding
 counts and coherent images. The native audio tests use the same seven
 image files per region. The complete matrix must be rerun for each
 firmware manifest. Selected runs here qualify the changes directly.
+GBB also passes the SGB1 disconnect control and SGB2 link replay in
+both regions, with either console driving the clock and a viewport DMA
+in progress in the overlap witness.
+The longer, six-cartridge sanitizer run timed out during its fifth case.
+It produced no sanitizer report before that timeout. A bounded rerun of
+the previously failing voice-4 envelope confirmed both paired key-ons
+under ASan and UBSan with `halt_on_error=1` and leak detection disabled.
 
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
@@ -7546,6 +7563,68 @@ ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
 
 Observed key-ons, pitch ranges, cartridge hashes and comparison logs are
 under `build-sgb-portable/cooperative-promotion-v2/vendor-modulation-isolation-v1/`.
+
+##### Independent limits for notes and tie history
+
+The earlier timed-event check rejected any score after 1,920 events,
+matching the size of the solo tie mask. The bounded phrase history can
+represent 4,095 events, and ordinary notes need no stored mask beyond
+index `$077F`. The expanded player retains both existing mask spans and
+the 8 KiB traversal bound. An ordinary event outside the mask span plays
+with its normal gate. A tie can continue the last represented event.
+A tie requiring a marker outside the mask still fails during the silent
+validation pass. The concurrent scheduler continues to use its own
+lookahead for ties.
+
+The new SPC routines use `$05C0–$05F7`, below the solo modulation data.
+That area became available after the preceding voice-state correction.
+Earlier isolated trials placed code in active pan or modulation records
+and failed after those records were initialized. Those trials were
+discarded. A later trial packed the authored echo coefficient table to
+make room and passed the score boundaries. The selected layout leaves
+the echo table and its reads alone.
+
+The before/after runs use identical authored cartridges. The preceding
+build stops the 1,921-note control, final-mask tie case and 4,095-note
+control at 1,920 during silent validation. They are part of the 437-file
+regional suites, which contain four new fixtures. The last note of the
+final-mask case releases 5,092 SPC clocks after key-on on the updated
+NTSC SGB1 profile. Its observed period covers the next score event and
+distinguishes a held gate from a lost key-on alone.
+
+| Authored score | Required portable result |
+| --- | --- |
+| `notes-1920-tie` | 1,914 note starts and six timed ties |
+| `notes-1921-limit` | 1,921 note starts in order, using the original control cartridge |
+| `notes-1921-edge-tie` | 1,920 note starts with the final event continuing the last represented gate |
+| `notes-1922-late-tie` | Zero note starts and parser status `E2` |
+| `notes-4095` | All 4,095 note starts in order, across two contiguous uploads |
+| `notes-4096-limit` | Zero note starts and parser status `E2` |
+
+The two remaining limits follow the replacement's storage layout. A song
+with a late solo tie can still reach a limit even if the total event count
+fits. The controls and exact before/after evidence are under
+`build-sgb-portable/cooperative-promotion-v2/score-mask-overflow-v1/`.
+In both caller-owned original programs, the authored final-mask score
+plays all 1,920 expected pitches in Mesen. The portable contract checks
+the same cartridge in each model and region. Both originals also play
+the later tie control with 1,921 note starts. This difference remains
+visible in the test results. The 4,095-note two-upload score plays all
+4,095 notes in the expected pitch order on both original programs.
+GBB reproduces the SGB2 link save and restore during viewport DMA with
+either clock owner on these wider-score images in both regions.
+All four native score-capacity contracts and all 20 bsnes checks for the
+five added or changed boundary cases pass. Audible cases sustain the
+expected duration, and the two rejected controls stay silent after the
+boot sound. The wider regional manifest SHA-256 values are
+`6883b03e5ffe77cab22f6c90ef7b7a787ac968e8e66457c740b81f7f6c2ad89c`
+and `688431e6521aab7d9c4c0dbd450bdeb03d0f653ace7ba7e97792edd1a74aaf5c`
+in NTSC and PAL order.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_score_(capacity|limits)_(ntsc|pal)_sgb[12]$'
+```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
 plays the opening pattern twice more when its count is two, then continues
@@ -12865,7 +12944,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Compound mixer commands, broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The 40-field replay now covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and a wider range of concurrent traffic remain open. The resident music slots use replacement compositions. |
+| Game audio | Late solo ties, broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

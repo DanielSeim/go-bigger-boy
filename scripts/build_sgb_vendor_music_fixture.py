@@ -68,16 +68,21 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-1281-limit': (1, 1281), 'notes-1408-tie': (1, 1408),
                     'notes-1409-limit': (1, 1409), 'notes-1536-tie': (1, 1536),
                     'notes-1537-limit': (1, 1537), 'notes-1920-tie': (1, 1920),
-                    'notes-1921-limit': (1, 1921), 'notes-page-loop': (2, 256)}
+                    'notes-1921-limit': (1, 1921), 'notes-1921-edge-tie': (1, 1921),
+                    'notes-1922-late-tie': (1, 1922), 'notes-page-loop': (2, 256),
+                    'notes-4095': (1, 4095), 'notes-4096-limit': (1, 4096)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
                    'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276),
                    'notes-1408-tie': (1280, 1281, 1287, 1288, 1406, 1407),
                    'notes-1536-tie': (1408, 1409, 1415, 1416, 1534, 1535),
-                   'notes-1920-tie': (1536, 1537, 1543, 1544, 1918, 1919)}
+                   'notes-1920-tie': (1536, 1537, 1543, 1544, 1918, 1919),
+                   'notes-1921-edge-tie': (1920,), 'notes-1922-late-tie': (1921,)}
+MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4096-limit')
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
-                         'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit')
-LONG_SCORE_REJECTION = 'notes-1921-limit'
+                         'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit',
+                         'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
+LONG_SCORE_REJECTIONS = {'notes-1922-late-tie': 1922, 'notes-4096-limit': 4095}
 
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
@@ -355,8 +360,12 @@ def long_score(case):
         return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests,
                                io_writes=((), ((0x80, 1),), ((0x80, 2),),
                                           ((0x80, 3),), ()))
-    return build_cartridge((payload(((0x2B00, bytes(score)),)),),
-                           requests)
+    if len(score) > 0xFF8:
+        chunks = tuple(payload(((0x2B00 + offset, bytes(score[offset:offset + 0xFF8])),))
+                       for offset in range(0, len(score), 0xFF8))
+        uploads = tuple((16, b'\x49', index) for index in range(1, len(chunks)))
+        return build_cartridge(chunks, uploads + requests)
+    return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests)
 
 
 def modulation_peer_score(mode, peer):
