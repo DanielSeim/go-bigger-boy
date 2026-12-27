@@ -61,6 +61,9 @@ def payload(chunks, entry=0x0400):
 
 
 LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
+                    'patterns-81': (81, 1), 'patterns-112': (112, 1),
+                    'patterns-128': (128, 1), 'patterns-129-limit': (129, 1),
+                    'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
                     'notes-256': (1, 256), 'notes-upper-tie': (1, 147),
                     'notes-page-tie': (1, 270), 'notes-1024': (1, 1024),
@@ -82,7 +85,8 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    # Exercise both sides of each RAM span boundary and more
                    # late ties than a 32-entry sparse overflow could hold.
                    'notes-4095-tie': tuple(sorted({
-                       1919, 1920, 1921, 2047, 2048, 2049, 3071, 3072, 3073,
+                       1023, 1024, 1025, 1663, 1664, 1665, 1919, 1920, 1921,
+                       2047, 2048, 2049, 3071, 3072, 3073,
                        3711, 3712, 3713, 3839, 3840, 3841, 4094, *range(2100, 2400, 7),
                    }))}
 MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4095-tie', 'notes-4096-limit')
@@ -90,7 +94,7 @@ LONG_SCORE_TEMPOS = {'notes-4095-tie': 128}
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
                          'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
-LONG_SCORE_REJECTIONS = {'notes-4096-limit': 4095}
+LONG_SCORE_REJECTIONS = {'notes-4096-limit': 4095, 'patterns-129-limit': 129}
 
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
@@ -342,9 +346,17 @@ def long_score(case):
     padding = 0x280 if patterns == 80 else 0x220
     score = bytearray(max(padding, 0x160 + 13 + notes))
     struct.pack_into('<H', score, 0, 0x2B20)
+    if patterns > 80:
+        # Leave space for the longer list while preserving the original
+        # layout and hashes of the existing short-list cartridges.
+        table = 0x160 + 2 * patterns
+        event = table + 16
+        score.extend(bytes(event + 13 + notes - len(score)))
+    else:
+        table, event = 0x140, 0x160
     for index in range(patterns):
-        struct.pack_into('<H', score, 0x20 + index * 2, 0x2C40)
-    struct.pack_into('<H', score, 0x144, 0x2C60)
+        struct.pack_into('<H', score, 0x20 + index * 2, 0x2B00 + table)
+    struct.pack_into('<H', score, table + 4, 0x2B00 + event)
     tempo, duration = (192, 1) if case in FAST_LONG_SCORE_CASES else (96, 3)
     # Two timer pulses per event make the dense tie boundaries independent
     # of the three-step fractional sequence in the other fast fixtures.
@@ -356,14 +368,24 @@ def long_score(case):
     for index in LONG_SCORE_TIES.get(case, ()):
         timed[index] = 0xC8
     events += timed + b'\0'
-    score[0x160:0x160 + len(events)] = events
+    score[event:event + len(events)] = events
     requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
-    if case == 'notes-page-loop':
-        # A long prefix leaves cursor $0100. The loop's first note ties to
-        # its next event. Rewinding to $0000 causes an early key-off instead.
-        struct.pack_into('<4H', score, 0x20, 0x2C40, 0x2B40, 0xFF, 0x2B22)
-        struct.pack_into('<H', score, 0x44, 0x2B60)
-        score[0x60:0x67] = bytes((12, 0x7F, 0xA1, 0xC8, 0xA2, 0xC9, 0))
+    if case in ('notes-page-loop', 'patterns-late-loop'):
+        # A nonzero gate cursor must be restored at the loop boundary.
+        # In the late-phrase variant the history lookup also crosses slot 80.
+        if case == 'notes-page-loop':
+            struct.pack_into('<4H', score, 0x20, 0x2C40, 0x2B40, 0xFF, 0x2B22)
+            struct.pack_into('<H', score, 0x44, 0x2B60)
+            loop_track = 0x60
+        else:
+            loop_pointer = 0x20 + (patterns - 1) * 2
+            loop_table = len(score)
+            loop_track = loop_table + 16
+            score.extend(bytes(23))
+            struct.pack_into('<3H', score, loop_pointer, 0x2B00 + loop_table,
+                             0xFF, 0x2B00 + loop_pointer)
+            struct.pack_into('<H', score, loop_table + 4, 0x2B00 + loop_track)
+        score[loop_track:loop_track+7] = bytes((12, 0x7F, 0xA1, 0xC8, 0xA2, 0xC9, 0))
         stop = (128, bytes((0x41, 0, 0, 0, 0x80)), None)
         # HRAM writes give the cartridge an instruction to run between the
         # bounded waits. They do not interact with the SNES or its sound.

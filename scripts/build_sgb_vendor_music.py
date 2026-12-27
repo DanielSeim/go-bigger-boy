@@ -286,7 +286,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
-                         '    cmp a, #$51\n    bcs vendor_bad\n    call vendor_record_phrase\n')
+                         '    cmp a, #$81\n    bcs vendor_bad\n    call vendor_record_phrase\n')
         # Bound the parser independently of the 16-bit solo gate cursor.
         # The diagnostic player keeps its older, separate bound.
         source = replace(source, '    inc $46\n    mov a, $46\n    cmp a, #$81\n    bcs vendor_bad\n',
@@ -616,7 +616,7 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
-        extension_end = 0x5A70  # Phrase histories begin here and end at $5BFF.
+        extension_end = 0x5A90  # Phrase histories begin immediately after the extension.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
@@ -643,7 +643,8 @@ local_pitch_slide_tick_done:
                                           + '\n' + voice_gain + '\nvendor_publish_held_peers:\n'
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
-                                          + solo_voice_extension + '\n' + echo_extension),
+                                          + solo_voice_extension + '\n' + echo_extension
+                                          + '\n' + (effects / 'vendor_score_state.asm').read_text()),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

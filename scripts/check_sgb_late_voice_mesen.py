@@ -12,7 +12,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    FAST_LONG_SCORE_CASES, LATE_VOICE_OPCODES, MAX_COUNT_SCORE_CASES, late_voice_opcode_probe, long_score,
+    FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LATE_VOICE_OPCODES, MAX_COUNT_SCORE_CASES,
+    late_voice_opcode_probe, long_score,
 )
 from probe_sgb_score_limits import verify as verify_score_limits
 
@@ -40,7 +41,9 @@ def main():
     long_score_case = parser.add_mutually_exclusive_group()
     long_score_case.add_argument('--long-score', dest='long_score', action='store_const', const='notes-1280-tie',
                                  help='check the 1280-event traversal')
-    long_score_case.add_argument('--score-case', dest='long_score', choices=FAST_LONG_SCORE_CASES,
+    long_score_case.add_argument('--score-case', dest='long_score',
+                                 choices=FAST_LONG_SCORE_CASES + tuple(
+                                     case for case in LONG_SCORE_CASES if case.startswith('patterns-')),
                                  help='check an authored long score in pitch order')
     parser.add_argument('--model', choices=(1, 2), type=int,
                         help='check one original board instead of both')

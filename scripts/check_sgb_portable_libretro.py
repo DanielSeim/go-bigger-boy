@@ -3291,11 +3291,12 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
                   **dict.fromkeys(RAPID_FALLBACK_ECHO_CASES, 600),
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
-                  'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,
+                  'notes-page-loop': 750, 'patterns-late-loop': 750,
+                  'notes-1024': 1400, 'notes-1025': 1400,
                   **dict.fromkeys(FAST_LONG_SCORE_CASES, 550),
                   **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000),
                   # At tempo 128, 4095 events take about 16.4 seconds.
-                  'notes-4095-tie': 1350}.get(variant, 340)
+                  'notes-4095-tie': 1350}.get(variant, 430 if variant.startswith('patterns-') else 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -3394,6 +3395,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         if not (155000 * notes * 192 // (1280 * tempo)
                 <= active[-1] - active[0] <= 172000 * notes * 192 // (1280 * tempo)):
             raise ValueError(f'{variant}: PCM does not span the complete long score')
+    if variant in ('patterns-81', 'patterns-112', 'patterns-128'):
+        # A pattern in this cartridge plays one three-tick note.
+        patterns = LONG_SCORE_CASES[variant][0]
+        if not 735 * patterns <= active[-1] - active[0] <= 790 * patterns:
+            raise ValueError(f'{variant}: PCM does not span the complete phrase list')
     if variant == 'effects' and (not active or active[-1] - active[0] < 14000):
         raise ValueError('sustained effect did not outlive the music stop')
     if variant == 'calls' and active[-1] - active[0] < 21000:

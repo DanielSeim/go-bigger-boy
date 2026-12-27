@@ -291,7 +291,9 @@ def main():
                         continue
                     if args.score_limits or args.score_capacity:
                         if args.score_capacity:
-                            cases = ('notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
+                            cases = ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
+                                     'patterns-late-loop',
+                                     'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
                         else:
                             cases = ('notes-1280-tie', 'notes-1281-limit', 'notes-1536-tie',
                                      'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit')

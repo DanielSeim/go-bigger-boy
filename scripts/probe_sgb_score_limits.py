@@ -18,8 +18,9 @@ from check_sgb_portable_duet import observe
 
 
 FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie')
-TIE_MASK_SPANS = ((0x5CF0, 0x5DB0), (0x4F50, 0x4F80), (0x5C90, 0x5CA0),
-                  (0x0100, 0x0180), (0x4DB0, 0x4E00), (0x4B80, 0x4B90), (0x4C10, 0x4C30))
+LOOP_CASES = ('notes-page-loop', 'patterns-late-loop')
+TIE_MASK_SPANS = ((0x4F00, 0x4F80), (0x4F90, 0x4FE0), (0x5D90, 0x5DB0),
+                  (0x0100, 0x0190), (0x4DB0, 0x4E00), (0x4B80, 0x4B90), (0x4C10, 0x4C30))
 
 
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
@@ -40,6 +41,8 @@ def run(args):
             instruction_limit = 104_000_000 if args.original else 26_000_000
         elif not args.original and args.case in LONG_SCORE_REJECTIONS:
             instruction_limit = 4_500_000
+        elif args.case.startswith('patterns-'):
+            instruction_limit = 18_000_000 if args.original else 9_000_000
         elif args.case in MAX_COUNT_SCORE_CASES:
             instruction_limit = 54_000_000 if args.original else 26_000_000
         elif args.case in FAST_LONG_SCORE_CASES:
@@ -67,7 +70,7 @@ def run(args):
                   'instruction_limit': instruction_limit, 'timeout_seconds': args.timeout,
                   'keyons': events, 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                              for image in (game, firmware, boot, ipl)}}
-        if args.case in ('notes-page-loop', *FINAL_TIE_CASES) and not args.original:
+        if args.case in (*LOOP_CASES, *FINAL_TIE_CASES) and not args.original:
             with trace.open() as stream:
                 report['voice2_keyoffs'] = [int(row['spc_cycle']) for row in csv.DictReader(stream)
                                            if row['kind'] == 'D' and int(row['address']) == 0x5C
@@ -89,23 +92,25 @@ def verify(report, *, check_timing=True):
     patterns, notes = LONG_SCORE_CASES[report['case']]
     keyons = report['keyons']
     expected = [PITCHES[index % len(PITCHES)] for index in range(notes)] * patterns
-    if report['case'] == 'notes-page-loop':
-        if len(keyons) < 260:
-            raise ValueError(f'expected the 256-note introduction and at least two loops, got {len(keyons)} notes')
+    if report['case'] in LOOP_CASES:
+        intro = notes if report['case'] == 'notes-page-loop' else patterns - 1
+        if len(keyons) < intro + 4:
+            raise ValueError(f'expected the {intro}-note introduction and at least two loops, got {len(keyons)} notes')
         suffix = (PITCHES[9], PITCHES[10])
-        expected = expected[:notes] + [suffix[index % 2] for index in range(len(keyons) - notes)]
-        for tied, following in zip(keyons[notes::2], keyons[notes+1::2]):
+        expected = expected[:intro] + [suffix[index % 2] for index in range(len(keyons) - intro)]
+        for tied, following in zip(keyons[intro::2], keyons[intro+1::2]):
             # A spurious key-off inside the first half breaks the tie even
             # when the next KON occurs on the correct event.
             length = following[0] - tied[0]
-            if not 127_000 <= length <= 135_000 or any(
-                    tied[0] < off < tied[0] + length // 2 for off in report['voice2_keyoffs']):
+            if check_timing and (not 127_000 <= length <= 135_000 or any(
+                    tied[0] < off < tied[0] + length // 2 for off in report['voice2_keyoffs'])):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
     if not report['original']:
         state = report['player_state']
         if report['case'] in LONG_SCORE_REJECTIONS:
             expected = []
-            counted = state['events_low'] + (state['events_high_at_71'] << 8)
+            counted = (state['patterns'] if report['case'].startswith('patterns-')
+                       else state['events_low'] + (state['events_high_at_71'] << 8))
             if counted != LONG_SCORE_REJECTIONS[report['case']] or state['read_budget'] <= 0 or state['status'] != 0xE2:
                 raise ValueError(f'expected rejection at the score boundary, observed {state}')
         elif state['status'] != 0:

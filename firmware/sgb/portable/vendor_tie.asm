@@ -2,9 +2,9 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; The 512-byte mask holds the full 12-bit solo cursor. Its seven spans
-; avoid live voice state and the sample region. The $0100-$017F span
-; leaves 112 bytes below the initial stack pointer of $EF. Score calls
+; The 512-byte mask holds the full 12-bit solo cursor. Its eight spans
+; avoid live voice state and the sample region. The $0100-$018F range
+; leaves 96 bytes below the initial stack pointer of $EF. Score calls
 ; use bounded data records rather than recursing on the SPC stack.
 ; $72:$73 is the next solo event, $AE its current high byte.
 ; $46/$71 counts up to 4095 events, including concurrent tracks.
@@ -70,13 +70,10 @@ vendor_play_tie:
 
 .org $1400
 vendor_reset_event_cursors:
-    mov $71, #$00
-    mov $72, #$00
-    mov $73, #$00
-    ret
+    jmp vendor_clear_phrase_progress
 vendor_count_timed_event:
     mov a, $71
-    cmp a, #$0F               ; Phrase history stores each upper count in a nibble.
+    cmp a, #$0F
     bcc local_count_event
     mov a, $46
     cmp a, #$FF
@@ -87,7 +84,7 @@ local_count_event:
     bne local_count_accepted
     inc $71
 local_count_accepted:
-    ret
+    jmp vendor_mark_phrase_progress
 vendor_previous_solo_event:
     mov a, x
     bne local_previous_index
@@ -156,14 +153,14 @@ vendor_read_tie_flag:
 
 .org $052A
 ; Base plus Y, in cursor order. Y runs over two 256-byte halves.
-; $5CF0-$5DAF, $4F50-$4F7F, $5C90-$5C9F,
-; $0100-$017F, $4DB0-$4DFF, $4B80-$4B8F, $4C10-$4C2F.
+; $4F00-$4F7F, $4F90-$4FDF, $5D90-$5DAF, $0100-$010F,
+; $0110-$018F, $4DB0-$4DFF, $4B80-$4B8F, $4C10-$4C2F.
 ; In the portable driver, documented sample data at $4DB0 is remapped
 ; to $5DB0 and higher. Non-vendor uploads invalidate the driver.
 vendor_tie_bases_low:
-    .byte $F0,$90,$A0,$00,$30,$B0,$30
+    .byte $00,$10,$C0,$10,$10,$30,$B0,$30
 vendor_tie_bases_high:
-    .byte $5C,$4E,$5B,$01,$4D,$4A,$4B
+    .byte $4F,$4F,$5C,$00,$01,$4D,$4A,$4B
 
 .org $05C0
 vendor_tie_address:
@@ -173,7 +170,10 @@ vendor_tie_address:
     and a, #$08
     bne local_upper_tie_spans
     mov a, #$00
-    cmp x, #$C0
+    cmp x, #$80
+    bcc local_tie_pointer
+    .byte $BC                 ; INC A
+    cmp x, #$D0
     bcc local_tie_pointer
     .byte $BC                 ; INC A
     cmp x, #$F0
@@ -181,7 +181,7 @@ vendor_tie_address:
     .byte $BC                 ; INC A
     bra local_tie_pointer
 local_upper_tie_spans:
-    mov a, #$03
+    mov a, #$04
     cmp x, #$80
     bcc local_tie_pointer
     .byte $BC                 ; INC A
@@ -192,10 +192,5 @@ local_upper_tie_spans:
     bcc local_tie_pointer
     .byte $BC                 ; INC A
 local_tie_pointer:
-    mov x, a
-    mov a, vendor_tie_bases_low+x
-    mov $2C, a
-    mov a, vendor_tie_bases_high+x
-    mov $2D, a
-    ret
+    jmp vendor_load_tie_base
 .org $05F8
