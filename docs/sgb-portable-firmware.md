@@ -3,8 +3,8 @@
 The goal is a clean-room firmware set for SGB1 and SGB2 that a Super Nintendo
 emulator can boot in place of the original program and bootstrap ROMs. The same
 program must drive the SNES PPU, ICD2, controllers, and SPC700 through their
-hardware interfaces. Original menus, graphics and sounds can provide the same
-functions with independently authored assets.
+hardware interfaces. The replacement menus, graphics and sounds use
+independently authored assets.
 
 The first milestone runs an owned cartridge from a cold start, displays a
 centered 160×144 viewport through the SNES PPU, and forwards all eight Game Boy
@@ -100,11 +100,11 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `38d7c718` images include the four-player request correction
-and [play uploaded scores through 1,920 events](#reusing-the-finished-ipl-copier-for-1920-events).
-They supersede `92141f32`, whose score code occupied part of a live
-voice record. The archives are in
-`build-sgb-portable/cooperative-promotion-v2/archives-38d7c718/`.
+The standard `b9214627` images include the four-player request correction,
+[play uploaded scores through 1,920 events](#reusing-the-finished-ipl-copier-for-1920-events),
+and [keep pitch and mixer state independent across the eight DSP voices](#independent-modulation-on-all-dsp-voices).
+The archives are in
+`build-sgb-portable/cooperative-promotion-v2/archives-b9214627/`.
 Independent builds from the checkout and extracted source reproduce both
 regional archives byte for byte. All seven files in each region match
 the corresponding full test suite's firmware. All four extracted
@@ -113,9 +113,13 @@ clean quit with the open IPL.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `7ef601e519f9992adb00564425fc053da572c7630dcdabdfa4ab4cf2200a850a` |
-| `sgb-firmware-pal.tar.gz` | `1313e9eb0d7b259be73085dade7a895f910d85b8f1b2de7376287c50d3c93fa8` |
-| `sgb-firmware-source-38d7c718.tar.gz` | `c0e33e44248d24d147fe9b48a35d2dc1b388b2f49c0b5027c625f96cf3b7313c` |
+| `sgb-firmware-ntsc.tar.gz` | `1c201b9f8131f3cc6ff3f5c7a3a571b22186cd3c5c9f39f049aa1a4a04030b2f` |
+| `sgb-firmware-pal.tar.gz` | `9743296d8fb16b4528d87500fb874b62ec846311af831b52c3847eff08ffe062` |
+| `sgb-firmware-source-b9214627.tar.gz` | `067d50112f5f013d63c9b3c8ba5afd69cd03111f8aeead765536c0bbab0693e0` |
+
+The preceding `38d7c718` exports and checksums remain in
+`build-sgb-portable/cooperative-promotion-v2/archives-38d7c718/`. That build
+superseded `92141f32` by moving [code out of a live voice record](#separating-the-tie-writer-from-voice-state).
 
 The preceding `5825c36f` images
 [play uploaded scores through 1,536 events](#extending-the-table-up-to-the-phrase-history-boundary).
@@ -7518,8 +7522,22 @@ caller-owned original program, Mesen records both note pairs in all six
 passages with the same pitches after moving the peer. The GBB regression
 uses the authored cartridges and the replacement images alone. All-open
 bsnes also plays the existing paired vibrato-fade cartridge on both
-boards in NTSC and PAL. The four echo filter contracts keep their prior
-register-order checks.
+boards in NTSC and PAL. The four native modulation contracts and the
+four echo filter contracts pass. The latter retain their prior
+register-order checks. Both regional manifests contain the same 433
+files as before. Only the two program images and their two matching
+combined images change. The manifest SHA-256 values are
+`1b931816211302bf4521a0cc387ec6f4a1770bf92299083d320d9753c44a2a03`
+and `f2f600b6b28cab27a95e4241fab9f6ec143a6a271883647001f9dd14d1f1b00a`
+in NTSC and PAL order.
+
+Each extracted archive passes the ares v147 cold viewport, eight-button
+input, save-state replay and clean quit checks with the open IPL. Mesen
+2.1.1 with the open IPL replays all 15 timed DSP writes on each profile.
+All four 180-field all-row bsnes cadence samples reproduce the preceding
+counts and coherent images. The native audio tests use the same seven
+image files per region. The complete matrix must be rerun for each
+firmware manifest. Selected runs here qualify the changes directly.
 
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
