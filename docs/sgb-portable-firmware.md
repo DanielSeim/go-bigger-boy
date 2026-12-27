@@ -7878,6 +7878,16 @@ return paths. An alternative is to retain a rolling gate map and rebuild
 its next segment from a saved parser cursor without running live score
 controls early.
 
+A follow-up uses an authored finite call beyond the map, including a tie
+on entry, a repeat, and two ties across the return. The fixture also puts
+slide and modulation commands between timed events. Its SHA-256 is
+`224b7bdaae2f515caffb38f3d18e8f0ab5908616b9777aa5b5081dd84a324b5d`.
+The directory-preserving NTSC SGB1 experiment produces all 4,101 ordered
+key-ons, and Mesen runs with each original program produce the same count
+and pitch order. The patch and trace are in
+`late-tie-loop-lookahead-v2/` beside the previous experiment. The trial
+still borrows space from the phrase histories.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'
