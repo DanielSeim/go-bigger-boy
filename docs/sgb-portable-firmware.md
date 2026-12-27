@@ -110,6 +110,11 @@ The standard `2645ad80` images play
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
 are in `build-sgb-portable/cooperative-promotion-v2/archives-2645ad80/`.
+Donkey Kong v1.1, Kirby's Dream Land 2 and Mole Mania also pass the
+bounded input and audio smoke check in all-open bsnes on all four
+profiles. The 12 reports keep cartridge and program hashes, viewport
+hashes and PCM peaks in `phrase-counted-then-terminal-final-v1/commercial-smoke/`.
+These runs cover startup and the scripted input sequence.
 
 | Archive | SHA-256 |
 | --- | --- |
