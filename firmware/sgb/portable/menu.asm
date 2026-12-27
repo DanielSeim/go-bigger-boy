@@ -394,12 +394,9 @@ mark_palette_dirty:
     rts
 
 disable_menu_icons:
+    ; A lock prevents new user selections and leaves the active color
+    ; source intact. PAL_PRI still applies to subsequent game palettes.
     sta icon_disable
-    and #1
-    beq menu_icons_done
-    stz menu_palette
-    bra mark_palette_dirty
-menu_icons_done:
     rts
 
 apply_user_palette:
