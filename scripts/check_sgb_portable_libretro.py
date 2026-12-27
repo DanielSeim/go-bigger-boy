@@ -1224,6 +1224,49 @@ def exercise_menu_commands(harness, output, boot_model):
     harness.core.retro_reset()
     harness.exercise(output, boot_model, 'reset', 150, witness='menu-commands')
     check('palette-after-reset', 'left', palette=magenta)
+    results.extend(exercise_active_editor_lock(harness, output, boot_model))
+    return results
+
+
+def exercise_active_editor_lock(harness, output, boot_model):
+    results = []
+    model_palette = tuple(bytes([level]) * 3 for level in (255, 173, 66, 5))
+    changed = (model_palette[0], bytes((181, 173, 173)), *model_palette[2:])
+    pattern = expected_frame(boot_model, command_fixture=True)
+
+    def observe(label, primary=(), secondary=(), *, colors=None, editor=False):
+        def verify(screen):
+            if colors is None:
+                return
+            # Use the first three unobscured game rows. The settings layer
+            # shares the screen with the editor and can change border colors.
+            for y in range(TOP, 64):
+                offset = y * WIDTH + LEFT
+                expected = b''.join(colors[index] for index in pattern[offset:offset+160])
+                if screen[offset*3:(offset+160)*3] != expected:
+                    raise ValueError(f'{label}: unexpected game palette on row {y}')
+            start = (84 * WIDTH + 106) * 3
+            if (screen[start:start+3] == colors[1]) != editor:
+                raise ValueError(f'{label}: unexpected palette editor visibility')
+
+        harness.exercise(output, boot_model, f'{label}-pressed', 16, pads=(primary, secondary),
+                         verifier=lambda _: None)
+        harness.exercise(output, boot_model, label, 20, verifier=verify)
+        results.append(label)
+
+    harness.core.retro_set_controller_port_device(1, DEVICE_JOYPAD)
+    observe('editor-port2-open-settings', secondary=('l', 'r'))
+    observe('editor-port2-open-colors', secondary=('y',))
+    observe('editor-port2-select-shade', secondary=('right',), colors=model_palette, editor=True)
+    pending = harness.snapshot()
+    observe('editor-mapping-lock', primary=('b',), colors=model_palette, editor=True)
+    observe('editor-mapping-lock-allows-edit', secondary=('a',), colors=changed, editor=True)
+    harness.restore(pending)
+    observe('editor-colors-lock', primary=('a',), colors=model_palette)
+    observe('editor-colors-lock-blocks-reopen', secondary=('y',), colors=model_palette)
+    observe('editor-unlock-keeps-settings', primary=('select',), colors=model_palette)
+    observe('editor-explicit-reopen', secondary=('y',), colors=model_palette, editor=True)
+    observe('editor-unlock-allows-edit', secondary=('a',), colors=changed, editor=True)
     return results
 
 

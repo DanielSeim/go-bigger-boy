@@ -9375,6 +9375,42 @@ python3 -B "$scratch/scripts/check_sgb_portable_suite.py" \
   --jobs 1 --shard 7/8 --case-timeout 1800 --resume
 ```
 
+### Locking an editor already in use
+
+The second SNES pad can edit the palette while the first pad keeps
+playing. An authored cartridge uses the first pad's A button to send
+`ICON_EN` bit 0 while the second pad is editing. Both local original
+programs preserve the currently displayed colors and stop the editor
+from accepting changes. The same edit changes the palette in the
+no-command control and with only the button-mapping bit set. Clearing
+the lock does not resume editing through the old input route.
+
+The replacement now returns the active editor to settings when the
+color-lock bit arrives. It keeps the selected custom colors and the
+panel's controller owner. After unlock, explicitly opening the editor
+enables edits again. The same cleanup closes the RGB, chart and code
+views. The original observation checks the edit and unlock behavior.
+The replacement checks its own settings layout.
+
+The added Libretro checkpoints exercise opening with port 2, editing
+through the mapping lock, dismissal, attempted re-entry, unlock and
+explicit re-entry. All four `80c9685b` profiles fail at dismissal.
+The corrected profiles pass all ten new steps. The cartridge hash
+is unchanged, as are the GB bootstraps, IPL, and callable entry bytes
+at `$BBED`, `$C573`, `$C576` and `$C58D`. The two reference runs,
+their mapping-lock controls and the local probe are in
+`icon-retention-v1/icon-running-editor-unlock-*.json` and
+`icon-retention-v1/observe-icon-editor-unlock.py`. The before/after
+logs are under `editor-lock-v1/`. Both directories are under
+`build-sgb-portable/cooperative-promotion-v2/`.
+
+```sh
+suite=build-sgb-portable/cooperative-promotion-v2/editor-lock-v1/pal
+python3 -B scripts/build_sgb_portable.py "$suite" --region pal
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$suite" sgb2 "$suite-menu-check" --menu-commands
+```
+
 ### Settings controls and input
 
 Use the `settings-final` build and pass `--menu` to the Libretro checker. It

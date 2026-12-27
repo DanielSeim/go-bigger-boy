@@ -393,11 +393,19 @@ mark_palette_dirty:
     sta palette_dirty
     rts
 
+.segment "LATE_CODE"
 disable_menu_icons:
     ; A lock prevents new user selections and leaves the active color
-    ; source intact. PAL_PRI still applies to subsequent game palettes.
+    ; source intact. Dismiss an editor already open on the other pad.
     sta icon_disable
+    and #1
+    beq menu_icons_done
+    lda palette_editor
+    beq menu_icons_done
+    jmp close_palette_editor
+menu_icons_done:
     rts
+.segment "CODE"
 
 apply_user_palette:
     cmp #CUSTOM_PALETTE_ID
