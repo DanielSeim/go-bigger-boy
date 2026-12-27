@@ -8363,11 +8363,10 @@ a stopped SPC processor or failed score transport.
 | After the first pattern | 1 | 1 |
 | After all three patterns | 3 | 1 |
 
-The portable player now completes the current song at this table in
-the playback pass. Its silent pass still checks the supplied path,
-including the termination and read bounds. The table therefore cannot
-hide a late invalid stream or permit a zero-time loop before playback.
-The split is also covered by the existing malformed loop control.
+The first portable fix ended the current song at this table during
+playback. Its silent pass still checked later words, including their
+termination and read bounds. The old empty-loop control guarded the
+resulting distinction between validation and playback.
 The trial that placed the relocated solo loader inside the live mix
 records was rejected after the emulator executed a changed operand.
 The final loader uses a gap below the solo modulation records. The
@@ -8375,7 +8374,7 @@ builder now also checks that the live mix slide records contain no code.
 
 Both original boards produce all four sequences in the table. The
 patched player matches all 16 native note traces across both boards
-and regions. All four malformed empty-loop controls still report
+and regions. On that build, the four empty-loop controls still report
 `E2` before issuing any key-on. Eight all-open bsnes PCM checks
 independently verify one audible passage with an empty first pattern
 and two with an empty middle pattern.
@@ -8396,6 +8395,61 @@ python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/f
   empty-table-reference --score-case empty-channels-middle
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_empty_channels_(ntsc|pal)_sgb[12]$'
+```
+
+##### End validation at the empty channel table
+
+The second witness leaves an unsupported instrument assignment in a
+track after the empty table. Both local originals ignore it and still
+honor the second SOUND request. With the table at the start, there is
+one key-on from the second request. With the table after the first
+pattern, the two distinct notes come from the first and second requests
+respectively. The preceding portable SGB1 trace omits the first note of
+the second case and records parser status `E2`. The updated driver
+returns from both passes at the empty table. The other song and reachable
+events still run through silent validation.
+
+The previous `patterns-384-empty-loop` cartridge is unchanged. Its
+branch falls after an empty table and is unreachable. The reachable
+zero-time-loop guard now uses a populated table with a setup-only
+track, so the player reaches the branch and still detects a loop
+with no timed event. The existing odd-target guard is unchanged.
+The historical empty-loop rejection evidence stays with the previous
+images. The new comparison is against the same cartridge bytes.
+Both original programs and all four updated native profiles play the
+same 383-note sequence before the empty table. The new reachable
+zero-time loop still returns `E2` at phrase 384 without a key-on
+on all four profiles. The 12 short native witnesses agree with the
+reference on unreachable assignments. The reachable bad assignment
+still rejects its song before any notes and leaves the independent
+second song available.
+All 16 all-open bsnes sound checks also pass, covering the short
+continuation and reachable-error cases and both long controls in both
+regions. Ares v147 and Mesen 2.1.1 pass cold boot, input and save replay
+with the open IPL on both boards and in both regions.
+
+| Authored cartridge | SHA-256 |
+| --- | --- |
+| Empty head, unreachable assignment | `67a2405574d814a355b7c0d25176b4c68f1e7610ab98232cde0dae7c0105380a` |
+| Empty middle, unreachable assignment | `391316ad32b7b59969d249d16577f0cd6c768d514fc5d129a459eb7a41d8c777` |
+| No empty table, reachable assignment | `6b2b66f8597d2ee147f2ec10a7c9933c1c62aad85196a2e3bd96364e181129bc` |
+| Reachable zero-time loop | `6d8d51eae176643472649b85481a16dd42e2d98ede88a7b30db5b105a2b360bb` |
+
+Reference and previous-build reports are in
+`cooperative-promotion-v2/empty-channel-unreachable-tail-v1/`.
+Updated suite manifests and results are in
+`cooperative-promotion-v2/empty-channel-unreachable-final-v1/`.
+The manifest hashes are
+`9ded8117926a05c5552348b6a54178af23338d123305874b8d17e5d92e580bf1`
+for NTSC and
+`747632c3fd14f7a98abccb76b66970eb86bce8ec82e4d2f4e8c6f75c60ba6d69`
+for PAL.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  empty-tail-reference --score-case empty-channels-middle-unreachable
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite empty-tail.json --model sgb1 --case empty-channels-middle-unreachable --verify
 ```
 
 ##### Sequential counted repeats after a long prefix

@@ -290,12 +290,7 @@ vendor_reset_loop_budget:
 
 .org $14F6
 vendor_finish_empty_table:
-    ; Finish normal teardown and accept another score request. The
-    ; silent pass still checks skipped words and their termination.
-    mov a, $3D
-    bne local_empty_table_playing
-    jmp vendor_pattern_done
-local_empty_table_playing:
+    ; End both passes here. Later words are outside the effective song.
     ret
 
 .org $05DB

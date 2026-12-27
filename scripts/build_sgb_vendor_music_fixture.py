@@ -69,6 +69,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-384-suffix-loop': (384, 1),
                     'patterns-384-odd-loop': (384, 1),
                     'patterns-384-empty-loop': (384, 1),
+                    'patterns-384-untimed-loop': (384, 1),
                     'patterns-320-counted': (320, 1),
                     'patterns-320-counted-odd': (320, 1),
                     'patterns-322-counted-twice': (322, 1),
@@ -119,7 +120,7 @@ FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie',
 # The repeated body consumes 16,597 of the 16,640 admitted reads. Selection,
 # the channel table, setup, the call and seven returns consume the other 43.
 LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
-                         'patterns-384-odd-loop': 384, 'patterns-384-empty-loop': 384,
+                         'patterns-384-odd-loop': 384, 'patterns-384-untimed-loop': 384,
                          'patterns-320-counted-odd': 320,
                          'patterns-322-counted-cross-segment': 326,
                          'patterns-322-counted-then-cross-loop': 326}
@@ -127,21 +128,23 @@ LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-l
                               'notes-16656-read-limit': 2082}
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop', *WIDE_PHRASE_LOOP_CASES)
-PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-loop', 'patterns-384-empty-loop')
+PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-loop', 'patterns-384-untimed-loop')
+PHRASE_EMPTY_STOP_CASE = 'patterns-384-empty-loop'
 WIDE_SEQUENTIAL_COUNTED_CASE = 'patterns-322-counted-twice'
 WIDE_COUNTED_THEN_LOOP_CASE = 'patterns-322-counted-then-loop'
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_SEQUENTIAL_COUNTED_CASE,
                       'patterns-322-counted-cross-segment', WIDE_COUNTED_THEN_LOOP_CASE,
                       'patterns-322-counted-then-cross-loop')
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
-                       'empty-channels-middle', 'empty-channels-tail')
+                       'empty-channels-middle', 'empty-channels-tail', 'empty-channels-head-unreachable',
+                       'empty-channels-middle-unreachable', 'empty-channels-none-reachable')
 
 
 def phrase_loop_intro(case):
-    # The suffix witness ends in two rest-only patterns. The malformed
-    # controls instead use empty patterns and point mid-word or past the
-    # last timed event.
+    # Suffix cases use two rests, empty tables or setup-only patterns.
+    # Keep the existing odd target fixture unchanged.
     return LONG_SCORE_CASES[case][0] - (3 if case == 'patterns-384-suffix-loop'
+                                       or case == PHRASE_EMPTY_STOP_CASE
                                        or case in PHRASE_LOOP_REJECTIONS else 1)
 
 SCORE_ASSET_ORDERS = {
@@ -434,7 +437,7 @@ def empty_channel_score(case):
     struct.pack_into('<2H', score, 0, 0x2B10, 0x2B1A)
     tables = [0x2B20, 0x2B30, 0x2B40]
     position = {'empty-channels-head': 0, 'empty-channels-middle': 1,
-                'empty-channels-tail': 3}.get(case)
+                'empty-channels-tail': 3}.get(case.removesuffix('-unreachable'))
     if position is not None:
         tables.insert(position, 0x2B50)
     struct.pack_into('<' + 'H' * (len(tables) + 1), score, 0x10, *tables, 0)
@@ -444,6 +447,8 @@ def empty_channel_score(case):
         struct.pack_into('<H', score, table + 4, 0x2B00 + track)
         score[track:track + 14] = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96,
                                           12, 127, pitch, 0))
+    if case.endswith(('-unreachable', '-reachable')):
+        score[0x81] = 9       # Unsupported instrument in the second audible pattern.
     return build_cartridge((payload(((0x2B00, score),)),),
                            ((35, b'\x41\0\0\0\1', None), (105, b'\x41\0\0\0\2', None)))
 
@@ -506,7 +511,7 @@ def long_score(case):
         events += timed + b'\0'
     score[event:event + len(events)] = events
     requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
-    if case in ('notes-page-loop', *PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS):
+    if case in ('notes-page-loop', *PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS, PHRASE_EMPTY_STOP_CASE):
         # The player must renew its read budget without dropping the loop's tie.
         # In the late-phrase variant the history lookup also crosses slot 80.
         if case == 'notes-page-loop':
@@ -519,7 +524,8 @@ def long_score(case):
             loop_track = loop_table + 16
             score.extend(bytes(23))
             target = loop_pointer + {'patterns-384-odd-loop': 1,
-                                     'patterns-384-empty-loop': 2}.get(case, 0)
+                                     PHRASE_EMPTY_STOP_CASE: 2,
+                                     'patterns-384-untimed-loop': 2}.get(case, 0)
             struct.pack_into('<H', score, loop_pointer, 0x2B00 + loop_table)
             if loop_pointer < 0x20 + (patterns - 1) * 2:
                 tail_table = len(score)
@@ -528,6 +534,9 @@ def long_score(case):
                 if case == 'patterns-384-suffix-loop':
                     struct.pack_into('<H', score, tail_table + 4, 0x2B00 + len(score))
                     score.extend((3, 0x7F, 0xC9, 0))
+                elif case == 'patterns-384-untimed-loop':
+                    struct.pack_into('<H', score, tail_table + 4, 0x2B00 + len(score))
+                    score.extend((0xE0, 2, 0))
             struct.pack_into('<2H', score, 0x20 + patterns * 2, 0xFF, 0x2B00 + target)
             struct.pack_into('<H', score, loop_table + 4, 0x2B00 + loop_track)
         score[loop_track:loop_track+7] = bytes((12, 0x7F, 0xA1, 0xC8, 0xA2, 0xC9, 0))

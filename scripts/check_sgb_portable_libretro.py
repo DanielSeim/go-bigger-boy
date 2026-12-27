@@ -23,7 +23,8 @@ from build_sgb_vendor_music_fixture import (
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
-    PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
+    PHRASE_EMPTY_STOP_CASE, PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_LOOP_CASE,
+    WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -3297,6 +3298,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'patterns-384': 750, 'patterns-512': 950, 'patterns-320-counted': 750,
                   WIDE_SEQUENTIAL_COUNTED_CASE: 750,
                   WIDE_COUNTED_THEN_LOOP_CASE: 1100,
+                  PHRASE_EMPTY_STOP_CASE: 1100,
                   **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
                   **dict.fromkeys(WIDE_PHRASE_LOOP_CASES, 1100),
@@ -3369,7 +3371,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     waveform_ratios = None
     if variant in EMPTY_CHANNEL_CASES:
         passages = 1 + sum(after - before > 49_152 for before, after in zip(active, active[1:]))
-        expected = 1 if variant == 'empty-channels-head' else 2
+        expected = 1 if variant.startswith('empty-channels-head') or variant.endswith('-reachable') else 2
         if passages != expected:
             raise ValueError(f'{variant}: expected {expected} playback passages, observed {passages}')
     if variant in APPENDED_SAMPLE_CASES:

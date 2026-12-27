@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from build_sgb_vendor_music_fixture import (
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
-    MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
+    MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASE, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_LOOP_CASE, WIDE_SEQUENTIAL_COUNTED_CASE, empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
@@ -46,7 +46,8 @@ def run(args):
             instruction_limit = 7_000_000
         elif not args.original and args.case in LONG_SCORE_REJECTIONS:
             instruction_limit = 4_500_000
-        elif args.case in ('patterns-384', 'patterns-512', *WIDE_PHRASE_LOOP_CASES, *WIDE_COUNTED_CASES):
+        elif args.case in ('patterns-384', 'patterns-512', PHRASE_EMPTY_STOP_CASE,
+                           *WIDE_PHRASE_LOOP_CASES, *WIDE_COUNTED_CASES):
             instruction_limit = 38_000_000 if args.original else 20_000_000
         elif args.case.startswith('patterns-'):
             instruction_limit = 18_000_000 if args.original else 9_000_000
@@ -102,11 +103,13 @@ def verify(report, *, check_timing=True):
     case = report['case']
     keyons = report['keyons']
     if case in EMPTY_CHANNEL_CASES:
+        rejected = case == 'empty-channels-none-reachable'
         prefixes = {'empty-channels-none': (0, 4, 9), 'empty-channels-head': (),
                     'empty-channels-middle': (0,), 'empty-channels-tail': (0, 4, 9)}
-        expected = [PITCHES[pitch] for pitch in (*prefixes[case], 10)]
-        if not report['original'] and report['player_state']['status'] != 0:
-            raise ValueError(f'{case}: the next song did not finish normally')
+        prefix = () if rejected else prefixes[case.removesuffix('-unreachable')]
+        expected = [PITCHES[pitch] for pitch in (*prefix, 10)]
+        if not report['original'] and report['player_state']['status'] != (0xE2 if rejected else 0):
+            raise ValueError(f'{case}: unexpected final status {report["player_state"]["status"]:#04x}')
         if len(keyons) != len(expected):
             raise ValueError(f'{case}: expected {len(expected)} key-ons, observed {len(keyons)}')
         for (_, mask, pitches), pitch in zip(keyons, expected):
@@ -117,6 +120,9 @@ def verify(report, *, check_timing=True):
     patterns, notes = LONG_SCORE_CASES[case]
     body = LONG_SCORE_CALL_BODY_NOTES.get(report['case'], notes)
     expected = [PITCHES[(index % body) % len(PITCHES)] for index in range(notes)] * patterns
+    if case == PHRASE_EMPTY_STOP_CASE:
+        intro = phrase_loop_intro(case)
+        expected = expected[:intro] + [PITCHES[9], PITCHES[10]]
     if report['case'] == 'patterns-320-counted':
         expected = [PITCHES[0]] * (patterns - 2) + [PITCHES[4], PITCHES[9]] * 3 + [PITCHES[10]]
     if report['case'] == WIDE_SEQUENTIAL_COUNTED_CASE:

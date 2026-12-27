@@ -20,7 +20,8 @@ from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
-    EMPTY_CHANNEL_CASES, MAX_COUNT_SCORE_CASES, PHRASE_LOOP_REJECTIONS, WIDE_COUNTED_CASES, WIDE_COUNTED_THEN_LOOP_CASE,
+    EMPTY_CHANNEL_CASES, MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASE, PHRASE_LOOP_REJECTIONS,
+    WIDE_COUNTED_CASES, WIDE_COUNTED_THEN_LOOP_CASE,
     WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES, WIDE_SEQUENTIAL_COUNTED_CASE,
     build, compound_echo_score, modulation_peer_score,
 )
@@ -307,7 +308,7 @@ def main():
                                      'patterns-late-loop', 'patterns-255', 'patterns-255-late-loop',
                                      'patterns-256-limit', 'patterns-384', 'patterns-512')
                         elif args.wide_phrase_branches:
-                            cases = (*WIDE_PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS)
+                            cases = (*WIDE_PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS, PHRASE_EMPTY_STOP_CASE)
                         elif args.wide_counted_branches:
                             cases = WIDE_COUNTED_CASES
                         elif args.empty_channels:
@@ -322,7 +323,8 @@ def main():
                         for case in cases:
                             print(f'{region} {model} {case}', flush=True)
                             timeout = (540 if case in ('notes-7800', 'notes-8200-read-limit',
-                                                       'patterns-384', 'patterns-512', *WIDE_PHRASE_LOOP_CASES,
+                                                       'patterns-384', 'patterns-512', PHRASE_EMPTY_STOP_CASE,
+                                                       *WIDE_PHRASE_LOOP_CASES,
                                                        'patterns-320-counted', WIDE_SEQUENTIAL_COUNTED_CASE,
                                                        WIDE_COUNTED_THEN_LOOP_CASE) else
                                        300 if case in MAX_COUNT_SCORE_CASES else 180)
