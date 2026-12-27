@@ -133,12 +133,12 @@ def parse_shard(value):
     return index, count
 
 
-def run_case(core, suite, output, model, options, keep_captures):
+def run_case(core, suite, output, model, options, keep_captures, case_timeout):
     name = case_name(model, options)
 
     def run(case):
         process = subprocess.run([sys.executable, str(CHECKER), str(core), str(suite),
-                                  model, str(case), *options], capture_output=True, timeout=600)
+                                  model, str(case), *options], capture_output=True, timeout=case_timeout)
         if process.returncode:
             (output / f'{name}.log').write_bytes(process.stdout + process.stderr)
             return name, False
@@ -285,6 +285,8 @@ def main():
     parser.add_argument('suite', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--case-timeout', type=int, default=600, metavar='SECONDS',
+                        help='wall-clock limit for each emulator run (default: 600)')
     parser.add_argument('--keep-captures', action='store_true',
                         help='retain the per-case screen and PCM captures alongside the reports')
     parser.add_argument('--resume', action='store_true',
@@ -296,6 +298,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.jobs <= 16:
         parser.error('--jobs must be between 1 and 16')
+    if args.case_timeout < 1:
+        parser.error('--case-timeout must be positive')
     if args.resume and args.keep_captures:
         parser.error('--resume requires a reports-only run')
     suite, core, output = (path.resolve() for path in (args.suite, args.core, args.output))
@@ -356,7 +360,7 @@ def main():
         session.flush()
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
         jobs = {executor.submit(run_case, core, suite, output, model, case,
-                                args.keep_captures): (model, case) for model, case in cases
+                                args.keep_captures, args.case_timeout): (model, case) for model, case in cases
                 if case_name(model, case) not in results}
         for job in as_completed(jobs):
             try:

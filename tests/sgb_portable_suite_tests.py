@@ -5,6 +5,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -171,6 +172,24 @@ class EchoReplayTests(unittest.TestCase):
 
 
 class QualificationResumeTests(unittest.TestCase):
+    def test_case_timeout_reaches_emulator_and_cleans_partial_captures(self):
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+
+            def timeout(command, *, capture_output, timeout):
+                self.assertEqual(timeout, 900)
+                self.assertTrue(capture_output)
+                capture = Path(command[5])
+                capture.mkdir()
+                (capture / 'partial.ppm').touch()
+                raise subprocess.TimeoutExpired(command, timeout)
+
+            with patch.object(suite.subprocess, 'run', side_effect=timeout), self.assertRaises(
+                    subprocess.TimeoutExpired):
+                suite.run_case(Path('core.so'), Path('rom-suite'), output, 'sgb1', (),
+                               keep_captures=False, case_timeout=900)
+            self.assertEqual(list(output.iterdir()), [])
+
     def test_hashes_transitive_checker_imports(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
