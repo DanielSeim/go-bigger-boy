@@ -206,6 +206,6 @@ vendor_reset_loop_budget:
     mov $45, a
     mov $46, a
     mov $71, a
-    mov $29, #$20             ; Same 8 KiB read budget as a fresh score.
+    mov $29, #$40             ; Same 16 KiB read budget as a fresh score.
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
     ret

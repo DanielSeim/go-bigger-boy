@@ -12,7 +12,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
+    FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES, LONG_SCORE_CALL_CASES,
+    LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, long_score,
 )
 from check_sgb_portable_duet import observe
@@ -40,11 +41,13 @@ def run(args):
         instruction_limit = (12_500_000 if args.original else 7_100_000)
         if args.case in ('notes-1024', 'notes-1025'):
             instruction_limit = 104_000_000 if args.original else 26_000_000
+        elif not args.original and args.case == 'notes-16400-read-limit':
+            instruction_limit = 7_000_000
         elif not args.original and args.case in LONG_SCORE_REJECTIONS:
             instruction_limit = 4_500_000
         elif args.case.startswith('patterns-'):
             instruction_limit = 18_000_000 if args.original else 9_000_000
-        elif args.case == 'notes-7800':
+        elif args.case in ('notes-7800', 'notes-8200-read-limit'):
             instruction_limit = 80_000_000 if args.original else 49_000_000
         elif args.case in MAX_COUNT_SCORE_CASES:
             instruction_limit = 54_000_000 if args.original else 26_000_000
@@ -92,7 +95,8 @@ def run(args):
 def verify(report, *, check_timing=True):
     patterns, notes = LONG_SCORE_CASES[report['case']]
     keyons = report['keyons']
-    expected = [PITCHES[index % len(PITCHES)] for index in range(notes)] * patterns
+    body = LONG_SCORE_CALL_BODY_NOTES if report['case'] in LONG_SCORE_CALL_CASES else notes
+    expected = [PITCHES[(index % body) % len(PITCHES)] for index in range(notes)] * patterns
     if report['case'] in LOOP_CASES:
         intro = notes if report['case'] == 'notes-page-loop' else patterns - 1
         if len(keyons) < intro + 4:
@@ -112,7 +116,7 @@ def verify(report, *, check_timing=True):
             expected = []
             counted = (state['patterns'] if report['case'].startswith('patterns-')
                        else state['events_low'] + (state['events_high_at_71'] << 8))
-            exhausted = report['case'] == 'notes-8200-read-limit'
+            exhausted = report['case'] == 'notes-16400-read-limit'
             if (counted != LONG_SCORE_REJECTIONS[report['case']] or state['status'] != 0xE2
                     or (state['read_budget'] == 0) != exhausted):
                 raise ValueError(f'expected rejection at the score boundary, observed {state}')

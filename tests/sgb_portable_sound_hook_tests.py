@@ -305,7 +305,8 @@ def main():
                                      'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit')
                         for case in cases:
                             print(f'{region} {model} {case}', flush=True)
-                            timeout = 540 if case == 'notes-7800' else 300 if case in MAX_COUNT_SCORE_CASES else 180
+                            timeout = (540 if case in ('notes-7800', 'notes-8200-read-limit') else
+                                       300 if case in MAX_COUNT_SCORE_CASES else 180)
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
                                             args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',
                                             '--model', model, '--case', case, '--verify', '--timeout', str(timeout)],

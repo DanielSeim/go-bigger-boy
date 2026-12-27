@@ -78,7 +78,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-4095': (1, 4095), 'notes-4095-tie': (1, 4095),
                     'notes-4096-limit': (1, 4096), 'notes-7800': (1, 7800),
                     'notes-4097-edge-tie': (1, 4097), 'notes-4098-late-tie': (1, 4098),
-                    'notes-8200-read-limit': (1, 8200),
+                    'notes-8200-read-limit': (1, 8200), 'notes-16400-read-limit': (1, 16400),
                     'notes-wide-call-tie': (1, 4105)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
@@ -97,16 +97,19 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                        3711, 3712, 3713, 3839, 3840, 3841, 4094, *range(2100, 2400, 7),
                    }))}
 WIDE_SCORE_CASES = ('notes-4096-limit', 'notes-7800', 'notes-4097-edge-tie',
-                    'notes-4098-late-tie', 'notes-8200-read-limit', 'notes-wide-call-tie')
+                    'notes-4098-late-tie', 'notes-8200-read-limit', 'notes-wide-call-tie',
+                    'notes-16400-read-limit')
 MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4095-tie', *WIDE_SCORE_CASES)
 LONG_SCORE_TEMPOS = {'notes-4095-tie': 128}
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
                          'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
-# The repeated body consumes 8,153 of the 8,192 admitted reads. Selection,
-# the channel table, setup, the call and three returns consume the other 39.
-LONG_SCORE_REJECTIONS = {'notes-8200-read-limit': 8153,
+# The repeated body consumes 16,341 of the 16,384 admitted reads. Selection,
+# the channel table, setup, the call and seven returns consume the other 43.
+LONG_SCORE_REJECTIONS = {'notes-16400-read-limit': 16341,
                          'patterns-256-limit': 0}  # The one-based index wraps at 256.
+LONG_SCORE_CALL_BODY_NOTES = 2050
+LONG_SCORE_CALL_CASES = ('notes-8200-read-limit', 'notes-16400-read-limit')
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop')
 
 SCORE_ASSET_ORDERS = {
@@ -355,16 +358,17 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
 
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
-    if case == 'notes-8200-read-limit':
-        # Re-read a 2,050-note body four times through one score call.
-        # This exceeds the traversal limit without exceeding upload RAM.
-        score = bytearray(0x160 + 2051)
+    if case in LONG_SCORE_CALL_CASES:
+        # Re-read one compact body through a finite call. Vary the count
+        # while keeping the upload extent, pitches and setup unchanged.
+        body_size = LONG_SCORE_CALL_BODY_NOTES
+        score = bytearray(0x160 + body_size + 1)
         struct.pack_into('<H', score, 0, 0x2B20)
         struct.pack_into('<H', score, 0x20, 0x2C40)
         struct.pack_into('<H', score, 0x144, 0x2B60)
         score[0x60:0x71] = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 192,
-                                  1, 0x7F, 0xEF, 0x60, 0x2C, 4, 0))
-        score[0x160:0x160 + 2050] = bytes(0x98 + index % 12 for index in range(2050))
+                                  1, 0x7F, 0xEF, 0x60, 0x2C, notes // body_size, 0))
+        score[0x160:0x160 + body_size] = bytes(0x98 + index % 12 for index in range(body_size))
         return build_cartridge((payload(((0x2B00, score),)),), ((35, b'\x41\0\0\0\1', None),))
     # Keep the original 80-pattern probe's upload extent.
     padding = 0x280 if patterns == 80 else 0x220

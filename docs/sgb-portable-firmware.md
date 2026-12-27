@@ -8030,6 +8030,27 @@ Its temporary launch uses zero-filled power-on RAM. The exact observer
 patch, private program hashes and measured event lists are under
 `cooperative-promotion-v2/score-reading-reference-v1/`.
 
+The subsequent player permits 16,384 checked reads per traversal.
+It uses the same bound on entry and after a validated loop. The score
+RAM extent and pointer checks are unchanged. GBB's NTSC SGB1 trace
+on the original 8,200-note witness has all 8,200 voice-2 key-ons in
+order. The largest pitch difference is five DSP units against either
+local original program. The former 8,192-read build rejects it at
+event 8,153 before any key-on.
+
+The new rejection witness uses eight calls through the same note body
+and has SHA-256
+`6187ebeab39f7d15ea45dec8c9be6b427a0789556d0c66d29bfdbe86023aa885`.
+The 16,384-read build reaches status `E2` with 16,341 timed events
+and no key-ons. The other 43 reads come from selection, the phrase
+pointer, the channel table, setup, the call and seven returns. The first
+trial stopped its observer while validation still had 2,639 reads left.
+The longer observation reaches the original rejection assertion. The
+first accepted-score checker also expected a continuous pitch sequence
+across the call boundary. Its corrected expectation restarts the pitch
+sequence each time, as the cartridge and both original traces show.
+Reports are in `cooperative-promotion-v2/read-budget-16k-qualified/`.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'

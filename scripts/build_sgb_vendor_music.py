@@ -271,7 +271,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_reset_mix_slides\n')
         # A long phrase list can consume over 2 KiB in repeated table reads.
         # Keep a traversal bound separate from the checked upload extent.
-        source = replace(source, '    mov $29, #$08\n', '    mov $29, #$20\n')
+        source = replace(source, '    mov $29, #$08\n', '    mov $29, #$40\n')
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
         source = replace(source, '    mov $21, a\nvendor_phrase:\n',
