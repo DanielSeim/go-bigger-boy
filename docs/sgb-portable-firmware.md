@@ -105,11 +105,11 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `b9214627` images include the four-player request correction,
-[play uploaded scores through 1,920 events](#reusing-the-finished-ipl-copier-for-1920-events),
+The standard `164df43e` images include the four-player request correction,
+[play uploaded scores through 4,095 events within the tie-history limit](#independent-limits-for-notes-and-tie-history),
 and [keep pitch and mixer state independent across the eight DSP voices](#independent-modulation-on-all-dsp-voices).
 The archives are in
-`build-sgb-portable/cooperative-promotion-v2/archives-b9214627/`.
+`build-sgb-portable/cooperative-promotion-v2/archives-164df43e/`.
 Independent builds from the checkout and extracted source reproduce both
 regional archives byte for byte. All seven files in each region match
 the corresponding full test suite's firmware. All four extracted
@@ -118,9 +118,12 @@ clean quit with the open IPL.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `1c201b9f8131f3cc6ff3f5c7a3a571b22186cd3c5c9f39f049aa1a4a04030b2f` |
-| `sgb-firmware-pal.tar.gz` | `9743296d8fb16b4528d87500fb874b62ec846311af831b52c3847eff08ffe062` |
-| `sgb-firmware-source-b9214627.tar.gz` | `067d50112f5f013d63c9b3c8ba5afd69cd03111f8aeead765536c0bbab0693e0` |
+| `sgb-firmware-ntsc.tar.gz` | `15a84ef392ad21882a31622ce329bd99e0fe8f9c6d7a7a21721debf67156b2ac` |
+| `sgb-firmware-pal.tar.gz` | `959ddd152cca4ece37423449885c8b5cbcb989b97b552fb70217a2d7aeeeb486` |
+| `sgb-firmware-source-164df43e.tar.gz` | `89eb093911b8b227b4644c488991c9c7edaee01278a9b2cddb9340aaf648e8ac` |
+
+The preceding `b9214627` archives with isolated voice state remain in
+`build-sgb-portable/cooperative-promotion-v2/archives-b9214627/`.
 
 The preceding `38d7c718` exports and checksums remain in
 `build-sgb-portable/cooperative-promotion-v2/archives-38d7c718/`. That build
@@ -7616,7 +7619,11 @@ either clock owner on these wider-score images in both regions.
 All four native score-capacity contracts and all 20 bsnes checks for the
 five added or changed boundary cases pass. Audible cases sustain the
 expected duration, and the two rejected controls stay silent after the
-boot sound. The wider regional manifest SHA-256 values are
+boot sound. The four earlier score-limit contracts pass in a serial rerun
+after three wall-clock timeouts during the concurrent qualification.
+Mesen also replays all 15 timed DSP writes on each new profile, and the
+four all-row bsnes cadence counts match the preceding images. The wider
+regional manifest SHA-256 values are
 `6883b03e5ffe77cab22f6c90ef7b7a787ac968e8e66457c740b81f7f6c2ad89c`
 and `688431e6521aab7d9c4c0dbd450bdeb03d0f653ace7ba7e97792edd1a74aaf5c`
 in NTSC and PAL order.
