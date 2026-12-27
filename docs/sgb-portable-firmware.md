@@ -100,6 +100,21 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `5825c36f` images include the four-player request correction
+and [play uploaded scores through 1,536 events](#extending-the-table-up-to-the-phrase-history-boundary).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-5825c36f/`.
+Independent builds from the checkout and extracted source reproduce both
+regional archives byte for byte. All seven files in each region match
+the corresponding full test suite's firmware. All four extracted
+profiles pass ares v147 cold boot, eight buttons, pixel-exact restore and
+clean quit with the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ddcc152e14f927ca78279aae406da47e7e8174036367ff27db6168673adece5c` |
+| `sgb-firmware-pal.tar.gz` | `9c1396d94cd25d1609c242e7604c11daa8b2b2a555b3e2b644f58cc548d5c688` |
+| `sgb-firmware-source-5825c36f.tar.gz` | `b40bc9c3cfa1908f55c23ca2a0f0e7c51031153305158049798f42797f67b8b2` |
+
 The `5f616d9c` build adds the
 [four-player request correction](#original-program-controller-comparison).
 It is in `build-sgb-portable/cooperative-promotion-v2/archives-5f616d9c/`.
@@ -7271,6 +7286,8 @@ The 24 native observations pass across the four profiles, including
 the 1,409-event case, the 1,536-event tie timing, the 1,537-event
 rejection and the page-crossing loop. All six selected native contracts
 and 15 suite-runner unit tests pass as well.
+The host, serial, SPC700, IPL and host sound contracts pass ASan and
+UBSan with `halt_on_error=1` and leak detection disabled.
 All four profiles pass the complete 41,296-byte sample-span check in
 GBB, including both endpoint loop addresses. All-open bsnes measures
 the full 1,409- and 1,536-event PCM spans, keeps the rejected control
