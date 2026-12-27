@@ -17,7 +17,8 @@ from build_sgb_vendor_music_fixture import (
 from check_sgb_portable_duet import observe
 
 
-FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie')
+FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie',
+                   'notes-4097-edge-tie')
 LOOP_CASES = ('notes-page-loop', 'patterns-late-loop')
 TIE_MASK_SPANS = ((0x4F10, 0x4F80), (0x4F90, 0x4FE0), (0x5D90, 0x5DB0),
                   (0x0100, 0x01A0), (0x4DB0, 0x4E00), (0x4B80, 0x4B90), (0x4C10, 0x4C30))
@@ -43,6 +44,8 @@ def run(args):
             instruction_limit = 4_500_000
         elif args.case.startswith('patterns-'):
             instruction_limit = 18_000_000 if args.original else 9_000_000
+        elif args.case == 'notes-7800':
+            instruction_limit = 80_000_000 if args.original else 49_000_000
         elif args.case in MAX_COUNT_SCORE_CASES:
             instruction_limit = 54_000_000 if args.original else 26_000_000
         elif args.case in FAST_LONG_SCORE_CASES:
@@ -111,7 +114,9 @@ def verify(report, *, check_timing=True):
             expected = []
             counted = (state['patterns'] if report['case'].startswith('patterns-')
                        else state['events_low'] + (state['events_high_at_71'] << 8))
-            if counted != LONG_SCORE_REJECTIONS[report['case']] or state['read_budget'] <= 0 or state['status'] != 0xE2:
+            exhausted = report['case'] == 'notes-8200-read-limit'
+            if (counted != LONG_SCORE_REJECTIONS[report['case']] or state['status'] != 0xE2
+                    or (state['read_budget'] == 0) != exhausted):
                 raise ValueError(f'expected rejection at the score boundary, observed {state}')
         elif state['status'] != 0:
             raise ValueError(f'the score stopped with parser status {state["status"]:#04x}')

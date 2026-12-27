@@ -2,15 +2,21 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; The 512-byte mask holds the full 12-bit solo cursor. Its eight spans
+; The 512-byte mask covers the first 4096 solo events. Its eight spans
 ; avoid live voice state and the sample region. The $0100-$019F range
 ; leaves 80 bytes below the initial stack pointer of $EF. Score calls
 ; use bounded data records rather than recursing on the SPC stack.
 ; $72:$73 is the next solo event, $AE its current high byte.
-; $46/$71 counts up to 4095 events, including concurrent tracks.
+; $46/$71 counts timed events across all tracks. The 8192-byte read
+; budget bounds that count independently of the solo gate mask.
 .org $0DF8
 vendor_write_tie_flag:
     .byte $4D,$6D,$2D         ; PUSH X / PUSH Y / PUSH A
+    mov a, $AE
+    cmp a, #$10
+    bcc local_write_tie_bit
+    jmp vendor_write_beyond_tie_map
+local_write_tie_bit:
     call vendor_tie_address
     .byte $F7,$2C             ; MOV A,[$2C]+Y
     mov $2B, a
@@ -69,22 +75,25 @@ vendor_play_tie:
     jmp vendor_wait
 
 .org $1400
-vendor_reset_event_cursors:
-    jmp vendor_clear_phrase_progress
 vendor_count_timed_event:
-    mov a, $71
-    cmp a, #$0F
-    bcc local_count_event
-    mov a, $46
-    cmp a, #$FF
-    bcc local_count_event
-    jmp vendor_bad
-local_count_event:
     inc $46
     bne local_count_accepted
     inc $71
 local_count_accepted:
     jmp vendor_mark_phrase_progress
+vendor_write_beyond_tie_map:
+    .byte $AE,$EE,$CE         ; POP A / POP Y / POP X
+    or a, #$00
+    beq local_skip_gate_store ; An ordinary event needs no gate entry.
+    jmp vendor_bad            ; A held gate beyond the map must reject before playback.
+local_skip_gate_store:
+    ret
+vendor_read_tie_flag:
+    mov a, $AE
+    cmp a, #$10
+    bcc vendor_read_mapped_tie_flag
+    mov a, #$00
+    ret
 vendor_previous_solo_event:
     mov a, x
     bne local_previous_index
@@ -143,7 +152,7 @@ vendor_poly_leading_tie:
     jmp poly_note_non_tie
 
 .org $11EE
-vendor_read_tie_flag:
+vendor_read_mapped_tie_flag:
     .byte $4D,$6D             ; PUSH X / PUSH Y
     call vendor_tie_address
     .byte $F7,$2C             ; MOV A,[$2C]+Y

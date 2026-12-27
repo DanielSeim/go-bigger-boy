@@ -939,7 +939,10 @@ int main(int argc, char** argv) {
                                 observed.sound_register_selected() &&
                                 (!observed.envelope_trace || !observed.first_keyon_sample ||
                                  observed.pcm_samples <= *observed.first_keyon_sample + 12000)) {
-                                if (observed.sound_trace->size() < 32768)
+                                // Long authored scores can publish six voice registers and
+                                // two gate writes per note. Keep this explicit mode bounded.
+                                const std::size_t limit = observed.notes_only ? 131072 : 32768;
+                                if (observed.sound_trace->size() < limit)
                                     observed.sound_trace->push_back({
                                         'D', 0, cycle, observed.pcm_samples,
                                         observed.address, observed.value});

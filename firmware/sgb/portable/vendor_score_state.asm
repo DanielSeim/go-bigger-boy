@@ -13,7 +13,7 @@ vendor_mark_phrase_progress:
     bne local_phrase_progress_done
     mov a, $45
     bra vendor_set_phrase_progress
-vendor_clear_phrase_progress:
+vendor_reset_event_cursors:
     mov a, #$00
     mov $71, a
     mov $72, a

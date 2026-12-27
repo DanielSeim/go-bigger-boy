@@ -3296,7 +3296,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   **dict.fromkeys(FAST_LONG_SCORE_CASES, 550),
                   **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000),
                   # At tempo 128, 4095 events take about 16.4 seconds.
-                  'notes-4095-tie': 1350}.get(variant, 430 if variant.startswith('patterns-') else 340)
+                  'notes-4095-tie': 1350, 'notes-7800': 1900}.get(
+                      variant, 430 if variant.startswith('patterns-') else 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
