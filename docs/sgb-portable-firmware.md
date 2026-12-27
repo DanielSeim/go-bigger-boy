@@ -2444,6 +2444,32 @@ until all 5,760 bytes have reached the inactive set.
 [ICD2 timing](https://gbdev.gg8.se/wiki/articles/ICD2#Timing) ·
 [SNES scanlines and VBlank bandwidth](https://snes.nesdev.org/wiki/Timing).
 
+On the full-tie-history checkpoint, a new NTSC trial starts both halves
+on the first available blank field and permits one 320-byte ICD read
+between them. The 48-field SGB1 Mesen trace issues 14 midpoint reads.
+Only three same-field tail requests occur. In field 650 the midpoint
+read starts on line 243 and the guard defers the tail. The horizontal
+deadline admits 24 same-field tail requests in its corresponding trace.
+Its conservative midpoint guard permits zero intervening reads there.
+The trace records 34 tile-base commits, compared with 35 in the control.
+These are counts of register writes. The rendered counter series
+separately measures distinct complete frames.
+
+| NTSC schedule in bsnes v115 | SGB1 at 250 / 650 | SGB2 at 250 / 650 |
+| --- | ---: | ---: |
+| Committed full transfer | 140 / 148 | 153 / 156 |
+| Early split with line-only guard | 101 / 106 | 102 / 103 |
+| Early split with conservative horizontal guard | 135 / 136 | 138 / 146 |
+| Early split only with two rows pending | 138 / 141 | 149 / 152 |
+| Read a pending row before the full transfer | 129 / 125 | 139 / 142 |
+| Shorter retained-row setup after the full transfer | 143 / 146 | 153 / 157 |
+
+All samples above have 180 coherent viewport images. Broader
+split guards and a guarded forced-blank tail also fail to recover the
+control rate. The default firmware retains its ordinary VBlank
+transfer. The new patches, manifests, traces and matched reports are in
+`build-sgb-portable/cooperative-promotion-v2/viewport-beam-guard-v1/`.
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
@@ -10503,6 +10529,13 @@ unchanged zero bitplane. The comparison uses the same cartridge ROM
 hash in each pair. The reports are in `icon-retention-v1/transfer-reference/`
 under `build-sgb-portable/cooperative-promotion-v2/`.
 
+The `1db40fb0` images repeat the delay-1 and delay-176 measurements
+in Mesen with the open IPL. In all eight board, region and cartridge
+combinations, the captured data includes all 13 rows from the same
+stamp 1. This preserves the earlier replacement behavior. The forced
+PAL reference difference remains open. Latest reports are under
+`cooperative-promotion-v2/late-tie-ram-map-v1/window-2026-12-27/`.
+
 | Cartridge | SHA-256 |
 | --- | --- |
 | Seven-frame stamp | `39901e0298a4e88015f3264620182113a87be982f60617ee1506db087d2784bf` |
@@ -11280,6 +11313,18 @@ for NTSC and
 `9b6d99e6bc40d97c0e28f0303c221e017a3b2916dfaf6fdc5fb9b8c0ade8ab5d`
 for PAL. The preset colors are the existing authored colors. Other boot
 ROM revisions or additional title entries remain unverified.
+
+An eight-header follow-up tested the published Balloon Kid spelling lead
+with authored cartridges. Both locally supplied original programs and
+both `1db40fb0` programs select the default palette for the retail ASCII
+title, the two `F4` bytes in place of its two O characters, a single
+replacement byte, the UTF-8 spelling, an extra suffix byte and a
+lowercase spelling. The unknown title has the same default palette,
+and Tetris selects a title palette in all four runs. The measured
+variants give no basis for adding a title match. Header bytes, fixture
+hashes and palette classifications are in
+`build-sgb-portable/cooperative-promotion-v2/header-byte-title-v1/`.
+[Reported Balloon Kid spelling](https://tcrf.tiago.zip/wiki/Super_Game_Boy).
 
 A later NTSC control changes the SGB header flag and licensee on the
 same authored cartridge. Both original boards and both `80c9685b`
@@ -14032,6 +14077,17 @@ checkpoint. This establishes that gameplay and audio can continue from
 the previously quiet interval. Gameplay phase and exact mix still need
 independent comparison. The scalar reports are in
 `cooperative-promotion-v2/fallback-transfer-loop-trial/wario-*.json`.
+
+The `1db40fb0` archives pass the bounded smoke sequence in all-open
+bsnes v115 with caller-owned Donkey Kong v1.1, Kirby's Dream Land 2
+and Mario's Picross. All 12 runs cover both boards and regions and
+observe four to seven distinct viewports and audible output through
+the final release. Final PCM peaks range from 9,330 to 18,960. The
+reports contain only input hashes and measured scalars and are under
+`cooperative-promotion-v2/late-tie-ram-map-v1/commercial-smoke/`.
+These runs establish startup, progression and audible output for the
+sampled sequences. Event-aligned comparisons and full playthroughs
+remain open.
 
 ```sh
 python3 scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \
