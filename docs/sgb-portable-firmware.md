@@ -105,7 +105,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `3e1283de` images finish the current uploaded song at
+The standard `1b27f86f` images play
+[sequential counted repeats after a long prefix](#sequential-counted-repeats-after-a-long-prefix).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-1b27f86f/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e45621f3abdfb03326e627ddd6ea20a081df6d2c3e37a69450056c89ba26f7d9` |
+| `sgb-firmware-pal.tar.gz` | `e432276c79ee1c4b29ad5292385bb5d7d6f706f796c0b6ad89641f1f7a9c45d8` |
+| `sgb-firmware-source-1b27f86f.tar.gz` | `28ed3ef53a2c22ebb5474670e1089a0095ab4f63673d7c111866fe450fa02000` |
+
+The preceding `3e1283de` images finish the current uploaded song at
 [a pattern with no active channels](#a-pattern-with-no-active-channels).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
@@ -8371,6 +8383,11 @@ The matched original and failing native reports are in
 `cooperative-promotion-v2/phrase-multiple-counted-witness-v1/`.
 Updated native and independent results use
 `cooperative-promotion-v2/phrase-multiple-counted-final-v1/`.
+The full suite manifest hashes are
+`defd4068d1db505d53460ee3ee25400cc420a36c875e1be422f154b826f551c5`
+for NTSC and
+`2db49eb0fad28551744075cea5f17e4a6de9059f8b0bcf62fe4b6e9ebd36b9f6`
+for PAL.
 All four exact-image native traces play the full 329-note sequence
 within five DSP pitch units of their reference. The cross-segment
 control reaches `E2` at pattern 326 with no key-ons on every
