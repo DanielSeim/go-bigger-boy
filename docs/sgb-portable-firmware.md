@@ -105,7 +105,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `1b27f86f` images play
+The standard `2645ad80` images play
+[terminal loops after a counted repeat](#terminal-loops-after-a-counted-repeat).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-2645ad80/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `52eab857a041cc2f58396310a12b2f6fa8ee9123bb23bbd4df6b01a5747af5db` |
+| `sgb-firmware-pal.tar.gz` | `c80a0be4fb686fcd60434299d6bf934e0c7e8ec865a2d193b198df7d5e3da0e7` |
+| `sgb-firmware-source-2645ad80.tar.gz` | `22331f410a38b70525faedbaa2a7fd358bdfa9a2c9e41889f1c54cfd6bbe54b8` |
+
+The preceding `1b27f86f` images play
 [sequential counted repeats after a long prefix](#sequential-counted-repeats-after-a-long-prefix).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
@@ -7913,8 +7925,16 @@ in NTSC and PAL order. The traces and original-program reports are
 under `cooperative-promotion-v2/phrase-capacity-v1/`,
 `cooperative-promotion-v2/phrase-gain-isolation-v1/` and
 `cooperative-promotion-v2/score-limit-reference-v2/`.
-The 896-case-per-region qualification is pinned to the firmware commit
-and its checker sources. Its predecessor retains completed cases and
+The pinned `a97a9620` build passes all 896 cases in each region across
+eight shards using the all-open bsnes core with SHA-256
+`6e86b4720be03777b1959ebdc88a32742a82eefd56063f9e80e7995712d5d483`.
+All seven tested emulator images match the corresponding archive in
+each region. The tested full-suite manifests hash to
+`60f16648281baccdbc119547f4d0bc75e86475f530c622d8e900935b2aadc84a`
+and `4baf18a7b9148d704958d3817a7487ea9f1a53c796ea1821efb746212c13ec2b`
+in NTSC and PAL order. The verified combined reports are in
+`phrase-gain-isolation-v1/qualification/{ntsc,pal}-merged.json`.
+Its predecessor retains completed cases and
 the reason the mixed-inventory run was stopped in
 `late-tie-ram-map-v1/qualification/superseded.json`.
 
@@ -8303,6 +8323,10 @@ NTSC and PAL full suite manifest hashes are
 `5af5cdf52597dd6d3aba6441ee88492357f34455129da4bfed6e4951a23746e6`
 and `15b7b9495b834bcb4fbcaafc52d8153b02ac01e2d9672f1c94513d5e03569004`.
 Results are in `cooperative-promotion-v2/phrase-long-counted-v2/`.
+The first of eight broader all-open bsnes shards completes with 117
+passes in NTSC and 116 passes in PAL. The PAL SGB1 effect sweep hits its
+600-second case limit and passes on a separate rerun with the same core
+and images. The original shard report and rerun remain separate.
 CTest runs the late branches separately from the original phrase
 capacity cases. Both groups retain their pitch, gate and rejection
 checks. The aggregate wide-score run on the preceding terminal-loop
@@ -8455,6 +8479,11 @@ Both groups retain all earlier cases, including the rejection checks.
 The reference and prior reports are in
 `cooperative-promotion-v2/phrase-counted-then-terminal-witness-v1/`.
 Updated results are in `phrase-counted-then-terminal-final-v1/`.
+The full suite manifest hashes are
+`2f2cb57751fd804b0e9c6011b446fe4c0adbe801898273178ebd9596f9110cc0`
+for NTSC and
+`e768773263a715f704249f2487825ce980184b1540bf36776fa795e4173acf51`
+for PAL.
 The positive cartridge hashes to
 `93a420e41eb04c53f38c0c6ca17dc3a95828d5a8eb4da9c928325c7625178c8f`.
 The cross-segment control hashes to
