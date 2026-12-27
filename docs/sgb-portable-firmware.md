@@ -114,8 +114,9 @@ archives byte for byte. All seven emulator images match the corresponding
 full-suite build. On all four extracted profiles, ares v147 verifies
 cold boot, eight buttons, viewport replay and clean quit with the open
 IPL. Mesen 2.1.1 reproduces the viewport and 15 timed DSP writes after
-restore on each profile. Reports are under
-`wide-linear-score-v1/package-verified/` beside the archive directory.
+restore on each profile. Reports are under `wide-linear-score-v1/`
+beside the archive directory, in `package-open-ares/` and
+`package-verified/`.
 
 | Archive | SHA-256 |
 | --- | --- |
