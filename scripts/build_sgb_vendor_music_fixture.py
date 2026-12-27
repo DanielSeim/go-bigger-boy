@@ -154,7 +154,10 @@ def brr_alternate_loop_sample(case):
     if case == 'brr-loop-backward':
         return base, base + len(loop), base, loop + intro
     if case == 'brr-loop-tail-once':
-        loop = bytes((0xA1,)) + INITIAL_BRR[1:]
+        # Give the one-shot branch time to rise out of the DSP attack
+        # and stay audible even on the highest test note.
+        block = bytes.fromhex('b0771199ff771199ff')
+        loop = block * 15 + bytes((0xB1,)) + block[1:]
     elif case == 'brr-loop-tail-invalid':
         loop = loop[:-1]
     return base, base, base + 18, intro + bytes(9) + loop

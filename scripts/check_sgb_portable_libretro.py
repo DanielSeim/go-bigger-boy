@@ -3169,6 +3169,22 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                    'brr-split-loop-gap-invalid', 'brr-split-loop-short-invalid', 'brr-loop-tail-invalid'):
         if active:
             raise ValueError('invalid score played an audible prefix')
+    elif variant == 'brr-loop-tail-once':
+        # A non-looping tail is an impulse, so measure each attack at PCM
+        # sample resolution and check that it ends between the three notes.
+        bursts = []
+        for index in range(first_score_sample, len(samples) // 2):
+            peak = max(abs(samples[2 * index]), abs(samples[2 * index + 1]))
+            if peak < 32:
+                continue
+            if not bursts or index - bursts[-1][1] > 128:
+                bursts.append([index, index])
+            else:
+                bursts[-1][1] = index
+        if (len(bursts) != 3 or any(end - start >= 1800 for start, end in bursts)
+                or any(not 3000 <= second[0] - first[0] <= 6000
+                       for first, second in zip(bursts, bursts[1:]))):
+            raise ValueError(f'{variant}: expected three separated short BRR tails, observed {bursts}')
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
     waveform_ratios = None
@@ -3249,6 +3265,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
               'first_score_sample': first_score_sample,
               'peak': max(map(abs, samples)), 'terminal_span': terminal_span,
               'active_loud_frames': [active[0], active[-1]] if active else []}
+    if variant == 'brr-loop-tail-once':
+        report['one_shot_bursts'] = bursts
     if variant in RAPID_FALLBACK_ECHO_CASES:
         report['rapid_fallback_pcm'] = verify_rapid_fallback_pcm(intervals, variant)
     elif variant == 'echo-restart' or variant in ECHO_PRELOAD_CASES:
