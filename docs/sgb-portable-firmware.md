@@ -7897,10 +7897,11 @@ and packed samples retain their existing ranges. The executable extension
 ends before `$5B20`. The trial retains exactly these allocations in NTSC
 and PAL.
 
-GBB's NTSC SGB1 traces verify all 4,101 call-fixture key-ons, all 128 notes
-in the phrase-capacity fixture, continued playback with a held gate in
-the late phrase loop, and all pitches and gate intervals in the dense
-4,095-event score. The all-open bsnes runs cover both regions and boards
+GBB's NTSC SGB1 and PAL SGB2 traces verify all 4,101 call-fixture key-ons,
+all 128 notes in the phrase-capacity fixture, continued playback with a
+held gate in the late phrase loop, and all pitches and gate intervals in
+the dense 4,095-event score. Both profiles pass the native paired
+modulation checks. The all-open bsnes runs cover both regions and boards
 across six checks for ties, phrase capacity, paired tremolo, the finite
 call and rejection at the read limit. Further startup, dense-score and
 cross-emulator timing checks remain necessary before using this design
