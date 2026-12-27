@@ -100,9 +100,11 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `92141f32` images include the four-player request correction
+The standard `38d7c718` images include the four-player request correction
 and [play uploaded scores through 1,920 events](#reusing-the-finished-ipl-copier-for-1920-events).
-The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-92141f32/`.
+They supersede `92141f32`, whose score code occupied part of a live
+voice record. The archives are in
+`build-sgb-portable/cooperative-promotion-v2/archives-38d7c718/`.
 Independent builds from the checkout and extracted source reproduce both
 regional archives byte for byte. All seven files in each region match
 the corresponding full test suite's firmware. All four extracted
@@ -111,9 +113,9 @@ clean quit with the open IPL.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `db3e83fe3d5959e0e5cf61041e3492cda70f068af2f53ff7f87eff64c23e2842` |
-| `sgb-firmware-pal.tar.gz` | `8cbc36fe777428ed0da75ba56a508828e9773c50b69d39c4905c7476230fdb4a` |
-| `sgb-firmware-source-92141f32.tar.gz` | `451d78b918671f3b9335bdc27bbe0a2e02e0bf893799a2a9557d5e9449c1bef4` |
+| `sgb-firmware-ntsc.tar.gz` | `7ef601e519f9992adb00564425fc053da572c7630dcdabdfa4ab4cf2200a850a` |
+| `sgb-firmware-pal.tar.gz` | `1313e9eb0d7b259be73085dade7a895f910d85b8f1b2de7376287c50d3c93fa8` |
+| `sgb-firmware-source-38d7c718.tar.gz` | `c0e33e44248d24d147fe9b48a35d2dc1b388b2f49c0b5027c625f96cf3b7313c` |
 
 The preceding `5825c36f` images
 [play uploaded scores through 1,536 events](#extending-the-table-up-to-the-phrase-history-boundary).
@@ -7453,6 +7455,40 @@ python3 -B scripts/probe_sgb_score_limits.py /path/to/gameboy_snes_65c816_apu_tr
   "$root/pal" score-1920-sgb2.json --model sgb2 --case notes-1920-tie --verify
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
   /path/to/local/reference-images score-1921-reference --score-case notes-1921-limit --timeout 720
+```
+
+##### Separating the tie writer from voice state
+
+In `92141f32`, the tie writer began at SPC RAM `$04C0`, the first byte
+of voice 4's pan record. Voice initialization clears that byte, and a
+queued pan slide can update several of the following bytes. `38d7c718`
+moves the writer to `$052A–$0535`, following the IPL descriptor and
+retired-cache bounds. The build rejects executable bytes in the pan and
+modulation record ranges. A regression checks both ranges in the assembled
+payload and fails at `$0480–$04FF` on the preceding code.
+
+A cartridge with a two-voice pan ramp, an uploaded looping sample and a
+1,664-event solo tail produced the same 1,662 DSP key-ons in order before
+and after the relocation on all four profiles. The sample and directory
+entry also matched. DSP timestamps varied. This confirms compatibility
+for the combined workload. The assembled payload and live voice reset
+establish the overlap directly.
+
+All nine native score, bound-sample and first-play contracts passed.
+All 16 suite unit tests passed. All-open bsnes reproduced the four
+prior 180-field cadence counts of 140, 153, 177 and 176 in NTSC SGB1,
+NTSC SGB2, PAL SGB1 and PAL SGB2 order. The viewport remained coherent
+at every sampled pixel. Mesen 2.1.1 with the open IPL reproduced all 15
+timed DSP writes after restore on each profile. The regional manifest
+SHA-256 values are
+`ff7106d18af31dea02dde5656bf98ea41770aa12d6b0693e6040b847554ea979`
+and `181ea06e9f87400096477298ad691018d2be7824387cf0180e10fdf4c7dc81df`.
+Evidence is in `build-sgb-portable/cooperative-promotion-v2/tie-pan-isolation-v1/`.
+
+```sh
+python3 -B tests/sgb_portable_suite_tests.py VendorPlayerMemoryTests
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_(score_limits_(ntsc|pal)_sgb[12]|bound_samples_(ntsc|pal)_sgb[12]|first_play_ntsc_sgb1)$'
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
