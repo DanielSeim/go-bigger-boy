@@ -2407,6 +2407,17 @@ line 1 or 2. The full-screen tests catch top-border corruption in
 menu, LCD recovery and cartridge transfer checkpoints.
 Neither schedule is included in the exported firmware.
 
+Three follow-up trials bound the tail or reduce the midpoint work.
+With a conservative beam check before the optional row, bsnes presents
+151/156 updates after 650 settling fields, and both menu checks pass.
+Prearming both halves and deferring a late tail to the next field
+delivers 123/119 updates. Using a dedicated ICD row channel and
+rejecting the early path once VBlank begins delivers 155/157 in
+bsnes and 120/109 in Mesen. Both bsnes menu checks pass on the
+dedicated-channel trial. The latter Mesen result loses one SGB2 update
+against the matched control. These trials remain separate from the
+firmware.
+
 The patches, input manifests, full-pixel reports and bounded
 Mesen CSV traces are in
 `build-sgb-portable/cooperative-promotion-v2/viewport-queued-wrap-v2/`.
