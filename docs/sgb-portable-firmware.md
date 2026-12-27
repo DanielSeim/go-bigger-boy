@@ -9801,6 +9801,18 @@ emulator configuration. Native retail PAL timing remains unverified.
 The exact reports and input hashes are in
 `build-sgb-portable/cooperative-promotion-v2/transfer-request-phase/`.
 
+The exact `80c9685b` programs repeat the comparison at delays of 1, 64
+and 176 iterations. All 13 row histograms match the original on both
+NTSC profiles and all three cartridges. The original SGB1 reads the
+packet 12,380–12,648 master clocks after the first stamp, and original
+SGB2 reads it 3,326–3,416 clocks before that stamp. The two replacement
+programs read it 220,024–250,666 clocks before the stamp. In forced PAL
+the two original programs still copy stamp 3 and the replacement
+programs copy stamp 1. Each 4 KiB copy contains just one stamp plus the
+unchanged zero bitplane. The comparison uses the same cartridge ROM
+hash in each pair. The reports are in `icon-retention-v1/transfer-reference/`
+under `build-sgb-portable/cooperative-promotion-v2/`.
+
 | Cartridge | SHA-256 |
 | --- | --- |
 | Seven-frame stamp | `39901e0298a4e88015f3264620182113a87be982f60617ee1506db087d2784bf` |
@@ -12425,6 +12437,10 @@ The resident-only control keeps its initial interval of 47,524
 SPC clocks. The two leading-rest controls change by 32 clocks.
 The checker regenerates and verifies each witness cartridge and
 requires no original binaries to repeat the verification.
+The exact `80c9685b` regional programs also pass all ten pinned cases
+in NTSC and all ten in PAL. The reports are `catalog-clock-ntsc.json`
+and `catalog-clock-pal.json` in `cooperative-promotion-v2/icon-retention-v1/`
+under `build-sgb-portable/`.
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
@@ -13396,6 +13412,10 @@ with ASan and UBSan using `halt_on_error=1` and leak detection disabled.
 The logs are in `cooperative-promotion-v2/fallback-retained-cache-trial/`
 under `build-sgb-portable/`, in `link-cmake-portable-link-live-dma-*.log`
 and `link-live-dma-sanitized-*.log`.
+
+Both serial clock owners also pass the live-DMA replay in both regions
+on `80c9685b` with the same ASan and UBSan settings. The results are in
+`cooperative-promotion-v2/icon-retention-v1/native-link-live-dma-sanitized-*.log`.
 
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
