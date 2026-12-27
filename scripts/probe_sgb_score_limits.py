@@ -17,6 +17,11 @@ from build_sgb_vendor_music_fixture import (
 from check_sgb_portable_duet import observe
 
 
+FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie')
+TIE_MASK_SPANS = ((0x5CF0, 0x5DB0), (0x4F50, 0x4F80), (0x5C90, 0x5CA0),
+                  (0x0100, 0x0180), (0x4DB0, 0x4E00), (0x4B80, 0x4B90), (0x4C10, 0x4C30))
+
+
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
 
 
@@ -62,7 +67,7 @@ def run(args):
                   'instruction_limit': instruction_limit, 'timeout_seconds': args.timeout,
                   'keyons': events, 'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                              for image in (game, firmware, boot, ipl)}}
-        if args.case in ('notes-page-loop', 'notes-1921-edge-tie') and not args.original:
+        if args.case in ('notes-page-loop', *FINAL_TIE_CASES) and not args.original:
             with trace.open() as stream:
                 report['voice2_keyoffs'] = [int(row['spc_cycle']) for row in csv.DictReader(stream)
                                            if row['kind'] == 'D' and int(row['address']) == 0x5C
@@ -71,6 +76,8 @@ def run(args):
             memory = ram.read_bytes()
             if len(memory) != 0x10000:
                 raise ValueError('incomplete SPC RAM observation')
+            if args.case == 'notes-4095-tie':
+                report['tie_history'] = b''.join(memory[start:end] for start, end in TIE_MASK_SPANS).hex()
             report['player_state'] = {'read_budget': int.from_bytes(memory[0x28:0x2A], 'little'),
                                       'patterns': memory[0x45], 'events_low': memory[0x46],
                                       'events_high_at_71': memory[0x71],
@@ -119,13 +126,25 @@ def verify(report, *, check_timing=True):
         if check_timing and after - before > 1:
             interval = keyons[index + 1][0] - keyons[index][0]
             steps = after - before
-            low, high = (2450, 2900) if report['case'] in FAST_LONG_SCORE_CASES else (16_225, 16_500)
+            if report['case'] == 'notes-4095-tie':
+                low, high = 4000, 4200
+            elif report['case'] in FAST_LONG_SCORE_CASES:
+                low, high = 2450, 2900
+            else:
+                low, high = 16_225, 16_500
             if not low * steps <= interval <= high * steps:
                 raise ValueError(f'{after - before - 1} ties after key-on {index + 1} lasted {interval} clocks')
-    if report['case'] == 'notes-1921-edge-tie' and not report['original']:
+    if report['case'] == 'notes-4095-tie' and not report['original']:
+        mask = int.from_bytes(bytes.fromhex(report['tie_history']), 'little')
+        selected = tuple(index for index in range(notes) if mask & (1 << index))
+        expected_ties = tuple(tie - 1 for tie in ties)
+        if selected != expected_ties:
+            raise ValueError(f'wrong packed tie history: {selected} != {expected_ties}')
+    if report['case'] in FINAL_TIE_CASES and not report['original']:
         last_key_on = keyons[-1][0]
         release = next((off - last_key_on for off in report['voice2_keyoffs'] if off > last_key_on), None)
-        if release is None or not 4900 <= release <= 5800:
+        low, high = (6900, 9100) if report['case'] == 'notes-4095-tie' else (4900, 5800)
+        if release is None or not low <= release <= high:
             raise ValueError(f'final tie released after {release} SPC clocks instead of two score ticks')
 
 

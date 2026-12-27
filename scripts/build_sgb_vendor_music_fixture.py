@@ -70,19 +70,27 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-1537-limit': (1, 1537), 'notes-1920-tie': (1, 1920),
                     'notes-1921-limit': (1, 1921), 'notes-1921-edge-tie': (1, 1921),
                     'notes-1922-late-tie': (1, 1922), 'notes-page-loop': (2, 256),
-                    'notes-4095': (1, 4095), 'notes-4096-limit': (1, 4096)}
+                    'notes-4095': (1, 4095), 'notes-4095-tie': (1, 4095),
+                    'notes-4096-limit': (1, 4096)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
                    'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276),
                    'notes-1408-tie': (1280, 1281, 1287, 1288, 1406, 1407),
                    'notes-1536-tie': (1408, 1409, 1415, 1416, 1534, 1535),
                    'notes-1920-tie': (1536, 1537, 1543, 1544, 1918, 1919),
-                   'notes-1921-edge-tie': (1920,), 'notes-1922-late-tie': (1921,)}
-MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4096-limit')
+                   'notes-1921-edge-tie': (1920,), 'notes-1922-late-tie': (1921,),
+                   # Exercise both sides of each RAM span boundary and more
+                   # late ties than a 32-entry sparse overflow could hold.
+                   'notes-4095-tie': tuple(sorted({
+                       1919, 1920, 1921, 2047, 2048, 2049, 3071, 3072, 3073,
+                       3711, 3712, 3713, 3839, 3840, 3841, 4094, *range(2100, 2400, 7),
+                   }))}
+MAX_COUNT_SCORE_CASES = ('notes-4095', 'notes-4095-tie', 'notes-4096-limit')
+LONG_SCORE_TEMPOS = {'notes-4095-tie': 128}
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
                          'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
-LONG_SCORE_REJECTIONS = {'notes-1922-late-tie': 1922, 'notes-4096-limit': 4095}
+LONG_SCORE_REJECTIONS = {'notes-4096-limit': 4095}
 
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
@@ -338,6 +346,9 @@ def long_score(case):
         struct.pack_into('<H', score, 0x20 + index * 2, 0x2C40)
     struct.pack_into('<H', score, 0x144, 0x2C60)
     tempo, duration = (192, 1) if case in FAST_LONG_SCORE_CASES else (96, 3)
+    # Two timer pulses per event make the dense tie boundaries independent
+    # of the three-step fractional sequence in the other fast fixtures.
+    tempo = LONG_SCORE_TEMPOS.get(case, tempo)
     events = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, tempo, duration, 0x7F))
     timed = bytearray(0x98 + index % 12 for index in range(notes))
     if case == 'notes-upper-tie':

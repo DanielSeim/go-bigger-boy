@@ -22,7 +22,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, PHRASE_BRANCH_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
-    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, MAX_COUNT_SCORE_CASES)
+    FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -3293,7 +3293,9 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'notes-255': 550, 'notes-256': 550, 'notes-page-tie': 550,
                   'notes-page-loop': 750, 'notes-1024': 1400, 'notes-1025': 1400,
                   **dict.fromkeys(FAST_LONG_SCORE_CASES, 550),
-                  **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000)}.get(variant, 340)
+                  **dict.fromkeys(MAX_COUNT_SCORE_CASES, 1000),
+                  # At tempo 128, 4095 events take about 16.4 seconds.
+                  'notes-4095-tie': 1350}.get(variant, 340)
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -3386,7 +3388,11 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                 raise ValueError(f'{variant}: the second note retained the old waveform: {waveform_ratios}')
     if variant in FAST_LONG_SCORE_CASES and variant not in LONG_SCORE_REJECTIONS:
         notes = LONG_SCORE_CASES[variant][1]
-        if not 155000 * notes // 1280 <= active[-1] - active[0] <= 172000 * notes // 1280:
+        # Compare against the 192-tempo reference duration scaled by the
+        # fixture's tempo. The dense-tie score runs for two pulses per event.
+        tempo = LONG_SCORE_TEMPOS.get(variant, 192)
+        if not (155000 * notes * 192 // (1280 * tempo)
+                <= active[-1] - active[0] <= 172000 * notes * 192 // (1280 * tempo)):
             raise ValueError(f'{variant}: PCM does not span the complete long score')
     if variant == 'effects' and (not active or active[-1] - active[0] < 14000):
         raise ValueError('sustained effect did not outlive the music stop')
