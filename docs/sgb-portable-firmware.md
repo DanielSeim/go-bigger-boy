@@ -105,22 +105,30 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `1db40fb0` images include the four-player request correction,
-[play uploaded scores through 4,095 events with full solo tie history](#solo-ties-across-the-full-event-range),
-and [keep pitch and mixer state independent across the eight DSP voices](#independent-modulation-on-all-dsp-voices).
+The standard `a97a9620` images include the four-player request correction
+and play uploaded scores with
+[up to 128 phrases](#longer-phrase-lists-and-late-loop-targets) and
+[4,095 timed events with full solo tie history](#solo-ties-across-the-full-event-range).
+They keep [modulation state independent across the eight DSP voices](#independent-modulation-on-all-dsp-voices).
 The archives are in
-`build-sgb-portable/cooperative-promotion-v2/archives-1db40fb0/`.
+`build-sgb-portable/cooperative-promotion-v2/archives-a97a9620/`.
 Independent builds from the checkout and extracted source reproduce both
 regional archives byte for byte. All seven files in each region match
 the corresponding full test suite's firmware. All four extracted
 profiles pass ares v147 cold boot, eight buttons, pixel-exact restore and
-clean quit with the open IPL.
+clean quit with the open IPL. Mesen 2.1.1 reproduces the viewport and
+15 timed DSP writes after state restore on each profile.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `a341d76a1d6f8d02eec65ea56a2cb6f80febd5a6443626916b4c064750785ed8` |
-| `sgb-firmware-pal.tar.gz` | `b93b2c296b7681de5c3a10f05769e8836870ac3a3abee73ddfd161aa72a3bc78` |
-| `sgb-firmware-source-1db40fb0.tar.gz` | `a000e74ce0e10f3df0bb70d301602811474fffba57277027c35b2a198f5ac947` |
+| `sgb-firmware-ntsc.tar.gz` | `3c2c394b711b107b38a740ed6a610a619ec489e1eeb4ef7980407d121613c427` |
+| `sgb-firmware-pal.tar.gz` | `9e1080f9470773eccf7e36fea4bf44716e462c8f2602a6326207e5b0a5a1943d` |
+| `sgb-firmware-source-a97a9620.tar.gz` | `a4b0244f82d8ad6e3cc5d6a099c1fbff69c36c684afd2fee29afe1654f521fcb` |
+
+The `1db40fb0` checkpoint remains in
+`build-sgb-portable/cooperative-promotion-v2/archives-1db40fb0/`.
+All four extracted profiles of that build passed ares v147 cold boot,
+eight buttons, pixel-exact restore and clean quit with the open IPL.
 
 The preceding `164df43e` archives remain in
 `build-sgb-portable/cooperative-promotion-v2/archives-164df43e/`.
@@ -7713,6 +7721,77 @@ ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_(score_(capacity|limits)_(ntsc|pal)_sgb[12]|modulation_voices_(ntsc|pal)_sgb[12]|echo_order_(ntsc|pal)_sgb[12]_filter)$'
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   /path/to/portable-suite sgb2 /path/to/new-report --uploaded-music notes-4095-tie
+```
+
+##### Longer phrase lists and late loop targets
+
+The preceding firmware ends silent validation when it reaches phrase
+81. Both original programs, run separately in NTSC in Mesen 2.1.1,
+play all 81, 112, 128 and 129 authored notes from the corresponding
+one-note patterns. The original programs also play all 4,096 notes
+of the existing two-upload control. These observations measure DSP
+key-on count and pitch order from independently authored scores.
+
+The new portable validator records the address, repeat countdown and
+two-byte solo gate cursor for each of 128 visited phrases. The source
+score remains intact during validation, so the recorded phrase supplies
+its channel-table pointer when a counted branch needs the overlap
+check. The index of the last phrase with a timed event establishes loop
+progress. A loop targeting a later untimed phrase still rejects.
+The gate table remains 512 bytes. The first phrase-capacity layout
+overlapped the eighth voice's gain record at `$4F00–$4F09`.
+The corrected table starts its first span at `$4F10` and uses another
+sixteen bytes below the stack. The stack starts at `$01EF`, with
+80 bytes reserved through `$01A0`. The updated dense tie fixture checks
+both sides of the moved spans. A memory-map contract checks all eight
+gain records and the echo, phase, sample and stack ranges.
+
+| Authored score | Previous GBB count | New GBB count on all four profiles | Mesen with either original program |
+| --- | ---: | ---: | ---: |
+| `patterns-81` | 0 | 81 | 81 |
+| `patterns-112` | 0 | 112 | 112 |
+| `patterns-128` | 0 by the phrase guard | 128 | 128 |
+| `patterns-129-limit` | 0 by the phrase guard | 0, status `E2` at phrase 129 | 129 |
+| `notes-4096-limit` | 0 | 0, status `E2` after 4,095 timed events | 4,096 |
+
+The two matched before/after phrase cartridges have SHA-256 values
+`1f4f6189f4e0edc34e4a6583bbb96e89afd7b875470b23ff58f66c727536dc55`
+and `a2af229a921b64ffafc075169cd3f1c4e6de2a2be6bcfca08b2adf432a0d635a`
+for 81 and 112 patterns. The 4,096-note control is
+`81991de8bf564dbf3c5f754228dc961aa5b5ea04988f1ec63f910141bd5387f4`.
+A separate loop fixture plays 111 opening notes and then repeats the
+112th phrase. The GBB traces verify the pitch order and held gate on
+every observed loop for each board and region. bsnes verifies the PCM
+duration of the three newly accepted lists and silence on the rejected
+129-phrase case across all four profiles. The 128-phrase and
+4,095-event limits therefore remain compatibility gaps.
+
+GBB's first counted-repeat run stopped at the newly used SPC700
+`SBC A,[dp]+Y` instruction. Commit `03a583c2` adds it to the independent
+emulator core and tests subtraction with borrow, pointer wrapping in
+direct page one, target address wrapping and the idle before the final
+data read. The fixture fails on the previous GBB core and passes on the
+updated core. [SPC700 instruction and bus timing](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=3).
+
+The corrected 443-file full-suite manifest SHA-256 values are
+`036c40be303d11c152b857cb0dc8a45fa248a374a9907095515999f297cd88a3`
+and `f3e845c020de3b2073f11f26a58a2c2407573fcdd4168a2e2defdc6f3e7d601c`
+in NTSC and PAL order. The traces and original-program reports are
+under `cooperative-promotion-v2/phrase-capacity-v1/`,
+`cooperative-promotion-v2/phrase-gain-isolation-v1/` and
+`cooperative-promotion-v2/score-limit-reference-v2/`.
+The 896-case-per-region qualification is pinned to the firmware commit
+and its checker sources. Its predecessor retains completed cases and
+the reason the mixed-inventory run was stopped in
+`late-tie-ram-map-v1/qualification/superseded.json`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py ./phrase-check --region ntsc
+python3 -B scripts/probe_sgb_score_limits.py "$trace" ./phrase-check phrase-loop.json \
+  --model sgb2 --case patterns-late-loop --verify
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/reference-images \
+  ./original-129 --score-case patterns-129-limit
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
