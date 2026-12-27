@@ -63,6 +63,8 @@ def payload(chunks, entry=0x0400):
 LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
                     'patterns-81': (81, 1), 'patterns-112': (112, 1),
                     'patterns-128': (128, 1), 'patterns-129-limit': (129, 1),
+                    'patterns-255': (255, 1), 'patterns-256-limit': (256, 1),
+                    'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
                     'notes-256': (1, 256), 'notes-upper-tie': (1, 147),
@@ -104,7 +106,8 @@ FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie',
 # The repeated body consumes 8,153 of the 8,192 admitted reads. Selection,
 # the channel table, setup, the call and three returns consume the other 39.
 LONG_SCORE_REJECTIONS = {'notes-8200-read-limit': 8153,
-                         'patterns-129-limit': 129}
+                         'patterns-256-limit': 0}  # The one-based index wraps at 256.
+PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop')
 
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
@@ -403,7 +406,7 @@ def long_score(case):
         events += timed + b'\0'
     score[event:event + len(events)] = events
     requests = ((35, bytes((0x41, 0, 0, 0, 1)), None),)
-    if case in ('notes-page-loop', 'patterns-late-loop'):
+    if case in ('notes-page-loop', *PHRASE_LOOP_CASES):
         # The player must renew its read budget without dropping the loop's tie.
         # In the late-phrase variant the history lookup also crosses slot 80.
         if case == 'notes-page-loop':

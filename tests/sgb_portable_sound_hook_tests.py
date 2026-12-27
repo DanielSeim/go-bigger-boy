@@ -212,7 +212,7 @@ def main():
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--score-capacity', action='store_true', help='check maximum count and final tie bits')
     witness.add_argument('--phrase-capacity', action='store_true', help='check long phrase lists and loop targets')
-    witness.add_argument('--wide-score', action='store_true', help='check scores beyond the solo gate map')
+    witness.add_argument('--wide-score', action='store_true', help='check long traversal and solo gate timing')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
@@ -294,7 +294,8 @@ def main():
                     if args.score_limits or args.score_capacity or args.phrase_capacity or args.wide_score:
                         if args.phrase_capacity:
                             cases = ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
-                                     'patterns-late-loop')
+                                     'patterns-late-loop', 'patterns-255', 'patterns-255-late-loop',
+                                     'patterns-256-limit')
                         elif args.score_capacity:
                             cases = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095', 'notes-4095-tie')
                         elif args.wide_score:

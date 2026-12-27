@@ -286,7 +286,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
                          '    jmp vendor_phrase_dispatch\nvendor_play_phrase:\n    inc $45\n')
         source = replace(source, '    cmp a, #$41\n    bcs vendor_bad\n',
-                         '    cmp a, #$81\n    bcs vendor_bad\n    call vendor_record_phrase\n')
+                         '    beq vendor_bad\n    call vendor_record_phrase\n')
         # Track the number of timed events independently of the read budget.
         # The diagnostic player keeps its older, separate bound.
         source = replace(source, '    inc $46\n    mov a, $46\n    cmp a, #$81\n    bcs vendor_bad\n',

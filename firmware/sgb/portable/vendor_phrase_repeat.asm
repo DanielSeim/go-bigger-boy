@@ -51,7 +51,7 @@ local_check_channel_overlap:
     ; Read its pointer from the already validated phrase word.
     mov a, $5B1F+x
     mov $2C, a
-    mov a, $5B9F+x
+    mov a, $5C1E+x
     mov $2D, a
     .byte $8D,$00             ; MOV Y,#0
     mov a, $43
@@ -72,22 +72,23 @@ vendor_next_channel_check:
     bne local_check_channel_overlap
     ret
 
-; The three 128-entry histories fill $5B20–$5C9F.
-; The last timed phrase index is enough to detect loop progress.
-; X starts at one, just past each indexed operand.
+; There are 255 entries in each address plane. X is the one-based index.
+; The countdown plane reuses the finished IPL copier and unused RAM below
+; the installed sample area. See vendor_phrase_countdown_address.
 vendor_record_phrase:
     mov a, $3D
     bne local_record_phrase_done
     mov x, $45
+    call vendor_phrase_countdown_address
     mov a, $B4
-    .byte $D5,$1F,$5C         ; Countdown, $5C20–$5C9F.
+    .byte $D7,$2C             ; MOV [$2C]+Y,A.
     mov a, $22                ; Address just past the pattern's pointer.
     .byte $80                 ; SETC
     .byte $A8,$02             ; SBC A,#$02
-    .byte $D5,$1F,$5B         ; Phrase-list address low, $5B20–$5B9F.
+    .byte $D5,$1F,$5B         ; Phrase-list address low, $5B20–$5C1E.
     mov a, $23
     .byte $A8,$00             ; SBC A,#$00
-    .byte $D5,$9F,$5B         ; Phrase-list address high, $5BA0–$5C1F.
+    .byte $D5,$1E,$5C         ; Phrase-list address high, $5C1F–$5D1D.
 local_record_phrase_done:
     ret
 
@@ -148,10 +149,11 @@ vendor_find_phrase_state:
     mov x, $45
     beq local_no_loop_target
 local_find_loop_target:
-    mov a, $5C1F+x
+    call vendor_phrase_countdown_address
+    .byte $F7,$2C             ; MOV A,[$2C]+Y.
     cmp a, $B4
     bne local_previous_loop_entry
-    mov a, $5B9F+x
+    mov a, $5C1E+x
     cmp a, $44
     bne local_previous_loop_entry
     mov a, $5B1F+x
@@ -168,6 +170,26 @@ local_no_loop_target:
 local_replay_terminal_loop:
     call vendor_reset_loop_budget
     jmp vendor_branch_phrase
+
+; Map the countdown index to one of three RAM spans. The two bytes at
+; $2C are scratch during validation. Y gets the unchanged one-based X.
+vendor_phrase_countdown_address:
+    .byte $7D,$FD             ; MOV A,X / MOV Y,A.
+    cmp x, #$71
+    bcc local_countdown_first
+    cmp x, #$C1
+    bcc local_countdown_second
+    mov $2C, #$EF             ; $4DB0–$4DEE.
+    mov $2D, #$4C
+    ret
+local_countdown_first:
+    mov $2C, #$0F             ; $4F10–$4F7F.
+    bra local_countdown_page
+local_countdown_second:
+    mov $2C, #$1F             ; $4F90–$4FDF.
+local_countdown_page:
+    mov $2D, #$4F
+    ret
 
 .org $1460
 vendor_require_loop_progress:

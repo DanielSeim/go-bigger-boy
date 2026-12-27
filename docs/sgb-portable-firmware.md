@@ -7959,9 +7959,49 @@ rows on each profile. NTSC distinct updates change from 148/156 to
 The three one-update losses are retained in the comparison reports.
 The four boot and restore reports identify the exact matching images.
 
+##### 255 phrase entries
+
+Both privately supplied original programs play all 255 entries in the
+authored extended list. The streamed-gate checkpoint rejects the same
+cartridge at entry 129 with 4,092 reads remaining. A separate 256-entry
+control also plays all 256 entries on both original boards in Mesen.
+The longer table supports 255 entries in the replacement and rejects
+the 256th before playing a note. The validation counter stays one-based
+and explicitly rejects overflow. The next limit is observable and
+distinct from exhaustion of the read budget.
+
+The phrase-address planes occupy `$5B20–$5D1D`. Three smaller spans
+hold the shared repeat countdown without touching live score, directory,
+samples or voice state. One span reuses a helper that finishes before
+the player starts. The eight voice records now start at `$5D20`, below
+sample storage at `$5DB0`. The earlier 129-entry fixture keeps the same
+cartridge bytes and now plays to completion.
+
+The authored late loop starts after 254 ordinary phrases. The witness
+checks the pitches and that the loop holds through a tie without an
+extra key-on. The 255-entry and 256-entry cartridges have SHA-256 values
+`722b131aeac3a8970a4ffdd4806e7c9167eab190136be6a145a83641139e6837`
+and `40103c41b7ade6c408e8718aab663e196542178a980b9d08fc5e25363a3403e6`.
+The loop cartridge is
+`d233c78ece0f91e10857eaaddf00ab85dc2617488dd1fa1723a7394176bf9e34`.
+The exact pre-change report, isolated trial and independent original
+observations are in `cooperative-promotion-v2/phrase-255-witness-v1/`.
+The integrated builds and observations are in `phrase-255-qualified/`.
+All 12 native cases pass across the two boards and two regions.
+The four ares profiles reproduce the viewport after restore and pass
+all eight input checks. The four Mesen profiles restore the viewport
+and reproduce the timed DSP writes. The exact images also pass the
+GBB SGB2 cable exchange and mid-byte replay with either clock owner in
+both regions. Mesen and ares use the open IPL in these observations.
+The initial 430-field bsnes capture ended too close to the last note
+to verify the existing 12,000-stereo-frame quiet tail. At 600 fields it
+passes the same quiet-tail and full-duration checks.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_phrase_capacity_(ntsc|pal)_sgb[12]$'
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   /path/to/portable-suite sgb1 /path/to/new-report --uploaded-music notes-7800
 ```
@@ -13303,7 +13343,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 128 phrases and 8,192 checked reads per traversal. Dense and late solo ties use the same validated lookahead. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 255 phrases and 8,192 checked reads per traversal. Both original boards play the authored 256-phrase score. An original SGB1 observation also plays the authored 8,200-event score. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

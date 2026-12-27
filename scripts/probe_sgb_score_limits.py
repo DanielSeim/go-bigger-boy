@@ -13,14 +13,14 @@ from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
     FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
-    MAX_COUNT_SCORE_CASES, long_score,
+    MAX_COUNT_SCORE_CASES, PHRASE_LOOP_CASES, long_score,
 )
 from check_sgb_portable_duet import observe
 
 
 FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie',
                    'notes-4097-edge-tie', 'notes-4098-late-tie')
-LOOP_CASES = ('notes-page-loop', 'patterns-late-loop')
+LOOP_CASES = ('notes-page-loop', *PHRASE_LOOP_CASES)
 HOLD_CHECK_CASES = (*LOOP_CASES, *FINAL_TIE_CASES, 'notes-wide-call-tie')
 
 
