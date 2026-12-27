@@ -9316,7 +9316,13 @@ still-preview checks. The two repeated commercial smoke runs reproduce
 the previous picture counts and final PCM peaks.
 Mesen 2.1.1 with the open IPL passes the eight frozen-fill and palette
 checks per profile, including deterministic replay after the saved cyan
-fill. The native source, boot, CPU, SPC700, IPL, host, serial,
+fill. MesenCE 2.2.1 repeats all 32 checkpoints and matches the region
+clock measurements for each profile. This uses the official Linux x64
+package and the same open IPL procedure. The `*-mesence-221.json` reports
+include executable and firmware hashes.
+[MesenCE 2.2.1 release](https://github.com/nesdev-org/MesenCE/releases/tag/2.2.1).
+
+The native source, boot, CPU, SPC700, IPL, host, serial,
 palette and sound-hook contracts pass. The 15 suite unit tests and
 14 palette-build unit tests also pass. GBB checks four Commander speed
 and four amplifier cases per region using measured boot and SOUND
@@ -13372,8 +13378,11 @@ matching snapshots of the SNES host and its Game Boy peer mid-byte
 with each board supplying the clock in turn, then compares both final
 states including the guest interrupt results and unread SNES audio.
 These checks use the GBB core API. The desktop firmware adapter has
-no link controls. Link support in external cores and a physical SGB2
-cable test remain unverified.
+no link controls. MesenCE 2.2.1 exposes local link for standalone GB/GBC
+and excludes the SNES-hosted Game Boy from that path. The link port
+needs support in the host emulator. An external SGB2 link session and
+a physical SGB2 cable test remain unverified.
+[MesenCE 2.2.1 Game Boy link setup](https://github.com/nesdev-org/MesenCE/blob/2.2.1/Core/Gameboy/Gameboy.cpp#L496).
 
 The exact NTSC and PAL exports also run this exchange in GBB.
 Both programs consume the six real bootstrap header packets before
