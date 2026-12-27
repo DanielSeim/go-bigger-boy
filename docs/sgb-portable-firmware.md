@@ -7158,6 +7158,16 @@ the 47-step menu checks pass again. Mesen 2.1.1 observes the full
 The first original SGB2 trial ends with exit 255 under concurrent
 load. The isolated retry with the same cartridge and a 720-second
 wall bound passes. Its result is in `original-1408-sgb2-retry/report.json`.
+With the replacement and open IPL, Mesen restores the same viewport
+and replays all 15 timed DSP writes from the live effect in all four
+profiles. RetroArch 1.22.2 boots the extracted archives directly and
+through its SGB subsystem. All eight runs pass the full-picture and
+region checks and exit at field 260. GBB reproduces both received
+bytes and the final machine states for both clock owners when
+restoring an SGB2 link across viewport DMA. All four link replays
+pass ASan and UBSan with `halt_on_error=1` and leak detection disabled.
+The same sanitizer setup also passes the five native serial, host,
+SPC700 CPU, host sound and IPL contracts.
 
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
@@ -9432,11 +9442,10 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$root/pal" sgb2 "$root/repro-icon-lock" --menu-commands
 ```
 
-Shards 1 and 7 of the Libretro matrix pass 108/108 checks each in
+Shards 1, 2 and 7 of the Libretro matrix pass 108/108 checks each in
 each region using both boards and source extracted from the pinned
-archive. The reports are in `qualification-{01,07}-{ntsc,pal}/`.
-They record the
-regional manifests above and bsnes core SHA-256
+archive. The reports are in `qualification-{01,02,07}-{ntsc,pal}/`.
+They record the regional manifests above and bsnes core SHA-256
 `6e86b4720be03777b1959ebdc88a32742a82eefd56063f9e80e7995712d5d483`.
 Use `--resume` with the same output, inputs and shard after interruption.
 The interrupted
