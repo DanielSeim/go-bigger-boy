@@ -7053,7 +7053,8 @@ timed events per traversal. Pending mixer and loop values move to
 8,192 checked-read limit, 80-entry phrase history, sample capacity and
 echo layout stay in place. The authored 1,281-event control reaches the
 portable bound and stays silent. The behavior of that longer score on
-the original programs remains unverified.
+the original programs was unverified at this milestone. See the later
+[1,281-event comparison](#full-use-of-the-packed-tie-table).
 
 The four board and region profiles play all 1,274 key-ons in order in
 GBB. Each two-tie interval spans 8,154–8,221 SPC clocks across the four
@@ -7099,6 +7100,47 @@ for region in ntsc pal; do
 done
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
   /path/to/local/reference-images "$root/repro-reference" --long-score
+ctest --test-dir build -R '^gameboy_sgb_portable_score_limits_' --output-on-failure
+```
+
+##### Full use of the packed tie table
+
+Both original board programs play all 1,281 notes in pitch order from
+the authored cartridge that reached the earlier cap. Mesen 2.1.1
+observes the first and last key-ons at fields 504 and 709 on SGB1 and
+424 and 628 on SGB2. The cartridge SHA-256 is
+`847b271a4c12bab3056ea2298b26d0023c5b673deadb6ba00858d3ccd0da29e0`.
+The comparisons use local caller-provided programs. The report retains
+DSP key-ons and hashes for the authored input in
+`build-sgb-portable/cooperative-promotion-v2/editor-lock-v1/score-1281-reference/report.json`.
+
+The program now uses the remainder of the packed tie table, through
+`$5DAF`. The bound of 1,408 events follows from 176 bytes at eight
+events per byte. Packed samples still start at `$5DB0`. The old
+counter rejects after 1,280 events despite having room for 128 more.
+In GBB, all four preceding board and region profiles reach that
+counter with 6,879 checked reads left and produce zero key-ons.
+The checked-read budget and phrase limit still bound validation.
+The 1,408-event witness exercises ties in the added space, including
+the last two events. The 1,409-event witness exercises the first
+count beyond the packed table. This is a replacement storage limit.
+
+All four corrected profiles play 1,281 key-ons in pitch order and
+play the 1,408-event witness with its six ties as 1,402 key-ons.
+The 1,409-event witness rejects before playback at count 1,408
+with 6,751 checked reads remaining. The GB bootstrap, IPL and
+callable addresses are unchanged. The only modified files in each
+existing firmware inventory are its two SNES programs and their two
+boot-appended images. The two new test cartridges add the exact
+boundary and one-event-over cases. The full regional inventories
+hash to `fe5ce9fc17958145c159fe60b78dc4f3dd355a8c6c7d6026f4fb8ac6953468b5`
+and `ee8918f718da536cf19a2dd99d9865c80fbf4565baec5661d23dab293c07fbd4`
+in NTSC and PAL order. Before and after reports are under
+`build-sgb-portable/cooperative-promotion-v2/score-limit-1408/`.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
+  /path/to/local/reference-images score-1281-reference --score-case notes-1281-limit
 ctest --test-dir build -R '^gameboy_sgb_portable_score_limits_' --output-on-failure
 ```
 
@@ -9367,9 +9409,10 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$root/pal" sgb2 "$root/repro-icon-lock" --menu-commands
 ```
 
-Shard 7 of the Libretro matrix passes 108/108 checks in each region
-using both boards and source extracted from the pinned archive. The
-reports are `qualification-07-{ntsc,pal}/report.json`. They record the
+Shards 1 and 7 of the Libretro matrix pass 108/108 checks each in
+each region using both boards and source extracted from the pinned
+archive. The reports are in `qualification-{01,07}-{ntsc,pal}/`.
+They record the
 regional manifests above and bsnes core SHA-256
 `6e86b4720be03777b1959ebdc88a32742a82eefd56063f9e80e7995712d5d483`.
 Use `--resume` with the same output, inputs and shard after interruption.
@@ -9431,8 +9474,11 @@ archives both directly and through the SGB subsystem. All eight runs
 verify the full 256×224 picture at field 260, the selected region,
 and clean exit. The extracted images also pass ares v147 viewport,
 all eight button press and release pairs, save-state replay and
-clean quit with the open IPL in all four profiles. Reports are in
-`editor-lock-v1/`.
+clean quit with the open IPL in all four profiles. GBB verifies eight
+cartridge WRAM markers per profile. Its stock 60-second observer timed
+out under concurrent load. A serial retry with a 240-second wall bound
+kept the 3,800,000-instruction bound and all assertions and passed each
+profile. Reports are in `editor-lock-v1/`.
 
 ```sh
 suite=build-sgb-portable/cooperative-promotion-v2/editor-lock-v1/pal
@@ -11259,6 +11305,13 @@ python3 -B scripts/check_sgb_portable_local_passwords.py /path/to/bsnes_libretro
 
 The local 1,000-index reports are under
 `build-sgb-portable/spc-port-ownership-v1/full-password-local/`.
+The locally configured `80c9685b` builds repeat all 257 checkpoints per
+profile, including reimport of the generated password. Each also
+selects all 32 installed presets and uses the expected preset for the
+authored Mario Land header. Only report hashes and counts were
+retained for these configured builds. The `local-passwords-*.json`
+and `local-presets-*.json` reports are under
+`build-sgb-portable/cooperative-promotion-v2/icon-retention-v1/`.
 The earlier authored tests and reports are in
 `build-sgb-portable/decimal-index-v1/`.
 The generated-code reports, authored controls and build checks are in

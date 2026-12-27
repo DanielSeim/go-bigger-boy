@@ -234,7 +234,7 @@ def main():
                                        check=True, timeout=570)
                         continue
                     if args.score_limits:
-                        for case in ('notes-1280-tie', 'notes-1281-limit'):
+                        for case in ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit'):
                             print(f'{region} {model} {case}', flush=True)
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
                                             args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',

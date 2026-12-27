@@ -11,7 +11,9 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import LATE_VOICE_OPCODES, late_voice_opcode_probe, long_score
+from build_sgb_vendor_music_fixture import (
+    FAST_LONG_SCORE_CASES, LATE_VOICE_OPCODES, late_voice_opcode_probe, long_score,
+)
 from probe_sgb_score_limits import verify as verify_score_limits
 
 FIRST_PAIR = (0x0C, {2: 1068, 3: 2140})
@@ -35,7 +37,11 @@ def main():
     parser.add_argument('mesen', type=Path)
     parser.add_argument('images', type=Path, help='caller-owned program and GB boot images')
     parser.add_argument('output', type=Path, help='new report directory')
-    parser.add_argument('--long-score', action='store_true', help='check the 1280-event traversal')
+    long_score_case = parser.add_mutually_exclusive_group()
+    long_score_case.add_argument('--long-score', dest='long_score', action='store_const', const='notes-1280-tie',
+                                 help='check the 1280-event traversal')
+    long_score_case.add_argument('--score-case', dest='long_score', choices=FAST_LONG_SCORE_CASES,
+                                 help='check an authored long score in pitch order')
     args = parser.parse_args()
     mesen, images, output = (path.resolve() for path in (args.mesen, args.images, args.output))
     lua = Path(__file__).with_suffix('.lua').resolve()
@@ -53,7 +59,7 @@ def main():
             shutil.copyfile(images / program, firmware / f'SGB{model}.sfc')
             boot = 'sgb.boot.rom' if model == 1 else 'sgb2.boot.rom'
             shutil.copyfile(images / boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
-        cases = ('notes-1280-tie',) if args.long_score else LATE_VOICE_OPCODES
+        cases = (args.long_score,) if args.long_score else LATE_VOICE_OPCODES
         for case in cases:
             rom = root / f'{case}.gb'
             rom.write_bytes(long_score(case) if args.long_score else late_voice_opcode_probe(case))

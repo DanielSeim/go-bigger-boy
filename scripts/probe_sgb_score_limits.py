@@ -15,7 +15,7 @@ from check_sgb_portable_duet import observe
 
 
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
-LIMIT_CASES = ('notes-1281-limit',)
+LIMIT_CASES = ('notes-1409-limit',)
 
 
 def run(args):
@@ -31,10 +31,8 @@ def run(args):
         instruction_limit = (12_500_000 if args.original else 7_100_000)
         if args.case in ('notes-1024', 'notes-1025'):
             instruction_limit = 104_000_000 if args.original else 26_000_000
-        elif args.case == 'notes-1280-tie':
-            instruction_limit = 34_000_000 if args.original else 12_500_000
-        elif args.case in LIMIT_CASES and args.original:
-            instruction_limit = 34_000_000
+        elif args.case in FAST_LONG_SCORE_CASES:
+            instruction_limit = 34_000_000 if args.original else 14_000_000
         elif args.case == 'notes-page-loop':
             instruction_limit = 18_000_000 if args.original else 12_500_000
         command = [args.trace, firmware, ipl, f'--sync-gb-{args.model}', game, boot,
@@ -89,6 +87,10 @@ def verify(report, *, check_timing=True):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
     if report['case'] in LIMIT_CASES and not report['original']:
         expected = []
+        state = report['player_state']
+        counted = state['events_low'] + (state['events_high_at_71'] << 8)
+        if counted != notes - 1 or state['read_budget'] <= 0 or state['status'] != 0xE2:
+            raise ValueError(f'expected rejection at the timed-event limit, observed {state}')
     ties = LONG_SCORE_TIES.get(report['case'], ())
     if report['case'] == 'notes-upper-tie':
         expected[127] = PITCHES[0]
