@@ -40,7 +40,7 @@ def run(args):
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
                    '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
                    str(instruction_limit),
-                   '--sound-event-trace-output', trace]
+                   '--sound-event-trace-output', trace, '--sound-notes-only']
         if args.original and args.model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
         if not args.original:

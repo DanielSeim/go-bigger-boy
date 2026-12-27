@@ -560,6 +560,9 @@ local_pitch_slide_tick_done:
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_setup_solo_modulation\n    call vendor_play\n')
+        tie, tie_load = tie.split('\n.org $11EE\n', 1)
+        tie_load, tie_store = tie_load.split('\n.org $04C0\n', 1)
+        source = replace(source, '.org $1200', '.org $11EE\n' + tie_load + '\n.org $1200')
         tie_flags, tie = tie.split('\n.org $2230\n', 1)
         tie, event_cursors = tie.split('\n.org $1400\n', 1)
         event_cursors, solo_entry = event_cursors.split('\n.org $0E3A\n', 1)
@@ -599,7 +602,8 @@ local_pitch_slide_tick_done:
         source += '\n.org $2AF1\n' + song_fade_update
         echo_code, echo_boundary, echo_restart = re.split(
             r'\n(?=\.org \$(?:0450|0793)\n)', (effects / 'vendor_echo_config.asm').read_text())
-        source = replace(source, '.org $0600\n', echo_boundary + '\n.org $0600\n')
+        source = replace(source, '.org $0600\n',
+                         echo_boundary + '\n.org $04C0\n' + tie_store + '\n.org $0600\n')
         source = replace(source, '.org $07A0\n', echo_restart + '\n.org $07A0\n')
         # A separate IPL block keeps caller score, samples, directory and
         # mutable voice data outside the resident executable's upload.

@@ -2,34 +2,34 @@
 ; Silent validation builds a gate mask by timed event index. This handles
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
-; Packed masks at $5CF0–$5DAF cover 1536 solo events, immediately after
-; the phrase-list high bytes and before packed samples. $72:$73 is the
-; next solo event, $AE its current high byte. $46/$71 counts all events.
+; Packed masks at $5CF0–$5DAF and $4F50–$4F7F cover 1920 solo events.
+; The second span reuses IPL promotion and cleanup space after launch.
+; $72:$73 is the next solo event, $AE its current high byte.
+; $46/$71 counts all timed events, including concurrent tracks.
 .org $0DF8
 vendor_write_tie_flag:
-    .byte $4D                 ; PUSH X
-    .byte $2D                 ; PUSH A
+    .byte $4D,$2D             ; PUSH X / PUSH A
     call vendor_tie_index
+    call vendor_tie_load
+    mov $2B, a
     .byte $AE                 ; POP A
     or a, #$00                ; POP leaves flags unchanged.
     beq local_clear_tie
-    mov a, $5CF0+x
+    mov a, $2B
     or a, $4a
     bra local_store_tie
 local_clear_tie:
     mov a, $4a
     .byte $48,$FF             ; EOR A,#$FF
-    mov $4a, a
-    mov a, $5CF0+x
-    and a, $4a
+    and a, $2B
 local_store_tie:
-    .byte $D5,$F0,$5C         ; MOV !$5CF0+X,A
+    call vendor_tie_store
     .byte $CE                 ; POP X
     ret
 vendor_read_tie_flag:
     .byte $4D                 ; PUSH X
     call vendor_tie_index
-    mov a, $5CF0+x
+    call vendor_tie_load
     and a, $4a
     .byte $CE
     ret
@@ -81,8 +81,11 @@ vendor_reset_event_cursors:
     ret
 vendor_count_timed_event:
     mov a, $71
-    cmp a, #$06               ; 192 packed bytes × eight bits = $0600.
+    cmp a, #$07               ; 240 packed bytes × eight bits = $0780.
     bcc local_count_event
+    bne local_count_rejected
+    .byte $F3,$46,$03         ; BBC $46.7, local_count_event.
+local_count_rejected:
     jmp vendor_bad
 local_count_event:
     inc $46
@@ -146,3 +149,23 @@ vendor_poly_leading_tie:
     bne vendor_bad
     call vendor_convert_leading_tie
     jmp poly_note_non_tie
+
+.org $11EE
+vendor_tie_load:
+    cmp x, #$C0
+    bcc local_primary_load
+    mov a, $4E90+x            ; X=$C0–EF selects $4F50–$4F7F.
+    ret
+local_primary_load:
+    mov a, $5CF0+x
+    ret
+
+.org $04C0
+vendor_tie_store:
+    cmp x, #$C0
+    bcc local_primary_store
+    .byte $D5,$90,$4E         ; MOV !$4E90+X,A
+    ret
+local_primary_store:
+    .byte $D5,$F0,$5C         ; MOV !$5CF0+X,A
+    ret
