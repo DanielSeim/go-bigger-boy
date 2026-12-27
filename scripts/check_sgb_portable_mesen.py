@@ -14,7 +14,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import build, compound_echo_score
-from check_sgb_portable_libretro import HEIGHT, WIDTH, verify_cartridge_labels, verify_picture
+from check_sgb_portable_libretro import (
+    HEIGHT, RGB, WIDTH, verify_cartridge_labels, verify_masked_palette, verify_picture,
+)
 from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame
 from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
@@ -23,6 +25,17 @@ BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
 ECHO_MIX_TIMER = 0x4F8D
 CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
 EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
+MASK_STEPS = (
+    ('initial', 'right', 'yrgb', None),
+    ('freeze', 'left', 'yrgb', None),
+    ('queued', 'a', 'yrgb', None),
+    ('cyan-fill', 'down', 'yrgb', RGB['c']),
+    ('save-frozen-fill', 'left', 'yrgb', RGB['c']),
+    ('ignore-toggle', 'x', 'yrgb', RGB['c']),
+    ('cancel', 'select', 'cmyr', None),
+    ('toggle-after-cancel', 'x', 'wygr', None),
+)
+MASK_SNAPSHOT_STEP = 'save-frozen-fill'
 
 
 def read_picture(path):
@@ -47,6 +60,24 @@ def verify_viewport(output, model, *, button='a', witness='viewport'):
         else:
             results[name] = 'pass'
     return {'checks': results}, all(value == 'pass' for value in results.values())
+
+
+def verify_mask_replay(output, model):
+    checks = {}
+    replay = False
+    for label, _, shades, fill in MASK_STEPS:
+        try:
+            original = read_picture(output / f'{label}.ppm')
+            verify_masked_palette(original, model, label, shades, fill)
+            if replay and original != read_picture(output / f'restored-{label}.ppm'):
+                raise ValueError(f'{label}: replayed SNES picture differs')
+        except (OSError, ValueError) as error:
+            checks[label] = str(error)
+        else:
+            checks[label] = 'pass'
+        replay |= label == MASK_SNAPSHOT_STEP
+    return {'checks': checks, 'snapshot_after': MASK_SNAPSHOT_STEP}, all(
+        result == 'pass' for result in checks.values())
 
 
 def verify_counters(output, model, minimum, settle=279):
@@ -199,6 +230,8 @@ def main():
     witness.add_argument('--row-recovery', action='store_true',
                          help='observe the NTSC SGB1 row 18 to zero viewport recovery')
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
+    witness.add_argument('--mask-replay', action='store_true',
+                         help='restore a frozen color-zero fill and replay mask cancel')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
     witness.add_argument('--echo-replay', choices=('guard', 'mixer'),
@@ -241,12 +274,14 @@ def main():
         if len(image) != 64 or image[-2:] != b'\xc0\xff':
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
-                    'audio-commands.gb' if args.sound_replay else 'viewport.gb')
+                    'audio-commands.gb' if args.sound_replay else
+                    'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     if args.reset:
         (output / 'reset').mkdir()
     script = Path(__file__).with_suffix('.lua').resolve()
     witness_mode = ('all-rows' if args.all_rows else 'row-recovery' if args.row_recovery else
+                    'mask-replay' if args.mask_replay else
                     'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
                     'echo-replay' if args.echo_replay else
@@ -254,6 +289,9 @@ def main():
                     'cache-suffix-replay' if args.cache_suffix_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
+    if args.mask_replay:
+        env['GBB_MESEN_MASK_STEPS'] = ','.join(f'{label}:{button}' for label, button, _, _ in MASK_STEPS)
+        env['GBB_MESEN_MASK_SNAPSHOT'] = MASK_SNAPSHOT_STEP
     if args.all_rows:
         env['GBB_MESEN_SETTLE_FIELDS'] = str(settle)
     if args.echo_replay:
@@ -265,7 +303,7 @@ def main():
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if (args.all_rows or args.apu_takeover or args.row_recovery or args.echo_replay
-                             or args.promotion_replay or args.cache_suffix_replay)
+                             or args.promotion_replay or args.cache_suffix_replay or args.mask_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -315,6 +353,8 @@ def main():
                 evidence, passed = {'row_recovery_error': str(error)}, False
         elif args.replay:
             evidence, passed = verify_replay(Path(captures), model)
+        elif args.mask_replay:
+            evidence, passed = verify_mask_replay(Path(captures), model)
         elif args.reset:
             evidence, passed = verify_reset(Path(captures), model)
         elif args.sound_replay:
@@ -368,6 +408,8 @@ def main():
         print(f'{args.model}: both retained viewport rows transferred across the VBlank alias')
     elif args.replay:
         print(f'{args.model}: identical viewport and input after state restore')
+    elif args.mask_replay:
+        print(f'{args.model}: identical frozen fill, cancel and palette toggle after state restore')
     elif args.reset:
         print(f'{args.model}: all viewport checkpoints passed before and after reset')
     elif args.sound_replay:

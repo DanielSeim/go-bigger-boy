@@ -17,7 +17,9 @@ from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures,
 from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm
 from check_sgb_portable_video_rate import decode_frame
 from check_sgb_portable_vblank_path import verify_trace
-from check_sgb_portable_mesen import verify_counters, verify_echo_replay, verify_row_recovery
+from check_sgb_portable_mesen import (
+    MASK_STEPS, verify_counters, verify_echo_replay, verify_mask_replay, verify_row_recovery,
+)
 from probe_sgb_echo_order import read_ring_state
 import prepare_sgb_portable_ares as ares
 
@@ -169,6 +171,23 @@ class EchoReplayTests(unittest.TestCase):
             before.write_text(first_tick + mixer.replace('200,60,40\n200,44,48', '200,44,48\n200,60,40'))
             after.write_text(before.read_text())
             self.assertFalse(verify_echo_replay(output, 'guard')[1])
+
+
+class MaskReplayTests(unittest.TestCase):
+    def test_requires_matching_captures_after_the_frozen_fill_snapshot(self):
+        labels = {label: label.encode() for label, _, _, _ in MASK_STEPS}
+        labels.update({f'restored-{label}': labels[label]
+                       for label in ('ignore-toggle', 'cancel', 'toggle-after-cancel')})
+        with patch('check_sgb_portable_mesen.read_picture', side_effect=lambda path: labels[path.stem]):
+            with patch('check_sgb_portable_mesen.verify_masked_palette') as check:
+                report, passed = verify_mask_replay(Path('unused'), model=2)
+                self.assertTrue(passed)
+                self.assertEqual(report['snapshot_after'], 'save-frozen-fill')
+                self.assertEqual(check.call_count, len(MASK_STEPS))
+                labels['restored-cancel'] = b'different'
+                changed, passed = verify_mask_replay(Path('unused'), model=2)
+                self.assertFalse(passed)
+                self.assertIn('replayed SNES picture differs', changed['checks']['cancel'])
 
 
 class QualificationResumeTests(unittest.TestCase):

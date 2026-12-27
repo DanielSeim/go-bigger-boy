@@ -2768,6 +2768,26 @@ clean quit on retry. The full-pixel all-row witness reproduces the
 preceding 180 counter values in all four profiles after 250 settling
 fields. The cadence remains 140/153 in NTSC and 177/176 in PAL.
 
+The four board and region profiles pass all 16 fresh-process MBC1
+battery stages in all-open bsnes. Two bounded smoke runs on
+caller-supplied cartridges also pass. Kirby's Dream Land 2 on
+NTSC SGB1 and Tetris Attack on PAL SGB2 each show six distinct
+viewport hashes and audible PCM in the last sampled interval.
+The smoke reports store only hashes and scalar observations.
+
+The SGB1 effect sweep passes all 75 observations per region with
+the longer wall limit. The earlier regional qualification attempt
+on `35f29518` reaches its 600-second limit during that sweep while
+competing with other runs. Its logs are preserved separately.
+
+Mesen's `--mask-replay` exercises the feature through the original
+cartridge fixture on all four profiles with the open IPL. It saves
+after a cyan fill has been frozen, then verifies the ignored X
+shortcut, cancel, and resumed X shortcut. All eight captured
+checkpoints pass per profile, with byte-identical pictures on the
+three replayed checkpoints. The preceding NTSC SGB1 image fails the
+two checks after cancel. The 15 qualification-runner unit tests pass.
+
 Results and hashes are in `mask-toggle-qualified/` under
 `build-sgb-portable/cooperative-promotion-v2/`. The independent
 `mask-user-palette-reference-*.json` and earlier portable reports are
@@ -2778,6 +2798,8 @@ qualification has a separate checkpoint under `qualify-1cb4648c/`.
 root=build-sgb-portable/cooperative-promotion-v2/mask-toggle-qualified
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$root/final-pal" sgb2 "$root/repro-mask-shortcut" --masked-palettes
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  "$root/final-pal" sgb2 "$root/repro-mesen-mask-replay" --open-ipl --mask-replay
 ```
 
 ## Direct tile attributes

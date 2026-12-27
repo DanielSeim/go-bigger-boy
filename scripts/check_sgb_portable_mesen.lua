@@ -79,6 +79,60 @@ local function onNextInstruction(action)
     end, event, first, last, cpu, memory)
 end
 
+if witness == "mask-replay" then
+    local steps = {}
+    local snapshotStep = assert(os.getenv("GBB_MESEN_MASK_SNAPSHOT"))
+    local snapshotIndex
+    for label, button in assert(os.getenv("GBB_MESEN_MASK_STEPS")):gmatch("([%w-]+):(%a+)") do
+        steps[#steps + 1] = {label = label, button = button}
+        if label == snapshotStep then snapshotIndex = #steps end
+    end
+    local coldField = 150
+    local stepFields = 40
+    assert(snapshotIndex and snapshotIndex < #steps)
+    local savedField = coldField + snapshotIndex * stepFields
+    local lastField = coldField + #steps * stepFields
+    emu.addEventCallback(function()
+        if frame < coldField or frame >= lastField then return end
+        local position = frame - coldField
+        local step = steps[position // stepFields + 1]
+        if position % stepFields < 12 then
+            emu.setInput({[step.button] = true}, 0)
+        end
+    end, emu.eventType.inputPolled)
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes then return end
+        frame = frame + 1
+        if frame > coldField and (frame - coldField) % stepFields == 0 then
+            local label = steps[(frame - coldField) // stepFields].label
+            saveFrame((replaying and "restored-" or "") .. label)
+        end
+        if frame == savedField and not replaying then
+            onNextInstruction(function()
+                snapshot = assert(emu.createSavestate())
+            end)
+        end
+        if frame == lastField - 8 then
+            timingStart = assert(emu.getState()["memoryManager.masterClock"])
+        end
+        if frame ~= lastField then return end
+        if not replaying then
+            onNextInstruction(function()
+                replaying = true
+                frame = savedField
+                emu.loadSavestate(assert(snapshot))
+            end)
+            return
+        end
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        local timing = assert(io.open(outputDirectory .. "/frame-clocks.txt", "w"))
+        timing:write(string.format("%d\n", clock - timingStart))
+        timing:close()
+        emu.stop(0)
+    end, emu.eventType.endFrame)
+    return
+end
+
 if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     local suffixReplay = witness == "cache-suffix-replay"
     local armed, savedFrame, events, count = false, nil, nil, 0

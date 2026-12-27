@@ -920,19 +920,22 @@ def exercise_display(harness, output, boot_model, witness):
                          witness=witness, step='before-transfer')
 
 
-def exercise_masked_palettes(harness, output, boot_model):
+def verify_masked_palette(rgb, boot_model, label, shades, fill=None):
     indices = expected_frame(boot_model, command_fixture=True)
+    pixels = b''.join(RGB[shades[index]] for index in indices)
+    if fill is not None:
+        pixels = bytearray(pixels)
+        for y in range(TOP, TOP + 144):
+            offset = (y * WIDTH + LEFT) * 3
+            pixels[offset:offset+160*3] = fill * 160
+    verify_rgb(rgb, with_default_border(pixels, boot_model), label)
 
+
+def exercise_masked_palettes(harness, output, boot_model):
     def observe(label, button, shades, *, fill=None, pads=()):
-        pixels = b''.join(RGB[shades[index]] for index in indices)
-        if fill is not None:
-            pixels = bytearray(pixels)
-            for y in range(TOP, TOP + 144):
-                offset = (y * WIDTH + LEFT) * 3
-                pixels[offset:offset+160*3] = fill * 160
-        expected = with_default_border(pixels, boot_model)
         harness.exercise(output, boot_model, label, 44, button,
-                         pads=pads, verifier=lambda rgb: verify_rgb(rgb, expected, label))
+                         pads=pads, verifier=lambda rgb: verify_masked_palette(
+                             rgb, boot_model, label, shades, fill))
         harness.pressed.clear()
         harness.core.retro_run()
 
