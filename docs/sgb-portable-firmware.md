@@ -105,7 +105,24 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `8ebdb3da` images play the authored
+The standard `3a8d9bae` images play the authored
+[4,101-note call and tie witness](#streamed-solo-gates) beyond the
+former 4,096-position tie map. They retain the 8,192-read safety bound.
+The archives are in
+`build-sgb-portable/cooperative-promotion-v2/archives-3a8d9bae/`.
+Builds from the checkout and extracted source reproduce both regional
+archives byte for byte. All seven files in each region match the full
+test suite's firmware. Ares v147 and Mesen 2.1.1 qualify cold boot and
+save-state replay with all three replacement images on both boards
+and in both regions.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a7b3f0a4ba54c38f65ab3314dda45ade12c3c174ef93b257813d93d88e70f7b5` |
+| `sgb-firmware-pal.tar.gz` | `6c7cc8a2a2c36002a0d758444d39b65a3f32bb63daeb0b6fbe0578ef9478d067` |
+| `sgb-firmware-source-3a8d9bae.tar.gz` | `1ead190ab7e9bc35f6c6afc801d21caa3fed6aa7884b37caec4d14d66b956a6f` |
+
+The preceding `8ebdb3da` images play the authored
 [7,800-note score](#long-linear-scores-and-the-read-budget) on both
 boards and in both regions. The archives are in
 `build-sgb-portable/cooperative-promotion-v2/archives-8ebdb3da/`.
@@ -7908,6 +7925,40 @@ cross-emulator timing checks remain necessary before using this design
 for the standard archives. The patch and results are in
 `streamed-solo-gates-v1/` beside the earlier trials.
 
+##### Streamed solo gates
+
+The replacement validates the complete score before starting playback.
+During solo playback it uses a private copy of the input cursor, remaining
+read budget and active call to find the next timed event. The lookahead
+skips already validated controls and follows finite calls and returns.
+Only the live parser applies those controls. A note or tie holds its gate
+when another tie follows in the same track. A rest or the end of the
+phrase ends that hold. The lookahead cannot spend the live budget or
+follow an unchecked pointer outside the score.
+
+The extension in `3a8d9bae` occupies `$5000–$5AF0`. The three phrase histories begin
+at `$5B20` and are followed by the eight independent voice records.
+The build checks both the extension boundary and the resident sample
+directory. The previous map's 512 scattered bytes are available for
+other score state.
+
+Both NTSC boards reproduce 4,101 ordered key-ons in the finite-call
+witness. Both also play the 4,098-event late-tie score, which the prior
+firmware rejected silently. On that input the last note stays keyed for
+3,025 SPC clocks on both boards. The 4,097-event control retains its
+separate final gate of 4,985 clocks. The native checker checks successive
+pitch, interval and early key-off behavior. The 30-case NTSC branch and
+repeat trial passed before integration. The independent all-open bsnes
+check measures the complete audible span and silence at the read limit.
+The exact manifests, reports and reproduction logs are under
+`cooperative-promotion-v2/streamed-solo-gates-qualified/`.
+
+After 650 settling fields, all 180 sampled frames have 18 coherent
+rows on each profile. NTSC distinct updates change from 148/156 to
+147/157 and PAL changes from 177/177 to 176/176, in board order.
+The three one-update losses are retained in the comparison reports.
+The four boot and restore reports identify the exact matching images.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'
@@ -13252,7 +13303,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The solo tie map covers the first 4,096 event positions, and the parser admits up to 128 phrases and 8,192 checked reads per traversal. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 128 phrases and 8,192 checked reads per traversal. Dense and late solo ties use the same validated lookahead. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
