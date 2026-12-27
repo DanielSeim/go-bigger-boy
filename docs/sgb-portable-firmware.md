@@ -9492,6 +9492,34 @@ packet between the edges. The timed-out shoulder prefix makes no
 amplifier transition. In the uploaded-score runs, DSP reinitialization
 for that second packet retains the mute bit.
 
+The old fixed-field Commander scripts fail on newer firmware with a
+longer SPC startup. NTSC SGB1 releases the Game Boy at 12,877,394
+master clocks in `1cb4648c` (field 36) and 6,939,690 in
+`commander-amp-v3` (field 19).
+The fixed script releases Up at field 30, before the current firmware
+can latch it. In a separate sweep an Up hold through field 36 still
+misses the fast setting, and a hold through the first active poll
+covers it. The original mute script likewise delivers the first
+complete sequence too early. Both failures reproduce on the image
+before the masked palette shortcut change.
+
+The speed checker now observes the actual ICD release before sending
+the held Up control and four speed sequences. It uses the regional
+master clock for the divider test and still verifies every transition
+within the original 24-cycle tolerance. The mute checker observes
+the two unmodified cartridge SOUND requests on a cold reference run
+of each image. It then places the shoulder sequences relative to
+those requests and checks the second observed request and a DSP
+key-on inside the mute window. The unchanged historical image and
+the current builds pass the anchored witnesses. This qualification
+does not identify the physical Commander's shoulder-pulse timings.
+The speed, mute, and prior failure reports are under
+`build-sgb-portable/cooperative-promotion-v2/mask-toggle-qualified/`.
+The same images pass both GBB serial-link clock-owner cases and
+byte-exact mid-transfer replay across viewport DMA in both regions.
+The native WRAM witness observes all eight cartridge markers per
+board and region.
+
 The checker also generates `amplifier.gb`. Its independent SPC upload
 alternates FLG between `$20` and `$60` while the GB generates a steady
 pulse. bsnes v115 still emitted the pulse while its SPC program was

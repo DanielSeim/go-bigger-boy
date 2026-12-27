@@ -7,21 +7,24 @@ import csv
 from itertools import groupby
 import json
 from pathlib import Path
+import re
 import subprocess
 
 from build_sgb_prototype import assemble
 from build_sgb_vendor_music_fixture import bank, build_cartridge, payload
-from check_sgb_portable_speed import CONTROL
+from check_sgb_portable_speed import CONTROL, FIELD_CLOCKS, firmware_region
 
 
 KEYS = (0x10, 0x20, 0x20, 0x10, 0x10, 0x20)
+SOUND_DELIVERY = re.compile(r'^host SOUND delivery .*? SNES_master_clock=(\d+) PCM_sample=(\d+) ', re.M)
 
 
-def input_script(path):
+def input_script(path, first_request, second_request):
     events = [(0, 0)]
     # A sequence missing its deadline must leave the amplifier alone.
-    for frame, key in [(50, KEYS[0]), (65, KEYS[1]),
-                       *zip(range(100, 124, 4), KEYS), *zip(range(170, 194, 4), KEYS)]:
+    for frame, key in [(first_request - 35, KEYS[0]), (first_request - 20, KEYS[1]),
+                       *zip(range(first_request + 2, first_request + 26, 4), KEYS),
+                       *zip(range(second_request + 2, second_request + 26, 4), KEYS)]:
         events += [(frame, key), (frame + 2, 0)]
     path.write_text('GBB SNES pad v1\n' + ''.join(f'{at} {word:04X}\n' for at, word in events))
 
@@ -63,15 +66,14 @@ wait:
                            ((8, None, None),), io_writes=(gb_apu,))
 
 
-def run(trace, suite, output, pad, model, owner):
-    name = f'{model}-{owner}'
+def observe(trace, suite, output, model, owner, name, pad=None):
     rom = output / f'{owner}.gb'
-    events = output / f'{name}.csv'
     command = [trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
                f'--sync-gb-{model}', rom, suite / f'{model}.boot.rom',
-               '--instruction-limit', '3200000', '--ppu-dma-timing',
-               '--snes-pad-script', pad, '--fractional-apu-sync',
-               '--host-bus-timing', '--icd-control-trace', '--sound-event-trace-output', events]
+               '--instruction-limit', '3800000', '--ppu-dma-timing',
+               '--fractional-apu-sync', '--host-bus-timing', '--icd-control-trace']
+    if pad is not None:
+        command.extend(('--snes-pad-script', pad, '--sound-event-trace-output', output / f'{name}.csv'))
     capture = subprocess.run(command, capture_output=True, text=True, timeout=180, check=False)
     (output / f'{name}.log').write_text(capture.stdout + capture.stderr)
     if capture.returncode != 4 or 'SNES CPU trace reached instruction bound' not in capture.stderr:
@@ -79,7 +81,19 @@ def run(trace, suite, output, pad, model, owner):
     controls = [int(value) for _, value, _ in CONTROL.findall(capture.stdout)]
     if controls != [0, 0x81]:
         raise ValueError(f'{name} unexpected divider write: {controls}')
-    with events.open() as stream:
+    requests = [tuple(map(int, event)) for event in SOUND_DELIVERY.findall(capture.stdout)]
+    if len(requests) != 2 or not requests[0][0] < requests[1][0]:
+        raise ValueError(f'{name} missing or unordered SOUND requests: {requests}')
+    return controls, requests
+
+
+def run(trace, suite, output, region, model, owner):
+    name = f'{model}-{owner}'
+    _, cold_requests = observe(trace, suite, output, model, owner, f'{name}-cold')
+    pad = output / f'{name}.txt'
+    input_script(pad, *(clock // FIELD_CLOCKS[region] for clock, _ in cold_requests))
+    controls, requests = observe(trace, suite, output, model, owner, name, pad)
+    with (output / f'{name}.csv').open() as stream:
         rows = [{key: value if key == 'kind' else int(value) for key, value in row.items()}
                 for row in csv.DictReader(stream)]
     flags = [(event['spc_cycle'], event['value']) for event in rows
@@ -89,11 +103,21 @@ def run(trace, suite, output, pad, model, owner):
         raise ValueError(f'{name} unexpected amplifier transitions: {flags}')
     mute = next(clock for clock, value in flags if value & 0x40)
     unmute = next(clock for clock, value in flags if clock > mute and not value & 0x40)
+    window = [event['pcm_sample'] for event in rows
+              if event['kind'] == 'D' and event['address'] == 0x6C
+              and event['spc_cycle'] in (mute, unmute)]
+    if len(window) != 2:
+        raise ValueError(f'{name} incomplete aligned SOUND and amplifier events')
+    if not requests[0][1] < window[0] < requests[1][1] < window[1]:
+        raise ValueError(f'{name} second SOUND did not arrive during mute: {requests}, {window}')
     keys = [event['spc_cycle'] for event in rows
             if event['kind'] == 'D' and event['address'] == 0x4C and event['value']]
     if not any(mute < clock < unmute for clock in keys):
         raise ValueError(f'{name} did not accept a new SOUND while muted: {keys}')
-    return {'flg': flags, 'key_on': keys, 'control': controls}
+    return {'flg': flags, 'key_on': keys, 'control': controls,
+            'cold_request_clocks': [clock for clock, _ in cold_requests],
+            'request_clocks': [clock for clock, _ in requests],
+            'mute_pcm_window': window, 'request_pcm_samples': [sample for _, sample in requests]}
 
 
 def main():
@@ -103,12 +127,11 @@ def main():
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    pad = args.output / 'pad.txt'
-    input_script(pad)
+    region = firmware_region(args.suite)
     for owner in ('resident', 'uploaded'):
         (args.output / f'{owner}.gb').write_bytes(witness(owner))
     (args.output / 'amplifier.gb').write_bytes(amplifier_witness())
-    runs = {f'{model}-{owner}': run(args.trace, args.suite, args.output, pad, model, owner)
+    runs = {f'{model}-{owner}': run(args.trace, args.suite, args.output, region, model, owner)
             for model in ('sgb1', 'sgb2') for owner in ('resident', 'uploaded')}
     (args.output / 'report.json').write_text(json.dumps(runs, indent=2) + '\n')
     print('Four SGB amplifier shortcut checks passed')
