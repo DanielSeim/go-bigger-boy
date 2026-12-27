@@ -83,6 +83,7 @@ The builder creates a fresh directory with these files.
 | `palette-transfer.gb` | Owned GB fixture for loading and selecting stored palettes through the screen |
 | `attribute-files.gb` | Owned GB fixture for transferring and applying stored tile maps |
 | `attribute-only.gb` | Owned GB fixture for applying a stored attribute file with PAL_SET before PAL_TRN |
+| `masked-palettes.gb` | Owned GB fixture for direct and stored game palettes under all three active masks |
 | `border-commands.gb` | Owned GB fixture for tile and map transfers, overlapping border pixels and mask modes |
 | `lcd-lifecycle.gb` | Owned GB fixture for display retention with LCD off and full-frame recovery |
 | `resident-music.gb` | Owned SOUND requests for all fifteen resident IDs, with restart, stop and mute controls |
@@ -98,6 +99,20 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The standard `388a26d4` images hold
+[pending game palettes under an active mask](#direct-palette-and-mask-commands).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-388a26d4/`.
+Two builds from the source export reproduce each regional archive. All
+seven extracted images per region match the full test suite's firmware.
+The exact images also pass cold boot, input and viewport state replay in
+Mesen 2.1.1 and ares v147 on both boards in NTSC and PAL using the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `5217858d7e1d7ff22d5a89d065baa11861243b1e71f6b7cec80435cda9e99322` |
+| `sgb-firmware-pal.tar.gz` | `f90c588e9aa9a5442c46b38e42e198b34af05dd5f680f184942fef7466c58c31` |
+| `sgb-firmware-source-388a26d4.tar.gz` | `56ad040f6c93d2e780c0379704a0d732deecd922a2200285273c796834dbd03a` |
 
 The standard `95b686e3` images validate
 [alternate BRR loops](#brr-loop-targets-within-an-uploaded-range).
@@ -2532,6 +2547,49 @@ a half-written frame. [Palette commands](https://eldred.fr/pandocs/SGB_Command_P
 and [system commands](https://eldred.fr/pandocs/SGB_Command_System.html) define the
 packet formats.
 
+An active cartridge mask holds the published game colors as well as the
+displayed tiles or fill. Direct and stored palette requests continue to update
+the selected colors. Cancel publishes the latest selection on the usual
+VBlank path. The host keeps a 32-byte copy of the last published game colors
+so a menu palette override can be released without exposing a pending game
+palette. This is separate from changing tile palette assignments. An authored
+`ATTR_DIV` control under `MASK_EN 1` changes the colors of the held tiles by
+assigning them to another existing palette on both original programs.
+
+Both locally supplied original programs were observed through bsnes with
+`masked-palettes.gb`. The fixture sends a direct palette, transfers a bank and
+selects a stored palette without canceling the mask. Every one of the 360 tile
+centers retains the old freeze colors, black fill or old color-zero fill.
+Each explicit cancel reveals the stored palette. Both corrected NTSC images
+match all 18 reference checkpoints per board, including their initial images.
+The preceding firmware fails the full-picture comparison when the first
+direct palette is sent during freeze, on both boards in NTSC and PAL. The new
+checker also restores a state with an unpublished direct palette, verifies its
+held view and cancels the mask again.
+All four board and region combinations pass the full-picture check and save
+replay with all-open bsnes v115.
+The focused palette build and suite-checker tests pass 14/14 and 13/13.
+The suite now has 852 Libretro cases per region. At the same 250-field NTSC
+settling point the two builds all produce complete frames, with
+146/179 and 152/179 distinct presentations before the change and 141/179
+and 148/179 afterward. The existing repeat/skip cadence remains open.
+
+```sh
+probe=build-sgb-portable/cooperative-promotion-v2/mask-lcd-precedence
+python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$probe/corrected-ntsc" sgb1 "$probe/verified-mask" --masked-palettes
+```
+
+The authored cartridge SHA-256 is
+`6527fc3d0a95a4e574908efac75b8995a9c44ba0b213551ceb0bca30344e1885`.
+The suite manifest hashes are
+`477a44fdf085ddf43e372e83956f8dd38d967c5aa87d45b0ae385e33d25f8345`
+for NTSC and
+`2e3dbd9fec3c69eede57735c5963e1ee4f39df8b91927069ac640afc38f02be0`
+for PAL. The local `reference-v2-*`, `corrected-v2-*` and `check-before-*`
+reports in the probe directory retain matched checkpoints and baseline
+failures. They contain authored-cartridge measurements and file hashes.
+
 Use the build and emulator commands above with a fresh build directory and add
 `--commands` to each emulator checker. The checker sends the eight inputs in
 order and compares the entire picture after each command and button release.
@@ -2747,7 +2805,8 @@ still needs independent qualification.
 
 `PAL_SET` selects four of the 512 stored palettes by nine-bit index. The first
 selected palette supplies the shared backdrop. Colors are published during
-VBlank. Bit 6 can cancel the mask. Bit 7 requests a stored attribute file.
+VBlank once the explicit mask is clear. Bit 6 can cancel the mask. Bit 7
+requests a stored attribute file.
 A reset invalidates the stored palettes, and `PAL_SET` before a completed
 palette upload preserves the current colors. Its mask-cancel bit still
 applies before the first upload. The preceding replacement returned
@@ -4227,6 +4286,20 @@ and reduced observations are under
 The NTSC and PAL full suite manifest hashes are
 `1d5e9bdcbf7d009bdac65c3fbb0dba58aedbf7ca01a6641a2d56d7396170982c` and
 `7a87f9ea062fb5a6cf8a6fadab72fb5ff7ec4bd6456837ed7660df2527be05f2`.
+
+The first one-shot cartridge verifies the directory and three key-ons,
+but its single BRR block ends during the DSP attack. The sustained-PCM
+assertion in the full matrix therefore fails. The `c042eb13` witness
+uses an independently authored sixteen-block tail. The terminal block
+still clears LOOP. The checker requires exactly three separated bursts
+of under 1,800 stereo frames with a silent end, so enabling LOOP or
+omitting a note fails. The revised cartridge SHA-256 is
+`1aa7c574c2d65fc024f08972929464db0a595c14b9547fd06831243e5086acb1`.
+All four bsnes profiles pass. Both original NTSC images also produce all
+three key-ons and the expected directory and sample bytes with the revised
+cartridge in Mesen. The original failing reports and corrected burst
+boundaries are in the same directory. The firmware binaries are byte-identical
+across the two fixture revisions.
 
 ```sh
 python3 -B scripts/probe_sgb_asset_order.py "$suite" alternate-loop.json \
@@ -10905,6 +10978,17 @@ The host retains the complete old image throughout that interval. Both markers,
 including one on the bottom row, appear after the LCD restarts. bsnes v115
 and ares v147 passed full-picture checks on both board profiles. bsnes also
 passed cold reset after this sequence.
+
+The palette-mask investigation repeats this control with both local original
+programs in bsnes. The two markers appear in the first sampled picture after
+the Left press and remain visible at every checkpoint through 200 fields on
+both originals and both replacement builds. A separate cartridge initially
+showed a black viewport after restart on the originals. Holding B to restart
+also let the ordinary input handler send an all-zero packet on that cartridge.
+Suppressing B in the command handler removes the blackout while preserving the
+LCD and tile edits. The restart evidence supports the existing recovery path.
+Reports are under `cooperative-promotion-v2/mask-lcd-precedence/` in
+`build-sgb-portable/`.
 
 ```sh
 python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
