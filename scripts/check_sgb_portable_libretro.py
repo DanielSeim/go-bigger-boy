@@ -888,13 +888,20 @@ def exercise_multiplayer(harness, output, boot_model):
 
         capture('cold', ((),), frames=150)
         capture('single', (('a',),), (('a',), ('a',), ('up',), ('down',)))
+        reserved_extra = (('b',), ('left',)) if tap else ((), ())
+        reserved_pads = (('down',), ('a',), ('b',), ('left',))
+        reserved_players = (('down',), ('a',)) + reserved_extra
+        capture('reserved-from-one', reserved_players, reserved_pads)
+        capture('one-again', (('up',),), (('up',),))
         capture('two', (('right',), ('a',)), (('right',), ('a',), ('left',), ('up',)))
         capture('two-release', ((), ()))
+        capture('reserved-from-two', reserved_players, reserved_pads)
+        capture('two-again', (('right',), ()), (('right',),))
         extra = (('right', 'b'), ('down', 'a')) if tap else ((), ())
         four = (('left',), ('left',)) + extra
         capture('four', four, (('left',), ('left',), ('right', 'b'), ('down', 'a')))
         capture('four-release', ((), (), (), ()))
-        capture('reserved', (('down',), (), (), ()), (('down',),))
+        capture('reserved-from-four', (('down',), (), (), ()), (('down',),))
         capture('back-to-one', (('up',),), (('up',), ('left',), ('right',), ('down',)))
         harness.core.retro_reset()
         capture('reset', ((),), frames=150)

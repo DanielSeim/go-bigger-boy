@@ -3300,6 +3300,57 @@ was rerun for both models in both emulators.
 | `sgb2.sfc` | `fb7f3fa68c234d423ab7ad1f4e769324cad4d56fb9b0438d9964f19c5979342a` |
 | `multiplayer.gb` | `2298377b7d77e5f4da7ae222942f38616533c9dff1743f38df94ade4e45e9e62` |
 
+### Original-program controller comparison
+
+The reference runs use stock bsnes v115 with the two locally supplied
+NTSC programs and their matching GB boot images. Both portable regions
+run with the replacement boot images and IPL. The comparisons use the
+same authored cartridge above.
+
+The direct-pad and multitap sequences each request one, two and four
+players, verify held and released buttons, return to one player and
+reset. With no multitap, both original programs give the third and
+fourth players JOYP IDs in four-player mode and report their buttons
+released. With the tap connected, both route its second and third
+slots to those players. The original programs also select four players
+when the cartridge sends the reserved argument `2` from one-, two- or
+four-player mode. `50586211` ignored the request, so the earlier
+after-four test could pass without exercising the mode change. The
+expanded sequence observes both new transitions and held buttons
+in all four slots. The corrected handler normalizes `2` to `3` before
+applying the controller mode, preserving the active divider. The
+documented selectable modes are `0`, `1` and `3`.
+[Pan Docs multiplayer command](https://gbdev.gg8.se/files/docs/mirrors/pandocs.html#sgbcommand11hmlt_req).
+
+The observer checks the centers of the authored tiles and derives shade
+indices from the fixture's four static color references. Both programs
+can use their own palettes. The local reports keep only decoded JOYP
+markers and input hashes. See
+`build-sgb-portable/cooperative-promotion-v2/multiplayer-reference-v1/`.
+Use an absent report path for each run. The PAL comparison verifies
+input semantics against the original NTSC observations.
+The preceding SGB1 fails the expanded test on the first new transition.
+The corrected images match all 26 original-program observations and pass
+all 26 full-picture checks on each board in each region. Only the two
+programs and their matching combined images change in each 429-file
+inventory. The entry opcodes at `$BBED`, `$C573`, `$C576` and
+`$C58D` are unchanged. Manifest SHA-256 values are
+`15ca09ec20593608dacead68aafff3c7305e05ddbfdcdfcc6e2ba6fb9e6753d6`
+for NTSC and
+`b747c39b18a1093e155c3f33c245e3e1f03e2b23771c5092ebb277e0f8b2fbf3`
+for PAL. All 15 suite-runner unit tests pass.
+
+```sh
+suite=build-sgb-portable/cooperative-promotion-v2/multiplayer-reference-v1
+python3 -B scripts/probe_sgb_multiplayer.py /path/to/stock/bsnes_libretro.so \
+  "$suite/ntsc/multiplayer.gb" /path/to/local/sgb2.program.rom 2 original-sgb2.json \
+  --boot /path/to/local/sgb2.boot.rom
+python3 -B scripts/probe_sgb_multiplayer.py /path/to/open-ipl/bsnes_libretro.so \
+  "$suite/pal/multiplayer.gb" "$suite/pal/sgb2.sfc" 2 portable-pal-sgb2.json
+python3 -B -c 'import json, sys; a,b = (json.load(open(p))["checks"] for p in sys.argv[1:]); assert a == b and len(a) == 26' \
+  original-sgb2.json portable-pal-sgb2.json
+```
+
 ## Resident SPC700 sound
 
 The portable ROM builds the same original SPC700 payload as the diagnostic

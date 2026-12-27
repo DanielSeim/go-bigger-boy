@@ -50,8 +50,10 @@ reset_controllers:
 receive_controller_mode:
     lda packet+1
     and #3
-    cmp #2                    ; Reserved controller count
-    beq controller_mode_done
+    cmp #2
+    bne store_controller_mode
+    inc a                     ; The original programs also select four for 2.
+store_controller_mode:
     asl a
     asl a
     asl a
@@ -62,7 +64,6 @@ apply_controller_mode:
     ora controller_divider
     ora #$80
     sta ICD_RUN
-controller_mode_done:
     rts
 
 forward_pads:
