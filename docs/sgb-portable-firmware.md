@@ -105,7 +105,22 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `eaf20bc2` images play the authored
+The standard `f4c6ef91` images play the authored
+[512-phrase linear score](#longer-linear-phrase-lists) and keep
+the 16,640-read bound. The two regional archives reproduce from the
+checkout and extracted source. All seven emulator images match the
+corresponding full suites. Ares v147 and Mesen 2.1.1 pass cold boot
+and save-state replay with all three open images on each board and
+region. The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-f4c6ef91/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4e60ef1be5cb3dfb1b55ead222eec866704c8b1e96c32af4f4eb94246ec60a05` |
+| `sgb-firmware-pal.tar.gz` | `e089fb6d58d3ba4e00cea70641a3f34c5a115163801bd117d67baf4c46a5015b` |
+| `sgb-firmware-source-f4c6ef91.tar.gz` | `27842bbe6f22ef957e004c0357a6a2d326326e580827f3865143b7dd1883997a` |
+
+The preceding `eaf20bc2` images play the authored
 [8,200-note repeated score](#read-budget-reference). They validate up to
 16,384 checked reads per traversal and reject the over-limit control
 before it plays a note. The archives reproduce from both the checkout
@@ -8099,14 +8114,19 @@ and no reads left. Both originals play that complete list. The accepted
 512-entry score consumes 16,388 checked reads, including its initial
 and terminal words. The revised 16,640-read bound is the next page
 boundary above that workload. It leaves 252 reads at completion.
-The NTSC SGB1 and PAL SGB2 traces each contain all 512 key-ons with
-exactly the same pitches as the two black-box references. The earlier
+All four board and region traces contain all 512 key-ons with exactly
+the same pitches as the two black-box references. The earlier
 observations and rejected assembly layouts remain under
 `cooperative-promotion-v2/phrase-long-linear-trial/`. The revised builds
 and traces are under `phrase-long-linear-v2/`.
 The new eight-pass rejection cartridge reaches `E2` with 16,597 timed
 events and zero reads left, before any key-on. Its SHA-256 is
 `17230b713976aed4fdce54c98180b92e8af17fa534f251414878edf56a245b2a`.
+All 12 native cases pass, covering the 512-phrase list, the existing
+255th-phrase loop and the new read-bound rejection on each profile.
+All eight all-open bsnes PCM checks pass for the 512-phrase and
+read-bound cases, including the complete audio span or silence after
+the startup chime as appropriate.
 
 The preceding `c1bdd7ec` images also pass 12 bounded commercial
 startup and input checks in all-open bsnes. Donkey Kong rev. 1.1,
