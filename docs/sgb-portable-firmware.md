@@ -105,11 +105,11 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `164df43e` images include the four-player request correction,
-[play uploaded scores through 4,095 events within the tie-history limit](#independent-limits-for-notes-and-tie-history),
+The standard `1db40fb0` images include the four-player request correction,
+[play uploaded scores through 4,095 events with full solo tie history](#solo-ties-across-the-full-event-range),
 and [keep pitch and mixer state independent across the eight DSP voices](#independent-modulation-on-all-dsp-voices).
 The archives are in
-`build-sgb-portable/cooperative-promotion-v2/archives-164df43e/`.
+`build-sgb-portable/cooperative-promotion-v2/archives-1db40fb0/`.
 Independent builds from the checkout and extracted source reproduce both
 regional archives byte for byte. All seven files in each region match
 the corresponding full test suite's firmware. All four extracted
@@ -118,9 +118,12 @@ clean quit with the open IPL.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `15a84ef392ad21882a31622ce329bd99e0fe8f9c6d7a7a21721debf67156b2ac` |
-| `sgb-firmware-pal.tar.gz` | `959ddd152cca4ece37423449885c8b5cbcb989b97b552fb70217a2d7aeeeb486` |
-| `sgb-firmware-source-164df43e.tar.gz` | `89eb093911b8b227b4644c488991c9c7edaee01278a9b2cddb9340aaf648e8ac` |
+| `sgb-firmware-ntsc.tar.gz` | `a341d76a1d6f8d02eec65ea56a2cb6f80febd5a6443626916b4c064750785ed8` |
+| `sgb-firmware-pal.tar.gz` | `b93b2c296b7681de5c3a10f05769e8836870ac3a3abee73ddfd161aa72a3bc78` |
+| `sgb-firmware-source-1db40fb0.tar.gz` | `a000e74ce0e10f3df0bb70d301602811474fffba57277027c35b2a198f5ac947` |
+
+The preceding `164df43e` archives remain in
+`build-sgb-portable/cooperative-promotion-v2/archives-164df43e/`.
 
 The preceding `b9214627` archives with isolated voice state remain in
 `build-sgb-portable/cooperative-promotion-v2/archives-b9214627/`.
@@ -7604,9 +7607,9 @@ distinguishes a held gate from a lost key-on alone.
 | `notes-4095` | All 4,095 note starts in order, across two contiguous uploads |
 | `notes-4096-limit` | Zero note starts and parser status `E2` |
 
-The two remaining limits follow the replacement's storage layout. A song
-with a late solo tie can still reach a limit even if the total event count
-fits. The controls and exact before/after evidence are under
+Those two limits followed that build's storage layout. A song with a late
+solo tie could reach a limit even if the total event count fit. The controls
+and exact before/after evidence are under
 `build-sgb-portable/cooperative-promotion-v2/score-mask-overflow-v1/`.
 In both caller-owned original programs, the authored final-mask score
 plays all 1,920 expected pitches in Mesen. The portable contract checks
@@ -7631,6 +7634,59 @@ in NTSC and PAL order.
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_score_(capacity|limits)_(ntsc|pal)_sgb[12]$'
+```
+
+##### Solo ties across the full event range
+
+The solo player now keeps a 512-byte gate mask for its complete 12-bit
+cursor. A shared SPC700 routine resolves the byte and bit for both reads
+and writes. The two existing spans at `$5CF0–$5DAF` and `$4F50–$4F7F`
+remain in use. The five added spans are `$5C90–$5C9F`,
+`$0100–$017F`, `$4DB0–$4DFF`, `$4B80–$4B8F` and
+`$4C10–$4C2F`. They avoid the live voice records, phrase history and
+sample directory and descriptors. The portable loader remaps documented
+sample data to `$5DB0` and above, and the stock stack setup starts at
+`$01EF`. The lowest stack write in the four Mesen long-score captures is
+`$01E4`. Score bytecode calls use bounded data records. The resolver
+leaves the concurrent scheduler and the echo coefficient tables intact.
+
+On the preceding build, both the 1,922-event late-tie score and the
+4,095-event dense tie score reject at event 1,922 with status `E2`,
+before key-on. On the new build the 1,922-event case plays 1,921
+ordered notes and holds the last gate through its successor. The dense
+fixture plays 4,036 notes and 59 ties. The native contract checks the
+complete pitch sequence, each tie interval, the final key-off and the
+exact populated bits across all seven RAM spans. It also checks
+ordinary 4,095-event playback and that 4,096 events still reject before
+audible playback. Both caller-owned original programs play all 4,036
+expected pitches through Mesen in NTSC. These are black-box note
+observations from the exact authored cartridge, SHA-256
+`6059543c76f8fa62f4c1aac95a0f045d7c3e04b789ed59234839b9e9ce11e807`.
+
+The four board/region profiles pass 16 selected GBB contracts for score
+capacity, earlier limits, modulation isolation and echo filter order.
+The targeted NTSC SGB1 late-tie trace also passes ASan and UBSan with
+`halt_on_error=1` and leak detection disabled. All eight bsnes PCM checks
+for the two newly accepted scores pass. Mesen 2.1.1 with the open IPL
+plays the dense passage in both regions on both boards and replays the
+separate DSP save-state witness on each profile. The exact archives pass
+ares v147 cold boot, eight buttons, framebuffer replay and clean quit.
+All 180 samples in each of the four all-row bsnes cadence runs match the
+preceding counter sequences. Commercial playback timing and the 4,095
+event, 80-pattern and 8 KiB traversal bounds remain as documented.
+
+The 438-file full-suite manifest SHA-256 values are
+`593f9e71d8ad76fa41582248a37e4eff5d8017fbffbb41e45921a18e83911037`
+and `b064e3ff7b4a562623e8d557bc877a0e4c12242e83fc591c77fa7347114a0297`
+in NTSC and PAL order. Before/after traces, test logs and the scratch
+packed and sparse comparison manifests are in
+`build-sgb-portable/cooperative-promotion-v2/late-tie-ram-map-v1/`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_(score_(capacity|limits)_(ntsc|pal)_sgb[12]|modulation_voices_(ntsc|pal)_sgb[12]|echo_order_(ntsc|pal)_sgb[12]_filter)$'
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  /path/to/portable-suite sgb2 /path/to/new-report --uploaded-music notes-4095-tie
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
@@ -12951,7 +13007,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Late solo ties, broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
