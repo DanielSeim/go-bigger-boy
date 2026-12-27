@@ -105,7 +105,21 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `f4c6ef91` images play the authored
+The standard `ca6f7d39` images play authored
+[terminal loops after a 384-entry traversal](#terminal-loops-after-a-long-linear-prefix).
+The seven emulator images match the full test suites. Both regional
+archives reproduce byte for byte from the checkout and extracted source.
+Ares v147 and Mesen 2.1.1 qualify cold boot, input and save replay on
+both boards and both regions with the open IPL. The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-ca6f7d39/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `71387f3c565a553c45e724b47b3a4b20d1c3a8120d3be2f9cf902efc6ca55494` |
+| `sgb-firmware-pal.tar.gz` | `1fe86e658bc873eabd74d79349152dffb6d5b67b28e993210d7506b8348837e0` |
+| `sgb-firmware-source-ca6f7d39.tar.gz` | `c8187f22da89c45bd5f412e92e9435cf815a6d9f328f3b0c324a4b25c6f207ac` |
+
+The preceding `f4c6ef91` images play the authored
 [512-phrase linear score](#longer-linear-phrase-lists) and keep
 the 16,640-read bound. The two regional archives reproduce from the
 checkout and extracted source. All seven emulator images match the
@@ -8103,8 +8117,8 @@ one-byte history index. The observer and its reports are under
 The portable player now counts phrase entries in 16 bits. Once the
 count exceeds 255, it leaves the compact branch history untouched.
 Long linear lists and timed root loops can continue until they reach
-the read bound. Counted branches and non-root loop targets still
-require a complete history and are rejected beyond 255 visited entries.
+the read bound. The first 16-bit build still required a complete history
+for counted branches and non-root loop targets beyond 255 visited entries.
 Both paths keep their existing rule for a leading tie after the first
 phrase, including when the low byte of the count wraps to zero.
 
@@ -8143,6 +8157,70 @@ ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_phrase_capacity_(ntsc|pal)_sgb[12]$'
 python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   /path/to/portable-suite sgb1 /path/to/new-report --uploaded-music notes-7800
+```
+
+##### Terminal loops after a long linear prefix
+
+When validation reaches a terminal branch after more than 255 phrase
+entries, it can establish a non-root target without storing every phrase
+address. If the traversal took no counted branch, every aligned word
+from the phrase root up to the terminal command has already been checked
+as a pattern pointer. The player remembers the end address of the last
+pattern with a timed event. It accepts a target between the root and
+that address, on the same word alignment as the root. This permits
+silent patterns after the last timed pattern and still rejects a loop
+containing only that silent tail. Counted paths retain the existing
+255-entry history requirement. Both paths renew the playback budget
+only after validation accepts the loop.
+
+With `f4c6ef91`, both 384-entry loop cartridges reach parser status `E2`
+without a key-on. The malformed controls point mid-word or at two
+patterns with no channel pointers. The replacement rejects both at
+phrase 384 before key-on, with a nonzero read budget. Its valid fixtures
+check each pitch and more than one traversal, including the gate held
+across the tie. The first long-loop trial stopped in the middle of the
+second NTSC traversal. Adding two guest-field wait segments to the test
+cartridge allows both iterations to be observed before its stop request.
+The original shorter input and its reference report are preserved under
+`cooperative-promotion-v2/phrase-long-branch-reference-v1/`.
+
+The two original programs play 433 and 436 ordered key-ons for the
+late-loop cartridge and 426 and 428 for the rest-only suffix cartridge
+in Mesen 2.1.1. An earlier experimental suffix used zero channel
+pointers in both trailing patterns. Both references stop after the
+first traversal of that form, with 383 key-ons. The replacement
+continues that loop. The exact input hash and both observations remain
+in `phrase-long-terminal-loop-v3/`. The qualified suffix uses explicit
+rests and keeps the original tie-length and hold checks. Handling of
+empty channel tables in otherwise valid scores remains open.
+
+The 459-file full NTSC and PAL suite manifests hash to
+`42f414c180b4c311300f00bd4f6600a8f54f492b3d8caf7743f1221102f99594`
+and `1840cdba92c15613c011f896d9125b30a215c3bcc49b0eeabf6f3394d3447859`.
+Only the suffix fixture differs between this suite and the trial with
+empty channel tables. All 24 selected native cases pass, covering the
+four new fixtures, the 255th-phrase loop and the 512-phrase linear
+control on each board and region. All 16 all-open bsnes runs for the
+four new fixtures pass. The positive cases sustain playback through
+the loop and both rejection cases stay silent after the startup sound.
+After 650 settling fields, the full-pixel all-row
+bsnes checks each show 180 coherent images. Distinct updates are
+146/156 in NTSC and 175/173 in PAL, in board order. Raw observations
+are under `cooperative-promotion-v2/phrase-long-terminal-loop-v3/`
+and `phrase-long-terminal-loop-v4/`.
+
+| Authored cartridge | SHA-256 |
+| --- | --- |
+| `patterns-384-late-loop` | `8d3af491a3fa5b4081276c13e80ee9d2b2402978701c63e305e873f30a623f25` |
+| `patterns-384-suffix-loop` | `478c37957723498179c34dcefd850ba6b4716fd212496b6e10f220877311bcc1` |
+| `patterns-384-odd-loop` | `71d5397a79e550469852c75e38c726279e961b1902c52872c849deac3505b5ba` |
+| `patterns-384-empty-loop` | `a1763693bdf68d1159308af82faefb7fc47eddb543ad88599b611cf959b9d71f` |
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_phrase_capacity_(ntsc|pal)_sgb[12]$'
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  late-loop-reference --score-case patterns-384-late-loop
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
@@ -13482,7 +13560,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores use a 16-bit phrase count and the 16,640-read bound. Counted branches and non-root loops still use a 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores and their terminal loops use a 16-bit phrase count and the 16,640-read bound. Counted branches still use a 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
