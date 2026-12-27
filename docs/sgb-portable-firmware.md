@@ -105,7 +105,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `21439119` images play an authored
+The standard `3e1283de` images finish the current uploaded song at
+[a pattern with no active channels](#a-pattern-with-no-active-channels).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-3e1283de/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e82061e7fb9d6670239f609b9aacf2a9fdb4e314b1658c5c59d6c1bd8b6216c8` |
+| `sgb-firmware-pal.tar.gz` | `305eaeb48c605f1311ef3d795b9ad2d702ec0767af47da027c77dc183799a3a3` |
+| `sgb-firmware-source-3e1283de.tar.gz` | `d85ae866a86aeaf4fa308592e427371c89cb621493e3b830cc5831d1ca00bc08` |
+
+The preceding `21439119` images play an authored
 [finite counted repeat after phrase 320](#a-counted-repeat-late-in-a-linear-phrase-list).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images match their full suites and pass open-IPL boot and
@@ -8309,9 +8321,11 @@ The final loader uses a gap below the solo modulation records. The
 builder now also checks that the live mix slide records contain no code.
 
 Both original boards produce all four sequences in the table. The
-patched player matches the native note traces for an empty first or
-middle pattern on both boards and in both regions. All four malformed
-empty-loop controls still report `E2` before issuing any key-on.
+patched player matches all 16 native note traces across both boards
+and regions. All four malformed empty-loop controls still report
+`E2` before issuing any key-on. Eight all-open bsnes PCM checks
+independently verify one audible passage with an empty first pattern
+and two with an empty middle pattern.
 The same program images pass open-IPL startup, input and save replay
 in ares v147 and Mesen 2.1.1 on all four profiles.
 
