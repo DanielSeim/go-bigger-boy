@@ -52,25 +52,20 @@ local_next_instrument:
     mov $54, #$01
     ret
 
-vendor_asset_split_loop:
-    ; A looping END can name a different supplied run. Keep the start
-    ; intact, translate the original loop pointer, and walk its chain.
-    mov a, $0524
-    beq local_split_loop_bad  ; Legacy uploads have only one span.
+vendor_asset_unvisited_loop:
+    ; A looping END can jump to an unvisited block in its own run or
+    ; another supplied run. Keep the initial start and validate the
+    ; alternate decode path from the directory's original loop word.
     mov x, $58
     mov a, $4B02+x
     mov $60, a
     mov a, $4B03+x
     mov $61, a
-    .byte $ba,$6a,$da,$65    ; Save the original run's packed end.
     call vendor_locate_sample
-    .byte $ba,$6a,$7a,$68,$da,$6a,$5a,$65
-    beq local_split_loop_bad  ; An unvisited block in the same run is invalid.
+    .byte $ba,$6a,$7a,$68,$da,$6a
     .byte $ba,$60,$7a,$68,$da,$60,$da,$62
     ; The first block sets $64, so the second walk cannot re-enter here.
     jmp vendor_asset_header
-local_split_loop_bad:
-    jmp vendor_bad
 
 vendor_copy_asset_directory:
     mov x, $58

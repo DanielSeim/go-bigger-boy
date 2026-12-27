@@ -91,6 +91,13 @@ BRR_SPLIT_CASES = {
     'brr-split-loop-gap-invalid': ('score-with-loop-pointer-in-gap', 'play'),
     'brr-split-loop-short-invalid': ('score-with-truncated-disjoint-loop', 'play'),
 }
+BRR_ALTERNATE_LOOP_CASES = {
+    'brr-loop-forward': ('score-with-later-loop-block', 'play'),
+    'brr-loop-backward': ('score-with-earlier-loop-block', 'play'),
+    'brr-loop-tail-once': ('score-with-alternate-one-shot-tail', 'play'),
+    'brr-loop-tail-invalid': ('score-with-truncated-alternate-tail', 'play'),
+    'brr-loop-legacy-range': ('score-with-alternate-loop-in-legacy-range', 'play'),
+}
 APPENDED_SAMPLE_CASES = {
     'sample-append-before-play': ('assets-and-score', 'score-and-new-sample', 'play'),
     'sample-append-live': ('assets-and-score', 'play', 'score-and-new-sample', 'play'),
@@ -136,6 +143,29 @@ def brr_split_fixture(case):
                (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
     loop, intro = brr_split_samples(case)
     screens = (payload(((0x2B00, bank(echo=False)), *catalog, (0x6300, loop), (source, intro))),)
+    return build_cartridge(screens, ((85, b'\x41\x00\x00\x00\x01', None),),
+                           io_writes=(((0x80, 0x57),),))
+
+
+def brr_alternate_loop_sample(case):
+    base = 0x3B00 if case == 'brr-loop-legacy-range' else 0x7200
+    intro = bytes((0xA3,)) + bytes(8)
+    loop = bytes((0xA0,)) + INITIAL_BRR[1:] + REPLACEMENT_BRR
+    if case == 'brr-loop-backward':
+        return base, base + len(loop), base, loop + intro
+    if case == 'brr-loop-tail-once':
+        loop = bytes((0xA1,)) + INITIAL_BRR[1:]
+    elif case == 'brr-loop-tail-invalid':
+        loop = loop[:-1]
+    return base, base, base + 18, intro + bytes(9) + loop
+
+
+def brr_alternate_loop_fixture(case):
+    base, start, loop, sample = brr_alternate_loop_sample(case)
+    screens = (payload(((0x2B00, bank(echo=False)),
+                        (0x4B10, struct.pack('<HH', start, loop)),
+                        (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))),
+                        (base, sample))),)
     return build_cartridge(screens, ((85, b'\x41\x00\x00\x00\x01', None),),
                            io_writes=(((0x80, 0x57),),))
 
@@ -516,6 +546,8 @@ def build(case='complete', fault=None):
         return appended_sample_fixture(case)
     if case in BRR_SPLIT_CASES:
         return brr_split_fixture(case)
+    if case in BRR_ALTERNATE_LOOP_CASES:
+        return brr_alternate_loop_fixture(case)
     if case in BRR_FLAG_CASES:
         return brr_flags_fixture(case)
     if case in SCORE_ASSET_ORDERS:

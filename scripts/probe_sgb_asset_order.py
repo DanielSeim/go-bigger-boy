@@ -17,9 +17,10 @@ from tempfile import TemporaryDirectory
 from build_sgb_score_atomic_fixture import build_cartridge
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
-    BRR_FLAG_CASES, BRR_SPLIT_CASES, ECHO_PRELOAD_CASES,
+    BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES, ECHO_PRELOAD_CASES,
     ECHO_PRELOAD_MARKER, INITIAL_BRR, RAPID_FALLBACK_ECHO_CASES, REPLACEMENT_BRR, SCORE_ASSET_ORDERS,
-    active_catalog_fixture, bank, bound_asset_fixture, brr_flags_sample, brr_split_samples, build,
+    active_catalog_fixture, bank, bound_asset_fixture, brr_alternate_loop_sample, brr_flags_sample,
+    brr_split_samples, build,
     compound_echo_score, payload,
 )
 
@@ -52,11 +53,12 @@ SCHEDULES = {**ORDERS, LARGE_ASSET_ORDER: LARGE_ASSET_SCHEDULE,
              **SCORE_ASSET_ORDERS,
              **BRR_FLAG_CASES,
              **BRR_SPLIT_CASES,
+             **BRR_ALTERNATE_LOOP_CASES,
              **APPENDED_SAMPLE_CASES,
              **{case: ('assets-and-score', table) for case, table in BOUND_CATALOG_UPDATES.items()},
              **dict.fromkeys(BOUND_SAMPLE_UPDATES, ('assets-and-score', 'sample-overwrite'))}
 BOUND_ASSET_UPDATES = (*BOUND_CATALOG_UPDATES, *BOUND_SAMPLE_UPDATES)
-BRR_CASES = {**BRR_FLAG_CASES, **BRR_SPLIT_CASES}
+BRR_CASES = {**BRR_FLAG_CASES, **BRR_SPLIT_CASES, **BRR_ALTERNATE_LOOP_CASES}
 LIVE_SCORE_UPDATES = ('score-only-after-play', 'score-with-live-sample-patch')
 SCORE_SAMPLE_PATCHES = ('score-with-sample-patch', 'score-with-live-sample-patch', 'score-with-patch-and-instrument')
 SCORE_INSTRUMENT_UPDATES = ('score-with-instrument', 'score-with-patch-and-instrument')
@@ -247,6 +249,13 @@ def run(args, order, work):
         loop, intro = brr_split_samples(order)
         ram_start, ram_size = (0x6300, 0xF00 + len(intro)) if args.original else (0x5DB0, len(loop + intro))
         directory_start = 0x4B10 if args.original else 0x0610
+    elif order in BRR_ALTERNATE_LOOP_CASES:
+        original_base, original_start, original_loop, sample = brr_alternate_loop_sample(order)
+        ram_start = original_base if args.original or original_base == 0x3B00 else 0x5DB0
+        ram_size = len(sample)
+        directory_start = 0x4B10 if args.original else 0x0610
+        expected_directory = (ram_start + original_start - original_base,
+                              ram_start + original_loop - original_base)
     elif order in APPENDED_SAMPLE_CASES:
         ram_start, ram_size = ((0x6300, 0xF00 + 9) if args.original else (0x5DB0, 18))
     if args.mesen:
@@ -374,6 +383,9 @@ def run(args, order, work):
         if order in BRR_SPLIT_CASES:
             samples = loop + intro
             sample_bytes = sample_bytes[:len(loop)] + sample_bytes[-len(intro):]
+            expected_directory = (0x7200, 0x6300) if args.original else (ram_start + len(loop), ram_start)
+        elif order in BRR_ALTERNATE_LOOP_CASES:
+            samples = sample
         else:
             samples = brr_flags_sample(order)
         matched = score_requested and observed == expected and sample_bytes == samples
@@ -381,7 +393,6 @@ def run(args, order, work):
         if directory is not None:
             extra['directory_start_loop'] = list(directory)
             if expected:
-                expected_directory = (0x7200, 0x6300) if args.original else (ram_start + len(loop), ram_start)
                 matched = matched and directory == expected_directory
     elif order in ACTIVE_CATALOG_ORDERS:
         opening, uploaded = [], []
