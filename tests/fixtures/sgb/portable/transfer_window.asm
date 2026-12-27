@@ -45,10 +45,25 @@ start:
     ldh [$FF40], a
     ld b, 2
     call wait_frames
+IF DEF(REQUEST_DELAY)
+    ; Move the request relative to the preceding Game Boy VBlank. Each
+    ; iteration is 28 T-cycles except the final untaken branch.
+    ld bc, REQUEST_DELAY
+.request_delay:
+    dec bc
+    ld a, b
+    or c
+    jr nz, .request_delay
+ENDC
     ld a, $57
     ldh [$FF80], a
     ld hl, transfer
     call send_packet
+IF DEF(REQUEST_DELAY)
+    ; Make the first stamp during VBlank even for a request during draw.
+    ld b, 1
+    call wait_frames
+ENDC
 IF DEF(FOLLOW_UP)
 IF FOLLOW_UP != 0
     ld b, FOLLOW_UP

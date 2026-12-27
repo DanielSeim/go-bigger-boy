@@ -17,11 +17,15 @@ from gb_hardware_rom import LOGO, checksums
 FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable/transfer_window.asm'
 
 
-def build_cart(work, follow_up, rgbasm, rgblink):
+def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None):
     tag = 'stamp' if follow_up is None else f'follow-up-{follow_up}'
+    if delay is not None:
+        tag = f'stamp-delay-{delay}'
     obj = work / f'{tag}.o'
     linked = work / f'{tag}.raw'
     defines = [] if follow_up is None else ['-D', f'FOLLOW_UP={follow_up}']
+    if delay is not None:
+        defines += ['-D', f'REQUEST_DELAY={delay}']
     subprocess.run([rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines,
                     '-o', obj, FIXTURE], check=True, timeout=30)
     subprocess.run([rgblink, '-o', linked, obj], check=True, timeout=30)
@@ -91,8 +95,10 @@ def run(args, work):
                '--snes.ramPowerOnState=AllZeros', '--gameBoy.ramPowerOnState=AllZeros',
                '--debug.scriptWindow.allowIoOsAccess=true']
     cases = {}
-    for follow_up in dict.fromkeys(args.follow_up or (None,)):
-        tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink)
+    phases = ((None, delay) for delay in dict.fromkeys(args.delay)) if args.delay else (
+        (follow_up, None) for follow_up in dict.fromkeys(args.follow_up or (None,)))
+    for follow_up, delay in phases:
+        tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink, delay=delay)
         trace.unlink(missing_ok=True)
         result = subprocess.run([*command, cartridge, script], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout + 15)
@@ -115,14 +121,19 @@ def main():
     parser.add_argument('region', choices=('ntsc', 'pal'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--original', action='store_true', help='use caller-owned reference firmware')
-    parser.add_argument('--follow-up', action='append', type=int, choices=(0, 1, 4),
-                        help='send overlapping DATA_SND after this many guest frames')
+    experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument('--follow-up', action='append', type=int, choices=(0, 1, 4),
+                            help='send overlapping DATA_SND after this many guest frames')
+    experiment.add_argument('--delay', action='append', type=int,
+                            help='shift DATA_TRN from VBlank by 1–2400 iterations of 28 guest clocks')
     parser.add_argument('--timeout', type=int, default=120)
     parser.add_argument('--rgbasm', default='rgbasm')
     parser.add_argument('--rgblink', default='rgblink')
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink() or args.timeout < 1:
         parser.error('expected a fresh output path and a positive timeout')
+    if args.delay and any(not 1 <= delay <= 2400 for delay in args.delay):
+        parser.error('--delay must be between 1 and 2400 iterations')
     try:
         with TemporaryDirectory(prefix='gbb-sgb-transfer-window-') as name:
             report = run(args, Path(name))
