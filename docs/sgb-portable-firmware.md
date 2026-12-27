@@ -105,7 +105,25 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `a97a9620` images include the four-player request correction
+The standard `8ebdb3da` images play the authored
+[7,800-note score](#long-linear-scores-and-the-read-budget) on both
+boards and in both regions. The archives are in
+`build-sgb-portable/cooperative-promotion-v2/archives-8ebdb3da/`.
+Builds from the checkout and extracted source reproduce both regional
+archives byte for byte. All seven emulator images match the corresponding
+full-suite build. On all four extracted profiles, ares v147 verifies
+cold boot, eight buttons, viewport replay and clean quit with the open
+IPL. Mesen 2.1.1 reproduces the viewport and 15 timed DSP writes after
+restore on each profile. Reports are under
+`wide-linear-score-v1/package-verified/` beside the archive directory.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `8f3d0871d6f861d25ee74101823f2228e31156d3c9b8f38cea032feffcb14df9` |
+| `sgb-firmware-pal.tar.gz` | `ab58423425f16dcbeb782f5740867f7561a9fe53b193c874fec66702c5cb0f88` |
+| `sgb-firmware-source-8ebdb3da.tar.gz` | `9fd277cf7ea4b0773b6e4e1faa109f0fd36cd62f358d5e31345b63194d87afcf` |
+
+The preceding `a97a9620` images include the four-player request correction
 and play uploaded scores with
 [up to 128 phrases](#longer-phrase-lists-and-late-loop-targets) and
 [4,095 timed events with full solo tie history](#solo-ties-across-the-full-event-range).
@@ -7794,6 +7812,53 @@ python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/r
   ./original-129 --score-case patterns-129-limit
 ```
 
+##### Long linear scores and the read budget
+
+Commit `8ebdb3da` removes the independent 4,095-event limit. The
+16-bit event counter advances on each timed event, and the 8,192 checked
+reads bound parsing in both passes. The cartridge upload and 128-phrase
+limits still apply. The 512-byte solo gate map still covers 4,096 event
+positions. A later event can play without a mask entry, and the first tie
+after the map can hold the preceding mapped event. A tie that needs a
+flag beyond the map rejects during silent validation.
+
+| Authored fixture | GBB on each board and region | Mesen with either original program, NTSC |
+| --- | --- | --- |
+| `notes-4096-limit` | 4,096 ordered key-ons | 4,096 ordered key-ons |
+| `notes-7800` | 7,800 ordered key-ons | 7,800 ordered key-ons |
+| `notes-4097-edge-tie` | 4,096 ordered key-ons and a held final gate | 4,096 ordered key-ons |
+| `notes-4098-late-tie` | Status `E2` at event 4,098 before key-on | 4,097 ordered key-ons |
+| `notes-8200-read-limit` | Status `E2` at 8,153 timed events, zero reads left, no key-on | Unmeasured |
+
+The older program rejects the identical 4,096- and 7,800-note
+cartridges at event 4,095. The 7,800-note cartridge SHA-256 is
+`f245ebe2ea4561125ee3cb7d7105595fa2b375df22899a774e5d45f34f0bfdbd`.
+The rejection witness repeats a 2,050-note body four times. Its selection,
+phrase, eight channel pointers, setup, call and first three returns
+consume the 39 reads outside the counted notes. Both original programs
+also play the separately authored 4,800- and 6,200-note passages.
+
+All four native wide-score contracts pass, and the all-open bsnes
+checks confirm the complete PCM duration or rejection on all 20 test
+runs. The counted-repeat checks on the preceding phrase-capacity build
+pass 30/30 in each region with the SPC700 indirect SBC implementation.
+The SPC700 contract also passes ASan and UBSan with `halt_on_error=1`
+and leak detection disabled.
+
+The 447-file suite manifests have SHA-256 values
+`1eceed5c99d3ddc358378710688242430ce591fed9ccbbe1f6e6d4e1a30fe739`
+and `3ddc56bd8efa200b19095c615db298c4c9c67130ce9e1499e9420174180e3513`
+in NTSC and PAL order. Results and previous failures are in
+`build-sgb-portable/cooperative-promotion-v2/wide-linear-score-v1/`
+and `score-limit-reference-v3/` beside it.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_wide_score_(ntsc|pal)_sgb[12]$'
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  /path/to/portable-suite sgb1 /path/to/new-report --uploaded-music notes-7800
+```
+
 Uploaded songs can branch back to their own phrase list. A counted branch
 plays the opening pattern twice more when its count is two, then continues
 to the next pattern. A terminal unconditional branch repeats until the
@@ -13131,7 +13196,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The solo tie map covers the first 4,096 event positions, and the parser admits up to 128 phrases and 8,192 checked reads per traversal. The 40-field replay covers one overwritten page, near-capacity and full-capacity preloads. Tighter replay intervals and more concurrent traffic remain open. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
