@@ -37,7 +37,6 @@ vendor_branch_phrase:
     jmp vendor_phrase
 
 vendor_check_counted_target:
-    call vendor_require_small_phrase_history
     mov a, $43
     .byte $44,$B5             ; EOR A, original phrase-list start.
     and a, #$01
@@ -96,6 +95,8 @@ local_record_phrase_done:
     ret
 
 vendor_counted_loop:
+    mov a, $AE
+    bne vendor_check_wide_counted
     call vendor_check_counted_target
     mov a, $3D
     beq local_validate_counted_loop
@@ -202,14 +203,6 @@ vendor_count_phrase:
 local_phrase_low_ready:
     jmp vendor_record_phrase
 
-; Branch validation needs the complete table of previously visited phrases.
-vendor_require_small_phrase_history:
-    mov a, $AE
-    beq local_small_phrase_history
-    jmp vendor_bad
-local_small_phrase_history:
-    ret
-
 .org $1409
 vendor_check_terminal_target:
     mov a, $AE
@@ -222,6 +215,7 @@ local_terminal_linear_history:
     ; $B5:$B6. A valid target must contain a timed event in its suffix.
     mov a, $B3
     bne local_terminal_bad
+vendor_check_linear_target:
     .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
     bcc local_terminal_bad
     .byte $5A,$2A             ; CMPW YA,$2A (exclusive timed end).
@@ -233,12 +227,48 @@ local_terminal_linear_history:
 local_terminal_bad:
     jmp vendor_bad
 
+.org $142D
+vendor_check_wide_repeat_cursor:
+    mov a, $4FFA
+    cmp a, $20
+    bne local_terminal_bad
+    mov a, $4FFB
+    cmp a, $21
+    bne local_terminal_bad
+    jmp vendor_branch_phrase
+
 .org $1460
 vendor_require_loop_progress:
     .byte $7D,$65,$f5,$4f     ; MOV A,X / CMP A,!$4FF5
     bcc local_loop_progressed
     bne vendor_bad
 local_loop_progressed:
+    ret
+
+.org $226B
+vendor_check_wide_counted:
+    ; A single backward repeat after an unbranched prefix stays within
+    ; the section already admitted by the silent traversal. Record the
+    ; command's next word, so a different counted site requires history.
+    mov a, $B3
+    and a, #$04
+    bne vendor_check_wide_repeat_cursor
+    mov a, $B3
+    bne vendor_bad
+    mov a, $3D
+    bne local_replay_wide_counted
+    call vendor_check_linear_target
+local_replay_wide_counted:
+    call vendor_store_wide_repeat
+    jmp vendor_branch_phrase
+
+.org $1473
+vendor_store_wide_repeat:
+    .byte $42,$B3             ; SET1 $B3.2: a wide counted command was admitted.
+    mov a, $20
+    .byte $C5,$FA,$4F
+    mov a, $21
+    .byte $C5,$FB,$4F
     ret
 
 .org $14E6

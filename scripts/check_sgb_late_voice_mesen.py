@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
     FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LATE_VOICE_OPCODES, MAX_COUNT_SCORE_CASES,
+    WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     late_voice_opcode_probe, long_score,
 )
 from probe_sgb_score_limits import verify as verify_score_limits
@@ -80,8 +81,7 @@ def main():
                     env.pop(setting, None)
                 if args.long_score:
                     env.update(GBB_SGB_MAX_KEYONS='2048', GBB_SGB_LAST_FIELD='950')
-                if args.long_score in ('patterns-384', 'patterns-512',
-                                       'patterns-384-late-loop', 'patterns-384-suffix-loop'):
+                if args.long_score in ('patterns-384', 'patterns-512', *WIDE_PHRASE_LOOP_CASES, *WIDE_COUNTED_CASES):
                     env['GBB_SGB_LAST_FIELD'] = '1900'
                 if args.long_score in MAX_COUNT_SCORE_CASES:
                     env.update(GBB_SGB_MAX_KEYONS='8192', GBB_SGB_LAST_FIELD='1400')

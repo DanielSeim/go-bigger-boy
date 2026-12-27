@@ -508,7 +508,9 @@ def build_payload(*, selection_wait=False, portable=False):
         counted_target, count_phrase = counted_target.split('\n.org $052A\n', 1)
         count_phrase, wide_loop = count_phrase.split('\n.org $1409\n', 1)
         check_wide_terminal, wide_loop = wide_loop.split('\n.org $1460\n', 1)
-        wide_loop, rewind_loop = wide_loop.split('\n.org $14E6\n', 1)
+        wide_loop, wide_counted = wide_loop.split('\n.org $226B\n', 1)
+        wide_counted, wide_repeat_store = wide_counted.split('\n.org $1473\n', 1)
+        wide_repeat_store, rewind_loop = wide_repeat_store.split('\n.org $14E6\n', 1)
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
         poly_tempo, tempo_set = poly_tempo.split('.org $07D8\n', 1)
@@ -644,7 +646,9 @@ local_pitch_slide_tick_done:
             source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
         score_state = (effects / 'vendor_score_state.asm').read_text()
         score_state, wide_progress = score_state.split('\n.org $146C\n', 1)
-        source = replace(source, '.org $1485\n', '.org $146C\n' + wide_progress + '\n.org $1485\n')
+        source = replace(source, '.org $1485\n', '.org $146C\n' + wide_progress + '\n.org $1473\n'
+                         + wide_repeat_store + '\n.org $1485\n')
+        source = replace(source, '.org $2289\n', '.org $226B\n' + wide_counted + '\n.org $2289\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
