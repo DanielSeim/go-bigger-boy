@@ -19,8 +19,8 @@ from check_sgb_portable_duet import observe
 
 FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie')
 LOOP_CASES = ('notes-page-loop', 'patterns-late-loop')
-TIE_MASK_SPANS = ((0x4F00, 0x4F80), (0x4F90, 0x4FE0), (0x5D90, 0x5DB0),
-                  (0x0100, 0x0190), (0x4DB0, 0x4E00), (0x4B80, 0x4B90), (0x4C10, 0x4C30))
+TIE_MASK_SPANS = ((0x4F10, 0x4F80), (0x4F90, 0x4FE0), (0x5D90, 0x5DB0),
+                  (0x0100, 0x01A0), (0x4DB0, 0x4E00), (0x4B80, 0x4B90), (0x4C10, 0x4C30))
 
 
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)

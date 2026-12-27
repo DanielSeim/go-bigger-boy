@@ -85,7 +85,7 @@ LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    # Exercise both sides of each RAM span boundary and more
                    # late ties than a 32-entry sparse overflow could hold.
                    'notes-4095-tie': tuple(sorted({
-                       1023, 1024, 1025, 1663, 1664, 1665, 1919, 1920, 1921,
+                       895, 896, 897, 1535, 1536, 1537, 1791, 1792, 1793, 1919, 1920, 1921,
                        2047, 2048, 2049, 3071, 3072, 3073,
                        3711, 3712, 3713, 3839, 3840, 3841, 4094, *range(2100, 2400, 7),
                    }))}

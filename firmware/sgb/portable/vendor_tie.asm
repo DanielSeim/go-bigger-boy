@@ -3,8 +3,8 @@
 ; ties reached through the same bounded call/return paths as ordinary notes.
 ; The concurrent renderer has separate cursors and does not use this table.
 ; The 512-byte mask holds the full 12-bit solo cursor. Its eight spans
-; avoid live voice state and the sample region. The $0100-$018F range
-; leaves 96 bytes below the initial stack pointer of $EF. Score calls
+; avoid live voice state and the sample region. The $0100-$019F range
+; leaves 80 bytes below the initial stack pointer of $EF. Score calls
 ; use bounded data records rather than recursing on the SPC stack.
 ; $72:$73 is the next solo event, $AE its current high byte.
 ; $46/$71 counts up to 4095 events, including concurrent tracks.
@@ -153,12 +153,13 @@ vendor_read_tie_flag:
 
 .org $052A
 ; Base plus Y, in cursor order. Y runs over two 256-byte halves.
-; $4F00-$4F7F, $4F90-$4FDF, $5D90-$5DAF, $0100-$010F,
-; $0110-$018F, $4DB0-$4DFF, $4B80-$4B8F, $4C10-$4C2F.
+; $4F10-$4F7F, $4F90-$4FDF, $5D90-$5DAF, $0100-$011F,
+; $0120-$019F, $4DB0-$4DFF, $4B80-$4B8F, $4C10-$4C2F.
+; $4F00-$4F09 is the last indexed voice-gain record ($4E90+$70).
 ; In the portable driver, documented sample data at $4DB0 is remapped
 ; to $5DB0 and higher. Non-vendor uploads invalidate the driver.
 vendor_tie_bases_low:
-    .byte $00,$10,$C0,$10,$10,$30,$B0,$30
+    .byte $10,$20,$D0,$20,$20,$30,$B0,$30
 vendor_tie_bases_high:
     .byte $4F,$4F,$5C,$00,$01,$4D,$4A,$4B
 
@@ -170,13 +171,13 @@ vendor_tie_address:
     and a, #$08
     bne local_upper_tie_spans
     mov a, #$00
-    cmp x, #$80
+    cmp x, #$70
     bcc local_tie_pointer
     .byte $BC                 ; INC A
-    cmp x, #$D0
+    cmp x, #$C0
     bcc local_tie_pointer
     .byte $BC                 ; INC A
-    cmp x, #$F0
+    cmp x, #$E0
     bcc local_tie_pointer
     .byte $BC                 ; INC A
     bra local_tie_pointer

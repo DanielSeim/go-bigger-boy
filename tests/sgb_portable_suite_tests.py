@@ -50,6 +50,21 @@ class VendorPlayerMemoryTests(unittest.TestCase):
                 # The player overwrites these live records during playback.
                 self.assertEqual(resident[start - 0x0200:end - 0x0200], bytes(end - start))
 
+    def test_solo_tie_map_does_not_overlap_live_score_state(self):
+        from probe_sgb_score_limits import TIE_MASK_SPANS
+
+        self.assertEqual(sum(end - start for start, end in TIE_MASK_SPANS), 512)
+        occupied = {address for start, end in TIE_MASK_SPANS for address in range(start, end)}
+        self.assertEqual(len(occupied), 512)
+        for start, end in ((0x01A0, 0x0200), (0x4F80, 0x4F90),
+                           (0x4FE0, 0x5000), (0x5000, 0x5D90), (0x5DB0, 0x10000)):
+            self.assertTrue(occupied.isdisjoint(range(start, end)))
+        for voice in range(8):
+            gain, send = 0x4E90 + voice * 16, 0x4E11 + voice * 16
+            with self.subTest(voice=voice):
+                self.assertTrue(occupied.isdisjoint(range(gain, gain + 10)))
+                self.assertTrue(occupied.isdisjoint(range(send, send + 14)))
+
 
 class CadenceScanoutTests(unittest.TestCase):
     def test_early_dma_requires_complete_image_and_post_transfer_tile_commit(self):

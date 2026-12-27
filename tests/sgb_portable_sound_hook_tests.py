@@ -211,6 +211,7 @@ def main():
     witness.add_argument('--appended-sample', action='store_true', help='check catalog retention when adding samples')
     witness.add_argument('--score-limits', action='store_true', help='check the extended event history')
     witness.add_argument('--score-capacity', action='store_true', help='check maximum count and final tie bits')
+    witness.add_argument('--phrase-capacity', action='store_true', help='check long phrase lists and loop targets')
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
@@ -289,11 +290,12 @@ def main():
                     if args.modulation_voices:
                         verify_modulation_voices(args.trace.resolve(), suite, work, model)
                         continue
-                    if args.score_limits or args.score_capacity:
-                        if args.score_capacity:
+                    if args.score_limits or args.score_capacity or args.phrase_capacity:
+                        if args.phrase_capacity:
                             cases = ('patterns-81', 'patterns-112', 'patterns-128', 'patterns-129-limit',
-                                     'patterns-late-loop',
-                                     'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
+                                     'patterns-late-loop')
+                        elif args.score_capacity:
+                            cases = ('notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
                         else:
                             cases = ('notes-1280-tie', 'notes-1281-limit', 'notes-1536-tie',
                                      'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit')
