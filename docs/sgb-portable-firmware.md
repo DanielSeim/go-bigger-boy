@@ -9347,6 +9347,17 @@ The first version of the check passed 29 checkpoints on both boards
 in bsnes v115. The updated check includes 37 checkpoints per profile
 with the same cartridge.
 
+A separate NTSC black-box comparison sends the packet lock on both
+original boards and both `50586211` profiles. Both originals and the
+replacement suppress subsequent palette packets and the attempted
+packet unlock, while the X shortcut still toggles between user and
+game colors. A console reset restores delivery. The original and
+replacement use different user colors, so the observer compares the
+palette transitions within each run. Input hashes, the owned cartridge
+input sequence and reduced observations are in
+`build-sgb-portable/cooperative-promotion-v2/score-limit-1408/packet-lock-*.json`
+and `check-packet-lock-reference.py` in the same directory.
+
 ### Palette ownership through the icon lock
 
 Both privately supplied original board programs keep the active user
