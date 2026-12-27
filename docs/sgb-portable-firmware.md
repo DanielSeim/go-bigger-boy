@@ -100,8 +100,23 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `5825c36f` images include the four-player request correction
-and [play uploaded scores through 1,536 events](#extending-the-table-up-to-the-phrase-history-boundary).
+The standard `92141f32` images include the four-player request correction
+and [play uploaded scores through 1,920 events](#reusing-the-finished-ipl-copier-for-1920-events).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-92141f32/`.
+Independent builds from the checkout and extracted source reproduce both
+regional archives byte for byte. All seven files in each region match
+the corresponding full test suite's firmware. All four extracted
+profiles pass ares v147 cold boot, eight buttons, pixel-exact restore and
+clean quit with the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `db3e83fe3d5959e0e5cf61041e3492cda70f068af2f53ff7f87eff64c23e2842` |
+| `sgb-firmware-pal.tar.gz` | `8cbc36fe777428ed0da75ba56a508828e9773c50b69d39c4905c7476230fdb4a` |
+| `sgb-firmware-source-92141f32.tar.gz` | `451d78b918671f3b9335bdc27bbe0a2e02e0bf893799a2a9557d5e9449c1bef4` |
+
+The preceding `5825c36f` images
+[play uploaded scores through 1,536 events](#extending-the-table-up-to-the-phrase-history-boundary).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-5825c36f/`.
 Independent builds from the checkout and extracted source reproduce both
 regional archives byte for byte. All seven files in each region match
@@ -1930,6 +1945,26 @@ complete updates in 179 intervals. The privately supplied retail images
 show 179 and 178 after 650 settling frames. All four runs keep the 18
 counter rows internally consistent. The older two-row witness and its
 unchanged ROM bytes remain available for historical runs.
+
+With the same stock bsnes v115 core, cartridge and 650-field settle,
+the original SGB1 and SGB2 again present 179 and 178 distinct updates.
+The `5825c36f` builds present 148 and 156. The observers agree across
+all 18 counter rows in every sampled field. This comparison checks the
+center of every authored tile in both cases. The original SGB1 render
+has a different edge placement and fails the exact replacement layout
+check at viewport pixel `(8,7)`. The separate all-open check still
+verifies every pixel of the replacement viewport on all four profiles.
+The shared cadence checker exposes this comparison through
+`--tile-centers`. Its default continues to check every viewport pixel.
+Repeating the run on the `92141f32` binaries reproduces all 180 sampled
+counters for each board. The reports are in `score-limit-1920/` under
+`build-sgb-portable/cooperative-promotion-v2/`.
+
+```sh
+python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  /path/to/portable-suite sgb1 cadence-reference --firmware /path/to/private-combined-images \
+  --all-rows --tile-centers --settle-frames 650
+```
 
 #### Coherent frames and missed updates
 
@@ -7304,12 +7339,77 @@ and `d09421db0581e604d3b1c682dd2ed55599ef9807f275fc0aef0ded6cd403cae1`
 in NTSC and PAL order. Results are in
 `build-sgb-portable/cooperative-promotion-v2/score-limit-1536/`.
 
+An isolated NTSC SGB1 trial reuses the multitrack lookahead for nonempty
+solo patterns and removes the event-table limit. It plays all 1,537
+key-ons, but changes the timing of the existing 1,280-event witness.
+Two ties after key-on 1,029 span 7,287 SPC clocks in the trial, below
+the 7,350-clock lower bound. The page-crossing loop still emits 289 key-ons
+in the observation window and cuts a tie short. The firmware retains
+the qualified solo path. The exact trial patches and reports are in
+`trial-shared-score-loop/` beside the score results.
+
 ```sh
 root=build-sgb-portable/cooperative-promotion-v2/score-limit-1536
 python3 -B scripts/probe_sgb_score_limits.py /path/to/gameboy_snes_65c816_apu_trace \
   "$root/pal" score-1536-sgb2.json --model sgb2 --case notes-1536-tie --verify
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
   /path/to/local/reference-images score-1536-reference --score-case notes-1536-tie --timeout 720
+```
+
+#### Reusing the finished IPL copier for 1,920 events
+
+The score player now stores its first 192 tie-mask bytes at
+`$5CF0–$5DAF` and the remaining 48 at `$4F50–$4F7F`. The latter
+span holds the startup promotion and cleanup routines during IPL
+handoff. The score starts after those routines finish. A later
+handoff stops the player before uploading either routine again.
+The installed phrase history, packed sample area and existing solo
+playback path retain their allocations.
+
+The original SGB1 and SGB2 both play 1,914 note starts and six tied
+events in order on the authored 1,920-event input. The older portable
+images reach their validation limit at 1,536. The updated images play
+all 1,914 key-ons on both boards in NTSC and PAL. The test checks ties
+on both sides of the spill area and at the final byte. The regression
+trace filters to voice parameters and key-on/off writes before recording
+so unrelated DSP writes cannot fill its bounded event buffer.
+
+The 1,921-event rejection remains a portability limit. Both original
+programs play all 1,921 notes in NTSC Mesen 2.1.1. All four replacement
+profiles reject the input before the first note. Both fixtures are
+independently authored. Their SHA-256 values are
+`8f9a7f071c8b458a162390473c06c9973943d593e098528efa54f3b2b4155c38`
+and `a55fed9a2b3665bb144cebb76169ddb5804b22d907f4418ccbe5e2165c053642`.
+
+All four six-case score contracts pass. The native first-play and
+bound-sample checks pass, and the 41,296-byte authored sample-span
+check still verifies both loop endpoints on all four profiles.
+Six native host and CPU/APU contracts and 15 suite-runner unit tests
+pass. Five host, IPL, SPC700, sound and serial contracts also pass with
+ASan and UBSan, `halt_on_error=1` and leak detection disabled.
+The all-open bsnes PCM checks cover the 1,920 score, 1,921 rejection
+and maximum sample-span cases on all four profiles. Mesen 2.1.1 with
+the open IPL replays all 15 timed DSP writes on each profile. The
+retained-cache replay also reproduces the promotion status and DSP
+writes on SGB2 in both regions. All four 180-field cadence samples
+reproduce the previous full-pixel sequence after 250 settling fields.
+
+The two new fixtures bring each regional inventory to 433 files.
+The previous inputs are byte-identical except for the two program
+images and their combined images. The regional manifest SHA-256 values are
+`9e4ce1a9050ec47f87555164cbbbd52159ab9c5a3a5eaa548fc8ce0bd1348321`
+and `a3bef2f0e2c214a1dc0dd5e7a3e7d81c4eed1e49a3442b4cfbe62aa8e313046a`
+for NTSC and PAL. The exact reports are in
+`build-sgb-portable/cooperative-promotion-v2/score-limit-1920/`.
+The original 1,920-event reference reports and the isolated shared-loop
+trial remain beside the preceding milestone's evidence.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/score-limit-1920
+python3 -B scripts/probe_sgb_score_limits.py /path/to/gameboy_snes_65c816_apu_trace \
+  "$root/pal" score-1920-sgb2.json --model sgb2 --case notes-1920-tie --verify
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen \
+  /path/to/local/reference-images score-1921-reference --score-case notes-1921-limit --timeout 720
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch

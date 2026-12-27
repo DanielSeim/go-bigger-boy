@@ -93,11 +93,19 @@ class CadenceScanoutTests(unittest.TestCase):
                         offset = 3 * ((TOP + y) * WIDTH + LEFT + x)
                         screen[offset:offset + 3] = shades[shade]
                 self.assertEqual(decode_frame(screen, model=model, all_rows=all_rows), counter)
+                self.assertEqual(decode_frame(screen, model=model, all_rows=all_rows, tile_centers=True),
+                                 counter)
                 x, y = (72, 143) if all_rows else (0, 8)
                 offset = 3 * ((TOP + y) * WIDTH + LEFT + x)
                 screen[offset:offset + 3] = bytes(value ^ 255 for value in screen[offset:offset + 3])
                 with self.assertRaisesRegex(ValueError, rf'pixel \({x}, {y}\)'):
                     decode_frame(screen, model=model, all_rows=all_rows)
+                self.assertEqual(decode_frame(screen, model=model, all_rows=all_rows, tile_centers=True),
+                                 counter)
+                offset = 3 * ((TOP + 20) * WIDTH + LEFT + 20)
+                screen[offset:offset + 3] = bytes(value ^ 255 for value in screen[offset:offset + 3])
+                with self.assertRaisesRegex(ValueError, r'tile center \(2, 2\)'):
+                    decode_frame(screen, model=model, all_rows=all_rows, tile_centers=True)
 
 
 class EchoRingTraceTests(unittest.TestCase):

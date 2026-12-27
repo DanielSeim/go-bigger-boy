@@ -12,7 +12,7 @@ from pathlib import Path
 from check_sgb_portable_libretro import Harness, LEFT, SystemAvInfo, TOP, WIDTH
 
 
-def decode_frame(screen, *, model, all_rows=False):
+def decode_frame(screen, *, model, all_rows=False, tile_centers=False):
     def level(x, y):
         index = ((TOP + y) * WIDTH + LEFT + x) * 3
         return bytes(screen[index:index + 3])
@@ -41,6 +41,11 @@ def decode_frame(screen, *, model, all_rows=False):
             tile_shades[0] = levels[model]
         if row in rows:
             tile_shades[start:start + digits] = stamp
+        if tile_centers:
+            for column, color in enumerate(tile_shades):
+                if level(column * 8 + 4, row * 8 + 4) != color:
+                    raise ValueError(f'wrong viewport shade at tile center ({column}, {row})')
+            continue
         expected = b''.join(color * 8 for color in tile_shades)
         for y in range(8 * row, 8 * row + 8):
             offset = ((TOP + y) * WIDTH + LEFT) * 3
@@ -83,7 +88,8 @@ def sample_frames(args, program, rom, directory, video_region):
                 try:
                     harness.exercise(directory, model, f'frame-{index:03d}', 1,
                                      verifier=lambda rgb: frames.append(decode_frame(
-                                         rgb, model=model, all_rows=args.all_rows)),
+                                         rgb, model=model, all_rows=args.all_rows,
+                                         tile_centers=args.tile_centers)),
                                      capture=args.keep_captures)
                 except ValueError as error:
                     raise ValueError(f'frame {index}: {error}') from error
@@ -104,6 +110,8 @@ def main():
     parser.add_argument('--settle-frames', type=int, default=150)
     parser.add_argument('--min-updates', type=int, default=0)
     parser.add_argument('--all-rows', action='store_true', help='check a counter in every tile row')
+    parser.add_argument('--tile-centers', action='store_true',
+                        help='compare tile centers when the reference frame clips tile edges')
     parser.add_argument('--keep-captures', action='store_true', help='retain the sampled PPM frames')
     args = parser.parse_args()
     if not 0 <= args.min_updates <= 179 or args.settle_frames < 1:
@@ -121,6 +129,7 @@ def main():
     report = {'model': args.model, 'region': region, 'fps': fps, 'settle_frames': args.settle_frames,
               'new_frames': sum(count for delta, count in advances.items() if delta),
               'counter_rows': 18 if args.all_rows else 2,
+              'pixel_coverage': 'tile centers' if args.tile_centers else 'all viewport pixels',
               'frame_advances': dict(advances), 'counters': frames,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in (args.core, rom, program)}}
