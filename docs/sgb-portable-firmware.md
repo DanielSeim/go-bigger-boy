@@ -100,14 +100,28 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `35f29518` images handle
+[transitions between active screen masks](#switching-between-active-masks).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-35f29518/`.
+Two builds reproduce each regional archive. All seven extracted images
+per region match the full test suite's firmware. All four board and region
+profiles pass viewport, input and save replay in Mesen 2.1.1 and ares v147
+with the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d8e7586436eb80c7665b2c1ff9c71377cf5681a0ab9a9adce7bbd6e1f90f4339` |
+| `sgb-firmware-pal.tar.gz` | `14b55dbd3395fe6807b27b2d1a4780323b3d890e04953cbee5ee7de3cba34fb7` |
+| `sgb-firmware-source-35f29518.tar.gz` | `51c1d75db43a262f83e4ba370e619dbda293fc8de4241c3f61e6826a116c63a1` |
+
 The standard `7954cdbf` images use
 [exact title fields for all 26 automatic startup palettes](#license-independent-lookup-for-the-known-title-table).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-7954cdbf/`.
 Two builds from the source export reproduce each regional archive. All
 seven extracted images per region match the full test suite's firmware.
-The exact images pass cold boot, eight-button input and viewport state
-replay in Mesen 2.1.1 and ares v147 using the open IPL on both boards
-in NTSC and PAL.
+The exact images pass cold boot, input and viewport state replay in
+Mesen 2.1.1 and ares v147 using the open IPL on both boards in NTSC
+and PAL. Mesen tests A. Ares tests all eight Game Boy buttons.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -2568,9 +2582,9 @@ shared color zero in SNES CGRAM during VBlank. The display-command fixture
 observes palette 0 and shared color-zero changes. The attribute fixture assigns
 and checks all four resident palettes.
 
-`MASK_EN` supports all four modes. Freeze preserves the displayed tile set
-while the Game Boy keeps running. Black selects a separate tilemap that blacks
-out only the viewport, and color-zero fill uses the SNES backdrop. Cancel
+`MASK_EN` supports all four modes. Freeze preserves the displayed picture
+while the Game Boy keeps running. Black and color-zero fill use a solid
+tilemap for the viewport. Cancel
 resumes capture at a new frame boundary so the visible image cannot switch to
 a half-written frame. [Palette commands](https://eldred.fr/pandocs/SGB_Command_Palettes.html)
 and [system commands](https://eldred.fr/pandocs/SGB_Command_System.html) define the
@@ -2596,10 +2610,11 @@ direct palette is sent during freeze, on both boards in NTSC and PAL. The new
 checker also restores a state with an unpublished direct palette, verifies its
 held view and cancels the mask again.
 All four board and region combinations pass the full-picture check and save
-replay with all-open bsnes v115. A follow-up check passes on the same four
-profiles when the user turns a preset on and off during freeze and then
-unmasks. It checks the preset, the held game colors and the pending colors
-in that order. The exact images also pass a bounded Kirby's Dream Land 2
+replay with all-open bsnes v115. At this checkpoint the replacement
+let the user turn a preset on and off during freeze. The later
+[active-mask investigation](#switching-between-active-masks)
+tests the shortcut against both original programs.
+The exact images also pass a bounded Kirby's Dream Land 2
 startup and input smoke check with audible final samples on all profiles.
 The focused palette build and suite-checker tests pass 14/14 and 13/13.
 The suite now has 852 Libretro cases per region. Each cadence sample after
@@ -2648,6 +2663,63 @@ The colored checks allow up to 24 channel levels for display conversion.
 | B | `PAL23` | Shared color zero changes to cyan |
 | Select | `PAL03` | Palette-0 shades change and shared color zero becomes magenta |
 | Start | `PAL12`, empty two-packet `ATTR_BLK`, then `PAL12` | A continuation starting with `MASK_EN 2` is consumed as data. The following palette command changes the backdrop to white and the viewport stays visible. |
+
+### Switching between active masks
+
+The same authored cartridge exposes four differences when switching from
+one active mask to another. It starts with a yellow color zero and sends a
+direct palette with cyan color zero while masked. These are viewport
+observations from bsnes v115 with both locally supplied original programs.
+
+| Transition after the palette request | Original programs and corrected images | Preceding portable images |
+| --- | --- | --- |
+| Freeze → black | Black | Black |
+| Freeze → color zero | Cyan | Yellow |
+| Black → freeze | Black | Held tiles |
+| Black → color zero | Cyan | Yellow |
+| Color zero → freeze | Yellow | Held tiles |
+| Color zero → black | Black | Black |
+
+Freeze now keeps the active presentation until a new fill or cancel.
+Every color-zero command samples the selected game backdrop, including a
+second color-zero command. A separate solid tile color holds that sample
+while a menu palette is selected. Palette commands alone leave it intact.
+Cancel publishes pending game colors through the existing palette path.
+The corrected builds also match the observed repeated fill after a valid
+stored-palette load. A separate original-program control found a
+user-palette toggle difference during masking. The existing user-palette
+controls in `35f29518` still accept the toggle. The reference reports
+distinguish those cases from the matching game palette observations.
+
+The unchanged `masked-palettes.gb` runs the full-picture regression on all
+four board and region profiles. It covers the six transitions, repeated
+color zero, a stored-color refill, the independent menu palette, reset
+and save/load with a held fill. Both preceding NTSC images fail at
+freeze → color zero. The updated images pass. The reference and original
+failure reports are in `cooperative-promotion-v2/qualification-7954cdbf/`
+under `build-sgb-portable/`. The exact-image runs are in the adjacent
+`mask-switch-qualified/` directory.
+The full suite has 864 Libretro cases per region. Its manifest hashes are
+`beadb6e9b66268547643d305783af07abc5aa63a578b44280a04fa4a945a4cee`
+for NTSC and
+`695bd7ca5632ec1ecefbd7ce786e9d5dff3d50ee3ad23dfb406a3c84ed51cd4f`
+for PAL.
+
+After 250 settling fields, all 180 sampled frames have coherent pixels.
+Complete updates over 179 intervals change from 141/148 to 140/153
+in NTSC and from 174/177 to 177/176 in PAL, in board order. The native
+SGB host, serial, SNES CPU and audio, and palette configuration selection
+passes 6/6. The optional-palette and qualification-runner unit suites
+pass 14/14 and 13/13.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/mask-switch-qualified
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+git archive 35f29518 scripts tests/fixtures/sgb/portable | tar -xf - -C "$scratch"
+python3 -B "$scratch/scripts/check_sgb_portable_libretro.py" \
+  /path/to/bsnes_libretro.so "$root/pal" sgb2 "$root/repro-mask-switch" --masked-palettes
+```
 
 ## Direct tile attributes
 
