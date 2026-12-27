@@ -2573,10 +2573,16 @@ unmasks. It checks the preset, the held game colors and the pending colors
 in that order. The exact images also pass a bounded Kirby's Dream Land 2
 startup and input smoke check with audible final samples on all profiles.
 The focused palette build and suite-checker tests pass 14/14 and 13/13.
-The suite now has 852 Libretro cases per region. At the same 250-field NTSC
-settling point the two builds all produce complete frames, with
-146/179 and 152/179 distinct presentations before the change and 141/179
-and 148/179 afterward. The existing repeat/skip cadence remains open.
+The suite now has 852 Libretro cases per region. Each cadence sample after
+250 settling fields has 180 coherent images. Distinct presentations out of
+179 intervals move from 146 and 152 to 141 and 148 in NTSC, and from 174
+and 176 to 174 and 177 in PAL, in board order. The repeat/skip cadence
+remains open.
+The timed batch reported an SGB1 effect sweep timeout in each region.
+Separate exact-image effect runs and the wider regional inventories have
+their own reports under `cooperative-promotion-v2/`. The focused drawing
+recovery check passes in both regions, recovering one of sixteen deferred
+tiles after freeing one of the 208 occupied mixed-color characters.
 
 ```sh
 probe=build-sgb-portable/cooperative-promotion-v2/mask-lcd-precedence
@@ -9429,14 +9435,33 @@ longer polling interval. The trace gives no reason to reverse two
 accepted commands. Sending the direct write four guest fields later
 allows the screen transfer and preserves `A6 3C` on both programs.
 
-The probe makes no firmware timing changes. Further comparisons need
-multiple receipt phases with a stable transfer screen and an
-independently validated retail PAL configuration.
+The probe makes no firmware timing changes. A phase sweep shifts the
+request within the guest frame by 1, 800 and 1,650 iterations of a 28-clock
+loop, then writes the first stamp at the following Game Boy VBlank. Both
+program sets copy stamp 1 across all 13 rows in NTSC for each phase. On
+each original board, the delay from request marker to `$7000` read falls
+by more than 230,000 SNES master clocks from the first to last phase. The
+replacement still reads the latch between 106,248 and 108,802 clocks
+after the marker. It receives the packet before the first stamp, while the
+original NTSC SGB1 reads it just after that stamp. The capture result alone
+cannot distinguish these two polling schedules.
+
+In forced PAL, the locally supplied NTSC programs read the packet during
+stamp 2 and copy stamp 3. Both PAL replacement builds copy stamp 1 at each
+phase. All 24 reads across boards, regions and firmware sets return complete
+rows from one stamped frame. The forced-PAL measurements characterize this
+emulator configuration. Native retail PAL timing remains unverified.
+The exact reports and input hashes are in
+`build-sgb-portable/cooperative-promotion-v2/transfer-request-phase/`.
+
 | Cartridge | SHA-256 |
 | --- | --- |
 | Seven-frame stamp | `39901e0298a4e88015f3264620182113a87be982f60617ee1506db087d2784bf` |
 | Immediate direct write | `4e353a5b5ee011f7390386a4a559fe03e99f0b8a3b764621ac19a446ec7d17aa` |
 | Direct write after four fields | `15b8ff4359ba830ba3bd3efd1e2af885dba40ec9426e07ef134983154753692b` |
+| Request phase 1 | `ca1e787506c5e8edf9068514bcc6ed9f027d4d9e5a9dcd2e9d5e8836ce979b04` |
+| Request phase 800 | `3c7193e22d75738d11021a83ef8f39a1abe55071f820bf518947b14db84bb8ac` |
+| Request phase 1650 | `efbb23508c06335373327c807b28d73fa526c33e66e0c58c6407d89bf29b7707` |
 
 Reports and the earlier single-frame pulse controls are under
 `build-sgb-portable/cooperative-promotion-v2/screen-transfer-window/`.
@@ -9448,6 +9473,9 @@ python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
 python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
   /path/to/local/reference-images sgb1 ntsc "$root/data-trn-order-reference.json" \
   --original --follow-up 0 --follow-up 4
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
+  "$root/mask-lcd-precedence/corrected-pal" sgb2 pal "$root/data-trn-phase-pal.json" \
+  --delay 1 --delay 800 --delay 1650 --timeout 180
 ```
 
 ## Cartridge-callable SNES routines
