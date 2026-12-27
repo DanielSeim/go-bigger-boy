@@ -135,7 +135,7 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
                 break;
             }
         } else if (instruction_cycle_ == 4 &&
-                   (opcode_ == 0xD7 || opcode_ == 0xF7 || opcode_ == 0xDE)) {
+                   (opcode_ == 0xB7 || opcode_ == 0xD7 || opcode_ == 0xF7 || opcode_ == 0xDE)) {
             idle_cycle();
         }
         clock_bus(half_mode_ && (address & 0xfffcU) == 0xf4);
@@ -645,6 +645,16 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
             (low | (static_cast<unsigned>(high) << 8)) + registers_.y);
         subtract_with_carry(read_memory(address));
         cycles = 5;
+        break;
+    }
+    case 0xB7: { // SBC A,[dp]+Y
+        const auto offset = fetch();
+        const auto low = read_direct(offset);
+        const auto high = read_direct(static_cast<std::uint8_t>(offset + 1));
+        const auto address = static_cast<std::uint16_t>(
+            (low | (static_cast<unsigned>(high) << 8)) + registers_.y);
+        subtract_with_carry(read_memory(address));
+        cycles = 6;
         break;
     }
     case 0x98: { // ADC dp,#imm: immediate precedes destination
