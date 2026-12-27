@@ -193,7 +193,7 @@ menu_gameplay_input:
     bne toggle_palette_from_game
     rts
 toggle_palette_from_game:
-    jmp toggle_user_palette
+    jmp toggle_unmasked_palette
 open_menu_input:
     jsr merge_mouse_menu_input
     lda paint_active
@@ -355,18 +355,25 @@ remember_menu_palette:
     beq mark_palette_dirty
     sta menu_last_palette
     bra mark_palette_dirty
+.segment "LATE_CODE"
+toggle_unmasked_palette:
+    lda mask_mode
+    beq toggle_user_palette
+toggle_palette_done:
+    rts
 toggle_user_palette:
     lda icon_disable
     and #1
-    bne menu_input_done
+    bne toggle_palette_done
     lda menu_palette
     beq restore_user_palette
     stz menu_palette
-    bra mark_palette_dirty
+    jmp mark_palette_dirty
 restore_user_palette:
     lda menu_last_palette
     sta menu_palette
-    bra mark_palette_dirty
+    jmp mark_palette_dirty
+.segment "CODE"
 
 game_palette_changed:
     lda mask_mode
