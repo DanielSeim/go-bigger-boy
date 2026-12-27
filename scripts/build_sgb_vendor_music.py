@@ -646,9 +646,11 @@ local_pitch_slide_tick_done:
                                           + solo_voice_extension + '\n' + echo_extension),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
-            raise ValueError('portable vendor code overlaps the per-voice pan records')
+            raise ValueError('portable vendor code overlaps the pan and pitch settings')
         if any(combined[0x0540 - 0x0200:0x05C0 - 0x0200]):
             raise ValueError('portable vendor code overlaps the per-voice modulation records')
+        if any(combined[0x05F8 - 0x0200:0x0600 - 0x0200]):
+            raise ValueError('portable vendor code overlaps the solo vibrato and tremolo state')
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')
         if any(combined[0x2900:echo_address - 0x0200]):

@@ -359,6 +359,30 @@ def long_score(case):
                            requests)
 
 
+def modulation_peer_score(mode, peer):
+    """Keep the score fixed while moving one voice across the register file."""
+    vibrato = (0xE3, 0, 1, 0x70)
+    tracks = {
+        'envelope': ((0xF2, 0, 16, 0xF4, 0x98, 0x9A), (*vibrato, 0xA8, 0xAA)),
+        'vibrato-fade': ((*vibrato, 0xF0, 28, 0x98, 0x9A), (0xA8, 0xAA)),
+        'mixer': ((0xE6, 8, 201, 0xE8, 8, 109, 0x98, 0x9A), (*vibrato, 0xA8, 0xAA)),
+    }
+    if mode not in tracks or peer not in (1, 4):
+        raise ValueError('unknown modulation case or peer voice')
+    score = bytearray(256)
+    struct.pack_into('<H', score, 0, 0x2B20)
+    struct.pack_into('<2H', score, 0x20, 0x2B40, 0)
+    for index, (voice, notes) in enumerate(zip((0, peer), tracks[mode])):
+        offset = 0x60 + 0x30 * index
+        struct.pack_into('<H', score, 0x40 + voice * 2, 0x2B00 + offset)
+        setup = (0xE0, 2, 0xE1, 10, 0xED, 127)
+        if not index:
+            setup += (0xE7, 96, 0xE5, 160)
+        track = bytes((*setup, 43, 0x7F, *notes, 12, 0xC9, 0))
+        score[offset:offset + len(track)] = track
+    return build_cartridge((payload(((0x2B00, score),)),), ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+
+
 def assets(*, descriptor=(2,0x8E,0xAF,0,0x10,0), sample=bytes((0xA3,))+bytes((0x22,))*8,
            start=0x3B00, loop=0x3B00):
     return ((0x4B08, struct.pack('<HH',start,loop)), (0x4C3C,bytes(descriptor)), (0x3B00,sample))

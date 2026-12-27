@@ -7491,6 +7491,44 @@ ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
   -R '^gameboy_sgb_portable_(score_limits_(ntsc|pal)_sgb[12]|bound_samples_(ntsc|pal)_sgb[12]|first_play_ntsc_sgb1)$'
 ```
 
+##### Independent modulation on all DSP voices
+
+The SPC player indexed the pitch-envelope, vibrato-fade and queued mixer
+settings at `$0580` with the same 16-byte voice stride used by the live
+vibrato records at `$0540`. As a result, settings for voices 0–3 shared
+addresses with vibrato records for voices 4–7. The envelope reset also
+clears selected bytes between `$05C0` and `$05F4` in the old layout.
+
+Pitch-envelope and vibrato-fade settings now occupy offsets 9–15 of the
+pan records at `$0480–$04FF`. The queued tempo and song-gain parameters
+use offsets 8–15 of the tremolo records at `$5C10–$5C8F`. The pitch
+modulation records and the existing pan and tremolo fields retain their
+addresses. The destination records remain outside the uploaded score,
+catalog, echo and sample data.
+
+The authored regression moves a peer track from DSP voice 1 to voice 4
+while keeping the two tracks and score timing fixed. `38d7c718` played
+only one of two note pairs with the envelope active on voice 0 and the
+peer on voice 4. In the vibrato-fade case its first low-voice note reached
+pitch 1094 instead of the isolated control's 1085. In the queued mixer
+case it reduced the high peer's second vibrato excursion to 16 pitch
+units instead of 30. The repaired player reproduces the control's note
+sequence and pitch ranges with either peer assignment. On each
+caller-owned original program, Mesen records both note pairs in all six
+passages with the same pitches after moving the peer. The GBB regression
+uses the authored cartridges and the replacement images alone. All-open
+bsnes also plays the existing paired vibrato-fade cartridge on both
+boards in NTSC and PAL. The four echo filter contracts keep their prior
+register-order checks.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
+  -R '^gameboy_sgb_portable_modulation_voices_(ntsc|pal)_sgb[12]$'
+```
+
+Observed key-ons, pitch ranges, cartridge hashes and comparison logs are
+under `build-sgb-portable/cooperative-promotion-v2/vendor-modulation-isolation-v1/`.
+
 Uploaded songs can branch back to their own phrase list. A counted branch
 plays the opening pattern twice more when its count is two, then continues
 to the next pattern. A terminal unconditional branch repeats until the

@@ -4,6 +4,7 @@
 
 import argparse
 from array import array
+import csv
 from pathlib import Path
 import re
 import struct
@@ -19,7 +20,7 @@ from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
-    build, compound_echo_score,
+    build, compound_echo_score, modulation_peer_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
@@ -56,6 +57,56 @@ def verify_first_play(trace, suite, work, model):
     if (not notes or notes[0]['pitch'] != 1068 or
             not all(play <= note['time'] < stop for note in notes)):
         raise ValueError(f'{suite.name} {model}: wrong score onset or stop, observed {deliveries} and {notes}')
+
+
+def verify_modulation_voices(trace, suite, work, model):
+    inputs = work / 'modulation.input'
+    inputs.write_text('GBB SGB input v1\n0 none\n')
+    for mode in ('envelope', 'vibrato-fade', 'mixer'):
+        observations = []
+        for peer in (1, 4):
+            cartridge = work / f'{mode}-{peer}.gb'
+            cartridge.write_bytes(modulation_peer_score(mode, peer))
+            events = cartridge.with_suffix('.csv')
+            result = subprocess.run([trace, suite / f'{model}.program.rom', suite / 'spc700.rom',
+                                     f'--sync-gb-{model}', cartridge, suite / f'{model}.boot.rom',
+                                     '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                                     '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit', '4500000',
+                                     '--sound-event-trace-output', events, '--sound-notes-only'],
+                                    capture_output=True, timeout=220)
+            if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+                raise ValueError(f'{suite.name} {model}: incomplete {mode} capture for voice {peer}')
+            keyons = observe(events)
+            if len(keyons) != 2 or any(mask != (1 | (1 << peer)) for _, mask, _ in keyons):
+                raise ValueError(f'{mode} voice {peer}: expected two paired key-ons, observed {keyons}')
+
+            # Compare the first note in both registers, with the second
+            # key-on setup outside the measurement window. Move the peer
+            # to a different hardware voice without changing its score.
+            start, end = keyons[0][0], keyons[1][0] - 4096
+            pitch_ranges = [[keyons[0][2][voice]] for voice in (0, peer)]
+            low, high = (peer * 16 + 2, peer * 16 + 3)
+            writes = {2: pitch_ranges[0][0] & 255, low: pitch_ranges[1][0] & 255}
+            with events.open() as stream:
+                for event in csv.DictReader(stream):
+                    cycle, address, value = (int(event[k]) for k in ('spc_cycle', 'address', 'value'))
+                    if event['kind'] != 'D' or not start < cycle < end:
+                        continue
+                    if address in writes:
+                        writes[address] = value
+                    elif address in (3, high):
+                        pitch_ranges[int(address == high)].append(writes[address - 1] | value << 8)
+            pitches = [tuple(pitch[voice] for voice in (0, peer)) for _, _, pitch in keyons]
+            spans = [(min(pitch), max(pitch)) for pitch in pitch_ranges]
+            observations.append((pitches, spans))
+        minimum_span = {'envelope': (1000, 20), 'vibrato-fade': (5, 0), 'mixer': (0, 20)}[mode]
+        if observations[0] != observations[1] or any(
+                hi - lo < minimum for (lo, hi), minimum in zip(observations[0][1], minimum_span)):
+            raise ValueError(f'{mode}: moving the peer changed the observed pitch trajectories: {observations}')
+        if mode == 'vibrato-fade':
+            low, high = observations[0][1][0]
+            if high - low > 22:
+                raise ValueError(f'{mode}: fade no longer limits pitch excursion: {low}–{high}')
 
 
 def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, replay_after=None,
@@ -151,6 +202,7 @@ def main():
     witness.add_argument('--active-catalog', action='store_true', help='check split catalog uploads after playback')
     witness.add_argument('--bound-catalog', action='store_true', help='check updates to previously bound catalog slots')
     witness.add_argument('--bound-samples', action='store_true', help='check writes to samples already in the catalog')
+    witness.add_argument('--modulation-voices', action='store_true', help='check independent modulation across voices')
     witness.add_argument('--score-only', action='store_true', help='check sample bindings across score replacements')
     witness.add_argument('--brr-flags', action='store_true', help='check BRR loop flags and bounded sample reads')
     witness.add_argument('--brr-split-loop', action='store_true', help='check BRR loops in disjoint sample uploads')
@@ -232,6 +284,9 @@ def main():
                                         args.trace.resolve(), suite, work / f'{region}-{model}-echo.json',
                                         '--model', model, '--group', args.echo_order, '--verify'],
                                        check=True, timeout=570)
+                        continue
+                    if args.modulation_voices:
+                        verify_modulation_voices(args.trace.resolve(), suite, work, model)
                         continue
                     if args.score_limits:
                         for case in ('notes-1280-tie', 'notes-1281-limit', 'notes-1536-tie',

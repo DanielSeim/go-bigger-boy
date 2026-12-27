@@ -1,6 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Per-voice settings are copied with the pending event. Live phase
 ; and delay remain separate so prefetch cannot alter a sounding note.
+; These records span $0540–$05BF. Pitch envelopes and vibrato fade
+; use the spare bytes of the pan records at $0480–$04FF.
 .org $2810
 vendor_save_vibrato_settings:
     mov a, $7E
@@ -49,7 +51,7 @@ vendor_latch_vibrato_note:
     mov a, $69
     .byte $d5,$4b,$05
     mov a, $05F8
-    .byte $d5,$86,$05
+    .byte $d5,$8e,$04
     call vendor_save_live_vibrato_fade
     jmp vendor_save_vibrato_phase
 vendor_poly_vibrato_now:

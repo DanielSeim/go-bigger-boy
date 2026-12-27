@@ -1,35 +1,35 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Per-voice envelope settings survive patterns and silent validation.
-; The envelope settings live in the first four bytes of each 16-byte
-; record at $0580, outside parser and upload metadata.
+; Pitch envelope settings survive patterns and silent validation.
+; Each $0480+voice*16 record uses offsets 9–12 for these settings and
+; offsets 13–15 for vibrato fade. Pan occupies offsets 0–8.
 .org $0748
 vendor_pitch_envelope:
     mov x, $9A
     mov a, $48
-    .byte $d5,$80,$05
+    .byte $d5,$89,$04
     mov a, $49
-    .byte $d5,$81,$05
+    .byte $d5,$8a,$04
     call vendor_read
     mov x, $9A
-    .byte $d5,$82,$05
+    .byte $d5,$8b,$04
     call vendor_read
     mov x, $9A
-    .byte $d5,$83,$05
+    .byte $d5,$8c,$04
     mov $5E, #$01
     jmp vendor_track
 
 vendor_pitch_envelope_off:
     mov x, $9A
     mov a, #$00
-    .byte $d5,$80,$05
+    .byte $d5,$89,$04
     jmp vendor_track
 
 vendor_reset_pitch_envelopes:
     .byte $cd,$00             ; MOV X,#0
 local_clear_envelope:
     mov a, #$00
-    .byte $d5,$80,$05
-    .byte $d5,$84,$05         ; Clear each voice's inherited vibrato fade.
+    .byte $d5,$89,$04
+    .byte $d5,$8d,$04         ; Clear each voice's inherited vibrato fade.
     mov a, x
     clrc
     adc a, #$10
@@ -43,13 +43,13 @@ vendor_prepare_pitch_envelope:
     mov a, $3d
     beq local_pitch_envelope_done
     mov x, $9A
-    mov a, $0580+x
+    mov a, $0489+x
     beq local_pitch_envelope_done
     mov $1B, a
-    mov a, $0582+x
+    mov a, $048B+x
     beq local_pitch_envelope_done
     mov $15, a
-    mov a, $0581+x
+    mov a, $048A+x
     mov $14, a
     ; Clamp signed semitone shifts within the pitched-note opcodes.
     call vendor_envelope_offset
@@ -92,7 +92,7 @@ local_pitch_envelope_done:
 
 .org $1600
 vendor_envelope_offset:
-    mov a, $0583+x
+    mov a, $048C+x
     .byte $2d                 ; PUSH A
     mov a, $1B
     cmp a, #$F2

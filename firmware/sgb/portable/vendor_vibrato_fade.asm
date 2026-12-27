@@ -1,15 +1,16 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Each voice retains its configured duration even while its vibrato is off.
-; A sounding note latches a separate duration and countdown.
+; Record offsets 13–15 at $0480+voice*16 hold the configured duration,
+; the sounding note's duration and its remaining ticks.
 .org $07A0
 vendor_vibrato_fade:
     mov x, $9A
     mov a, $49
-    .byte $d5,$84,$05         ; MOV !$0584+X,A: configured fade duration
+    .byte $d5,$8d,$04         ; MOV !$048D+X,A: configured fade duration
     jmp vendor_track
 vendor_begin_vibrato_fade:
     mov x, $9A
-    mov a, $0584+x
+    mov a, $048D+x
     .byte $c5,$f8,$05,$c5,$f9,$05
     ret
 vendor_vibrato_fade_tick:
@@ -36,11 +37,11 @@ local_fade_full_depth:
 .org $2984
 vendor_save_live_vibrato_fade:
     mov a, $05F9
-    .byte $d5,$87,$05
+    .byte $d5,$8f,$04
     ret
 vendor_load_live_vibrato_fade:
-    mov a, $0586+x
+    mov a, $048E+x
     .byte $c5,$f8,$05
-    mov a, $0587+x
+    mov a, $048F+x
     .byte $c5,$f9,$05
     ret

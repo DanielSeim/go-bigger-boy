@@ -2,7 +2,8 @@
 ; Each $0480+voice*16 record separates queued pan writes (kind, duration,
 ; target) from the sounding voice's slide (time, target, fractional position,
 ; signed 8.8 step). Offset 8 retains the pre-fade assignment. Committed
-; integer pan remains in the per-voice settings.
+; integer pan remains in the per-voice settings. Offsets 9–15 hold
+; pitch envelope and vibrato fade settings.
 
 vendor_poly_pan_pulse:
     mov a, $41

@@ -1,12 +1,14 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; E5 and E6 apply before the next notes' DSP gains are published.
+; Queued gain values at $5C1A/$5C1B/$5C1E/$5C1F are indexed
+; by the voice's 16-byte DSP register offset.
 ; With no score tick between commands, keep the last fade and the last
 ; assignment on either side of it. $4E90+x stores the three presence bits.
 .org $22B0
 vendor_queue_song_gain:
     call vendor_begin_song_gain_queue
     mov a, $49
-    .byte $d5,$8f,$05
+    .byte $d5,$1f,$5c
     mov a, $4E90+x
     or a, #$04
     .byte $d5,$90,$4e
@@ -56,14 +58,14 @@ local_queue_song_fade:
     mov $4A, a
     call vendor_begin_song_gain_queue
     mov a, $49
-    .byte $d5,$8b,$05
+    .byte $d5,$1b,$5c
     mov a, $4A
-    .byte $d5,$8a,$05
+    .byte $d5,$1a,$5c
     mov a, $4E90+x
     and a, #$04
     beq local_keep_pre_fade_gain
-    mov a, $058F+x
-    .byte $d5,$8e,$05
+    mov a, $5C1F+x
+    .byte $d5,$1e,$5c
     mov a, #$01
     bra local_queue_song_fade_flag
 local_keep_pre_fade_gain:
@@ -157,20 +159,20 @@ vendor_apply_queued_song_gain:
     mov a, $4E90+x
     and a, #$01
     beq local_apply_song_fade
-    mov a, $058E+x
+    mov a, $5C1E+x
     mov $35, a
 local_apply_song_fade:
     mov a, $4E90+x
     and a, #$02
     beq local_apply_song_gain_after
-    mov a, $058B+x
+    mov a, $5C1B+x
     mov $A3, a                ; Zero length stops a running fade.
     beq local_apply_song_gain_after
     call local_start_poly_gain
     mov a, $4E90+x
     and a, #$04
     beq local_advance_song_gain_onset
-    mov a, $058F+x
+    mov a, $5C1F+x
     mov $35, a
 local_advance_song_gain_onset:
     call vendor_step_song_fade
@@ -183,14 +185,14 @@ local_apply_song_gain_after:
     mov a, $4E90+x
     and a, #$04
     beq local_queued_song_gain_done
-    mov a, $058F+x
+    mov a, $5C1F+x
     mov $35, a
 local_queued_song_gain_done:
     ret
 
 local_start_poly_gain:
     mov $A4, a
-    mov a, $058A+x
+    mov a, $5C1A+x
     .byte $c5,$00,$4e         ; Target gain, outside score and instrument data.
     mov a, $35
     .byte $c5,$01,$4e         ; Gain at the beginning of the fade.

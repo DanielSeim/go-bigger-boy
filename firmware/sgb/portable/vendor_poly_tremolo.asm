@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; $5C00 is the playing-mask. Each slot at $5C10+voice*16 contains
 ; parser delay, rate and depth followed by live delay, rate, depth and phase.
+; The upper eight bytes hold queued tempo and song gain parameters.
 vendor_parse_poly_tremolo:
     mov x, $9A
     mov a, $49
