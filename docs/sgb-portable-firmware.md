@@ -105,7 +105,21 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `3a8d9bae` images play the authored
+The standard `c1bdd7ec` images play authored scores with
+[up to 255 phrase entries](#255-phrase-entries), including a loop
+after the 254th entry. Both regional archives reproduce byte for byte
+from both the checkout and the extracted source bundle. All seven
+firmware images match the independently exercised test suites for ares
+v147 and Mesen 2.1.1. The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-c1bdd7ec/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d441e878e459e5a043f77bf51220667fd1d7c64867899fe49a27f8930a5ed516` |
+| `sgb-firmware-pal.tar.gz` | `22e985003b022bf485251f8a9bd1098b4cdee07d463c0832704ddac13f5ba498` |
+| `sgb-firmware-source-c1bdd7ec.tar.gz` | `b6d3a2b4b36fa5d47e48ff67cd17aad07e875e8136088f7ce487b974fad73d7b` |
+
+The preceding `3a8d9bae` images play the authored
 [4,101-note call and tie witness](#streamed-solo-gates) beyond the
 former 4,096-position tie map. They retain the 8,192-read safety bound.
 The archives are in
@@ -7846,7 +7860,7 @@ flag beyond the map rejects during silent validation.
 | `notes-7800` | 7,800 ordered key-ons | 7,800 ordered key-ons |
 | `notes-4097-edge-tie` | 4,096 ordered key-ons and a held final gate | 4,096 ordered key-ons |
 | `notes-4098-late-tie` | Status `E2` at event 4,098 before key-on | 4,097 ordered key-ons |
-| `notes-8200-read-limit` | Status `E2` at 8,153 timed events, zero reads left, no key-on | Unmeasured |
+| `notes-8200-read-limit` | Status `E2` at 8,153 timed events, zero reads left, no key-on | Both boards play all 8,200 key-ons in order |
 
 The older program rejects the identical 4,096- and 7,800-note
 cartridges at event 4,095. The 7,800-note cartridge SHA-256 is
@@ -7950,6 +7964,8 @@ separate final gate of 4,985 clocks. The native checker checks successive
 pitch, interval and early key-off behavior. The 30-case NTSC branch and
 repeat trial passed before integration. The independent all-open bsnes
 check measures the complete audible span and silence at the read limit.
+All 24 native observations and 20 all-open bsnes checks pass across
+the two boards and two regions.
 The exact manifests, reports and reproduction logs are under
 `cooperative-promotion-v2/streamed-solo-gates-qualified/`.
 
@@ -7993,9 +8009,26 @@ all eight input checks. The four Mesen profiles restore the viewport
 and reproduce the timed DSP writes. The exact images also pass the
 GBB SGB2 cable exchange and mid-byte replay with either clock owner in
 both regions. Mesen and ares use the open IPL in these observations.
+All eight GBB modulation and bound-sample contracts pass across the
+four profiles. The 451-file manifest hashes are
+`0d46c7bd2d99163efff73d128197cdbe3342a17a1fd92d35fcaa939f3beb7ed2`
+and `841b641ef7c049869705ed6d2f2a21a8f845accac57c24d1141c04d342937ae3`
+for NTSC and PAL respectively.
 The initial 430-field bsnes capture ended too close to the last note
 to verify the existing 12,000-stereo-frame quiet tail. At 600 fields it
 passes the same quiet-tail and full-duration checks.
+
+##### Read-budget reference
+
+Mesen 2.1.1 observes all 8,200 ordered key-ons on both privately
+supplied original programs for `notes-8200-read-limit`. This is the
+same authored cartridge the replacement rejects with no key-on when
+it reaches the checked-read limit. Its SHA-256 is
+`35422b0151bdc681cbb8aecc82c8dcfbfa49f75652fe37aa3eefa89160f9a7c9`.
+The field-level observer runs to field 2,200 with up to 8,300 key-ons.
+Its temporary launch uses zero-filled power-on RAM. The exact observer
+patch, private program hashes and measured event lists are under
+`cooperative-promotion-v2/score-reading-reference-v1/`.
 
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure -j2 \
@@ -13343,7 +13376,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 255 phrases and 8,192 checked reads per traversal. Both original boards play the authored 256-phrase score. An original SGB1 observation also plays the authored 8,200-event score. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. The parser admits up to 255 phrases and 8,192 checked reads per traversal. Both original boards play the authored 256-phrase and 8,200-event scores. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
