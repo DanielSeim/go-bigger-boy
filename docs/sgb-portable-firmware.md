@@ -100,6 +100,21 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `7954cdbf` images use
+[exact title fields for all 26 automatic startup palettes](#license-independent-lookup-for-the-known-title-table).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-7954cdbf/`.
+Two builds from the source export reproduce each regional archive. All
+seven extracted images per region match the full test suite's firmware.
+The exact images pass cold boot, eight-button input and viewport state
+replay in Mesen 2.1.1 and ares v147 using the open IPL on both boards
+in NTSC and PAL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `c14f1cb12e161e1cbbc9f77be485c5c37bed0649fbd5aedb7a7caaa5114742bb` |
+| `sgb-firmware-pal.tar.gz` | `a4a82845af7479631160b5ae855680551d468834e0eed62189ccc8a960d94110` |
+| `sgb-firmware-source-7954cdbf.tar.gz` | `c67b02fbc7dfa7f882c8d806fc862da795404f5ab46492f83bef2fc9ebbd0a31` |
+
 The standard `46cc22d3` images recognize both
 [Mario Land startup titles across license headers](#cartridge-start-up-checks).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-46cc22d3/`.
@@ -10220,6 +10235,10 @@ all 26 exact titles in the current table even with old licensee `A4` and
 new licensee bytes `ZZ`. Both use the standard palette for the unknown
 title in the same authored cartridge. The matched NTSC observations are
 in `all-licenses-reference-sgb1.json` and `all-licenses-reference-sgb2.json`.
+The two `all-licenses-corrected-*.json` reports use the same 27 cartridge
+hashes on each board. All 54 selection decisions agree with the
+corresponding originals. The reports compare whether the viewport
+selects a nondefault palette. Each program uses its own palette colors.
 The host now stores a preset after each 16-byte title and drops the
 licensee test from this lookup. The full title comparison, cartridge
 header validation and SGB-enhancement detection retain their own rules.
