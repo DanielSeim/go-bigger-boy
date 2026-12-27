@@ -923,13 +923,13 @@ def exercise_display(harness, output, boot_model, witness):
 def exercise_masked_palettes(harness, output, boot_model):
     indices = expected_frame(boot_model, command_fixture=True)
 
-    def observe(label, button, shades, *, black=False, pads=()):
+    def observe(label, button, shades, *, fill=None, pads=()):
         pixels = b''.join(RGB[shades[index]] for index in indices)
-        if black:
+        if fill is not None:
             pixels = bytearray(pixels)
             for y in range(TOP, TOP + 144):
                 offset = (y * WIDTH + LEFT) * 3
-                pixels[offset:offset+160*3] = bytes(160*3)
+                pixels[offset:offset+160*3] = fill * 160
         expected = with_default_border(pixels, boot_model)
         harness.exercise(output, boot_model, label, 44, button,
                          pads=pads, verifier=lambda rgb: verify_rgb(rgb, expected, label))
@@ -940,12 +940,16 @@ def exercise_masked_palettes(harness, output, boot_model):
     observe('initial', 'right', 'yrgb')
     state = harness.snapshot()
     steps = []
-    for mode, button in (('freeze', 'left'), ('black', 'up'), ('color-zero', 'down')):
+    masks = (
+        ('freeze', 'left', None),
+        ('black', 'up', bytes(3)),
+        ('color-zero', 'down', RGB['y']),
+    )
+    for mode, button, fill in masks:
         harness.restore(state)
-        shades = 'yyyy' if mode == 'color-zero' else 'yrgb'
         for action, key in (('mask', button), ('direct', 'a'), ('upload', 'b'), ('stored', 'start')):
             label = f'{mode}-{action}'
-            observe(label, key, shades, black=mode == 'black')
+            observe(label, key, 'yrgb', fill=fill)
             steps.append(label)
         observe(f'{mode}-reveal', 'select', 'mcyg')
         steps.append(f'{mode}-reveal')
@@ -965,6 +969,34 @@ def exercise_masked_palettes(harness, output, boot_model):
     observe('frozen-release-override', None, 'yrgb', pads=(('x',),))
     observe('unmasked-after-override', 'select', 'cmyr')
     steps.extend(('frozen-user-override', 'frozen-release-override', 'unmasked-after-override'))
+    for first, button, fill in masks:
+        for second, switch, next_fill in masks:
+            if first == second and second != 'color-zero':
+                continue
+            label = f'{first}-to-{second}'
+            harness.restore(state)
+            observe(f'{label}-initial', button, 'yrgb', fill=fill)
+            observe(f'{label}-direct', 'a', 'yrgb', fill=fill)
+            if second == 'freeze':
+                next_fill = fill
+            elif second == 'color-zero':
+                next_fill = RGB['c']
+            observe(label, switch, 'yrgb', fill=next_fill)
+            observe(f'{label}-cancel', 'select', 'cmyr')
+            steps.append(label)
+    harness.restore(state)
+    observe('stored-color-zero-initial', 'down', 'yrgb', fill=RGB['y'])
+    observe('stored-color-zero-upload', 'b', 'yrgb', fill=RGB['y'])
+    observe('stored-color-zero-select', 'start', 'yrgb', fill=RGB['y'])
+    observe('stored-color-zero-repeat', 'down', 'yrgb', fill=RGB['m'])
+    filled = harness.snapshot()
+    observe('stored-color-zero-freeze', 'left', 'yrgb', fill=RGB['m'])
+    observe('stored-color-zero-override', None, 'wygr', fill=RGB['m'], pads=(('x',),))
+    observe('stored-color-zero-cancel-with-override', 'select', 'wygr')
+    harness.restore(filled)
+    observe('stored-color-zero-restored', None, 'yrgb', fill=RGB['m'])
+    observe('stored-color-zero-restored-cancel', 'select', 'mcyg')
+    steps.extend(('stored-color-zero-repeat', 'stored-color-zero-override', 'stored-color-zero-restored'))
     harness.core.retro_reset()
     harness.exercise(output, boot_model, 'reset', 150, witness='masked-palettes')
     return steps

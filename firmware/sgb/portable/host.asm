@@ -285,6 +285,7 @@ CARTRIDGE_HOOK_END = $0B00     ; Includes the legacy SOU_TRN initialization work
 LEGACY_COMMAND = $02C2
 LEGACY_ROW_DATA = $0284        ; Word. DATA_TRN intermediate area in bank $7E.
 VISIBLE_GAME_PALETTES = $02A0  ; Four RGB555 palettes held while the display is masked.
+mask_fill_color = $02C0       ; Word. Color zero sampled by the latest fill command.
 LEGACY_PACKET = $0600
 paint_pixel = $0610            ; One-pixel brush selected.
 paint_pixel_used = $0611       ; One bit per character.
@@ -330,7 +331,7 @@ ALTERNATE_TAIL = WRAM_TRANSFER ; Second half, only while no screen transfer owns
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
-BLACK_MAP  = $7800
+MASK_MAP   = $7800
 BORDER_MAP = $7400
 BORDER_TILES = $2000           ; 256 4bpp tiles in each of two VRAM sets
 BORDER_SECOND_TILES = $3000
@@ -373,7 +374,9 @@ PAINT_PIXEL_UNDO_LOW_TAIL = PAINT_PIXEL_LOW + PAINT_PIXEL_HALF
 PAINT_PIXEL_UNDO_HIGH_TAIL = PAINT_PIXEL_UNDO_LOW_TAIL + PAINT_PIXEL_UNDO_TAIL
 PAINT_PIXEL_BASE = PAINT_DETAIL_BASE + (PAINT_DETAIL_SLOTS + 1) * 16
 EMPTY_TILE = ROWS * COLS
-BLACK_TILE = EMPTY_TILE + 1
+MASK_TILE = EMPTY_TILE + 1
+MASK_PALETTE = 4
+MASK_COLOR = MASK_PALETTE * 4 + 1 ; BG3 shade 1, independent of CGRAM zero.
 
 old_status   = $00
 new_status   = $01
@@ -383,7 +386,7 @@ frame_ready  = $04             ; 0 collecting, 1 complete, 2 first half publishe
 in_vblank    = $05
 pad          = $06
 tile_base    = $07             ; BG12NBA value of the next tile set
-mask_mode    = $08
+mask_mode    = $08             ; Live tiles, frozen tiles, black fill or color-zero fill.
 palette_dirty = $09
 palette_colors_left = $0A
 palette_pair = $0B
@@ -520,8 +523,9 @@ attribute_pending = $1F
 .assert PAINT_MAP + MAP_SIZE / 2 <= USER_BORDER_MAP, error, "drawing map overlaps border"
 .assert packet + 7 * 16 <= palettes, error, "command buffer overlaps palettes"
 .assert VISIBLE_GAME_PALETTES >= LEGACY_ROW_DATA + 2, error, "held colors overlap capture ABI"
-.assert VISIBLE_GAME_PALETTES + 32 <= LEGACY_COMMAND, error, "held colors overlap command ABI"
-.assert SECOND_TILES + (BLACK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
+.assert VISIBLE_GAME_PALETTES + 32 <= mask_fill_color, error, "held colors overlap mask fill"
+.assert mask_fill_color + 2 <= LEGACY_COMMAND, error, "mask fill overlaps command ABI"
+.assert SECOND_TILES + (MASK_TILE + 1) * 8 <= BORDER_TILES, error, "viewport and border tiles overlap"
 .assert BORDER_SECOND_TILES + $1000 <= MENU_TILES, error, "border tiles overlap menu"
 .assert MENU_TILES + $1000 <= USER_BORDER_TILES, error, "menu overlaps user border tiles"
 .assert USER_BORDER_MAP + MAP_SIZE / 2 <= MENU_MAP, error, "user border and menu maps overlap"
@@ -560,6 +564,8 @@ reset:
     stz viewport_prepared
     stz in_vblank
     stz mask_mode
+    ldx #0
+    stx mask_fill_color
     stz masked_game_palette_pending
     stz pending_packets
     stz cartridge_mode
@@ -614,8 +620,8 @@ clear_tiles:
     inx
     cpx #(EMPTY_TILE + 1) * 8
     bne clear_tiles
-    ; Shade 1 of reserved palette 4 is black. Keep a solid tile in each set.
-    jsr write_black_tile
+    ; Keep a solid mask tile in each viewport tile set.
+    jsr write_mask_tile
     ldx #SECOND_TILES + EMPTY_TILE * 8
     stx VMADD
     ldx #8
@@ -624,7 +630,7 @@ clear_second_empty:
     stz VMDATA+1
     dex
     bne clear_second_empty
-    jsr write_black_tile
+    jsr write_mask_tile
 
     ldx #0
 copy_initial_map:
@@ -641,9 +647,9 @@ copy_initial_map:
     stx DAS
     stz A1B
     jsr copy_vram
-    ldx #BLACK_MAP
+    ldx #MASK_MAP
     stx VMADD
-    ldx #black_tilemap
+    ldx #mask_tilemap
     stx A1T
     ldx #MAP_SIZE
     stx DAS
@@ -655,7 +661,7 @@ copy_initial_map:
     jsr reset_credits
     jsr default_palettes
     jsr apply_palettes
-    lda #17                   ; BG3 palette 4, shade 1
+    lda #MASK_COLOR
     sta CGADD
     stz CGDATA
     stz CGDATA
@@ -1475,14 +1481,14 @@ latch_scanline:
     pla
     rts
 
-write_black_tile:
+write_mask_tile:
     ldx #8
     lda #$FF                  ; Plane 0 set, plane 1 clear, for every row
-black_tile_line:
+mask_tile_line:
     sta VMDATA
     stz VMDATA+1
     dex
-    bne black_tile_line
+    bne mask_tile_line
     rts
 
 interrupt:
@@ -1543,11 +1549,11 @@ tilemap:
         .endrepeat
     .endrepeat
 
-black_tilemap:
+mask_tilemap:
     .repeat 32, row
         .repeat 32, column
             .if (row >= 5) .and (row < 5 + ROWS) .and (column >= 6) .and (column < 6 + COLS)
-                .word BLACK_TILE | (4 << 10)
+                .word MASK_TILE | (MASK_PALETTE << 10)
             .else
                 .word EMPTY_TILE
             .endif

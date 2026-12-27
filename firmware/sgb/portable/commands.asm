@@ -167,6 +167,22 @@ receive_mask:
     lda packet+1
     and #3
 set_mask_mode:
+    cmp #3
+    bne check_freeze_mask
+    ; A fill request samples the selected game palette, including when
+    ; it repeats the current mode or a user palette overrides the image.
+    ldx palettes
+    stx mask_fill_color
+    bra check_mask_change
+check_freeze_mask:
+    cmp #1
+    bne check_mask_change
+    ; Any active mask already holds the viewport. Keep a solid fill
+    ; visible if freeze follows one of the two fill modes.
+    lda mask_mode
+    bne packet_done
+    lda #1
+check_mask_change:
     cmp mask_mode
     beq packet_done
     sta mask_mode
@@ -280,21 +296,31 @@ publish_palette_byte:
 .segment "CODE"
 set_mask_display:
     lda mask_mode
-    cmp #3
-    beq backdrop_only
     cmp #2
-    beq black_map
-    lda #>MAP
+    bcc normal_viewport_map
+    ldx #0
+    cmp #3
+    bne publish_mask_fill
+    ldx mask_fill_color
+publish_mask_fill:
+    lda #MASK_COLOR
+    sta CGADD
+    rep #$20
+.a16
+    txa
+    sep #$20
+.a8
+    sta CGDATA
+    xba
+    sta CGDATA
+    xba
+    lda #>MASK_MAP
     bra select_map
-black_map:
-    lda #>BLACK_MAP
+normal_viewport_map:
+    lda #>MAP
 select_map:
     sta BG3SC
     lda #4
-    bra add_display_layers
-backdrop_only:
-    lda #0
-add_display_layers:
     pha
     lda menu_hide_border
     bne select_menu_layer
