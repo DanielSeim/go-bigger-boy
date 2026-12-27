@@ -2567,7 +2567,11 @@ direct palette is sent during freeze, on both boards in NTSC and PAL. The new
 checker also restores a state with an unpublished direct palette, verifies its
 held view and cancels the mask again.
 All four board and region combinations pass the full-picture check and save
-replay with all-open bsnes v115.
+replay with all-open bsnes v115. A follow-up check passes on the same four
+profiles when the user turns a preset on and off during freeze and then
+unmasks. It checks the preset, the held game colors and the pending colors
+in that order. The exact images also pass a bounded Kirby's Dream Land 2
+startup and input smoke check with audible final samples on all profiles.
 The focused palette build and suite-checker tests pass 14/14 and 13/13.
 The suite now has 852 Libretro cases per region. At the same 250-field NTSC
 settling point the two builds all produce complete frames, with

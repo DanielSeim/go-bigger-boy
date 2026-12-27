@@ -914,7 +914,7 @@ def exercise_display(harness, output, boot_model, witness):
 def exercise_masked_palettes(harness, output, boot_model):
     indices = expected_frame(boot_model, command_fixture=True)
 
-    def observe(label, button, shades, *, black=False):
+    def observe(label, button, shades, *, black=False, pads=()):
         pixels = b''.join(RGB[shades[index]] for index in indices)
         if black:
             pixels = bytearray(pixels)
@@ -923,7 +923,7 @@ def exercise_masked_palettes(harness, output, boot_model):
                 pixels[offset:offset+160*3] = bytes(160*3)
         expected = with_default_border(pixels, boot_model)
         harness.exercise(output, boot_model, label, 44, button,
-                         verifier=lambda rgb: verify_rgb(rgb, expected, label))
+                         pads=pads, verifier=lambda rgb: verify_rgb(rgb, expected, label))
         harness.pressed.clear()
         harness.core.retro_run()
 
@@ -951,6 +951,11 @@ def exercise_masked_palettes(harness, output, boot_model):
     observe('restored-freeze', None, 'yrgb')
     observe('restored-reveal', 'select', 'cmyr')
     steps.extend(('restored-freeze', 'restored-reveal'))
+    harness.restore(queued)
+    observe('frozen-user-override', None, 'wygr', pads=(('x',),))
+    observe('frozen-release-override', None, 'yrgb', pads=(('x',),))
+    observe('unmasked-after-override', 'select', 'cmyr')
+    steps.extend(('frozen-user-override', 'frozen-release-override', 'unmasked-after-override'))
     harness.core.retro_reset()
     harness.exercise(output, boot_model, 'reset', 150, witness='masked-palettes')
     return steps
