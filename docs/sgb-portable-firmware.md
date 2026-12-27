@@ -2579,10 +2579,14 @@ The suite now has 852 Libretro cases per region. Each cadence sample after
 and 176 to 174 and 177 in PAL, in board order. The repeat/skip cadence
 remains open.
 The timed batch reported an SGB1 effect sweep timeout in each region.
-Separate exact-image effect runs and the wider regional inventories have
-their own reports under `cooperative-promotion-v2/`. The focused drawing
+Separate exact-image runs pass all 75 effect checks in each region. The
+28 neighboring display checks also pass, covering the ordinary palette
+and attribute transfers, direct commands, menu policy, still preview,
+borders and LCD lifecycle on all four profiles. The focused SGB1 drawing
 recovery check passes in both regions, recovering one of sixteen deferred
-tiles after freeing one of the 208 occupied mixed-color characters.
+tiles after freeing one of the 208 occupied mixed-color characters. The
+current regional qualification reports are under `qualify-388a26d4-ntsc/`
+and `qualify-388a26d4-pal/` in `cooperative-promotion-v2/`.
 
 ```sh
 probe=build-sgb-portable/cooperative-promotion-v2/mask-lcd-precedence
