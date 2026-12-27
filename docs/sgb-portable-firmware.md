@@ -100,6 +100,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `1cb4648c` images follow the
+[gameplay palette shortcut rules during cartridge masks](#palette-shortcut-during-an-active-mask).
+The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-1cb4648c/`.
+Independent builds from the checkout and source archive generate
+byte-identical regional archives. All seven files in each archive match
+the corresponding fully built test suite.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `62bd2fff9ed54d76b7f239839560c249022a3379a6672ae47b77c0f299995887` |
+| `sgb-firmware-pal.tar.gz` | `4e275c9abf1174c66c6755a84bf37c079e8e9e2c88fa7d8abf03ce7a5b3c90a0` |
+| `sgb-firmware-source-1cb4648c.tar.gz` | `198fee8fbee54a9c0852a89a256b436c7cddabcc06133dc058ab5de215ce3f54` |
+
 The standard `35f29518` images handle
 [transitions between active screen masks](#switching-between-active-masks).
 The archives are in `build-sgb-portable/cooperative-promotion-v2/archives-35f29518/`.
@@ -1576,6 +1589,8 @@ boot trailers and SHA-256 inventory before running the owned witnesses per
 board. Each witness gets a separate report or a failure log.
 The batch runner removes temporary captures after verifying each case.
 Use `--keep-captures` to retain screen and PCM captures for investigation.
+Use `--case-timeout SECONDS` if an emulator check needs more than the default
+600 seconds of wall time. Timeouts still fail their case and leave a log.
 
 ```sh
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
@@ -2719,6 +2734,50 @@ trap 'rm -rf -- "$scratch"' EXIT
 git archive 35f29518 scripts tests/fixtures/sgb/portable | tar -xf - -C "$scratch"
 python3 -B "$scratch/scripts/check_sgb_portable_libretro.py" \
   /path/to/bsnes_libretro.so "$root/pal" sgb2 "$root/repro-mask-switch" --masked-palettes
+```
+
+#### Palette shortcut during an active mask
+
+The original SGB1 and SGB2 ignore the gameplay X shortcut during all
+three active masks. A preset selected before masking remains selected on
+cancel. A preset request made during the mask leaves the active selection
+in place on cancel. X toggles again after the viewport is live, including
+switching back to the latest game colors. Both original programs agree on
+46 checkpoints using the unchanged `masked-palettes.gb`. The `35f29518`
+images match 32 checkpoints per board, and `1cb4648c` matches all 46.
+The preset comparisons use each program's own preset colors.
+
+The fix checks the active mask at the gameplay shortcut and preserves
+the cartridge-facing entry points. The existing settings-panel behavior
+and cartridge palette-priority commands still use their own paths.
+All four profiles pass the full-image mask and restore regression.
+Both NTSC controls fail on the preceding image at the first ignored
+shortcut. The manifest hashes are
+`5f39b6dfaf2a07f25038c5338247c86537365aa2f2980447098ce5b167c5bfda`
+for NTSC and
+`fbe91b850eb5c0f074abc363b4c2770eeca783e1200477bae02a6de6c880686e`
+for PAL. All 427 input files per region match the preceding suite except
+the two raw programs and their two matching combined images.
+
+The exact images pass cold boot, input and viewport state replay in
+Mesen 2.1.1 and ares v147 on both boards in NTSC and PAL using the open
+IPL. Ares passes all eight button checks on each profile. Its first
+NTSC SGB1 run completes every viewport check and needs process
+termination during teardown. The same image and options pass with a
+clean quit on retry. The full-pixel all-row witness reproduces the
+preceding 180 counter values in all four profiles after 250 settling
+fields. The cadence remains 140/153 in NTSC and 177/176 in PAL.
+
+Results and hashes are in `mask-toggle-qualified/` under
+`build-sgb-portable/cooperative-promotion-v2/`. The independent
+`mask-user-palette-reference-*.json` and earlier portable reports are
+in the adjacent `mask-switch-qualified/` directory. The broad Libretro
+qualification has a separate checkpoint under `qualify-1cb4648c/`.
+
+```sh
+root=build-sgb-portable/cooperative-promotion-v2/mask-toggle-qualified
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  "$root/final-pal" sgb2 "$root/repro-mask-shortcut" --masked-palettes
 ```
 
 ## Direct tile attributes
