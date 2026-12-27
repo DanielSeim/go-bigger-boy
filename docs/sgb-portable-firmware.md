@@ -2384,6 +2384,38 @@ bsnes gains reverse in Mesen. NTSC SGB1 also loses eight updates in
 Mesen. The firmware keeps the existing receiver. Exact inputs, the
 patch and reports are in `cooperative-promotion-v2/viewport-prearmed-row-dma/`.
 
+The later NTSC trace on `92141f32` records two distinct limits. In
+Mesen's field 660, SGB1 starts a full viewport DMA on line 226 at
+master clock 235,813,150 and switches the tile base on line 261.
+Recovery requests guest row 6 from bank 2 at 235,862,562. Its next
+ICD status read observes the same bank as the write head. Across
+fields 650–697 the trace records six such reclaimed reads per board.
+An earlier VBlank poll shifts the full transfers principally to
+line 225. In bsnes it still delivers only 146/154 updates after
+650 settling fields, against 148/156 on the controls.
+
+An isolated NTSC trial starts two half-viewport transfers under
+forced blank and services at most one retained ICD row between
+them. bsnes then presents 172/171 updates after the same 650-field
+settle. The 18 viewport rows remain coherent, but the full-screen
+startup and menu tests catch a black pixel at the bottom of the
+border. Delaying forced blank to the last visible line's HBlank
+gives 166/167 updates in bsnes and 109/121 in Mesen. The Mesen
+controls give 101/110 in the same window. In the revised schedule,
+Mesen observes some 52,644-clock transfers clear forced blank on
+line 1 or 2. The full-screen tests catch top-border corruption in
+menu, LCD recovery and cartridge transfer checkpoints.
+Neither schedule is included in the exported firmware.
+
+The patches, input manifests, full-pixel reports and bounded
+Mesen CSV traces are in
+`build-sgb-portable/cooperative-promotion-v2/viewport-queued-wrap-v2/`.
+The next schedule has to qualify both the ICD bank lifetime and the
+SNES beam deadline while preserving the previous visible tile set
+until all 5,760 bytes have reached the inactive set.
+[ICD2 timing](https://gbdev.gg8.se/wiki/articles/ICD2#Timing) ·
+[SNES scanlines and VBlank bandwidth](https://snes.nesdev.org/wiki/Timing).
+
 ```sh
 suite=build-sgb-portable/viewport-row-recovery
 python3 -B scripts/build_sgb_portable.py "$suite"
