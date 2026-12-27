@@ -105,7 +105,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `2645ad80` images play
+The standard `d58524ca` images
+[end score validation at an empty channel table](#end-validation-at-the-empty-channel-table).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-d58524ca/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ad8c36206f1e5a8bfc27605dfd6611819175965290d59809dc917ea05286b885` |
+| `sgb-firmware-pal.tar.gz` | `021d5083a0c28e9b934ff6a32a2992811025192c148f9fa9848b27d761260074` |
+| `sgb-firmware-source-d58524ca.tar.gz` | `782a568a029deaa55ac19377b1eb7dc0525ff9e8e8784a243a3994dd54c34640` |
+
+The preceding `2645ad80` images play
 [terminal loops after a counted repeat](#terminal-loops-after-a-counted-repeat).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
