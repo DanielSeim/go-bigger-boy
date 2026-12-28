@@ -22,11 +22,23 @@ start:
     call send_packet
     ld b, 8
     call wait_frames
-    ld hl, program_start
+    ld hl, program_1
     call send_packet
     ld b, 8
     call wait_frames
-    ld hl, program_end
+    ld hl, program_2
+    call send_packet
+    ld b, 8
+    call wait_frames
+    ld hl, program_3
+    call send_packet
+    ld b, 8
+    call wait_frames
+    ld hl, program_4
+    call send_packet
+    ld b, 8
+    call wait_frames
+    ld hl, program_5
     call send_packet
     ld b, 8
     call wait_frames
@@ -61,21 +73,30 @@ INCLUDE "display_commands.asm"
 trampoline:
     db $79, $40, $18, $00, 1, $60 ; RTS in cartridge-owned bank-zero WRAM
     ds 10, 0
-program_start:
+program_1:
     db $79, $00, $20, $7F, 11
     INCBIN "cartridge_jump_snes.bin", 0, 11
-program_end:
+program_2:
     db $79, $0B, $20, $7F, 11
     INCBIN "cartridge_jump_snes.bin", 11, 11
+program_3:
+    db $79, $16, $20, $7F, 11
+    INCBIN "cartridge_jump_snes.bin", 22, 11
+program_4:
+    db $79, $21, $20, $7F, 11
+    INCBIN "cartridge_jump_snes.bin", 33, 11
+program_5:
+    db $79, $2C, $20, $7F, 11
+    INCBIN "cartridge_jump_snes.bin", 44, 11
 clear_marker:
-    db $79, $20, $20, $7F, 1, 0
+    db $79, $40, $20, $7F, 1, 0
     ds 10, 0
 hook_end:
     db $79, $0B, $08, $00, 11
-    INCBIN "cartridge_jump_snes.bin", 33, 11
+    INCBIN "cartridge_jump_snes.bin", 66, 11
 hook_start:
     db $79, $00, $08, $00, 11
-    INCBIN "cartridge_jump_snes.bin", 22, 11
+    INCBIN "cartridge_jump_snes.bin", 55, 11
 initial_palette:
     db $09                        ; PAL23 bypasses the PAL01 gate.
     dw $03E0, $03E0, $03E0, $03E0, $03E0, $03E0, $03E0

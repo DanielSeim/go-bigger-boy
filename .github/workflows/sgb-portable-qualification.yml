@@ -76,7 +76,7 @@ jobs:
           mkdir qualification-inputs/cartridge-abi
           for region in ntsc pal; do
             for model in sgb1 sgb2; do
-              for return in rts rtl control; do
+              for return in rts rtl null-nmi control; do
                 python3 -B scripts/check_sgb_cartridge_abi.py "qualification-inputs/$region" "$model" \
                   "qualification-inputs/cartridge-abi/$region-$model-$return.json" \
                   --libretro qualification-inputs/bsnes_libretro.so --jump-return "$return"

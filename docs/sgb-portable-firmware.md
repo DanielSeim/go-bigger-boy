@@ -12356,7 +12356,7 @@ mkdir -p "$result"
 for region in ntsc pal; do
   python3 -B scripts/build_sgb_portable.py "$result/$region" --region "$region"
   for model in sgb1 sgb2; do
-    for mode in rts rtl control; do
+    for mode in rts rtl null-nmi control; do
       python3 -B scripts/check_sgb_cartridge_abi.py "$result/$region" "$model" \
         "$result/$region-$model-$mode.json" \
         --libretro /path/to/all-open/bsnes_libretro.so --jump-return "$mode"
@@ -12366,8 +12366,40 @@ done
 ```
 
 The local reports and exact suite manifests are in
-`build-sgb-portable/cartridge-return-v1/`. The regional qualification
-workflow runs the 12 cases before publishing its inputs for sharded tests.
+`build-sgb-portable/cartridge-return-v1/`. All-open ares v147 also
+passes cold boot, all eight forwarded inputs, viewport replay and
+shutdown on these four profiles. The ares checks use the ordinary
+viewport cartridge.
+
+#### Zero NMI pointer
+
+A JUMP packet with a zero NMI address now leaves `$00:00BB–00BD`
+zero. The firmware checks the pointer when NMI occurs and returns
+from the interrupt if it is zero. It reads through the full WRAM
+address so that the cartridge can set its own data bank and direct
+page. A nonzero address continues to dispatch to cartridge code.
+[JUMP NMI pointer semantics](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-12--jump).
+
+The `--jump-return null-nmi` case enables VBlank NMI from the uploaded
+target, changes the data bank to `$7F`, and waits for VBlank with a
+16-bit accumulator. Before it sets the marker it checks that execution
+resumes with the accumulator intact and all three pointer bytes zero.
+The independent palette command tests that the host still handles
+packets after the cartridge returns. The four baseline runs on
+`9974efe7` stay green after the final command because the pointer
+contains the address of the firmware's fallback handler. The existing
+`--wram` case still checks delivery to an uploaded nonzero handler.
+
+All 16 JUMP checks and all four WRAM and reset checks pass in all-open
+bsnes v115. All-open ares v147 passes cold boot, eight forwarded buttons,
+viewport save-state replay and hotkey shutdown on each profile with
+these exact programs. The reports and checksummed NTSC/PAL exports
+are in `build-sgb-portable/cartridge-null-nmi-v1/`. The regional exports
+contain both boards' program and boot images, the combined images and
+the open IPL. All seven files in each archive match the qualified suite.
+
+The regional qualification workflow runs the four JUMP cases on
+each profile before uploading its inputs for the sharded tests.
 
 Use the `wram-final` build and pass `--wram` to an external checker. The
 fixture uploads its own 65C816 programs, checks near and far returns,

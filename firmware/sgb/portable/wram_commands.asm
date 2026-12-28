@@ -157,12 +157,6 @@ receive_jump:
     stx nmi_target
     lda packet+6
     sta nmi_target+2
-    ora nmi_target
-    ora nmi_target+1
-    bne load_jump_target
-    ldx #interrupt
-    stx nmi_target
-load_jump_target:
     jsr load_direct_target
     lda jump_target+2
     bne far_cartridge_jump
@@ -185,10 +179,29 @@ cartridge_jump:
     jml [jump_target]
 
 cartridge_nmi:
-    jml [nmi_target]
+    jmp dispatch_cartridge_nmi
 
 .pushseg
 .segment "LATE_CODE"
+dispatch_cartridge_nmi:
+    ; JUMP exposes all three pointer bytes to the cartridge, including zero.
+    ; Preserve the interrupted accumulator and flags in either width.
+    php
+    sep #$20
+.a8
+    pha
+    lda f:$7E0000+nmi_target
+    ora f:$7E0000+nmi_target+1
+    ora f:$7E0000+nmi_target+2
+    beq empty_cartridge_nmi
+    pla
+    plp
+    jml [nmi_target]
+empty_cartridge_nmi:
+    pla
+    plp
+    rti
+
 call_far_cartridge:
     ; The inner JSL always stacks bank $80, even when called via bank $00.
     ; A cartridge may return with RTL or JMP to a bank-zero RTS trampoline.

@@ -22,6 +22,7 @@ def build_fixture(work, alias, lcd_off, jump_return=None):
     if jump_return:
         fixture = 'cartridge_jump'
         flags = ['-D', f'LONG_RETURN={int(jump_return == "rtl")}',
+                 '-D', f'CHECK_NULL_NMI={int(jump_return == "null-nmi")}',
                  '-D', f'SKIP_JUMP={int(jump_return == "control")}']
     obj = work / 'caller.o'
     binary = work / f'{fixture}_snes.bin'
@@ -93,7 +94,7 @@ def check_libretro(executable, firmware, cartridge, work, jump_return):
 
             if jump_return:
                 # Sample the guest backdrop after JUMP, then after PAL01.
-                settle = 675 if region == 'pal' else 810
+                settle = 707 if region == 'pal' else 848
                 for label, fields in (('before_follow_up', settle), ('after_follow_up', 125)):
                     sample(label, fields, ((52, 48), (128, 100), (198, 180)))
             else:
@@ -119,8 +120,8 @@ def main():
     engine.add_argument('--libretro', type=Path, help='SNES core with an SGB subsystem')
     parser.add_argument('--alias', action='store_true', help='use $C590/$BBF0')
     parser.add_argument('--lcd-off', action='store_true', help='check capture timeout and stale data')
-    parser.add_argument('--jump-return', choices=('rts', 'rtl', 'control'),
-                        help='check far JUMP return and the next packet, or omit JUMP as a control')
+    parser.add_argument('--jump-return', choices=('rts', 'rtl', 'null-nmi', 'control'),
+                        help='check far JUMP return, zero NMI dispatch, or the no-JUMP control')
     args = parser.parse_args()
     if args.jump_return and (args.gbb or args.alias or args.lcd_off):
         parser.error('--jump-return requires a Libretro core and no capture options')

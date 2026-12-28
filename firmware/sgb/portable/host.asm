@@ -557,7 +557,7 @@ reset:
     stz NMITIMEN
     stz HDMAEN
     stz ICD_RUN
-    ldx #interrupt
+    ldx #0
     stx nmi_target
     stz nmi_target+2
     jsr reset_controllers
