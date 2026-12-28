@@ -6900,6 +6900,15 @@ misses five observations at index 60, including neutral tuning.
 The portable scale remains as it was. The report
 `pitch-fraction-grid-v1.json` records each authored ROM hash and
 every output, including the breakpoints the linear model misses.
+The portable probe can run the same authored scores on either set
+of images. Use `--original` for the caller's local reference images
+and optionally select a subset with repeated `--note` arguments.
+
+```sh
+python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/local/reference-images pitch-steps-original-sgb2.json \
+  --model sgb2 --original --note 0 --note 60
+```
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
