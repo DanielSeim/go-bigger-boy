@@ -119,6 +119,21 @@ archives and checksums are under
 The extracted images pass ares v147 cold boot, all eight forwarded
 buttons, deterministic viewport replay, clean quit and all 16
 fresh-process battery stages with the open IPL.
+The same images pass 16 cartridge entry tests in all-open bsnes,
+20 stable 4 KiB screen transfers in Mesen and 22 pinned solo timing
+checks in GBB. The eight full-pixel bsnes cadence runs retain 179
+updates on both PAL profiles and NTSC SGB1 and 178 on NTSC SGB2.
+Individual sampled frame counters can move with the audio startup
+phase. The checks verify the complete viewport and border.
+Twelve local title checks for Kirby's Dream Land 2, Mole Mania and
+Mario's Picross record four to seven distinct viewports each and
+final PCM peaks of 9,446–19,238. The reports retain hashes and scalar
+observations for those bounded input sequences.
+The optional decimal editor also passes 257 checkpoints per profile
+using the local measured shade table. It reimports the generated
+password to the same four colors. All four local preset runs select
+32 menu presets and apply preset 6 to the authored startup header.
+The measured table and configured test images stay local.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -159,6 +174,9 @@ replay, clean quit and all four battery stages with the open IPL.
 Eight bsnes cadence runs match the `f287504f` pixel and timing checks.
 Mesen 2.1.1 reproduces the same full-history timed write counts after
 save and restore on all four profiles.
+The hosted run completed all 19 jobs and all 984 cases in each region.
+Its regional archives match these files byte for byte.
+[Hosted velocity qualification and archives](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52341173865).
 The archives and hashes are under
 `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/steady-gain-followup/exports-24fbb667/`.
 
@@ -9971,6 +9989,12 @@ timed events and exactly zero checked reads left. Both the compact
 history control and its malformed operand case retain their assertions.
 All eight related bsnes cases pass. The native tests and two new
 hosted checks keep the valid traversal and over-limit control adjacent.
+The eight GCC 15.2 ASan/UBSan runs reproduce the unsanitized DSP
+events and final parser state exactly, using `halt_on_error=1` and
+leak detection disabled. The initial four-way run hit the wall-clock
+limit. The completed rerun used two trace workers and kept every
+emulated instruction bound and assertion. All 16 hosted native
+repeat observations also match the local results exactly.
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
