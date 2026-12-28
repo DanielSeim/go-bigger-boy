@@ -25,10 +25,10 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [Mesen](#mesen-211-viewport-and-input), and [ares with the open IPL](#ares-with-all-three-replacement-images) cover NTSC and PAL. An emulator must support selecting these program and bootstrap images. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes. Full retail palette coverage remains open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [four-command counted repeats](#four-command-counted-repeat-witness), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [full counted-repeat history](#crossing-the-full-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -104,6 +104,76 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The `f287504f` programs add [full counted-repeat history](#crossing-the-full-counted-repeat-history)
+to both boards. The source archive rebuilds both 489-file suites byte for
+byte. Each extracted profile passes ares v147 cold boot, all eight
+forwarded inputs, viewport replay and all four battery stages with the
+open IPL. The firmware archives and hashes are under
+`build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/exports-f287504f/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `aa784b11e4fa092e01e0a80ab25f043d0d5c5cbe1f0ab979e7a1f553679facdb` |
+| `sgb-firmware-pal.tar.gz` | `e537c79695c0c4396a9c9fcad7cd94b8b67c48415bee77c829003636e2db1708` |
+| `sgb-firmware-source-f287504f.tar.gz` | `75b70a42ced67e6467f296605cac96b69156bb5fec71ac50678751b47bd88520` |
+
+The full suite manifest hashes are
+`de1f7bbc5eada440e6684ea802c6b194929b477f4767f07f12c17349ab99f333`
+for NTSC and
+`499f84f49760a3731437e0890bddc6448d49ba6e2e0cec8c5af5cfc32f419e89`
+for PAL.
+
+The `20e7b453` programs also include the [solo score startup correction](#solo-score-startup).
+The matching source archive reproduces both 487-file suites. Each
+extracted profile passes ares v147 cold boot, all eight forwarded inputs,
+pixel-exact viewport replay, clean quit and all four battery stages with
+the open IPL. All 16 cartridge JUMP checks pass in all-open bsnes.
+The archives and hashes are under
+`build-sgb-portable/pal-viewport-followup-v1/audio-remaining/exports-20e7b453/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d7c935c7f4adb0fcb90cf92ef788369a81aeb3f5d0bb9b7f58574732237e8ca1` |
+| `sgb-firmware-pal.tar.gz` | `6527e8a2a4dfa22a40623fcfea549ea54c9b02a4f200bcf42ea32a708df9ecf1` |
+| `sgb-firmware-source-20e7b453.tar.gz` | `3e59501255991f5d807740d86dfb2df3855f6e0ce0de566b961c26929fa61031` |
+
+The full suite manifest hashes are
+`b8c25aad3fac025ab5b066308d93ecee8d101d8ac182f5fae78d0d8ff24eae37`
+for NTSC and
+`ea28025403820c3c094be0a4b0656ae6818d1360c00063afdeefe2a0863a5975`
+for PAL. [Hosted qualification for `20e7b453`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52331039727).
+
+The `3254359b` programs include the [uploaded note-release correction](#articulation-across-varied-durations)
+and both [late PAL viewport fixes](#pal-viewport-uploads-after-line-226).
+Their source archive rebuilds both full suites byte for byte.
+Ares v147 with the open IPL verifies boot, all eight forwarded inputs,
+viewport save replay and all 16 fresh-process battery checks on the
+extracted archives. Mesen 2.1.1 with the open IPL delivers 179/178
+updates in NTSC and 179/179 in PAL across 179 sampled intervals, in
+board order. All samples check the full viewport and border.
+Mesen also replays 848/857 timed DSP writes in NTSC and 1,026/1,027
+in PAL across a saved counted repeat. The 16 cartridge JUMP checks
+pass in all-open bsnes. The Space Invaders Arcade replay matches
+all 88 saved viewport checkpoints and the startup PCM peaks. Link
+replay, live-DMA link replay and the four paired gate controls pass
+ASan and UBSan with `halt_on_error=1` and leak detection disabled.
+The archives and hashes are under
+`build-sgb-portable/pal-viewport-followup-v1/audio-remaining/releases/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4fd9fe1301a663b96d022ab60a80f4a747b70e925e6ca3e6a3acdb4d85de64b0` |
+| `sgb-firmware-pal.tar.gz` | `d626b27bfde8c4d3b7baf5558ff6813e8369dbed85e867c8cc801dd46f2c9606` |
+| `sgb-firmware-source-3254359b.tar.gz` | `71b9d5530a265d2efe0a9aee7e922c3399eeb1b1d7d8b263f1fd2a273f01720c` |
+
+The full suite manifest hashes are
+`f8fddbd350a2724bc09cc99ffb84aed8acd402c4dd6a0c33a8ec712b705050dc`
+for NTSC and
+`f84c0d2a9bed29ebbb52f1ab0c319bf166f2767119a066d95f425c52cbeb021e`
+for PAL. The hosted workflow passed all 18 jobs, including both
+980-case regional suites, all 16 cartridge checks and the eight
+viewport cadence checks. [Hosted qualification for `3254359b`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52325052722).
 
 The `6fcb3f0f` programs include both [late PAL viewport fixes](#pal-viewport-uploads-after-line-226).
 The extracted source archive rebuilds both full suites byte for byte.
@@ -1790,6 +1860,18 @@ receiver keeps its bank-ownership checks. The hashes, patches and
 reduced observations are in
 `cooperative-promotion-v2/mercury-row-observation/` and the
 `mercury-*.json` files in `boot-ipl-byte-loop-trial/`.
+
+A control with `f287504f` uses the same authored cartridge and open
+Game Boy bootstrap for both the replacement and caller-owned original
+programs. After 150 fields followed by 40 fields with A held, the
+normalized pictures are byte-identical before and after the press in
+all four NTSC runs. This also happens with the original programs in
+this Linux core configuration. The result remains outside portable
+qualification. Libretro documents its Mercury SGB path as
+Windows-only and warns about video and state behavior. Input hashes
+and reduced pictures are recorded by digest in `mercury-control/`
+under `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/`.
+[Libretro bsnes-mercury Accuracy support](https://docs.libretro.com/library/bsnes_mercury_accuracy/#super-gameboy).
 
 In **Mesen 2.1.1**, select Super Game Boy as the Game Boy model and choose
 the desired board. Place the program in its `Firmware` directory as
@@ -9636,6 +9718,78 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-suite sgb1 four-repeat-replay --open-ipl --zero-ram --counted-loop-replay shared-countdown-four
 ```
 
+##### Crossing the full counted-repeat history
+
+An extension of the authored repeat test crosses four prior intervals.
+The preceding firmware ends its silent validation pass after 339
+patterns with status `E2`. It has evicted the oldest interval. The
+same cartridge plays in both caller-owned original programs in
+NTSC Mesen 2.1.1. A second authored cartridge crosses all 18 prior
+intervals that fit in the reserved SPC RAM span at `$4F10–$4F7F`.
+It also plays in the two originals. Both cartridges use the same
+independently authored notes and instrument settings as the
+four-command witness.
+
+The portable player now uses the full space for 18 six-byte records.
+The backwards copy's largest index remains below `$80`. A new record
+evicts the oldest one only when the history is full. A target must
+still be an aligned phrase word within an admitted interval and before
+its command. This change uses the same executable size, SPC RAM layout
+and `$A150` sample capacity. It retains the reset between score passes.
+
+| Authored cartridge | SHA-256 |
+| --- | --- |
+| Five counted commands | `d3e8d05b65aa33a55910d72c84c797e98c7d1546f5c6e125663f27c858fbb215` |
+| Full-history crossing | `c0275b9d5c03de6e8b76de236894d75b9c314972a2fff7f3c206008e056227af` |
+| Full-history target in a command operand | `a51c9d9b0939b477eeb6a24137f3079052c496d4848887a7aaa7734133e08db2` |
+
+| Full-history crossing | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
+| --- | ---: | ---: | ---: | ---: |
+| `20e7b453` key-ons | 0 | 0 | 0 | 0 |
+| Updated key-ons with verified pitch order | 1,471 | 1,464 | 1,412 | 1,412 |
+| Identical timed DSP writes after Mesen restore | 2,261 | 2,251 | 2,717 | 2,717 |
+
+The original NTSC runs verify 1,454 and 1,537 key-ons in board order.
+Mesen's replay saves on the last note before the branch with all 18
+records populated and the previous countdown exhausted. A counter-write
+observer missed that boundary in two profiles. The final observer uses
+the measured note and current parser state, then compares every timed
+DSP write across two complete repeat cycles. The malformed operand
+target remains silent with status `E2` after pattern 394 on all profiles.
+All eight Libretro cases pass, as do the twelve native finite-repeat,
+selection and full sample capacity contracts. The eight cadence series
+match the solo-startup milestone. The full regional inventories include
+both new cartridges and contain 984 Libretro cases each.
+
+```sh
+root=build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py "$root/repro-pal" --region pal
+for case in patterns-356-counted-cross-full patterns-356-counted-cross-full-operand; do
+  python3 -B scripts/probe_sgb_score_limits.py "$trace" "$root/repro-pal" \
+    "$root/$case.json" --model sgb2 --case "$case" --verify
+done
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen "$root/repro-pal" \
+  sgb2 "$root/repro-replay" --open-ipl --zero-ram --counted-loop-replay full-history
+```
+
+The original, before/after, negative-control and replay reports are in
+`full-reference/` and `full-results/` under the same root. Targets
+beyond the retained history or outside the validated interval ordering
+remain outside this qualification.
+
+The 22 pinned solo timing checks still pass on the same images. GBB
+repeats serial save replay with either clock owner, idle SGB1 and the
+live viewport DMA checkpoint on both regions. The 12 local commercial
+smoke runs for Kirby's Dream Land 2, Mole Mania and Mario's Picross
+show four to seven different viewports and an audible last interval.
+Their PCM peaks range from 9,146 to 19,055. The `title-smoke/` reports
+retain only the hashes and scalar results of those short sequences.
+The four full-history GBB runs pass on a fresh GCC 15.2.0 build with
+ASan and UBSan, `halt_on_error=1` and leak detection disabled. The
+initial sanitizer binary predated SPC700 opcode `$3E` support. Its
+early termination is retained separately from the fresh runs.
+
 For the original-program observation, use the same caller-owned firmware
 setup and `check_sgb_late_voice_mesen.lua` callback as the long score
 comparison, with `GBB_SGB_MAX_KEYONS=2048` and
@@ -15267,7 +15421,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across three preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Wider and differently ordered repeat histories remain unverified. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across 18 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered repeat histories remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
@@ -15363,9 +15517,61 @@ The final fractions pass the original eight solo sweeps, the
 larger paired and two-tick controls, and the 20 NTSC and 14 PAL
 bsnes playback controls. The measurements establish the checked
 articulation behavior with a bounded timing error. Exact DSP phase
-and a wider range of durations remain open. Input hashes,
+and a wider range of durations remain open. In a separate SGB2
+solo witness at tempo 63 with 64-tick notes, the first onset
+interval still differs by 4,995 SPC clocks versus 4,954 before the
+fraction change. All its releases fit the window after the change,
+and the paired version passes both windows. This leaves an
+independent solo startup timing difference. Input hashes,
 before/after results and the rejected trials are under
 `build-sgb-portable/pal-viewport-followup-v1/audio-remaining/`.
+
+#### Solo score startup
+
+In the slow SGB2 witness, the original's first nonzero Timer 0 read
+follows the key-on by 279 SPC clocks. The replacement's first read
+with a nonzero count follows it by 969. The original also polls the
+timer during setup. These are bus and DSP observations from a
+caller-owned reference running the authored score. They leave the
+original's internal sequencer phase unknown.
+
+The portable solo player now credits two timer pulses to the
+fractional score clock at its first timer arm. It skips that credit
+when it would consume a complete score tick. The later events keep
+their continuous phase. Polyphonic startup uses its existing scheduler.
+A fixed phase credit shortens slow passages too much, and the trial
+without the whole-tick guard exceeds the release window at tempo 192.
+
+| SGB2 solo, tempo 63 and 64-tick notes | Original | `3254359b` | With startup credit |
+| --- | ---: | ---: | ---: |
+| First onset interval, SPC clocks | 530,685 | 535,680 | 531,522 |
+| First note gate, SPC clocks | 96,928 | 99,538 | 95,423 |
+
+The 11 pinned solo comparisons pass in both regions across both boards,
+up from 10/11 with `3254359b`. They cover tempos 45, 62–64, 96 and 192
+and include an eight-tick leading rest. The same candidate passes four
+separate holdout scores, 32 bsnes playback controls, all eight regional
+bsnes cadence runs and four Mesen cadence runs. The checker uses the
+existing two-pulse windows on relative timing, including the 32-clock
+DSP sample margin on releases. Exact key-on phase remains unverified.
+
+```sh
+cmake -S . -B build-score-clock -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF
+cmake --build build-score-clock --target gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="build-sgb-portable/solo-clock-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_catalog_clock.py \
+    build-score-clock/gameboy_snes_65c816_apu_trace "$suite" "solo-score-$region.json" \
+    --reference tests/fixtures/sgb/portable/solo-start-phase.json
+done
+```
+
+The qualification workflow runs the pinned witness against both full
+regional suites. The local before/after results, timer observations
+and trial patches are in `audio-remaining/` under
+`build-sgb-portable/pal-viewport-followup-v1/`.
 
 #### Paired score startup
 
