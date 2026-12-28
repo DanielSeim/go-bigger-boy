@@ -16245,6 +16245,13 @@ bits and restoring a live viewport DMA checkpoint each reproduce the
 completed exchange. The new native results are in
 `cooperative-promotion-v2/repeat-history-v1/link-{ntsc,pal}.log`.
 
+The `9a360b63` images pass both link witnesses on both regions with
+the current native host. SGB2 reproduces the same completion bytes and
+byte-exact paired restore with each clock owner. The live DMA takes
+47,522 master clocks in NTSC and 23,818 in PAL. The four reports are
+`native-portable-link*.log` under
+`build-sgb-portable/cartridge-null-nmi-v1/`.
+
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
 cmake --build build --target gameboy_sgb_host_tests
