@@ -105,6 +105,13 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+After hosted qualification succeeds, the **qualified-sgb-firmware**
+Actions artifact contains the NTSC, PAL and corresponding source archives
+with `SHA256SUMS`. The workflow extracts the regional archives and
+compares all seven images against the exact suites used by the tests.
+Choose one regional archive and load its board image using the emulator
+instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
+
 The `f287504f` programs add [full counted-repeat history](#crossing-the-full-counted-repeat-history)
 to both boards. The source archive rebuilds both 489-file suites byte for
 byte. Each extracted profile passes ares v147 cold boot, all eight

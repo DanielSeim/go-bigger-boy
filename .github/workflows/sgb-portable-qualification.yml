@@ -62,6 +62,23 @@ jobs:
             cmp "qualification-inputs/ntsc/$image" "qualification-inputs/pal/$image"
           done
 
+          mkdir "$scratch/firmware" qualification-inputs/exports
+          for region in ntsc pal; do
+            firmware="$scratch/firmware/$region"
+            python3 -B scripts/build_sgb_portable.py "$firmware" --region "$region" --firmware-only
+            (cd "$firmware" && sha256sum --check SHA256SUMS)
+            for image in "$firmware"/*.rom "$firmware"/*.sfc; do
+              cmp "$image" "qualification-inputs/$region/${image##*/}"
+            done
+            tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+              -C "$scratch/firmware" -cf - "$region" \
+              | gzip -n > "qualification-inputs/exports/sgb-firmware-$region.tar.gz"
+          done
+          git archive --prefix=sgb-firmware-source/ HEAD LICENSE firmware scripts \
+            tests/fixtures/sgb/portable docs/sgb-portable-firmware.md \
+            | gzip -n > "qualification-inputs/exports/sgb-firmware-source-$GITHUB_SHA.tar.gz"
+          (cd qualification-inputs/exports && sha256sum -- *.tar.gz > SHA256SUMS)
+
           curl --fail --silent --show-error --location --retry 3 --max-time 120 \
             "https://codeload.github.com/bsnes-emu/bsnes/tar.gz/$BSNES_REVISION" \
             -o "$scratch/bsnes.tar.gz"
@@ -86,7 +103,8 @@ jobs:
           done
           (
             cd qualification-inputs
-            sha256sum bsnes_libretro.so ntsc/manifest.json pal/manifest.json >INPUT-SHA256SUMS
+            sha256sum bsnes_libretro.so ntsc/manifest.json pal/manifest.json \
+              exports/SHA256SUMS >INPUT-SHA256SUMS
             cat INPUT-SHA256SUMS
           )
 
@@ -97,6 +115,7 @@ jobs:
             qualification-inputs/INPUT-SHA256SUMS
             qualification-inputs/bsnes_libretro.so
             qualification-inputs/cartridge-abi/
+            qualification-inputs/exports/
             qualification-inputs/ntsc/
             qualification-inputs/pal/
           if-no-files-found: error
@@ -236,6 +255,29 @@ jobs:
               --merge qualification-artifacts/portable-sgb-"$region"-{1,2,3,4,5,6,7,8} || status=1
           done
           exit "$status"
+
+      - name: Verify the qualified standalone packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          inputs="$PWD/qualification-artifacts/portable-sgb-inputs"
+          (cd "$inputs/exports" && sha256sum --check SHA256SUMS)
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          for region in ntsc pal; do
+            tar -xzf "$inputs/exports/sgb-firmware-$region.tar.gz" -C "$scratch"
+            (cd "$scratch/$region" && sha256sum --check SHA256SUMS)
+            for image in "$scratch/$region"/*.rom "$scratch/$region"/*.sfc; do
+              cmp "$image" "$inputs/$region/${image##*/}"
+            done
+          done
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: qualified-sgb-firmware
+          path: qualification-artifacts/portable-sgb-inputs/exports/
+          if-no-files-found: error
+          retention-days: 30
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: always()
