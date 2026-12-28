@@ -67,7 +67,9 @@ jobs:
           mkdir "$scratch/bsnes"
           tar -xzf "$scratch/bsnes.tar.gz" -C "$scratch/bsnes" --strip-components=1
           python3 -B scripts/prepare_sgb_portable_bsnes.py "$scratch/bsnes" qualification-inputs/ntsc
-          make -C "$scratch/bsnes/bsnes" -j2 target=libretro binary=library
+          # The build runner and shard runners can have different CPUs.
+          # Upstream adds -march=native unless local is explicitly disabled.
+          make -C "$scratch/bsnes/bsnes" -j2 target=libretro binary=library local=false
           strip --strip-unneeded "$scratch/bsnes/bsnes/out/bsnes_libretro.so" \
             -o qualification-inputs/bsnes_libretro.so
           (
@@ -100,6 +102,7 @@ jobs:
     env:
       REGION: ${{ matrix.region }}
       SHARD: ${{ matrix.shard }}
+      PYTHONFAULTHANDLER: '1'
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
@@ -114,6 +117,7 @@ jobs:
         shell: bash
         run: |
           (cd qualification-inputs && sha256sum --check INPUT-SHA256SUMS)
+          python3 -c 'from ctypes import CDLL; CDLL("./qualification-inputs/bsnes_libretro.so")'
           python3 -B scripts/check_sgb_portable_suite.py qualification-inputs/bsnes_libretro.so \
             "qualification-inputs/$REGION" "qualification-$REGION-$SHARD" --shard "$SHARD/8" --jobs 3
 
