@@ -1,0 +1,752 @@
+{
+  "format": "gbb-sgb-score-gates-v1",
+  "observations": [
+    {
+      "case": "long",
+      "model": "sgb2",
+      "tempo": 63,
+      "durations": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "496db7b6085caa463be9fbb3354d4ca5987f7de0779e687809b34e6e672abe20",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7389482,
+            "off": 7486410
+          },
+          {
+            "pitch": 760,
+            "on": 7920167,
+            "off": 8127432
+          },
+          {
+            "pitch": 806,
+            "on": 8454694,
+            "off": 8709064
+          },
+          {
+            "pitch": 854,
+            "on": 8987592,
+            "off": 9300938
+          },
+          {
+            "pitch": 905,
+            "on": 9519652,
+            "off": 9882573
+          },
+          {
+            "pitch": 959,
+            "on": 10052137,
+            "off": 10466249
+          },
+          {
+            "pitch": 1015,
+            "on": 10585032,
+            "off": 11056074
+          },
+          {
+            "pitch": 1077,
+            "on": 11117097,
+            "off": 11631967
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "long",
+      "model": "sgb1",
+      "tempo": 63,
+      "durations": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "496db7b6085caa463be9fbb3354d4ca5987f7de0779e687809b34e6e672abe20",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 8751659,
+            "off": 8848586
+          },
+          {
+            "pitch": 760,
+            "on": 9284391,
+            "off": 9490024
+          },
+          {
+            "pitch": 806,
+            "on": 9816871,
+            "off": 10073703
+          },
+          {
+            "pitch": 854,
+            "on": 10349769,
+            "off": 10663115
+          },
+          {
+            "pitch": 905,
+            "on": 10881829,
+            "off": 11246797
+          },
+          {
+            "pitch": 959,
+            "on": 11414314,
+            "off": 11828426
+          },
+          {
+            "pitch": 1015,
+            "on": 11946793,
+            "off": 12418251
+          },
+          {
+            "pitch": 1077,
+            "on": 12479274,
+            "off": 12993728
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "long",
+      "model": "sgb2",
+      "tempo": 62,
+      "durations": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "ce6d2ad0487a900e2ea3d42ae57a019309cd2100c02e5d4adb9116c50a628203",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7389482,
+            "off": 7488457
+          },
+          {
+            "pitch": 760,
+            "on": 7930409,
+            "off": 8140136
+          },
+          {
+            "pitch": 806,
+            "on": 8471077,
+            "off": 8731595
+          },
+          {
+            "pitch": 854,
+            "on": 9012170,
+            "off": 9332072
+          },
+          {
+            "pitch": 905,
+            "on": 9552425,
+            "off": 9923534
+          },
+          {
+            "pitch": 959,
+            "on": 10095145,
+            "off": 10515405
+          },
+          {
+            "pitch": 1015,
+            "on": 10635819,
+            "off": 11115464
+          },
+          {
+            "pitch": 1077,
+            "on": 11176487,
+            "off": 11699137
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "long",
+      "model": "sgb2",
+      "tempo": 63,
+      "durations": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "aee21607daba546e716a118a61fae93d76e8af197c3af517c4d176d20e8944da",
+      "leading_rest": 8,
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7455271,
+            "off": 7553992
+          },
+          {
+            "pitch": 760,
+            "on": 7988164,
+            "off": 8195021
+          },
+          {
+            "pitch": 806,
+            "on": 8520229,
+            "off": 8776653
+          },
+          {
+            "pitch": 854,
+            "on": 9052711,
+            "off": 9366473
+          },
+          {
+            "pitch": 905,
+            "on": 9585194,
+            "off": 9950155
+          },
+          {
+            "pitch": 959,
+            "on": 10117672,
+            "off": 10531784
+          },
+          {
+            "pitch": 1015,
+            "on": 10650151,
+            "off": 11123663
+          },
+          {
+            "pitch": 1077,
+            "on": 11182631,
+            "off": 11697094
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "long",
+      "model": "sgb2",
+      "tempo": 64,
+      "durations": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "4f386b35205903f1af139bfa21bc38fda9787ed26ab5e472bbb856b80aa0ab41",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7389482,
+            "off": 7484779
+          },
+          {
+            "pitch": 760,
+            "on": 7911972,
+            "off": 8115151
+          },
+          {
+            "pitch": 806,
+            "on": 8436265,
+            "off": 8689003
+          },
+          {
+            "pitch": 854,
+            "on": 8960552,
+            "off": 9270220
+          },
+          {
+            "pitch": 905,
+            "on": 9484840,
+            "off": 9844075
+          },
+          {
+            "pitch": 959,
+            "on": 10009130,
+            "off": 10417517
+          },
+          {
+            "pitch": 1015,
+            "on": 10533414,
+            "off": 10998731
+          },
+          {
+            "pitch": 1077,
+            "on": 11057707,
+            "off": 11563974
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "short",
+      "model": "sgb1",
+      "tempo": 96,
+      "durations": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "155a4a9f68caf58bcaa5bf3a942868424b30681891baebadec4ed8df3a60883d",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 8751659,
+            "off": 8754382
+          },
+          {
+            "pitch": 760,
+            "on": 8794918,
+            "off": 8810134
+          },
+          {
+            "pitch": 806,
+            "on": 8837928,
+            "off": 8852682
+          },
+          {
+            "pitch": 854,
+            "on": 8880932,
+            "off": 8901839
+          },
+          {
+            "pitch": 905,
+            "on": 8925988,
+            "off": 8950987
+          },
+          {
+            "pitch": 959,
+            "on": 8968996,
+            "off": 9000604
+          },
+          {
+            "pitch": 1015,
+            "on": 9012005,
+            "off": 9043156
+          },
+          {
+            "pitch": 1077,
+            "on": 9057063,
+            "off": 9088194
+          }
+        ],
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "slow",
+      "model": "sgb1",
+      "tempo": 45,
+      "durations": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "velocity": 13,
+      "cartridge_sha256": "caecaf54bc167fd453f9bc5f19b8a3f0d91a9b75697ffae217712bb90daf2f45",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 8751657,
+            "off": 8830159
+          },
+          {
+            "pitch": 760,
+            "on": 9217224,
+            "off": 9389257
+          },
+          {
+            "pitch": 806,
+            "on": 9683752,
+            "off": 9903310
+          },
+          {
+            "pitch": 854,
+            "on": 10148645,
+            "off": 10415304
+          },
+          {
+            "pitch": 905,
+            "on": 10615589,
+            "off": 10927310
+          },
+          {
+            "pitch": 959,
+            "on": 11080490,
+            "off": 11441359
+          },
+          {
+            "pitch": 1015,
+            "on": 11547434,
+            "off": 11953357
+          },
+          {
+            "pitch": 1077,
+            "on": 12012327,
+            "off": 12455111
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "fast",
+      "model": "sgb1",
+      "tempo": 192,
+      "durations": [
+        39,
+        39,
+        39,
+        39,
+        39,
+        39,
+        39,
+        39
+      ],
+      "velocity": 13,
+      "cartridge_sha256": "177aaa41713b805ee53cdf4c5ab1ac23c21c8e731332716f4774c7fd0eb682b1",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 8751659,
+            "off": 8768713
+          },
+          {
+            "pitch": 760,
+            "on": 8856361,
+            "off": 8895689
+          },
+          {
+            "pitch": 806,
+            "on": 8962855,
+            "off": 9014479
+          },
+          {
+            "pitch": 854,
+            "on": 9069348,
+            "off": 9131627
+          },
+          {
+            "pitch": 905,
+            "on": 9175851,
+            "off": 9247949
+          },
+          {
+            "pitch": 959,
+            "on": 9282342,
+            "off": 9362637
+          },
+          {
+            "pitch": 1015,
+            "on": 9388838,
+            "off": 9481422
+          },
+          {
+            "pitch": 1077,
+            "on": 9495338,
+            "off": 9596511
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "short",
+      "model": "sgb2",
+      "tempo": 96,
+      "durations": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "velocity": 15,
+      "cartridge_sha256": "155a4a9f68caf58bcaa5bf3a942868424b30681891baebadec4ed8df3a60883d",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7389482,
+            "off": 7392206
+          },
+          {
+            "pitch": 760,
+            "on": 7432745,
+            "off": 7447500
+          },
+          {
+            "pitch": 806,
+            "on": 7476167,
+            "off": 7490506
+          },
+          {
+            "pitch": 854,
+            "on": 7518758,
+            "off": 7539659
+          },
+          {
+            "pitch": 905,
+            "on": 7563818,
+            "off": 7588811
+          },
+          {
+            "pitch": 959,
+            "on": 7607238,
+            "off": 7637962
+          },
+          {
+            "pitch": 1015,
+            "on": 7649834,
+            "off": 7680979
+          },
+          {
+            "pitch": 1077,
+            "on": 7694886,
+            "off": 7726017
+          }
+        ],
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "slow",
+      "model": "sgb2",
+      "tempo": 45,
+      "durations": [
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "velocity": 13,
+      "cartridge_sha256": "caecaf54bc167fd453f9bc5f19b8a3f0d91a9b75697ffae217712bb90daf2f45",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7389480,
+            "off": 7467981
+          },
+          {
+            "pitch": 760,
+            "on": 7854632,
+            "off": 8027080
+          },
+          {
+            "pitch": 806,
+            "on": 8319529,
+            "off": 8541133
+          },
+          {
+            "pitch": 854,
+            "on": 8786884,
+            "off": 9053135
+          },
+          {
+            "pitch": 905,
+            "on": 9253412,
+            "off": 9565133
+          },
+          {
+            "pitch": 959,
+            "on": 9718313,
+            "off": 10077135
+          },
+          {
+            "pitch": 1015,
+            "on": 10185257,
+            "off": 10591180
+          },
+          {
+            "pitch": 1077,
+            "on": 10650150,
+            "off": 11090887
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    },
+    {
+      "case": "fast",
+      "model": "sgb2",
+      "tempo": 192,
+      "durations": [
+        39,
+        39,
+        39,
+        39,
+        39,
+        39,
+        39,
+        39
+      ],
+      "velocity": 13,
+      "cartridge_sha256": "177aaa41713b805ee53cdf4c5ab1ac23c21c8e731332716f4774c7fd0eb682b1",
+      "tracks": "solo",
+      "reference": {
+        "notes": [
+          {
+            "pitch": 717,
+            "on": 7389480,
+            "off": 7406536
+          },
+          {
+            "pitch": 760,
+            "on": 7494183,
+            "off": 7533931
+          },
+          {
+            "pitch": 806,
+            "on": 7600678,
+            "off": 7652715
+          },
+          {
+            "pitch": 854,
+            "on": 7707177,
+            "off": 7769033
+          },
+          {
+            "pitch": 905,
+            "on": 7813672,
+            "off": 7885770
+          },
+          {
+            "pitch": 959,
+            "on": 7920171,
+            "off": 8000458
+          },
+          {
+            "pitch": 1015,
+            "on": 8026667,
+            "off": 8119243
+          },
+          {
+            "pitch": 1077,
+            "on": 8133159,
+            "off": 8233925
+          }
+        ],
+        "trace_reached_limit": true,
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        }
+      }
+    }
+  ]
+}

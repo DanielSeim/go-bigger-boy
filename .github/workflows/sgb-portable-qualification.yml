@@ -10,6 +10,7 @@ on:
       - scripts/check_sgb_cartridge_abi.py
       - scripts/check_sgb_portable*.py
       - scripts/prepare_sgb_portable_bsnes.py
+      - scripts/probe_sgb_score_gates.py
       - tests/fixtures/sgb/portable/**
   workflow_dispatch:
 
@@ -163,9 +164,48 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  solo-clock:
+    name: Verify the first solo score interval on both boards and regions
+    needs: inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: portable-sgb-inputs
+          path: qualification-inputs
+
+      - name: Build the headless trace and check both regional suites
+        shell: bash
+        run: |
+          (cd qualification-inputs && sha256sum --check INPUT-SHA256SUMS)
+          cmake -S . -B build-score-clock -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF
+          cmake --build build-score-clock --target gameboy_snes_65c816_apu_trace --parallel 2
+          status=0
+          for region in ntsc pal; do
+            python3 -B scripts/check_sgb_portable_catalog_clock.py \
+              build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+              "solo-score-$region.json" \
+              --reference tests/fixtures/sgb/portable/solo-start-phase.json || status=1
+          done
+          exit "$status"
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: always()
+        with:
+          name: sgb-solo-score-timing
+          path: solo-score-*.json
+          if-no-files-found: error
+          retention-days: 7
+
   merge:
     name: Verify complete NTSC and PAL coverage
-    needs: [inputs, checks]
+    needs: [inputs, checks, solo-clock]
     if: always() && !cancelled() && needs.inputs.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -187,7 +227,7 @@ jobs:
           # A failed cadence step also fails the regional qualification,
           # even if the corresponding suite report was already complete.
           status=0
-          if [[ '${{ needs.checks.result }}' != success ]]; then
+          if [[ '${{ needs.checks.result }}' != success || '${{ needs.solo-clock.result }}' != success ]]; then
             status=1
           fi
           for region in ntsc pal; do

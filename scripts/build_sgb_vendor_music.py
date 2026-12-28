@@ -408,6 +408,13 @@ def build_payload(*, selection_wait=False, portable=False):
                        'vendor_resident_pitch:\n    call vendor_apply_fine_pitch\n    call vendor_begin_vibrato\n')
         body = replace(body, 'vendor_play:\n    mov a, $4f\n',
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
+        # Credit up to two timer pulses lost to first-event setup in the
+        # solo player. Keep only a fractional credit that leaves the first
+        # sequencer tick pending. Later events keep the continuous phase.
+        body = replace(body, '    mov $4f, #$01\nvendor_timer_started:\n',
+                       '    mov $4f, #$01\n    mov a, $32\n    asl a\n'
+                       '    bcs local_solo_phase_done\n    mov $41, a\n'
+                       'local_solo_phase_done:\nvendor_timer_started:\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
                        '    mov a, $42\n    cmp a, #$c8\n    beq vendor_play_tie\n'
                        '    mov a, $96\n    bne local_poly_note_ready\n'
