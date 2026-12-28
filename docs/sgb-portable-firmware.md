@@ -16329,6 +16329,16 @@ open-IPL sound and timed replay checks.
 This covers steady notes. The time and gain trajectory of a pan ramp
 are measured separately below.
 
+Five native score checks still expected pitches 2398 and 2540. That
+predates the independent linear-score result in both original boards
+and portable pitch correction from `9584e6aa`. With their original
+assertions the preceding firmware also passes only 4/8 polyphony and
+0/32 end-of-pattern pan checks. Requiring the observed values of 2404
+and 2548 restores these checks. All 168 native polyphony, pattern-tail
+pan, pattern-tail gain, live tempo, and tempo ordering cases pass
+across both regions. Voice, pitch, gain and timing assertions retain
+their existing precision.
+
 ```sh
 python3 -B scripts/probe_sgb_score_gain_curve.py build/gameboy_snes_65c816_apu_trace \
   tests/fixtures/sgb/portable/pan-gain-shape.json /path/to/portable-pal \

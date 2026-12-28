@@ -461,7 +461,7 @@ def verify_tempo_fade(events, case):
 
 def verify_live_tempo(events, case):
     left = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600)
-    right = (1695, 1796, 1903, 2016, 2136, 2263, 2398, 2540)
+    right = (1695, 1796, 1903, 2016, 2136, 2263, 2404, 2548)
     paired = '-paired-' in case
     expected = [(12, {2: a, 3: b}) if paired else (4, {2: a}) for a, b in zip(left, right)]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -480,7 +480,7 @@ def verify_live_tempo(events, case):
 
 def verify_tempo_order(events, case):
     left = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600)
-    right = (1695, 1796, 1903, 2016, 2136, 2263, 2398, 2540)
+    right = (1695, 1796, 1903, 2016, 2136, 2263, 2404, 2548)
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: a, 3: b}) for a, b in zip(left, right)]:
         raise ValueError(f'wrong tempo-order key-ons in {case}: {events}')
@@ -989,7 +989,7 @@ def verify_pan_changes(events, trace, case):
 
 
 def verify_pattern_tail_pan(events, trace, case):
-    pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136), (1796, 2263), (1903, 2398))
+    pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136), (1796, 2263), (1903, 2404))
     expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong notes across the pan boundary: {events}')
@@ -1030,7 +1030,7 @@ def verify_pattern_tail_pan(events, trace, case):
 
 def verify_pattern_tail_gain(events, trace, case):
     pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136),
-                   (1796, 2263), (1903, 2398), (2016, 2540))
+                   (1796, 2263), (1903, 2404), (2016, 2548))
     expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong notes across the gain boundary: {events}')
@@ -1692,7 +1692,7 @@ def verify_polyphony(events, case):
     steps = (voices, voices[::2], voices[1::2], voices)
     notes = (0x98, 0x99, 0x99, 0xA0)
     pitches = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600,
-               1695, 1796, 1903, 2016, 2136, 2263, 2398, 2540)
+               1695, 1796, 1903, 2016, 2136, 2263, 2404, 2548)
     expected = [(sum(1 << voice for voice in active),
                  {voice: pitches[note + voice - 0x98] for voice in active})
                 for active, note in zip(steps, notes)]
