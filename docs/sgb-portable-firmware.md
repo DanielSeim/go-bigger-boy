@@ -25,7 +25,7 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [Mesen](#mesen-211-viewport-and-input), and [ares with the open IPL](#ares-with-all-three-replacement-images) cover NTSC and PAL. An emulator must support selecting these program and bootstrap images. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [four-command counted repeats](#four-command-counted-repeat-witness), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
@@ -38,8 +38,8 @@ behavior.
 
 The standard archives boot without proprietary firmware on the qualified
 emulator configurations. They are usable for ordinary cartridge play.
-Sustained NTSC viewport delivery, exact uploaded-score timing and broader
-cartridge coverage still limit the compatibility claim.
+Physical scanout, exact uploaded-score timing and broader cartridge
+coverage still limit the compatibility claim.
 
 ### Cartridge command coverage
 
@@ -105,26 +105,26 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `5c224246` images include the
-[guarded NTSC viewport receiver](#viewport-update-cadence) and consume
-waiting ICD packets without dropping them during the beam wait. Two
-source archive builds reproduce the regional archives, and reconstructed
-full suites match the checked manifests. The exported images pass
-startup, all eight inputs, viewport save-state replay, clean quit and
-battery write, relaunch, erase and empty-state checks in all-open ares
-v147 on both boards in both regions.
+The standard `ca19b98d` images include the
+[guarded NTSC viewport receiver](#viewport-update-cadence) and
+[recover the last rows across a full turn of the ICD bank ring](#ntsc-bank-wrap-follow-up).
+The regional archives build reproducibly from the source archive.
+Both board images in the NTSC archive pass cold boot, all eight forwarded
+buttons, pixel-exact viewport replay, clean quit and all four battery
+stages in all-open ares v147. The PAL archive is byte-identical to the
+one qualified at `5c224246`.
 
 The archives and `SHA256SUMS` are under
-`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/archives-5c224246/`.
+`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-followup/archives-ca19b98d/`.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `7818a166b73fe95f2cdd0404c72e0ea97b7910d963e99f21c5520cc2a0b6134b` |
+| `sgb-firmware-ntsc.tar.gz` | `9ab1f6e64011a47e4f12ca26735080847ca352529de0ddb2962aff21e908ece0` |
 | `sgb-firmware-pal.tar.gz` | `d5b6886d1f906f0d28d351da4bc087ad30b3cccf7cf3a42035076fbf1b1bf6fc` |
-| `sgb-firmware-source-5c224246.tar.gz` | `8837c89f5c9f21e89af6ed3f60772d468235fe15cbabd916a32c9f089653a30c` |
+| `sgb-firmware-source-ca19b98d.tar.gz` | `7d4506a3d650804b38a255813f0a22edc6a69b69de22af01de86fdef0a5eeb0d` |
 
-Use the `5c224246` archives for NTSC play. The earlier `595d9b7b`
-archives are kept with the historical viewport and packet-loss results.
+The previous `5c224246` images and their ares qualification remain in
+`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/archives-5c224246/`.
 
 The standard `9584e6aa` images support
 [four-command counted repeats](#four-command-counted-repeat-witness)
@@ -2421,6 +2421,80 @@ All fourteen focused bsnes checks pass across both boards for menu
 commands, multiplayer, mouse, borders, LCD lifecycle, save-state
 replay and sound transfers. The Libretro replay check establishes
 sound and picture recovery, with differences in PCM phase.
+
+#### NTSC bank-wrap follow-up
+
+A matched trace reproduced two ways the recovery loop dropped intact
+rows. On Mesen SGB1, field 806 reaches an unsaturated row-16 head after
+the viewport upload. Its latest unambiguous origin was row 13 in bank 1.
+The write head subsequently reads `89`, row 17 in that same bank. The
+bank difference alone is zero, but the row field proves the head made
+one complete four-bank turn. The prior receiver abandons row 14. The
+corrected receiver reconstructs head 17 and checks that row 14 is
+within the three retained banks before copying.
+
+On Mesen SGB2, field 726 shows a related case. After the row-15 transfer
+the host sees explicit row 18 as `92`, then the same bank as the
+VBlank alias `02`. The last unambiguous origin `72` was row 14 in
+bank 2. The previous row-15 minimum rejected that origin. The bank
+check now permits the complete four-bank progression from row 14
+to the VBlank head. The existing pre-DMA validity and post-copy bank
+checks still reject a bank reclaimed by the ICD.
+
+| NTSC witness, 179 intervals | Previous SGB1 / SGB2 | Corrected SGB1 / SGB2 |
+| --- | ---: | ---: |
+| All-open bsnes, settle 250 | 178 / 178 | 179 / 178 |
+| All-open bsnes, settle 650 | 178 / 178 | 179 / 178 |
+| All-open bsnes, settle 2100 | 179 / 177 | 179 / 178 |
+| All-open bsnes, settle 4000 | — | 179 / 178 |
+| Mesen with the open IPL, settle 250 | 175 / 176 | 179 / 178 |
+| Mesen with the open IPL, settle 650 | 176 / 176 | 179 / 178 |
+
+Every replacement sample checks all 18 rows and the entire default
+border. The locally supplied original firmware gives 179/178 at 650
+and 2100 settling fields in stock bsnes with the same authored
+cartridge. The original's tile edges require tile-center comparisons.
+The SGB2 original and replacement can hold one field in different
+positions. The SGB2 guest and SNES field clocks run at different
+rates, so one repeated image in this window is consistent with the
+expected clock ratio. [SGB2 clock](https://bsnes.org/articles/cartridges-boards).
+
+Across 1,099 consecutive intervals starting after 250 fields, SGB1
+improves from 1,093 updates to 1,099 and SGB2 from 1,091 to 1,092.
+The original gives 1,099 and 1,092 in its own 1,099-interval run
+starting after 650 fields.
+The seven SGB2 holds are spaced 161 or 162 fields apart, consistent
+with the difference between the roughly 59.73 Hz guest frame rate
+and 60.10 Hz NTSC SNES field rate. The guarded final-row trial
+completes the full DMA on field 699 in Mesen and moves the hold
+from sample 700 to 701 without gaining a distinct image. The
+older split upload remains appropriate when the final row misses
+the full-transfer deadline. The original's early startup screen
+prevents decoding the counter at the 250-field settle.
+
+The NTSC manifest SHA-256 is
+`5c8d3db672932fa0efb6dcb3143b1f45dbfcb8acb64fcaf4aace09605bb48797`.
+The PAL suite is byte-identical to `5c224246`. The NTSC CI regression
+now requires 179 updates on SGB1 and 178 on SGB2 at both settle points
+with the same pixel and border assertions. The traces and alternate
+schedule results are recorded in
+`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-followup/`.
+The GitHub run passed all 980 NTSC and 980 PAL cases. Its merged
+reports match the locally rebuilt suite manifests. Each of the four
+NTSC cadence reports matches the archived program and cartridge
+hashes and meets the stronger update requirements.
+[GitHub qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52299326159).
+
+The 23 suite-runner tests and nine native contracts pass. The four
+previously failing NTSC sound witnesses pass with their original
+assertions. The all-row cartridge that plays resident music still
+reaches 179/178 on the two boards with a PCM peak of 659 on each.
+NTSC link and live-DMA replay also pass ASan and UBSan with leak
+detection disabled.
+Mesen's hidden-alias diagnostic passes. The separate historical
+row-16/17 assertion still sees no matching pair in its fixed trace
+window. The run records 815 row DMA writes and retains the original
+assertion and trace.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py ./viewport-ntsc --region ntsc
