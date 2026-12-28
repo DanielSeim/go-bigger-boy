@@ -108,8 +108,9 @@ qualification.
 The `9a360b63` archives include both cartridge return conventions and
 the zero NMI pointer behavior. The extracted source archive rebuilds
 both full qualification suites byte for byte. All-open bsnes passes the
-16 cartridge cases and all-open ares v147 passes cold boot, input and
-viewport replay on all four profiles.
+16 cartridge cases and all-open ares v147 passes cold boot, input,
+viewport replay and all 16 fresh-process battery stages on all four
+profiles. The battery checks use the extracted regional archives.
 [Cartridge return and NMI tests](#far-jump-through-a-bank-zero-return-trampoline).
 
 The archives and `SHA256SUMS` are under
@@ -16112,6 +16113,12 @@ reports contain only input hashes and measured scalars and are under
 These runs establish startup, progression and audible output for the
 sampled sequences. Event-aligned comparisons and full playthroughs
 remain open.
+
+On `9a360b63`, the same three cartridges pass all 12 smoke runs
+across both boards and regions. Each run produces four to seven
+distinct viewports and ends with a PCM peak between 9,146 and 19,055.
+The scalar observations are under
+`build-sgb-portable/cartridge-null-nmi-v1/title-smoke/`.
 
 ```sh
 python3 scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \
