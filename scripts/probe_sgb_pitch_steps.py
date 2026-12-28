@@ -108,12 +108,10 @@ def main():
                           for actual, value in zip(observed, expected['values'], strict=True)]
                 case['maximum_error'] = max(errors)
                 case['absolute_error'] = sum(errors)
-                # The neutral setting and low-note gate have exact evidence.
-                # Interior interpolation has a small observed rounding error.
-                if (errors[0] or max(errors) > expected['maximum_error'] or
-                        sum(errors) > expected['absolute_error']):
+                if any(errors):
                     failures.append(f'note {note}, tuning {tuning:04X}: '
-                                    f'neutral error {errors[0]}, max {max(errors)}, sum {sum(errors)}')
+                                    f'{sum(error != 0 for error in errors)}/256 values differ, '
+                                    f'max {max(errors)}, sum {sum(errors)}')
         with args.output.open('x') as stream:
             json.dump({'schema': 'gbb-sgb-pitch-steps-v1', 'model': args.model,
                        'original': args.original, 'cases': cases, **({'failures': failures} if args.verify else {})},

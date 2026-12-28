@@ -6992,6 +6992,38 @@ python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace 
   --model sgb2 --original --note 71 --transpose 1
 ```
 
+#### Derive the fixed-point pitch rule from authored notes
+
+The following build replaces the per-note scale and the low-note
+special case above with one fixed-point calculation. For a playable
+semitone index `n` and unsigned fine-tune byte `f`, the interpolation
+position is `256*n + f + offset`. Below note 19 the offset is
+`2*(n-19)`. From 19 through 52 it is zero, and above 52 it is
+`n-52`. A negative position produces zero. The player interpolates
+between two anchors of a single octave, rounds down at the octave's
+precision and then multiplies by the instrument tuning word.
+Crossing into octave 6 retains the previous octave's precision before
+doubling. Both note onset and pitch-slide destinations call this
+routine. The comparator retains the observed 16-bit DSP writes.
+
+The neutral predictions agree at all 72 notes. The original measurements
+also agree on all 256 fine-tune bytes at two tuning words across the
+40 sampled semitones on both supplied boards. The six held-out lower
+notes (indices 2, 5, 8, 16, 19 and 21) match a further 3,072 raw
+observations on the supplied SGB1 program. The complete playable
+range also passes a direct SPC700 execution check against the
+fixed-point model for all 18,432 semitone and fine-tune pairs.
+The portable firmware's cold-start qualification now requires exact
+agreement with all 8,192 saved-reference writes on both boards and
+regions. The cartridge hashes and all saved expected values are the
+same as in the earlier bounded comparison.
+
+The separate transposition probes still measure behavior outside
+the current playable bounds. In particular, the below-range control
+opens at `F4 35` and the above-range control starts at 17,216.
+The ordinary playable range can therefore be checked independently
+of the additional transposition work.
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-eight-qualified \

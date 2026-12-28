@@ -53,21 +53,6 @@ def portable_pan():
     return (*gains, anchors[-1][1])
 
 
-# DSP register observations using single owned notes with neutral tuning.
-# The first word is the interpolation base after the low note opens.
-# The last word is the next interpolation endpoint, observed by
-# transposing the last playable note up one semitone.
-PORTABLE_PITCHES = (
-    264, 280, 296, 316, 332, 352, 376, 396, 420, 448, 472, 500,
-    532, 564, 596, 632, 672, 712, 756, 800, 848, 900, 952, 1008,
-    1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020,
-    2140, 2268, 2404, 2548, 2700, 2860, 3028, 3208, 3400, 3604, 3816, 4044,
-    4284, 4540, 4808, 5096, 5400, 5720, 6060, 6424, 6808, 7216, 7644, 8100,
-    8584, 9096, 9640, 10216, 10828, 11472, 12156, 12888, 13656, 14472, 15332, 16248,
-    17216,
-)
-
-
 def build_payload(*, selection_wait=False, portable=False):
     """Return one legacy program, or the two IPL blocks for the portable host."""
     if type(selection_wait) is not bool:
@@ -92,8 +77,6 @@ def build_payload(*, selection_wait=False, portable=False):
     measured = (1068,1132,1200,1272,1348,1428,1512,1604,1700,1800,1908,2020,2140,2268)
     source = replace(source, 'vendor_measured_pitch:\n', 'vendor_measured_pitch:\n.byte ' +
         ','.join(f'${byte:02x}' for pitch in measured for byte in pitch.to_bytes(2,'little')) + '\n')
-    if portable:
-        pitches = PORTABLE_PITCHES
     source += '.byte ' + ','.join(f'${byte:02x}' for pitch in pitches for byte in pitch.to_bytes(2, 'little')) + '\n'
     if portable:
         effects = ROOT / 'firmware/sgb/portable'
@@ -409,20 +392,19 @@ def build_payload(*, selection_wait=False, portable=False):
                            f'    mov x, $55\n    mov a, $50\n    bne local_high_{address}\n'
                            f'    mov a, ${address}+x\n    bra local_env_{address}\n'
                            f'local_high_{address}:\n    mov a, ${high_address}+x\nlocal_env_{address}:\n')
-        body = replace(body, '    and a, #$7f\n    mov $4c, a\n',
-                       '    call vendor_play_pitch_index\n    mov $4c, a\n')
+        body = replace(body, '    and a, #$7f\n    mov $4c, a\n    clrc\n    adc a, $4c\n'
+                       '    mov x, a\n    mov a, vendor_pitch+x\n    mov $60, a\n'
+                       '    .byte $3d\n    mov a, vendor_pitch+x\n    mov $61, a\n',
+                       '    call vendor_base_pitch\n')
         tune_start = body.index('    mov a, $4c\n    cmp a, #$18\n')
         tune_end = body.index('    mov a, #$22\n    call vendor_select_voice\n', tune_start)
-        pitch_controls, pitch_floor = (effects / 'vendor_pitch_controls.asm').read_text().split('; LOW_PITCH\n')
-        uploaded_pitch = ('\nvendor_uploaded_pitch:\n'
-                          '    call vendor_apply_fine_pitch\n    jmp vendor_tuned_pitch\n')
-        body = (body[:tune_start] + '    call vendor_uploaded_pitch\n'
+        body = (body[:tune_start] + '    call vendor_tuned_pitch\n'
                        '    mov a, $66\n    mov $60, a\n    mov a, $67\n    mov $61, a\n'
                        '    call vendor_begin_vibrato\n'
                        '    mov a, $60\n    mov $66, a\n    mov a, $61\n    mov $67, a\n'
                 + body[tune_end:])
         body = replace(body, 'vendor_resident_pitch:\n',
-                       'vendor_resident_pitch:\n    call vendor_apply_fine_pitch\n    call vendor_begin_vibrato\n')
+                       'vendor_resident_pitch:\n    call vendor_begin_vibrato\n')
         body = replace(body, 'vendor_play:\n    mov a, $4f\n',
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
         # Credit up to two timer pulses lost to first-event setup in the
@@ -530,7 +512,7 @@ def build_payload(*, selection_wait=False, portable=False):
         body = replace(body, '    mov $74, #$00\n    mov $75, #$00\n    mov $76, #$00\n', '')
         source = source[:score_body_start] + body + source[score_body_end:]
         source = source.replace('.org $1000\n', '\n.org $0E4C\n' + completion + '\n' +
-                                (effects / 'vendor_pitch_slide.asm').read_text() + uploaded_pitch + pitch_floor +
+                                (effects / 'vendor_pitch_slide.asm').read_text() +
                                 '\n.org $0FE8\n' + echo_dispatch +
                                 '\n.org $1000\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
@@ -634,7 +616,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $2632\n' + gain_fade
         source += '\n.org $266A' + mix_origin
         source += '\n.org $2680\n' + '.byte $00\n' * 128
-        source += '\n' + pitch_controls
+        source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n.org $28E8\n' + echo_action + '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n.org $2984\n' + fade_live
@@ -705,9 +687,9 @@ local_pitch_slide_tick_done:
         # The portable mixer already calculates volume above. Reclaim the
         # diagnostic-only measured volume routine for the repeat traversal.
         repeat_start = source.index('vendor_measured_volume:\n')
-        repeat_end = source.index('vendor_pitch:\n', repeat_start)
+        repeat_end = source.index('\n.org $1400', repeat_start)
         source = (source[:repeat_start] + repeat_history_code + '\n.org $1343\n' + mask_tail_pan +
-                  '\n.org $136E\n' + source[repeat_end:])
+                  '\n.org $1354\n' + (effects / 'vendor_base_pitch.asm').read_text() + source[repeat_end:])
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

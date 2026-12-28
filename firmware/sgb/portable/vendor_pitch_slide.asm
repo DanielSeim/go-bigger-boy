@@ -145,22 +145,13 @@ vendor_slide_wait_done:
     ret
 
 vendor_slide_pitch_value:
-    call vendor_play_pitch_index
-    mov $4C, a
-    clrc
-    adc a, $4C
-    mov x, a
-    mov a, vendor_pitch+x
-    mov $60, a
-    .byte $3d                 ; INC X
-    mov a, vendor_pitch+x
-    mov $61, a
+    call vendor_base_pitch
     mov a, $54
     beq local_slide_resident
     call vendor_is_uploaded_instrument
     bcc local_slide_resident
-    call vendor_uploaded_pitch
+    call vendor_tuned_pitch
     .byte $fa,$66,$60,$fa,$67,$61
     ret
 local_slide_resident:
-    jmp vendor_apply_fine_pitch
+    ret
