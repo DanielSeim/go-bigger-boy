@@ -105,6 +105,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `3e38cbb0` images support the
+[shared countdown across two wide phrase commands](#terminal-loops-that-include-a-counted-repeat).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-3e38cbb0/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `7ed2fe999d6c66782e9e7254156c42ae8d95f46e03200131654646c4712c4709` |
+| `sgb-firmware-pal.tar.gz` | `263bfba36b216d06c71b4cf1d173ba54b212aa871ec394eb8cced9b3167d6c04` |
+| `sgb-firmware-source-3e38cbb0.tar.gz` | `b5b421f699c7ee274bb91d790847869683509cca9576b90dda1cab2e4c1a971d` |
+
 The standard `bda7cf2d` images play
 [terminal loops that include a counted repeat](#terminal-loops-that-include-a-counted-repeat).
 Both regional archives reproduce from the checkout and extracted source.
@@ -8672,7 +8684,13 @@ phrase 326 with no key-ons in all four profiles. Its cartridge hashes
 to `20ca442beb32327dea88b383cd148ae183e5eb06eb8b8a794af40f7cf43f6d76`.
 All-open bsnes v115 keeps the count-one score audible through the
 900-field observation and reproduces the count-two rejection's silence
-on all four profiles.
+on all four profiles. The 36 native cases cover the positive repeat
+and terminal paths, sequential and ordinary counted repeats, and the
+odd, untimed and larger-crossing guards. Open-IPL ares v147 passes
+boot, all eight Game Boy buttons and viewport replay on the four
+final profiles. The existing GBB local
+original-firmware vendor timing contract also passes after building
+its timeline probe.
 The native and Mesen reports are in `cross-counted-repeat-v2/`
 under `build-sgb-portable/cooperative-promotion-v2/`. The suite
 with the additional count-two fixture is in `cross-counted-repeat-v3/`.
