@@ -113,6 +113,12 @@ viewport replay and all 16 fresh-process battery stages on all four
 profiles. The battery checks use the extracted regional archives.
 [Cartridge return and NMI tests](#far-jump-through-a-bank-zero-return-trampoline).
 
+The hosted qualification passes 980 of 980 cases in each region and
+all 16 cartridge checks. The merged manifests match the local
+reproducible builds. The hosted NTSC cadence checks match all four
+local counter traces and verify every viewport and border pixel.
+[GitHub qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52310130176).
+
 The archives and `SHA256SUMS` are under
 `build-sgb-portable/cartridge-null-nmi-v1/exports/`.
 
@@ -14373,6 +14379,11 @@ unchanged. Its reports are under
 `cooperative-promotion-v2/boot-ipl-byte-loop-trial/`, including the
 earlier held-input result. Physical clock behavior and longer periods
 with power off remain unverified.
+
+All 12 RTC stages pass again with the `9a360b63` regional images and
+the same cartridge in all-open bsnes. The four reports are
+`rtc-{ntsc,pal}-{sgb1,sgb2}.json` under
+`build-sgb-portable/cartridge-null-nmi-v1/`.
 
 ```sh
 python3 -B scripts/check_sgb_portable_rtc.py /path/to/bsnes_libretro.so \
