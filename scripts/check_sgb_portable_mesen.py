@@ -457,6 +457,8 @@ def main():
                    '--gameBoy.model=SuperGameboy',
                    f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
                    '--debug.scriptWindow.allowIoOsAccess=true']
+        if args.all_rows:
+            command.append('--snes.disableFrameSkipping=true')
         if args.zero_ram:
             command.extend(('--snes.ramPowerOnState=AllZeros', '--gameBoy.ramPowerOnState=AllZeros'))
         command.extend((str(cart), str(script)))
@@ -525,6 +527,8 @@ def main():
               'master_clocks_over_eight_fields': field_clocks,
               'timeout_seconds': args.timeout, 'exit': result.returncode, **evidence,
               'sha256': hashes}
+    if args.all_rows:
+        report['frame_skipping_disabled'] = True
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     if result.returncode or not passed:
         raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')

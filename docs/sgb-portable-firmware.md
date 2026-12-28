@@ -9212,13 +9212,15 @@ intervals in SGB1/SGB2 order. The earlier viewport-patch archives give
 146/163 and 176/177 in the corresponding samples. These runs leave
 sustained NTSC viewport delivery open.
 
-The matched Mesen 2.1.1 runs with the open IPL and zero RAM requested
-also keep all rows and border pixels coherent. At the 250-field settle
-point the earlier and current builds each show 90/90 distinct updates.
-At 650 fields the earlier build shows 90/89 and the current build
-89/90. The 180-field sequences differ while both settle points show
-the same throughput to within one update per board. See
-`cadence-paired-*/report.json` and `archive-cadence-mesen-*/report.json`.
+The original Mesen 2.1.1 samples with the open IPL and zero RAM
+allowed the test runner to skip rendering. Those samples reported
+89–90 updates and cannot establish firmware throughput. With rendered
+frame skipping disabled, the same counted-repeat builds give 146/154
+distinct updates after 250 settling fields and 144/156 after 650,
+with all 18 rows and the default border coherent. The all-row checker
+now sets `--snes.disableFrameSkipping=true` and records that setting
+in its report. See `ntsc-viewport-v1/no-skip-*/report.json` under
+`build-sgb-portable/cooperative-promotion-v2/`.
 
 The 13 selected native CPU, DSP, APU and IPL contracts and all 16
 native counted-branch CTests pass. Twelve
