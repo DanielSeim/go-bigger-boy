@@ -379,6 +379,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0xC4: case 0xE4: return 3 + x + dp;
     case 0x84: case 0x86: case 0xA4: case 0xA6: return 3 + x + dp;
     case 0xC6: case 0xE6: return 5 + 2 * m + dp;
+    case 0xF6: return 6 + 2 * m + dp;
     case 0x04: case 0x14: return 5 + 2 * m + dp;
     case 0x0C: case 0x1C: return 6 + 2 * m;
     case 0xCE: case 0xEE: return 6 + 2 * m;
@@ -1422,6 +1423,41 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         } else {
             const auto value = static_cast<std::uint16_t>(read16(0, address) + 1);
             write16(0, address, value);
+            set_nz16(value);
+        }
+        break;
+    }
+    case 0xF6: { // INC dp,X
+        const auto offset = fetch8();
+        const bool page_aligned = (r_.d & 0xFFU) == 0;
+        const auto index = offset + r_.x;
+        const auto address = static_cast<std::uint16_t>(r_.d +
+            (r_.e && page_aligned ? static_cast<std::uint8_t>(index) : index));
+
+        // The indexed address calculation precedes the operand read. An
+        // unaligned direct page adds a second internal cycle.
+        const unsigned address_cycles = page_aligned ? 1U : 2U;
+        timing_.cpu_cycle(address_cycles * 6);
+        bus_accesses_ += address_cycles;
+        cpu_cycles_ += address_cycles;
+        update_irq();
+        synchronize_apu();
+        if (memory8) {
+            const auto old = read8(0, address);
+            rmw_dummy(0, address, old);
+            const auto value = static_cast<std::uint8_t>(old + 1U);
+            write8(0, address, value);
+            set_nz8(value);
+        } else {
+            const auto value = static_cast<std::uint16_t>(read16(0, address) + 1U);
+            timing_.cpu_cycle(6);
+            ++bus_accesses_;
+            ++cpu_cycles_;
+            update_irq();
+            synchronize_apu();
+            write8(0, static_cast<std::uint16_t>(address + 1U),
+                   static_cast<std::uint8_t>(value >> 8));
+            write8(0, address, static_cast<std::uint8_t>(value));
             set_nz16(value);
         }
         break;

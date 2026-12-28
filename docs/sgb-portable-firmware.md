@@ -12401,6 +12401,40 @@ the open IPL. All seven files in each archive match the qualified suite.
 The regional qualification workflow runs the four JUMP cases on
 each profile before uploading its inputs for the sharded tests.
 
+#### GBB reference tracing for far JUMP returns
+
+When the locally supplied original programs receive the far JUMP
+without the replacement command hook, the bounded GBB trace previously
+stopped at `$00:BBE1` on opcode `F6` on both boards. The operation is
+`INC dp,X`. GBB now supports bank-zero addressing, page wrap in
+emulation mode on an aligned direct page and the extra indexing and
+unaligned-page cycles. The 16-bit operation writes the high byte
+before the low byte. The CPU contract exercises emulation mode wrap
+and 16-bit write order through the APU ports. The same test fails with
+the preceding CPU. [W65C816S data sheet, direct indexed read-modify-write](https://www.westerndesigncenter.com/wdc/documentation/w65c816s.pdf#page=40).
+
+Both original program traces advance past `F6` with the same authored
+cartridge. The observer stops later with a write to `$6003` after
+consuming all 23 packets delivered in each run. That is
+partial reference evidence from the GBB host. The original programs'
+viewport after the return and physical cartridge behavior remain open.
+The before/after logs, authored cartridge and input script are under
+`build-sgb-portable/cartridge-null-nmi-v1/`. The cartridge SHA-256 is
+`74812e78c98549333ab8fb34f072a0464726531d81663c68552cbc5df57ecf73`.
+The nine selected native contracts pass. ASan and UBSan pass for the
+CPU implementation and focused test, with leak detection disabled
+after LeakSanitizer reported that it could not run under ptrace.
+
+```sh
+result=build-sgb-portable/cartridge-null-nmi-v1
+trace=build/gameboy_snes_65c816_apu_trace
+"$trace" /path/to/sgb2.program.rom /path/to/spc700.rom --sync-gb-sgb2 \
+  "$result/reference-jump-no-hook.gb" /path/to/sgb2.boot.rom \
+  --native-gb-input --input-script "$result/reference-jump-input.txt" \
+  --ppu-dma-timing --host-bus-timing --fractional-apu-sync \
+  --icd-packet-trace --instruction-limit 15500000
+```
+
 Use the `wram-final` build and pass `--wram` to an external checker. The
 fixture uploads its own 65C816 programs, checks near and far returns,
 checks the final byte of a transfer, and verifies that a wrapping write

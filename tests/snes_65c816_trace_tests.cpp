@@ -1191,6 +1191,55 @@ void test_increment_absolute_indexed_x() {
           "INC abs,X modifies indexed memory and updates N/Z");
 }
 
+void test_increment_direct_indexed_x() {
+    const auto emulation = program({
+        0x38,              // SEC
+        0xA2, 0x11,        // LDX #$11
+        0xA9, 0xFF,        // LDA #$FF
+        0x85, 0x01,        // STA $01
+        0xF6, 0xF0,        // INC $F0,X wraps to $0001.
+        0xA5, 0x01,        // LDA $01
+    });
+    gameboy::SnesApuBus bus;
+    sgb_test::Snes65c816TraceCpu wrapped(emulation, bus);
+    wrapped.set_host_bus_timing_enabled(true);
+    for (unsigned i = 0; i < 4; ++i)
+        check(wrapped.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "INC dp,X emulation setup executes");
+    const auto start = wrapped.timing().clocks();
+    check(wrapped.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              wrapped.timing().clocks() - start == 44 &&
+              (wrapped.registers().p & 0x83U) == 0x03,
+          "INC dp,X wraps on an aligned emulation page, sets Z and preserves C");
+    check(wrapped.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              (wrapped.registers().a & 0xFFU) == 0,
+          "INC dp,X stores the wrapped byte result");
+
+    const auto native = program({
+        0x18, 0xFB, 0xC2, 0x30,   // Native mode, 16-bit A and X.
+        0xA9, 0x2F, 0x20, 0x5B,   // D=$202F, unaligned.
+        0xA2, 0x01, 0x01,         // X=$0101.
+        0xF6, 0x10,               // INC $10,X addresses APU ports $2140/$2141.
+    });
+    gameboy::SnesApuBus apu;
+    apu.spc_write(0xF4, 0xFF);
+    apu.spc_write(0xF5, 0x7F);
+    sgb_test::Snes65c816TraceCpu wide(native, apu);
+    wide.set_host_bus_timing_enabled(true);
+    for (unsigned i = 0; i < 6; ++i)
+        check(wide.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "INC dp,X native setup executes");
+    const auto before = wide.timing().clocks();
+    check(wide.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              wide.timing().clocks() - before == 58 &&
+              (wide.registers().p & 0x83U) == 0x81,
+          "wide INC dp,X accounts for the unaligned page and updates N/Z");
+    check(wide.apu_write_count() == 2 &&
+              wide.apu_write(0).port == 1 && wide.apu_write(0).value == 0x80 &&
+              wide.apu_write(1).port == 0 && wide.apu_write(1).value == 0x00,
+          "wide INC dp,X writes the high byte before the low byte");
+}
+
 void test_or_long_indirect_indexed_y() {
     const auto rom = program({
         0xA0, 0x01,
@@ -1730,6 +1779,7 @@ int main(int argc, char** argv) {
     test_xor_direct();
     test_rotate_right_accumulator();
     test_increment_absolute_indexed_x();
+    test_increment_direct_indexed_x();
     test_or_long_indirect_indexed_y();
     test_transfer_y_to_x();
     test_transfer_x_to_y();
