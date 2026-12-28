@@ -17,8 +17,8 @@ from build_sgb_vendor_music_fixture import (
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_SEQUENTIAL_COUNTED_CASE,
-    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
-    WIDE_HISTORY_RESET_CASE,
+    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
     empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
@@ -112,10 +112,10 @@ def run(args):
 def verify(report, *, check_timing=True):
     case = report['case']
     keyons = report['keyons']
-    if case == WIDE_CROSS_FOUR_CASE:
+    if case in (WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE):
         if not report['original'] and report['player_state']['status'] != 0:
-            raise ValueError(f'{case}: parser rejected the fourth counted command')
-        verify_four_repeats(keyons)
+            raise ValueError(f'{case}: parser rejected the crossing counted command')
+        verify_four_repeats(keyons, full_history=case == WIDE_CROSS_FULL_CASE)
         return
     if case == WIDE_HISTORY_RESET_CASE:
         if report['original']:

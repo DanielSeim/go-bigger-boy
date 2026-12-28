@@ -136,24 +136,24 @@ end
 
 if witness == "counted-loop-replay" then
     local armed, savedFrame, events, count = false, nil, nil, 0
-    local fourCommands = os.getenv("GBB_MESEN_FOUR_COMMAND_REPLAY") == "1"
-    local reloadCount = fourCommands and 3 or 2
-    local replayFields = fourCommands and 64 or 24
+    local oldestTarget = os.getenv("GBB_MESEN_REPEAT_FIELDS") ~= nil
+    local reloadCount = oldestTarget and 3 or 2
+    local replayFields = tonumber(os.getenv("GBB_MESEN_REPEAT_FIELDS")) or 24
+    local fullHistory = replayFields > 64
+    local pitchLow, pitchHigh
     local function startTrace(label)
         soundClock = assert(emu.getState()["memoryManager.masterClock"])
         soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
         events = assert(io.open(outputDirectory .. "/counted-loop-" .. label .. ".csv", "w"))
         count = 0
     end
-    emu.addMemoryCallback(function(_, value)
-        if armed or value ~= reloadCount or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
-        -- Request the snapshot as the live repeat counter is initialized.
-        -- The SNES instruction boundary can follow its first DSP key-on.
+    local function saveRepeat()
         armed = true
         onNextInstruction(function()
             local repeatCount = emu.read(0xB4, emu.memType.spcRam)
-            assert((fourCommands and repeatCount == 3) or
-                (not fourCommands and (repeatCount == 1 or repeatCount == 2)), "wrong repeat phase")
+            assert((fullHistory and repeatCount == 0) or
+                (not fullHistory and oldestTarget and repeatCount == 3) or
+                (not oldestTarget and (repeatCount == 1 or repeatCount == 2)), "wrong repeat phase")
             local phase = assert(io.open(outputDirectory .. "/counted-loop-phase.txt", "w"))
             phase:write(string.format("%d\n", repeatCount))
             phase:close()
@@ -161,13 +161,30 @@ if witness == "counted-loop-replay" then
             snapshot = assert(emu.createSavestate())
             startTrace("original")
         end)
-    end, emu.callbackType.write, 0xB4, 0xB4, emu.cpuType.spc, emu.memType.spcMemory)
+    end
+    if not fullHistory then
+        emu.addMemoryCallback(function(_, value)
+            if armed or value ~= reloadCount or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
+            saveRepeat()
+        end, emu.callbackType.write, 0xB4, 0xB4, emu.cpuType.spc, emu.memType.spcMemory)
+    end
     emu.addMemoryCallback(function(address, value)
         if address == 0xF2 then
             soundRegister = value & 0x7F
             return
         end
         if soundRegister == nil then return end
+        if soundRegister == 0x22 then pitchLow = value end
+        if soundRegister == 0x23 then pitchHigh = value end
+        -- The last note before the crossing has a unique pitch. Save
+        -- before the parser looks up the oldest retained interval.
+        if fullHistory and not armed and soundRegister == 0x4C and value == 4
+            and emu.read(0xEE, emu.memType.spcRam) == 0x6C
+            and emu.read(0xB4, emu.memType.spcRam) == 0
+            and emu.read(0x3D, emu.memType.spcRam) ~= 0
+            and pitchLow == 0xF4 and pitchHigh == 0x09 then
+            saveRepeat()
+        end
         if not events then return end
         count = count + 1
         assert(count <= 4096, "counted loop replay exceeded its write bound")
@@ -177,7 +194,8 @@ if witness == "counted-loop-replay" then
     emu.addEventCallback(function(cpu)
         if cpu ~= emu.cpuType.snes then return end
         frame = frame + 1
-        assert(frame < 1200, "counted loop checkpoint was not reached")
+        local lastFrame = fullHistory and 1600 or 1200
+        assert(frame < lastFrame, "counted loop checkpoint was not reached")
         if not savedFrame then return end
         if frame == savedFrame + replayFields - 8 then timingStart = assert(emu.getState()["memoryManager.masterClock"]) end
         if frame ~= savedFrame + replayFields then return end

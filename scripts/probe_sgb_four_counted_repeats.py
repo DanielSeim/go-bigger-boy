@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate or check the authored score spanning three earlier counted repeats."""
+"""Generate or check authored scores spanning earlier counted repeats."""
 
 import argparse
 import hashlib
@@ -8,17 +8,22 @@ import json
 from pathlib import Path
 
 from build_sgb_vendor_music_fixture import (
-    WIDE_CROSS_FOUR_CASE, cross_four_counted_score,
+    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, cross_four_counted_score,
 )
 
 
 PITCHES = (1068, 1348, 1800, 1908, 2020, 2140, 2268, 2404, 2548)
 INTRO = (0,) * 318 + (1, 2)
 CYCLE = (1, 2, 1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 8, 2)
+FULL_HISTORY_CYCLE = CYCLE[:-3] + tuple(
+    note for repeat in range(3, 18)
+    for note in ((3, 4, 3, 4) if repeat % 2 else (5, 6, 5, 6))
+) + CYCLE[-3:]
 
 
-def build(*, pitch_control=False):
-    return cross_four_counted_score(WIDE_CROSS_FOUR_CASE, pitch_control=pitch_control)
+def build(*, pitch_control=False, full_history=False):
+    case = WIDE_CROSS_FULL_CASE if full_history else WIDE_CROSS_FOUR_CASE
+    return cross_four_counted_score(case, pitch_control=pitch_control)
 
 
 def verify_pitch_control(keyons):
@@ -27,11 +32,12 @@ def verify_pitch_control(keyons):
         raise ValueError(f'expected the two high voice-2 pitches, got {observed}')
 
 
-def verify(keyons):
-    if len(keyons) < len(INTRO) + 2 * len(CYCLE):
+def verify(keyons, *, full_history=False):
+    cycle = FULL_HISTORY_CYCLE if full_history else CYCLE
+    if len(keyons) < len(INTRO) + 2 * len(cycle):
         raise ValueError(f'expected at least two complete repeat cycles, got {len(keyons)} key-ons')
     for index, (_, mask, voices) in enumerate(keyons):
-        note = INTRO[index] if index < len(INTRO) else CYCLE[(index - len(INTRO)) % len(CYCLE)]
+        note = INTRO[index] if index < len(INTRO) else cycle[(index - len(INTRO)) % len(cycle)]
         expected = PITCHES[note]
         pitch = voices.get(2, voices.get('2'))
         # The linear control independently establishes the two high notes
@@ -46,12 +52,15 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--build', type=Path, help='new Game Boy cartridge file')
     mode.add_argument('--verify', type=Path, help='bounded Mesen CSV or native score JSON')
-    parser.add_argument('--pitch-control', action='store_true',
-                        help='build or verify the two high notes as a short linear score')
+    witness = parser.add_mutually_exclusive_group()
+    witness.add_argument('--pitch-control', action='store_true',
+                         help='build or verify the two high notes as a short linear score')
+    witness.add_argument('--full-history', action='store_true',
+                         help='exercise all 18 retained repeat intervals')
     args = parser.parse_args()
     try:
         if args.build:
-            image = build(pitch_control=args.pitch_control)
+            image = build(pitch_control=args.pitch_control, full_history=args.full_history)
             with args.build.open('xb') as output:
                 output.write(image)
             print(f'{hashlib.sha256(image).hexdigest()}  {args.build}')
@@ -65,7 +74,7 @@ def main():
             if args.pitch_control:
                 verify_pitch_control(keyons)
             else:
-                verify(keyons)
+                verify(keyons, full_history=args.full_history)
             print(f'{len(keyons)} matching voice-2 key-ons')
     except (OSError, KeyError, ValueError) as error:
         parser.exit(1, f'SGB four-command witness: {error}\n')

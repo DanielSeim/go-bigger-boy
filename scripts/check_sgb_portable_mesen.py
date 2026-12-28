@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from build_sgb_vendor_music_fixture import (
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COUNTED_CASE,
-    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
+    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
     build, compound_echo_score,
 )
 from check_sgb_portable_libretro import (
@@ -25,7 +25,7 @@ from check_sgb_portable_libretro import (
 from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame, default_border_spans, verify_viewport_border
 from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
-from probe_sgb_four_counted_repeats import CYCLE as FOUR_COMMAND_CYCLE, PITCHES as FOUR_COMMAND_PITCHES
+from probe_sgb_four_counted_repeats import CYCLE as FOUR_COMMAND_CYCLE, FULL_HISTORY_CYCLE, PITCHES as FOUR_COMMAND_PITCHES
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
 ECHO_MIX_TIMER = 0x4F8D
@@ -241,8 +241,9 @@ def verify_promotion_replay(output, *, cache_suffix=False):
 
 def verify_counted_loop_replay(output, *, loop='suffix'):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
-    four_commands = loop == 'shared-countdown-four'
-    if remaining not in ((3,) if four_commands else (1, 2)):
+    oldest_target = loop in ('shared-countdown-four', 'full-history')
+    expected_counts = (0,) if loop == 'full-history' else (3,) if oldest_target else (1, 2)
+    if remaining not in expected_counts:
         raise ValueError(f'wrong saved repeat phase: {remaining}')
     traces = []
     for label in ('original', 'restored'):
@@ -290,14 +291,16 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
     complete_transition = (2 * remaining - 1 <= terminal <= 2 * remaining
                            and len(pitches) - terminal >= len(terminal_cycle) + 2
                            and all(abs(x - y) <= 5 for x, y in zip(expected, pitches)))
-    if four_commands:
-        # The fourth command jumps to the second note of the oldest repeat.
+    if oldest_target:
+        # The last command jumps to the second note of the oldest repeat.
         # The SNES snapshot boundary can already have passed that key-on.
-        cycle = [FOUR_COMMAND_PITCHES[note] for note in FOUR_COMMAND_CYCLE]
+        sequence = FULL_HISTORY_CYCLE if loop == 'full-history' else FOUR_COMMAND_CYCLE
+        cycle = [FOUR_COMMAND_PITCHES[note] for note in sequence]
+        starts = (len(cycle) - 2, len(cycle) - 1) if loop == 'full-history' else (len(cycle) - 1, 0)
         complete_transition = len(pitches) >= 2 * len(cycle) and any(
             all(abs(pitch - cycle[(start + index) % len(cycle)]) <= 5
                 for index, pitch in enumerate(pitches))
-            for start in (len(cycle) - 1, 0))
+            for start in starts)
     identical = traces[0] == traces[1]
     return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
                                     'voice_2_pitches': pitches,
@@ -331,7 +334,7 @@ def main():
     witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
                          choices=('suffix', 'cross-segment', 'cross-segment-offset', 'shared-countdown',
                                   'shared-countdown-two', 'shared-countdown-offset', 'shared-countdown-three',
-                                  'shared-countdown-four'),
+                                  'shared-countdown-four', 'full-history'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
@@ -380,6 +383,7 @@ def main():
                          'shared-countdown-two': WIDE_CROSS_TWO_CASE,
                          'shared-countdown-three': WIDE_CROSS_THREE_CASE,
                          'shared-countdown-four': WIDE_CROSS_FOUR_CASE,
+                         'full-history': WIDE_CROSS_FULL_CASE,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
                     'audio-commands.gb' if args.sound_replay else
@@ -400,10 +404,10 @@ def main():
                     'counted-loop-replay' if args.counted_loop_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
-    if args.counted_loop_replay == 'shared-countdown-four':
-        env['GBB_MESEN_FOUR_COMMAND_REPLAY'] = '1'
+    if args.counted_loop_replay in ('shared-countdown-four', 'full-history'):
+        env['GBB_MESEN_REPEAT_FIELDS'] = '168' if args.counted_loop_replay == 'full-history' else '64'
     else:
-        env.pop('GBB_MESEN_FOUR_COMMAND_REPLAY', None)
+        env.pop('GBB_MESEN_REPEAT_FIELDS', None)
     if args.mask_replay:
         env['GBB_MESEN_MASK_STEPS'] = ','.join(f'{label}:{button}' for label, button, _, _ in MASK_STEPS)
         env['GBB_MESEN_MASK_SNAPSHOT'] = MASK_SNAPSHOT_STEP

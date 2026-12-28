@@ -341,14 +341,15 @@ vendor_save_repeat_start:
 
 ; REPEAT_HISTORY_CODE
 ; Wide validation no longer consults the narrow validator's countdown
-; plane. Use its first 18 bytes for three six-byte predecessor records,
-; newest first. Each holds command end, target and command start.
+; plane. $4F10–$4F7F fits 18 six-byte records with four bytes left over.
+; Records are newest first and hold command end, target and command start.
+; The in-place backwards copy needs the byte index below $80 for BPL.
 ; $EE is the valid byte count, reset at the start of each score pass.
 vendor_shift_repeat_history:
     mov x, $EE
-    cmp x, #$12
+    cmp x, #$6C              ; 18 records × 6 bytes.
     bne local_repeat_history_grow
-    .byte $CD,$0B             ; MOV X,#11.
+    .byte $CD,$65             ; MOV X,#101 (17 records minus one byte).
 local_shift_repeat_word:
     mov a, $4F10+x
     .byte $D5,$16,$4F         ; MOV !$4F16+X,A.
