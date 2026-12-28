@@ -929,6 +929,16 @@ viewport_ready:
     bne viewport_unavailable
     lda frame_ready
     bne viewport_target
+    .if REGION = 2
+    jsr await_pal_final_row
+    bcc viewport_unavailable
+    ldx #0
+    lda tile_base
+    beq viewport_late_pal_commit
+    ldx #SECOND_TILES
+viewport_late_pal_commit:
+    jmp publish_pal_interleaved
+    .endif
 viewport_unavailable:
     jmp controller
     ; Upload the complete image when the full VBlank budget is available.
@@ -1076,6 +1086,46 @@ continue_poll:
 
     .if REGION = 0
     .include "viewport_ntsc.asm"
+    .endif
+
+    .if REGION = 2
+    .pushseg
+    .segment "LATE_CODE"
+
+; The final guest row can become available shortly after SNES VBlank
+; entry. Wait only when it is the one row still needed for a frame.
+await_pal_final_row:
+    lda next_row
+    cmp #ROWS - 1
+    bne pal_wait_unavailable
+    lda mouse_connected
+    ora commander_speed_progress
+    ora credits_progress
+    ora attract_combo
+    bne pal_wait_unavailable
+    lda STAT78
+    and #$10
+    beq pal_wait_unavailable
+pal_wait_final_row:
+    ; Preserve time for both halves, including capture of the final row.
+    jsr latch_scanline
+    bcc pal_capture_final_row
+    cmp #PAL_FIRST_DEADLINE - 256 - 4
+    bcs pal_wait_unavailable
+pal_capture_final_row:
+    jsr capture_row
+    lda frame_ready
+    bne pal_frame_became_ready
+    lda next_row
+    cmp #ROWS - 1
+    beq pal_wait_final_row
+pal_wait_unavailable:
+    clc
+    rts
+pal_frame_became_ready:
+    sec
+    rts
+    .popseg
     .endif
 
 service_viewport_recovery:
