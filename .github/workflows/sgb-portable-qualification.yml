@@ -222,7 +222,9 @@ jobs:
                   "score-gain-$region-$model-$case.json" --model "$model" --case "$case" --verify || status=1
               done
               for case in patterns-314-counted-cross-compact patterns-314-counted-cross-compact-operand \
-                patterns-374-counted-cross-budget notes-16656-read-limit; do
+                patterns-374-counted-cross-budget patterns-322-counted-cross-extended \
+                patterns-322-counted-cross-extended-operand patterns-384-counted-cross-full-plane \
+                notes-16656-read-limit; do
                 python3 -B scripts/probe_sgb_score_limits.py \
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "score-repeat-$region-$model-$case.json" --model "$model" --case "$case" --verify || status=1

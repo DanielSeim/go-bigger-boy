@@ -67,8 +67,21 @@ WIDE_CROSS_FULL_INVALID_CASE = 'patterns-356-counted-cross-full-operand'
 WIDE_CROSS_COMPACT_CASE = 'patterns-314-counted-cross-compact'
 WIDE_CROSS_COMPACT_INVALID_CASE = 'patterns-314-counted-cross-compact-operand'
 WIDE_CROSS_READ_BUDGET_CASE = 'patterns-374-counted-cross-budget'
+WIDE_CROSS_EXTENDED_CASE = 'patterns-322-counted-cross-extended'
+WIDE_CROSS_EXTENDED_INVALID_CASE = 'patterns-322-counted-cross-extended-operand'
+WIDE_CROSS_FULL_PLANE_CASE = 'patterns-384-counted-cross-full-plane'
 COMPACT_REPEAT_PRELUDE = 256
 COMPACT_REPEAT_COUNT = 28
+EXTENDED_REPEAT_COUNT = 32
+FULL_PLANE_REPEAT_COUNT = 63
+CROSSING_REPEAT_COUNTS = {WIDE_CROSS_FOUR_CASE: 3, WIDE_CROSS_FOUR_INVALID_CASE: 3,
+                          WIDE_CROSS_FULL_CASE: 18, WIDE_CROSS_FULL_INVALID_CASE: 18,
+                          WIDE_CROSS_COMPACT_CASE: COMPACT_REPEAT_COUNT,
+                          WIDE_CROSS_COMPACT_INVALID_CASE: COMPACT_REPEAT_COUNT,
+                          WIDE_CROSS_READ_BUDGET_CASE: 27,
+                          WIDE_CROSS_EXTENDED_CASE: EXTENDED_REPEAT_COUNT,
+                          WIDE_CROSS_EXTENDED_INVALID_CASE: EXTENDED_REPEAT_COUNT,
+                          WIDE_CROSS_FULL_PLANE_CASE: FULL_PLANE_REPEAT_COUNT}
 LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
                     'patterns-81': (81, 1), 'patterns-112': (112, 1),
                     'patterns-128': (128, 1), 'patterns-129-limit': (129, 1),
@@ -98,6 +111,8 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     WIDE_CROSS_FULL_CASE: (356, 1), WIDE_CROSS_FULL_INVALID_CASE: (356, 1),
                     WIDE_CROSS_COMPACT_CASE: (314, 1), WIDE_CROSS_COMPACT_INVALID_CASE: (314, 1),
                     WIDE_CROSS_READ_BUDGET_CASE: (374, 1),
+                    WIDE_CROSS_EXTENDED_CASE: (322, 1), WIDE_CROSS_EXTENDED_INVALID_CASE: (322, 1),
+                    WIDE_CROSS_FULL_PLANE_CASE: (384, 1),
                     'patterns-326-counted-history-reset': (326, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
@@ -148,7 +163,8 @@ LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
                          'patterns-322-counted-cross-command': 326, 'patterns-322-counted-cross-operand': 326,
                          'patterns-322-counted-cross-before': 326,
                          'patterns-322-counted-then-odd-loop': 326, WIDE_CROSS_FOUR_INVALID_CASE: 334,
-                         WIDE_CROSS_FULL_INVALID_CASE: 394, WIDE_CROSS_COMPACT_INVALID_CASE: 372}
+                         WIDE_CROSS_FULL_INVALID_CASE: 394, WIDE_CROSS_COMPACT_INVALID_CASE: 372,
+                         WIDE_CROSS_EXTENDED_INVALID_CASE: 388}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082}
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
@@ -174,7 +190,8 @@ WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_S
                       WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FOUR_INVALID_CASE,
                       WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_INVALID_CASE,
                       WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COMPACT_INVALID_CASE, WIDE_CROSS_READ_BUDGET_CASE,
-                      WIDE_HISTORY_RESET_CASE)
+                      WIDE_HISTORY_RESET_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_EXTENDED_INVALID_CASE,
+                      WIDE_CROSS_FULL_PLANE_CASE)
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
                        'empty-channels-middle', 'empty-channels-tail', 'empty-channels-head-unreachable',
                        'empty-channels-middle-unreachable', 'empty-channels-none-reachable')
@@ -520,10 +537,10 @@ def empty_channel_score(case):
 
 def cross_four_counted_score(case, *, pitch_control=False):
     base, phrase_start = 0x2B00, 0x20
-    compact = case in (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COMPACT_INVALID_CASE)
-    prelude = COMPACT_REPEAT_PRELUDE if compact else 318
-    repeat_count = (COMPACT_REPEAT_COUNT if compact else 27 if case == WIDE_CROSS_READ_BUDGET_CASE else
-                    18 if case in (WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_INVALID_CASE) else 3)
+    compact_cases = (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COMPACT_INVALID_CASE,
+                     WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_EXTENDED_INVALID_CASE, WIDE_CROSS_FULL_PLANE_CASE)
+    prelude = COMPACT_REPEAT_PRELUDE if case in compact_cases else 318
+    repeat_count = CROSSING_REPEAT_COUNTS[case]
     phrases = [0] * prelude + [
         1, 2, (2, prelude), 3, 4, (1, prelude + 3),
         5, 6, (1, prelude + 6),
@@ -537,11 +554,18 @@ def cross_four_counted_score(case, *, pitch_control=False):
     score = bytearray(phrase_start + 2 * sum(2 if isinstance(word, tuple) else 1 for word in phrases))
     struct.pack_into('<H', score, 0, base + phrase_start)
     tables = []
-    for pitch in (0x98, 0x9C, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8):
+    for index, pitch in enumerate((0x98, 0x9C, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8)):
         address = base + len(score)
         tables.append(address)
         score.extend(struct.pack('<8H', 0, 0, address + 16, 0, 0, 0, 0, 0))
-        score.extend((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 127, pitch, 0))
+        note = bytes((3, 127, pitch, 0))
+        # Keep the instrument and tempo established by the introduction.
+        # Re-emitting those controls on every pattern uses the read bound
+        # before this case can test the oldest retained history slot.
+        if case == WIDE_CROSS_FULL_PLANE_CASE and index:
+            score.extend(note + bytes(10))
+        else:
+            score.extend(bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96)) + note)
 
     addresses = []
     cursor = phrase_start
@@ -566,9 +590,7 @@ def cross_four_counted_score(case, *, pitch_control=False):
 
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
-    if case in (WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FOUR_INVALID_CASE,
-                WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_INVALID_CASE,
-                WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COMPACT_INVALID_CASE, WIDE_CROSS_READ_BUDGET_CASE):
+    if case in CROSSING_REPEAT_COUNTS:
         return cross_four_counted_score(case)
     if case == WIDE_HISTORY_RESET_CASE:
         return wide_counted_history_reset()

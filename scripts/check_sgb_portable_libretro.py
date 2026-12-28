@@ -25,7 +25,8 @@ from build_sgb_vendor_music_fixture import (
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
     PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
     WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
-    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE,
+    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_PLANE_CASE, WIDE_CROSS_OFFSET_CASE,
     WIDE_CROSS_READ_BUDGET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
     WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
 
@@ -3307,6 +3308,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   **dict.fromkeys((WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_OFFSET_CASE,
                                    WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE), 900),
                   WIDE_CROSS_FULL_CASE: 1100, WIDE_CROSS_COMPACT_CASE: 1200, WIDE_CROSS_READ_BUDGET_CASE: 1200,
+                  WIDE_CROSS_EXTENDED_CASE: 1200, WIDE_CROSS_FULL_PLANE_CASE: 1200,
                   **dict.fromkeys(PHRASE_EMPTY_STOP_CASES, 1100),
                   **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
@@ -3448,8 +3450,10 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     loop_span.update((case, 39000) for case in PATTERN_LEADING_CASES if '-loop-' in case)
     if variant in loop_span and active[-1] - active[0] < loop_span[variant]:
         raise ValueError('persistent phrase stopped before the explicit stop request')
-    running_counted_loop = variant in (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE,
-                                       WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_READ_BUDGET_CASE,
+    running_counted_loop = variant in (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE,
+                                       WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_PLANE_CASE,
+                                       WIDE_CROSS_OFFSET_CASE,
+                                       WIDE_CROSS_READ_BUDGET_CASE,
                                        WIDE_CROSS_THREE_CASE,
                                        WIDE_CROSS_TWO_CASE)
     if running_counted_loop and active[-1] < len(samples) // 2 - 4096:

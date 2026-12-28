@@ -352,33 +352,34 @@ vendor_continue_crossed_repeat:
     jmp vendor_branch_phrase
 
 ; REPEAT_HISTORY_CODE
-; Wide validation no longer consults the narrow validator's countdown
-; plane. $4F10–$4F7F fits 28 four-byte records, newest first. Each
-; record holds the command end and target. The two-word command starts
-; exactly four bytes before its end.
-; The in-place backwards copy needs the byte index below $80 for BPL.
-; $EE is the valid byte count, reset at the start of each score pass.
+; After 255 patterns, the silent validator no longer needs its narrow
+; phrase address planes. The live pass never consults those planes.
+; Reuse $5B20–$5C1B for 63 four-byte records, newest first. Each record
+; holds the command end and target. The command starts four bytes
+; before its end. $EE is the valid byte count in the current pass.
 vendor_shift_repeat_history:
     mov x, $EE
-    cmp x, #$70              ; 28 records × 4 bytes.
-    bne local_repeat_history_grow
-    .byte $CD,$6B             ; MOV X,#107 (27 records minus one byte).
-local_shift_repeat_word:
-    mov a, $4F10+x
-    .byte $D5,$14,$4F         ; MOV !$4F14+X,A.
-    .byte $1D                 ; DEC X.
-    bpl local_shift_repeat_word
-    bra local_store_repeat_history
-local_repeat_history_grow:
+    cmp x, #$FC              ; 63 records × 4 bytes.
+    beq local_repeat_history_full
     mov a, x
     clrc
     adc a, #$04
     mov $EE, a
+    bra local_begin_repeat_shift
+local_repeat_history_full:
+    .byte $CD,$F8             ; MOV X,#248 (62 records to retain).
+local_begin_repeat_shift:
+    mov a, x
+    beq local_store_repeat_history
+local_shift_repeat_word:
     .byte $1D                 ; DEC X.
-    bpl local_shift_repeat_word
+    mov a, $5B20+x
+    .byte $D5,$24,$5B         ; MOV !$5B24+X,A.
+    mov a, x
+    bne local_shift_repeat_word
 local_store_repeat_history:
-    .byte $BA,$04,$C5,$10,$4F,$DD,$C5,$11,$4F ; Store command end.
-    .byte $BA,$06,$C5,$12,$4F,$DD,$C5,$13,$4F ; Store branch target.
+    .byte $BA,$04,$C5,$20,$5B,$DD,$C5,$21,$5B ; Store command end.
+    .byte $BA,$06,$C5,$22,$5B,$DD,$C5,$23,$5B ; Store branch target.
     ret
 
 vendor_compare_prior_repeat_target:
@@ -427,10 +428,10 @@ local_known_repeat_cursor:
     jmp vendor_continue_crossed_repeat
 
 vendor_load_predecessor_word:
-    mov a, $4F10+x
+    mov a, $5B20+x
     mov $2C, a
     .byte $3D                 ; INC X.
-    mov a, $4F10+x
+    mov a, $5B20+x
     mov $2D, a
     .byte $3D                 ; INC X.
     ret

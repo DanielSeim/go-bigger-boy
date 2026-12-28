@@ -14,10 +14,11 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    COMPACT_REPEAT_COUNT,
+    COMPACT_REPEAT_COUNT, EXTENDED_REPEAT_COUNT,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COUNTED_CASE,
-    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE,
+    WIDE_CROSS_OFFSET_CASE,
     WIDE_CROSS_READ_BUDGET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
     build, compound_echo_score,
 )
@@ -35,10 +36,12 @@ CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
 EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
 REPEAT_REPLAY_CASES = {'shared-countdown-four': WIDE_CROSS_FOUR_CASE,
                        'full-history': WIDE_CROSS_FULL_CASE, 'compact-history': WIDE_CROSS_COMPACT_CASE,
-                       'cross-read-budget': WIDE_CROSS_READ_BUDGET_CASE}
+                       'cross-read-budget': WIDE_CROSS_READ_BUDGET_CASE,
+                       'extended-history': WIDE_CROSS_EXTENDED_CASE}
 REPEAT_REPLAY_WINDOWS = {'shared-countdown-four': (64, 0), 'full-history': (168, (18 - 1) * 4),
                          'compact-history': (230, (COMPACT_REPEAT_COUNT - 1) * 4),
-                         'cross-read-budget': (230, (27 - 1) * 4)}
+                         'cross-read-budget': (230, (27 - 1) * 4),
+                         'extended-history': (260, (EXTENDED_REPEAT_COUNT - 1) * 4)}
 MASK_STEPS = (
     ('initial', 'right', 'yrgb', None),
     ('freeze', 'left', 'yrgb', None),
@@ -344,7 +347,8 @@ def main():
     witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
                          choices=('suffix', 'cross-segment', 'cross-segment-offset', 'shared-countdown',
                                   'shared-countdown-two', 'shared-countdown-offset', 'shared-countdown-three',
-                                  'shared-countdown-four', 'full-history', 'compact-history', 'cross-read-budget'),
+                                  'shared-countdown-four', 'full-history', 'compact-history', 'cross-read-budget',
+                                  'extended-history'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
