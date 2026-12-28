@@ -1,0 +1,165 @@
+name: Portable SGB firmware qualification
+
+on:
+  push:
+    branches: [sgb-firmware]
+    paths:
+      - .github/workflows/sgb-portable-qualification.yml
+      - firmware/**
+      - scripts/build_sgb_*.py
+      - scripts/check_sgb_portable*.py
+      - scripts/prepare_sgb_portable_bsnes.py
+      - tests/fixtures/sgb/portable/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-sgb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inputs:
+    name: Build all-open qualification inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BSNES_REVISION: 11fa5e7608b6cc887d900541feef38a5947a8c6f
+      BSNES_SHA256: d16d828258522be09646f8e6a59a587305f9deb8c44b4a4d7cd5dc48a21846f4
+      RGBDS_VERSION: 1.0.1
+      RGBDS_SHA256: 193469d38229a653bb33a25ebb73fd0ae33da4be80191d83bce8d427d23b7704
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Assemble both regions and build bsnes with the open boot images
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bison cc65 libpng-dev pkg-config
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            "https://codeload.github.com/gbdev/rgbds/tar.gz/refs/tags/v$RGBDS_VERSION" \
+            -o "$scratch/rgbds.tar.gz"
+          printf '%s  %s\n' "$RGBDS_SHA256" "$scratch/rgbds.tar.gz" | sha256sum --check
+          mkdir "$scratch/rgbds"
+          tar -xzf "$scratch/rgbds.tar.gz" -C "$scratch/rgbds" --strip-components=1
+          make -C "$scratch/rgbds" -j2 rgbasm rgblink
+          export PATH="$scratch/rgbds:$PATH"
+
+          mkdir qualification-inputs
+          for region in ntsc pal; do
+            python3 -B scripts/build_sgb_portable.py "qualification-inputs/$region" --region "$region"
+          done
+          for image in sgb1.boot.rom sgb2.boot.rom spc700.rom; do
+            cmp "qualification-inputs/ntsc/$image" "qualification-inputs/pal/$image"
+          done
+
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            "https://codeload.github.com/bsnes-emu/bsnes/tar.gz/$BSNES_REVISION" \
+            -o "$scratch/bsnes.tar.gz"
+          printf '%s  %s\n' "$BSNES_SHA256" "$scratch/bsnes.tar.gz" | sha256sum --check
+          mkdir "$scratch/bsnes"
+          tar -xzf "$scratch/bsnes.tar.gz" -C "$scratch/bsnes" --strip-components=1
+          python3 -B scripts/prepare_sgb_portable_bsnes.py "$scratch/bsnes" qualification-inputs/ntsc
+          make -C "$scratch/bsnes/bsnes" -j2 target=libretro binary=library
+          strip --strip-unneeded "$scratch/bsnes/bsnes/out/bsnes_libretro.so" \
+            -o qualification-inputs/bsnes_libretro.so
+          (
+            cd qualification-inputs
+            sha256sum bsnes_libretro.so ntsc/manifest.json pal/manifest.json >INPUT-SHA256SUMS
+            cat INPUT-SHA256SUMS
+          )
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: portable-sgb-inputs
+          path: |
+            qualification-inputs/INPUT-SHA256SUMS
+            qualification-inputs/bsnes_libretro.so
+            qualification-inputs/ntsc/
+            qualification-inputs/pal/
+          if-no-files-found: error
+          retention-days: 7
+
+  checks:
+    name: ${{ matrix.region }} shard ${{ matrix.shard }}/8
+    needs: inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        region: [ntsc, pal]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      REGION: ${{ matrix.region }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: portable-sgb-inputs
+          path: qualification-inputs
+
+      - name: Qualify one disjoint share of the regional inventory
+        shell: bash
+        run: |
+          (cd qualification-inputs && sha256sum --check INPUT-SHA256SUMS)
+          python3 -B scripts/check_sgb_portable_suite.py qualification-inputs/bsnes_libretro.so \
+            "qualification-inputs/$REGION" "qualification-$REGION-$SHARD" --shard "$SHARD/8" --jobs 3
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: always()
+        with:
+          name: portable-sgb-${{ matrix.region }}-${{ matrix.shard }}
+          path: |
+            qualification-${{ matrix.region }}-${{ matrix.shard }}/*.json
+            qualification-${{ matrix.region }}-${{ matrix.shard }}/*.log
+          if-no-files-found: error
+          retention-days: 7
+
+  merge:
+    name: Verify complete NTSC and PAL coverage
+    needs: [inputs, checks]
+    if: always() && !cancelled() && needs.inputs.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: portable-sgb-*
+          path: qualification-artifacts
+
+      - name: Verify input identity and merge all reports
+        shell: bash
+        run: |
+          inputs=qualification-artifacts/portable-sgb-inputs
+          (cd "$inputs" && sha256sum --check INPUT-SHA256SUMS)
+          status=0
+          for region in ntsc pal; do
+            python3 -B scripts/check_sgb_portable_suite.py "$inputs/bsnes_libretro.so" \
+              "$inputs/$region" "qualification-$region.json" \
+              --merge qualification-artifacts/portable-sgb-"$region"-{1,2,3,4,5,6,7,8} || status=1
+          done
+          exit "$status"
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: always()
+        with:
+          name: portable-sgb-qualification
+          path: qualification-*.json
+          if-no-files-found: error
+          retention-days: 7
