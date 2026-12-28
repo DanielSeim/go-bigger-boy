@@ -8632,7 +8632,9 @@ replay 312, 312, 377 and 366 timed DSP writes exactly. The replay
 witness requires the saved finite tail and at least one full new
 counted group before the next terminal pair. All 24 focused native
 checks pass. Open-IPL bsnes v115 passes four sustained playback
-checks and four odd-target silence checks. The full suite manifest
+checks and four odd-target silence checks. Open-IPL ares v147 passes
+boot, all eight Game Boy buttons and viewport save replay on all four
+profiles. The full suite manifest
 hashes are `1741fa0438f0ea3712fc0a1aa9bea743c8345e68c77d58e61e6a15a074e33a3e`
 for NTSC and `ffc53d31fb31980a78cd347598e9aac5ad1d54c9f580bc5b4bb76631559e44f2`
 for PAL. Results are in
@@ -8641,7 +8643,11 @@ for PAL. Results are in
 A second *counted* branch targeting the preceding repeat is a
 separate gap. Both original boards play the authored
 `patterns-322-counted-cross-segment` cartridge with a repeating
-four-note sequence after the initial finite repeat. The portable
+four-note sequence after the initial finite repeat. With one count
+left at the second command, the trip back reaches the first command
+with that same count. The first command consumes it and falls
+through. Both reference runs confirm the predicted pitches for the
+entire observation, 1,454 and 1,537 key-ons respectively. The portable
 validator still returns `E2` at phrase 326. The original observation
 and the retained rejection use the same cartridge SHA-256,
 `b67015ba9e331caf70c44973e68ab4f14b5fdf8e341dc45536ee6d71392e2717`.
@@ -8651,6 +8657,8 @@ revisited command as well as its target.
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
   cross-loop-reference --score-case patterns-322-counted-then-cross-loop
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  cross-counted-reference --score-case patterns-322-counted-cross-segment
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite cross-loop.json --model sgb1 --case patterns-322-counted-then-cross-loop --verify
 python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
