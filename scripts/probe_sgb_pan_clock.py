@@ -48,7 +48,7 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
                            ((35, bytes((0x41, 0, 0, 0, 1)), None),))
 
 
-def observe(trace, paired, origin, *, fade='pan'):
+def observe(trace, paired, origin, *, fade='pan', timer_trace=None):
     writes, keyons, peer_writes = [], [], []
     levels = {}
     with trace.open() as stream:
@@ -93,7 +93,7 @@ def observe(trace, paired, origin, *, fade='pan'):
     approaching = [(cycle - onset, a, b) for cycle, a, b in writes if onset - 2048 <= cycle <= onset]
     endpoint = next((cycle for cycle, a, b in approaching + changed if a > 0 and b == 0), None)
     between = [(cycle - first, a, b) for cycle, a, b in writes if first < cycle < onset]
-    return {'note_intervals_spc_clocks': [onset - first, final - onset],
+    report = {'note_intervals_spc_clocks': [onset - first, final - onset],
             'prefix_gain': [prefix_left, prefix_right], 'initial_gain': [left, right],
             'writes_at_or_before_onset': approaching,
             'last_write_spc_clocks': ramp[-1][0] if ramp else None,
@@ -101,10 +101,29 @@ def observe(trace, paired, origin, *, fade='pan'):
             'gain_writes_between_first_and_second_key_on': between,
             'peer_gain_writes_between_owner_key_ons': [
                 (cycle - first, a, b) for cycle, a, b in peer_writes if first < cycle < onset - 2048]}
+    if timer_trace is not None:
+        polls = timer_polls(timer_trace, onset, final)
+        if not polls or not any(time >= 0 for time, *_ in polls):
+            raise ValueError('timer trace missed the fade interval')
+        if ramp and polls[-1][0] <= 2 * ramp[-1][0]:
+            raise ValueError('timer trace ends before the final gain write')
+        report['timer_polls_after_onset_half_clocks'] = polls
+    return report
+
+
+def timer_polls(path, onset, final):
+    """Keep nonzero hardware timer polls around the timed pan event."""
+    data = json.loads(path.read_text())
+    if data['format'] != 'gbb-apu-bus-v2' or not 1 <= len(data['events']) <= 262144:
+        raise ValueError('incompatible APU timer trace')
+    return [[row['spc_half_clock'] - 2 * onset, row['address'], row['value'], row['dsp_clock64']]
+            for row in data['events'] if row['kind'] == 'R' and row['value']
+            and row['address'] in (0xFD, 0xFE, 0xFF)
+            and 2 * onset - 15000 <= row['spc_half_clock'] < min(2 * final, 2 * onset + 550000)]
 
 
 def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
-        origin=0, target=20, fade='pan', held_peer=False):
+        origin=0, target=20, fade='pan', held_peer=False, timers=False):
     image = build(tempo, paired, duration, assign_after=assign_after, event=event,
                   origin=origin, target=target, fade=fade, held_peer=held_peer)
     program = images / f'{model}.program.rom'
@@ -121,10 +140,13 @@ def run(trace, images, model, tempo, paired, duration, *, original, assign_after
                    '10500000' if original else '2300000', '--sound-event-trace-output', events]
         if original and model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
+        bus = work / 'apu.json' if timers else None
+        if bus is not None:
+            command.extend(('--timer-poll-trace', '--apu-bus-output', bus))
         result = subprocess.run(command, capture_output=True, timeout=360)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr + result.stdout:
             raise ValueError(f'{model}, tempo {tempo}: trace did not reach its instruction bound')
-        report = observe(events, paired, origin, fade=fade)
+        report = observe(events, paired, origin, fade=fade, timer_trace=bus)
     return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration, 'fade': fade,
             'tracks': 'paired' if paired else 'solo', 'assigned_after_fade': assign_after, 'event': event,
             'origin': origin, 'target': target, 'held_peer': held_peer,
@@ -272,6 +294,7 @@ def main():
                         help='timed event that owns the fade')
     parser.add_argument('--held-peer', action='store_true',
                         help='keep the second voice on one note across the first voice’s tie or rest')
+    parser.add_argument('--timers', action='store_true', help='record nonzero timer polls during the fade')
     assertions = parser.add_mutually_exclusive_group()
     assertions.add_argument('--verify-one-tick', action='store_true',
                             help='require that the one-tick endpoint is visible at its timed event')
@@ -318,7 +341,8 @@ def main():
         reports = [run(args.trace.resolve(), args.images.resolve(), args.model, tempo,
                        args.tracks == 'paired', duration, original=args.original,
                        assign_after=args.assign_after, event=args.event,
-                       origin=args.origin, target=args.target, fade=args.fade, held_peer=args.held_peer)
+                       origin=args.origin, target=args.target, fade=args.fade, held_peer=args.held_peer,
+                       timers=args.timers)
                    for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},

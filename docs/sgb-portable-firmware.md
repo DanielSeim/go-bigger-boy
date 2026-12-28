@@ -16650,6 +16650,17 @@ The bounded `*-matched-clock-*.json` reports preserve the selected
 counter reads, relative clocks, gains and cartridge hashes under
 `build-sgb-portable/pan-direction-v1/`.
 
+The probe's `--timers` option records each selected read as its
+offset in SPC half clocks from key-on, hardware register, counter and
+DSP phase. The gain timestamps remain in whole SPC clocks. Run the
+same command against the portable suite and your local original images.
+Add `--original` when using the local originals.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-ntsc paired-pan-timer-sgb2.json --model sgb2 --tracks paired --timers
+```
+
 The same investigation runs an equal-origin and target control. The
 originals continue writing their steady `44 / 44` gain through the
 requested fade duration. Their 31–123 writes and final timestamps
