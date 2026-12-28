@@ -9,7 +9,8 @@ from pathlib import Path
 
 from build_sgb_vendor_music_fixture import (
     COMPACT_REPEAT_COUNT,
-    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, cross_four_counted_score,
+    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_READ_BUDGET_CASE,
+    cross_four_counted_score,
 )
 
 
@@ -28,7 +29,7 @@ def crossing_cycle(repeat_count):
 FULL_HISTORY_CYCLE = crossing_cycle(18)
 COMPACT_HISTORY_CYCLE = crossing_cycle(COMPACT_REPEAT_COUNT)
 HISTORY_CYCLES = {WIDE_CROSS_FOUR_CASE: CYCLE, WIDE_CROSS_FULL_CASE: FULL_HISTORY_CYCLE,
-                  WIDE_CROSS_COMPACT_CASE: COMPACT_HISTORY_CYCLE}
+                  WIDE_CROSS_COMPACT_CASE: COMPACT_HISTORY_CYCLE, WIDE_CROSS_READ_BUDGET_CASE: crossing_cycle(27)}
 
 
 def build(*, pitch_control=False, full_history=False):

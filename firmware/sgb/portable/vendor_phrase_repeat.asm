@@ -339,6 +339,18 @@ vendor_save_repeat_start:
     .byte $BA,$E8,$DA,$E4     ; MOVW YA,$E8 / MOVW $E4,YA (command start).
     jmp vendor_branch_phrase
 
+vendor_continue_crossed_repeat:
+    ; A taken branch through an admitted predecessor can spend a second
+    ; traversal before the outer command's countdown returns to zero.
+    ; Replenish the read budget once per pass so malformed cycles still
+    ; hit a finite bound. Leave all cursor and timed-event state intact.
+    .byte $73,$B3,$03          ; BBC $B3.3, +3: no additional traversal yet.
+    jmp vendor_branch_phrase
+    .byte $62,$B3              ; SET1 $B3.3: additional traversal consumed.
+    mov $28, #$00
+    mov $29, #$41
+    jmp vendor_branch_phrase
+
 ; REPEAT_HISTORY_CODE
 ; Wide validation no longer consults the narrow validator's countdown
 ; plane. $4F10–$4F7F fits 28 four-byte records, newest first. Each
@@ -412,7 +424,7 @@ local_find_repeat_cursor:
 local_unknown_repeat_cursor:
     jmp vendor_bad
 local_known_repeat_cursor:
-    jmp vendor_branch_phrase
+    jmp vendor_continue_crossed_repeat
 
 vendor_load_predecessor_word:
     mov a, $4F10+x
