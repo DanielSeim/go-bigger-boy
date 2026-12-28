@@ -112,6 +112,26 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `06f340ae` archives add [the counted-repeat read renewal](#read-renewal-for-a-crossed-counted-repeat).
+The source archive reproduces both suites byte for byte. The regional
+archives and checksums are under
+`build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/cross-read-budget-v1/exports-06f340ae/`.
+The extracted images pass ares v147 cold boot, all eight forwarded
+buttons, deterministic viewport replay, clean quit and all 16
+fresh-process battery stages with the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a5ea1824cac64a695213cf1e921d184a7081cec532bee951aff8730343381ec5` |
+| `sgb-firmware-pal.tar.gz` | `18c41641c820ec2b16c0b73eb790378f4ad6afc8a9976e59f80ee44d342ae429` |
+| `sgb-firmware-source-06f340ae.tar.gz` | `1d229c370a1d84f3bf9eb98fbb8aa859eb84567399abe8c5ed6d1b1bb8c94437` |
+
+The full manifest hashes are
+`7253e528d7a1376b643559c708878c742e0f9580c04dd867675425655f0c2fb2`
+for NTSC and
+`1fab5aa54790660f12ec77857c49c5a8b8ee4def80ac88fa03594cc76411a5de`
+for PAL. Each suite records 490 firmware and authored fixture files.
+
 The `0d06e637` archives add [28 counted-repeat intervals](#retaining-28-counted-intervals).
 The source archive reproduces both suites byte for byte. The regional
 archives and checksums are under
@@ -9897,10 +9917,9 @@ The two sanitized live-DMA link checks also pass with either clock
 owner. Both sanitizers used `halt_on_error=1` with leak detection disabled.
 The 22 pinned solo timing checks remain green.
 
-The longer 27-predecessor exploratory cartridge reaches the
-independent 16,640-read bound after compact history admits the
-branch. The originals play that case. Its recorded zero-read failure
-remains separate from the history-capacity correction.
+The longer 27-predecessor exploratory cartridge reached the
+independent 16,640-read bound after compact history admitted the
+branch. The originals play that case. See the [bounded read renewal](#read-renewal-for-a-crossed-counted-repeat).
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
@@ -9919,6 +9938,54 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen suite-pal \
 
 The reports, complete build manifests and earlier negative trials are
 under `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/`.
+
+##### Read renewal for a crossed counted repeat
+
+The longer cartridge with 27 predecessor intervals uses a 318-note
+introduction. In `0d06e637` it reaches the backward branch and then
+exhausts the 16,640-read budget at pattern 509, before the next
+encounter with the outer counted command. The new
+`patterns-374-counted-cross-budget` fixture is byte-identical to that
+exploratory cartridge. It hashes to
+`1a17ce2ba9daee2b69da7b6acf5696e823d860322aea195285e6165a8b421452`.
+Both original NTSC programs produce the expected sequence on the
+same authored cartridge. The reduced comparisons keep only pitch,
+voice, timing and input hashes.
+
+The player can renew the checked-read allowance once per score pass
+when the shared countdown takes a branch at a retained predecessor
+command. The existing target and cursor checks apply before that
+renewal. The additional read allowance leaves timed events, the active
+command, the predecessor history and the finite countdown intact.
+The normal per-cycle renewal still requires the existing loop boundary.
+Linear scores and ordinary finite repeats keep their original bound.
+
+| Result | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
+| --- | ---: | ---: | ---: | ---: |
+| `0d06e637` key-ons | 0 | 0 | 0 | 0 |
+| Renewed traversal, verified key-ons | 1,446 | 1,438 | 1,386 | 1,386 |
+| Identical timed DSP writes after restore | 3,106 | 3,103 | 3,729 | 3,729 |
+
+The 16,656-event linear control still ends in `E2` at 16,597
+timed events and exactly zero checked reads left. Both the compact
+history control and its malformed operand case retain their assertions.
+All eight related bsnes cases pass. The native tests and two new
+hosted checks keep the valid traversal and over-limit control adjacent.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for case in patterns-374-counted-cross-budget notes-16656-read-limit; do
+  python3 -B scripts/probe_sgb_score_limits.py "$trace" suite-pal \
+    "$case.json" --model sgb2 --case "$case" --verify
+done
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen suite-pal \
+  budget-replay --open-ipl --zero-ram --counted-loop-replay cross-read-budget
+```
+
+The before/after, legacy rejection and replay observations are under
+`compact-history-v1/` and its `cross-read-budget-v1/` subdirectory.
+Unobserved longer traversals and additional branch orderings remain
+outside this result.
 
 ##### Counted loops across three commands
 
