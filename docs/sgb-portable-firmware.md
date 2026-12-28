@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). Sustained viewport cadence and full retail palette coverage remain open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [score controls](#multiple-events-on-paired-tracks), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [four-command counted repeats](#four-command-counted-repeat-witness), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -105,7 +105,23 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `c815ab1c` images recover
+The standard `9584e6aa` images support
+[four-command counted repeats](#four-command-counted-repeat-witness)
+and reproduce the two high pitches measured in the linear control.
+The source archive reproduces both complete 485-file suites byte for
+byte. Each regional archive contains the corresponding seven emulator
+images. All four extracted profiles pass cold boot, eight-button input,
+viewport save-state replay and hotkey shutdown in all-open ares v147.
+The files are in
+`build-sgb-portable/cooperative-promotion-v2/cross-four-fit-v1/archives-9584e6aa/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `037513b80caabad93ce6a6e21c354aa4756553b84c232336d0d4f7e57d34a3b8` |
+| `sgb-firmware-pal.tar.gz` | `2108d7bdea9253985243b5702297927b66d5bcc5f7d21f952310d85aa5f8c4fd` |
+| `sgb-firmware-source-9584e6aa.tar.gz` | `c31195de0b74f84fd7c33477959df3e0c593ee1c8d147803eda38d2a71695522` |
+
+The preceding `c815ab1c` images recover
 [retained NTSC viewport rows across an unseen VBlank alias](#retained-rows-across-the-icd-vblank-alias).
 The source archive reproduces both qualification suites byte for byte.
 Each regional archive contains the corresponding seven emulator images.
@@ -8993,7 +9009,7 @@ phrase root and targets a position before its first admitted repeat. In
 score. Both implementations play the first passage and reject the second
 before it can key on. This witness demonstrates stale validator state.
 
-The portable player now seeds both predecessor cursors and the bounds of
+The `6d80f8f3` portable player seeds both predecessor cursors and the bounds of
 the empty older interval with the current phrase root on entry to each
 pass. A command end lies strictly after that root. An interval whose
 start and end are both the root admits no targets. The two-pass player
@@ -9095,13 +9111,77 @@ limits.
 The authored cartridge, input hashes, bounded original observations,
 GBB rejection reports, both experimental patches and trial images are in
 `build-sgb-portable/cooperative-promotion-v2/cross-four-predecessor-v1/`.
-The probe generates the identical cartridge and checks either the
-Mesen DSP callback CSV or a native JSON result. This case is an open
-compatibility witness and is outside the passing qualification matrix.
+The probe generates the identical cartridge and checks either the Mesen
+DSP callback CSV or a native JSON result.
+
+The standard build now retains three predecessors. Each six-byte record
+holds the end of the command, the target, and the start of the command.
+Wide validation reuses the first 18 bytes of the narrow countdown plane
+at `$4F10`. Once validation switches to wide pointers, that plane is
+available for the rest of the pass. The record count resets for each
+new validation or playback pass. Validation walks the intervals from
+newest to oldest and requires each interval to end before the next
+begins. A target must be an aligned phrase word within an admitted
+interval and strictly before its command. Predecessors share the active
+command's countdown, and recurrence of the current wide command
+renews the traversal budget. The executable reuses the diagnostic
+volume routine's address range, which the portable mixer had already
+stopped calling. The executable ends at `$5B0A` within the existing
+`$5B20` boundary. The echo, phrase and voice storage addresses and the
+`$A150`-byte packed sample capacity are preserved. Both diagnostic
+audio payload variants reproduce byte for byte.
+
+The two high pitches also diverged with an authored linear score,
+independently of the repeat. Its SHA-256 is
+`6454051748e00b65b27630f8ddec0e873dd1f78c0661d3ba671caec999aab544`.
+The two notes select the built-in instrument scale. The standard
+portable scale now uses the two observed pitches at indices 38 and 39.
+
+| Linear score runs | Voice 2 DSP pitches |
+| --- | --- |
+| Original SGB1 and SGB2 in NTSC Mesen 2.1.1 | 2404, 2548 |
+| Previous GBB replacement, NTSC SGB1 and SGB2 | 2398, 2540 |
+| Current GBB replacement, NTSC and PAL, SGB1 and SGB2 | 2404, 2548 |
+
+| Exact regional build | Matching voice-2 key-ons in GBB | Identical timed DSP writes after Mesen save/load |
+| --- | ---: | ---: |
+| NTSC SGB1 | 1424 | 847 |
+| NTSC SGB2 | 1447 | 857 |
+| PAL SGB1 | 1446 | 1026 |
+| PAL SGB2 | 1447 | 1027 |
+
+The GBB runs use a 20-million-instruction bound. The Mesen runs save
+with the fourth command's countdown at three and compare every timed
+DSP write over 64 fields after restoring the state, including two
+complete note cycles. An aligned target into the oldest repeat's
+operand is rejected at pattern 334 with status `E2`, a remaining read
+budget and zero key-ons. The previous three-command and score-selection
+history witnesses also pass across all four profiles. The native
+full-capacity echo test checks all `$A150` sample bytes and the expected
+six notes on every profile. All four bsnes full-capacity PCM checks
+pass. Both the positive and malformed cartridges also pass their bsnes
+PCM checks across all four profiles. The malformed cartridge SHA-256 is
+`a32daa977bbb6205d51761c7a4873434302dc8ceaa4f5932453a4eb44a8a11d5`.
+Both cartridges are in the standard 980-case qualification inventory
+for each region. The portable suite's Python tests pass 23/23.
+
+The exact suites and reports are under
+`build-sgb-portable/cooperative-promotion-v2/cross-four-fit-v1/`.
+The NTSC and PAL full-suite manifests hash to
+`ea7dc6418805d8f59da44eb37a61e9ccea1d01a3ed7141ab431d95179eb9d10c`
+and `44ccafc381667b1a08ee6622e1f71d77344f7ec42318a5892cf5d1401eb563bb`.
 
 ```sh
 python3 -B scripts/probe_sgb_four_counted_repeats.py --build four-repeat.gb
 python3 -B scripts/probe_sgb_four_counted_repeats.py --verify reference-sgb1.csv
+python3 -B scripts/probe_sgb_four_counted_repeats.py --build pitch-control.gb --pitch-control
+python3 -B scripts/probe_sgb_four_counted_repeats.py --verify pitch-control.csv --pitch-control
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite four-repeat.json --model sgb1 --case patterns-326-counted-cross-four --verify
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite four-operand.json --model sgb1 --case patterns-326-counted-cross-four-operand --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb1 four-repeat-replay --open-ipl --zero-ram --counted-loop-replay shared-countdown-four
 ```
 
 For the original-program observation, use the same caller-owned firmware
@@ -9109,10 +9189,10 @@ setup and `check_sgb_late_voice_mesen.lua` callback as the long score
 comparison, with `GBB_SGB_MAX_KEYONS=2048` and
 `GBB_SGB_LAST_FIELD=1900`. Use NTSC and request zero-filled SNES and Game
 Boy RAM. The CSV captures only voice and pitch writes from this fixture.
-For the replacement use `gameboy_snes_65c816_apu_trace` with
+The original rejected and relocated replacement runs used `gameboy_snes_65c816_apu_trace` with
 `--sync-gb-sgb1` or `--sync-gb-sgb2`, the matching replacement bootstrap
 and IPL, the ordinary native input, DMA and clock flags from
-`probe_sgb_score_limits.py` and a 12,000,000-instruction bound.
+`probe_sgb_score_limits.py` and a 12-million-instruction bound.
 
 ##### Counted loops across three commands
 
@@ -14523,7 +14603,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across two preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Wider and differently ordered repeat histories remain unverified. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across three preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Wider and differently ordered repeat histories remain unverified. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Refresh the expanded per-region matrix on the newest archives. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
