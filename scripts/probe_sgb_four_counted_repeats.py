@@ -34,7 +34,10 @@ def verify(keyons):
         note = INTRO[index] if index < len(INTRO) else CYCLE[(index - len(INTRO)) % len(CYCLE)]
         expected = PITCHES[note]
         pitch = voices.get(2, voices.get('2'))
-        if mask != 4 or len(voices) != 1 or pitch is None or abs(pitch - expected) > 5:
+        # The linear control independently establishes the two high notes
+        # on both boards. The remaining scale keeps its observed tolerance.
+        tolerance = 0 if note in (7, 8) else 5
+        if mask != 4 or len(voices) != 1 or pitch is None or abs(pitch - expected) > tolerance:
             raise ValueError(f'key-on {index + 1}: expected voice 2 at {expected}, got {voices} / {mask:#04x}')
 
 

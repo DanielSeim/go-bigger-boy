@@ -71,6 +71,9 @@ class CountedLoopReplayTests(unittest.TestCase):
         verify_four_repeats(keyons)
         with self.assertRaisesRegex(ValueError, 'at least two complete repeat cycles'):
             verify_four_repeats(keyons[:-1])
+        keyons[332] = (332, 4, {2: 2403})
+        with self.assertRaisesRegex(ValueError, 'key-on 333'):
+            verify_four_repeats(keyons)
         keyons[332] = (332, 4, {2: 2548})
         with self.assertRaisesRegex(ValueError, 'key-on 333'):
             verify_four_repeats(keyons)
