@@ -105,6 +105,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `bda7cf2d` images play
+[terminal loops that include a counted repeat](#terminal-loops-that-include-a-counted-repeat).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-bda7cf2d/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d3ab3bf8758833da4627fad978006bf9634f0ea5dc49aff62f3e2360456855ed` |
+| `sgb-firmware-pal.tar.gz` | `dccaeff0af5413afd0066d1fa89d393135603300551d7de6fecb0191ef11004c` |
+| `sgb-firmware-source-bda7cf2d.tar.gz` | `95041b0eaddb478582cf60b1d87551904de80169dc06b8b6ce518c448477358d` |
+
 The standard `d58524ca` images
 [end score validation at an empty channel table](#end-validation-at-the-empty-channel-table).
 Both regional archives reproduce from the checkout and extracted source.
@@ -8618,7 +8630,12 @@ is within five DSP pitch units of the corresponding original-board
 event. The four Mesen 2.1.1 open-IPL save-state captures restore and
 replay 312, 312, 377 and 366 timed DSP writes exactly. The replay
 witness requires the saved finite tail and at least one full new
-counted group before the next terminal pair. Results are in
+counted group before the next terminal pair. All 24 focused native
+checks pass. Open-IPL bsnes v115 passes four sustained playback
+checks and four odd-target silence checks. The full suite manifest
+hashes are `1741fa0438f0ea3712fc0a1aa9bea743c8345e68c77d58e61e6a15a074e33a3e`
+for NTSC and `ffc53d31fb31980a78cd347598e9aac5ad1d54c9f580bc5b4bb76631559e44f2`
+for PAL. Results are in
 `cooperative-promotion-v2/cross-terminal-repeat-v1/`.
 
 A second *counted* branch targeting the preceding repeat is a
