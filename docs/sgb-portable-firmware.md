@@ -105,7 +105,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `7dd02828` images support
+The standard `ce6ede71` images support
+[counted crossings with an interior target](#counted-crossings-with-an-interior-target).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-ce6ede71/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a9f4dc76849b8a95aa38ce13eec9c1f9e7f6e6767b8c0f5388086545a16f94e3` |
+| `sgb-firmware-pal.tar.gz` | `67e0500d110b9e79c808e7e84d118a20d14c0e7a731fc74edb24da637fda199b` |
+| `sgb-firmware-source-ce6ede71.tar.gz` | `694df73515ba74bfceaa7047ff724e4865b6bdebb18d009b8a2f0e0b977384bc` |
+
+The preceding `7dd02828` images support
 [counted crossings that take the earlier jump](#counted-crossings-that-take-the-earlier-jump).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
@@ -8758,6 +8770,58 @@ The manifest hashes are
 for NTSC and `02356ecb1ec31fac19a56b27bd4a5ab04b7fa951c65b37a730e2317cec5f1093`
 for PAL.
 
+##### Counted crossings with an interior target
+
+The offset score now plays on both boards in NTSC and PAL. A late
+counted command may target an aligned phrase within the validated
+interval of the immediately preceding repeat. The validator retains
+the predecessor's command address. If that command later takes a
+jump with the shared countdown active, it uses its own immutable
+target without replacing the new owner. The prior command word and
+its operand are outside the admitted interval. Terminal branches
+keep their existing entry rules.
+
+| Profile | Previous key-ons | Updated key-ons | Original board key-ons |
+| --- | ---: | ---: | ---: |
+| NTSC SGB1 | 0 | 1,430 | 1,454 |
+| NTSC SGB2 | 0 | 1,452 | 1,537 |
+| PAL SGB1 | 0 | 1,453 | 1,454 |
+| PAL SGB2 | 0 | 1,453 | 1,537 |
+
+These are bounded observations of the same authored cartridge, SHA-256
+`0934f0c5a05351adb645ff7b9f10a61754d5372e0c7be58510f12ebdec9fb055`.
+Each updated sequence matches the corresponding original prefix within
+five DSP pitch units. The original columns refer to the two measured
+original boards. They do not measure a native PAL original. The three
+new controls jump to the predecessor's command, its operand, or just
+before its recorded interval. All reject with status `E2` at phrase 326
+before playback. The all-open bsnes PCM checks observe playback through
+the 900-field bound on all four profiles and silence after the startup
+chime on all 12 new controls. The 23 focused CTest contracts and 19
+portable-suite unit tests pass. Open-IPL Mesen replays 312, 312, 376 and
+376 timed DSP writes, respectively. All four ares profiles boot, forward
+all eight controls and replay the viewport with the open IPL.
+The full-pixel bsnes check verifies all 180 sampled frames per profile.
+It observes 146 and 159 distinct updates in NTSC and 176 and 178 in PAL
+after 650 settling fields. NTSC throughput remains below the original
+programs' matched observations.
+
+Exact images and case reports are in
+`build-sgb-portable/cooperative-promotion-v2/cross-counted-repeat-offset-v1/`.
+The regional full-suite manifest hashes are
+`ce36ffc0875ce672c3871d12acb4b204a20518c8b9fc535f09b31cfe6c9779d4`
+and `0fd739ec75932a1424ecff1b3a55fcfd9526335a8b6decb04898355570b4dc7f`
+in NTSC/PAL order. The direct original comparison is in
+`offset-original-comparison.json`. The two original observations are
+retained at the previously documented path.
+
+```sh
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite offset-repeat.json --model sgb1 --case patterns-322-counted-cross-offset --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb1 offset-repeat-replay --open-ipl --counted-loop-replay shared-countdown-offset
+```
+
 ```sh
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite cross-two.json --model sgb1 --case patterns-322-counted-cross-two --verify
@@ -14117,7 +14181,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and crossings with a shared verified target. Terminal loops can return to the preceding repeat's entry or the following suffix. Crossings between different targets still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and crossings into the immediately preceding repeat's entry or interior. Terminal loops can return to the preceding repeat's entry or the following suffix. Crossings across several repeat commands still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

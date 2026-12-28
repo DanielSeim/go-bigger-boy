@@ -170,7 +170,7 @@ def verify(report, *, check_timing=True):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
     if not report['original']:
         state = report['player_state']
-        if case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE) and state['patterns'] < 256:
+        if case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_TWO_CASE) and state['patterns'] < 256:
             raise ValueError(f'expected the wide counted path to remain active, observed {state}')
         if report['case'] in LONG_SCORE_REJECTIONS:
             expected = []
