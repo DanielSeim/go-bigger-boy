@@ -26,6 +26,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
     WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
+    WIDE_HISTORY_RESET_CASE,
     WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
 
 WIDTH, HEIGHT = 256, 224
@@ -3299,6 +3300,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'patterns-255': 600, 'patterns-256-limit': 600,
                   'patterns-384': 750, 'patterns-512': 950, 'patterns-320-counted': 750,
                   WIDE_SEQUENTIAL_COUNTED_CASE: 750,
+                  WIDE_HISTORY_RESET_CASE: 650,
                   **dict.fromkeys((WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_CROSS_LOOP_CASE,
                                    WIDE_COUNTED_THEN_OFFSET_LOOP_CASE), 1100),
                   **dict.fromkeys((WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE,
@@ -3374,6 +3376,13 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     elif not active or active[-1] - active[0] < 1024:
         raise ValueError(f'{variant}: the uploaded score was not audible')
     waveform_ratios = None
+    if variant == WIDE_HISTORY_RESET_CASE:
+        # The fast seed score completes within this span. The second
+        # selection starts after 384 guest fields, so no subsequent
+        # passage should be audible anywhere in the capture.
+        if not 88_000 <= active[-1] - active[0] <= 110_000:
+            raise ValueError(f'{variant}: expected only the first score, observed audible span '
+                             f'{active[-1] - active[0]} frames')
     if variant in EMPTY_CHANNEL_CASES:
         passages = 1 + sum(after - before > 49_152 for before, after in zip(active, active[1:]))
         expected = 1 if variant.startswith('empty-channels-head') or variant.endswith('-reachable') else 2

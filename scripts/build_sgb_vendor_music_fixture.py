@@ -85,6 +85,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-322-counted-then-offset-loop': (322, 1),
                     'patterns-322-counted-then-odd-loop': (322, 1),
                     'patterns-324-counted-cross-three': (324, 1),
+                    'patterns-326-counted-history-reset': (326, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
@@ -150,11 +151,12 @@ WIDE_COUNTED_THEN_LOOP_CASE = 'patterns-322-counted-then-loop'
 WIDE_COUNTED_THEN_CROSS_LOOP_CASE = 'patterns-322-counted-then-cross-loop'
 WIDE_COUNTED_THEN_OFFSET_LOOP_CASE = 'patterns-322-counted-then-offset-loop'
 WIDE_CROSS_THREE_CASE = 'patterns-324-counted-cross-three'
+WIDE_HISTORY_RESET_CASE = 'patterns-326-counted-history-reset'
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_SEQUENTIAL_COUNTED_CASE,
                       WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS,
                       WIDE_COUNTED_THEN_LOOP_CASE,
                       WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
-                      'patterns-322-counted-then-odd-loop', WIDE_CROSS_THREE_CASE)
+                      'patterns-322-counted-then-odd-loop', WIDE_CROSS_THREE_CASE, WIDE_HISTORY_RESET_CASE)
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
                        'empty-channels-middle', 'empty-channels-tail', 'empty-channels-head-unreachable',
                        'empty-channels-middle-unreachable', 'empty-channels-none-reachable')
@@ -411,14 +413,15 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     return build_cartridge(chunks, commands)
 
 
-def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=False,
-                       second_count=1, cross_offset=0, terminal=False, odd_terminal=False, three=False):
+def wide_counted_layout(patterns, *, odd=False, sequential=False, cross_segment=False,
+                        second_count=1, cross_offset=0, terminal=False, odd_terminal=False,
+                        three=False, base=0x2B00, tempo=96, duration=3):
     # Each call to the two-pattern repeat should end before the final note.
     # Keep the original one-repeat fixture layout. The sequential fixture
     # needs six extra words for two branches, a final note and termination.
     endings = 16 if three else 8 if terminal else 12 if sequential else 10
     score = bytearray(0x20 + patterns * 2 + endings)
-    struct.pack_into('<H', score, 0, 0x2B20)
+    struct.pack_into('<H', score, 0, base + 0x20)
     tables = []
     pitches = (0x98, 0x9C, 0xA1, 0xA2, 0xA3, 0xA4) if sequential else (0x98, 0x9C, 0xA1, 0xA2)
     if terminal:
@@ -428,23 +431,28 @@ def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=F
     for pitch in pitches:
         table = len(score)
         score.extend(bytes(16))
-        struct.pack_into('<H', score, table + 4, 0x2B00 + len(score))
-        score.extend((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 127, pitch, 0))
-        tables.append(0x2B00 + table)
+        struct.pack_into('<H', score, table + 4, base + len(score))
+        score.extend((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, tempo, duration, 127, pitch, 0))
+        tables.append(base + table)
     prelude = patterns - (6 if three else 4 if sequential else 2)
     for index in range(prelude):
         struct.pack_into('<H', score, 0x20 + 2 * index, tables[0])
     target = 0x20 + 2 * prelude
-    words = (*tables[1:3], 2, 0x2B00 + target + int(odd), tables[3], 0)
+    words = (*tables[1:3], 2, base + target + int(odd), tables[3], 0)
     if sequential:
-        second_target = 0x2B00 + target + (int(odd_terminal) + cross_offset if cross_segment else 8)
+        second_target = base + target + (int(odd_terminal) + cross_offset if cross_segment else 8)
         if terminal:
             words = (*words[:4], *tables[3:5], 0xFF, second_target)
         else:
             words = (*words[:4], *tables[3:5], second_count, second_target, tables[5], 0)
     if three:
-        words = (*words[:8], *tables[5:7], 3, 0x2B00 + target + 2, tables[7], 0)
+        words = (*words[:8], *tables[5:7], 3, base + target + 2, tables[7], 0)
     struct.pack_into('<' + 'H' * len(words), score, target, *words)
+    return score
+
+
+def wide_counted_score(patterns, *, terminal=False, **options):
+    score = wide_counted_layout(patterns, terminal=terminal, **options)
     chunks = (payload(((0x2B00, score),)),)
     request = (35, b'\x41\0\0\0\1', None)
     if not terminal:
@@ -453,6 +461,20 @@ def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=F
     stop = (128, b'\x41\0\0\0\x80', None)
     writes = ((), *(((0x80, index),) for index in range(1, len(waits) + 1)), ())
     return build_cartridge(chunks, (request, *waits, stop), io_writes=writes)
+
+
+def wide_counted_history_reset():
+    # One upload and two selections leave the old parser RAM in place. The
+    # second selection rejects a target preceding its first admitted repeat.
+    score = wide_counted_layout(322, sequential=True, tempo=192, duration=1)
+    probe_base = 0x2B00 + len(score)
+    score.extend(wide_counted_layout(326, sequential=True, cross_segment=True,
+                                    second_count=2, cross_offset=-6, base=probe_base))
+    struct.pack_into('<H', score, 2, probe_base + 0x20)
+    commands = ((35, b'\x41\0\0\0\1', None), (128, None, None), (128, None, None),
+                (128, b'\x41\0\0\0\2', None))
+    return build_cartridge((payload(((0x2B00, score),)),), commands,
+                           io_writes=((), ((0x80, 1),), ((0x80, 2),), ()))
 
 
 def empty_channel_score(case):
@@ -480,6 +502,8 @@ def empty_channel_score(case):
 
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
+    if case == WIDE_HISTORY_RESET_CASE:
+        return wide_counted_history_reset()
     if case in WIDE_COUNTED_CASES:
         counted_cross = case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS)
         return wide_counted_score(patterns, odd=case.endswith('-odd'), sequential=patterns >= 322,

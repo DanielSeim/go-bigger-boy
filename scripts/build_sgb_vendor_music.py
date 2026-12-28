@@ -274,10 +274,13 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $29, #$08\n', '    mov $29, #$41\n    mov $AE, #$00\n')
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
-        source = replace(source, '    mov $21, a\nvendor_phrase:\n',
-                         '    mov $21, a\n'
-                         '    mov a, $20\n    mov $B5, a\n'
-                         '    mov a, $21\n    mov $B6, a\n'
+        # Both score passes start with an empty predecessor history. Use the
+        # root as an unreachable command end and an empty older interval.
+        source = replace(source, '    mov a, $43\n    mov $20, a\n'
+                         '    mov a, $44\n    mov $21, a\nvendor_phrase:\n',
+                         '    .byte $BA,$43,$DA,$20,$DA,$B5  ; Start cursor and root.\n'
+                         '    .byte $DA,$E0,$DA,$E4           ; Predecessor cursors.\n'
+                         '    .byte $DA,$E6,$DA,$EC           ; Empty older interval.\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
         source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
                          '    mov $B4, #$00\n    mov $B3, #$00\n    mov a, $3D\n'
