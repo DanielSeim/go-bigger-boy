@@ -28,25 +28,29 @@ def replace(source, old, new):
 
 def portable_velocity():
     # Interpolate six monotonic control points fitted to steady DSP levels.
-    anchors = (0, 105, 142, 178, 218, 254)
+    anchors = (0, 104, 142, 178, 218, 254)
     return tuple((anchors[index // 3] * (3 - index % 3)
                   + anchors[min(5, index // 3 + 1)] * (index % 3) + 1) // 3
                  for index in range(16))
 
 
 def portable_pan():
-    # Ease the incoming channel in and out across the 21 legal positions.
+    # Interpolate gain and slope across the legal positions. Both channels
+    # use the same curve with opposite travel. The control points are fitted
+    # to DSP observations of authored scores.
+    anchors = ((0, 0, 0), (4, 13, 7), (8, 51, 12), (10, 79, 13),
+               (12, 101, 7), (16, 119, 2), (20, 124, 0))
     gains = []
-    for index in range(21):
-        rise, fall = 5 * index ** 2, 3 * (20 - index) ** 2
-        scale = rise + fall
-        gain = (127 * rise + scale // 2) // scale
-        # The loud side compresses gradually above the center gain. Keep
-        # the gain below center and the center itself unchanged.
-        above_center = max(0, gain - 79)
-        attenuation = (3 * above_center + 24) // 48
-        gains.append(min(123, gain - attenuation))
-    return tuple(gains)
+    for (start, low, start_slope), (end, high, end_slope) in zip(anchors, anchors[1:]):
+        width = end - start
+        scale = width ** 3
+        for offset in range(width):
+            remaining = width - offset
+            gain = (low * scale + (high - low) * offset ** 2 * (width + 2 * remaining)
+                    + start_slope * offset * remaining ** 2 * width
+                    - end_slope * offset ** 2 * remaining * width)
+            gains.append((gain + scale // 2) // scale)
+    return (*gains, anchors[-1][1])
 
 
 def build_payload(*, selection_wait=False, portable=False):

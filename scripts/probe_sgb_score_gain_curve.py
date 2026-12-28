@@ -15,6 +15,8 @@ from build_sgb_vendor_music_fixture import assets, bank, payload
 
 
 VOLUMES = (0, 16, 32, 48, 64, 80, 96, 127, 160, 192, 224, 255)
+PAN_LEVELS = {'pan-balanced': (255, 192, 15), 'pan-mid': (224, 187, 13),
+              'pan-soft': (176, 165, 11), 'pan-upper': (255, 242, 14)}
 SWEEPS = {
     'song': VOLUMES,
     'voice': VOLUMES,
@@ -25,6 +27,7 @@ SWEEPS = {
     'edge-velocity': tuple(range(16)),
     'gain-holdout': (254, 210, 178, 143, 254, 107, 177, 253, 182, 149, 207, 63, 227, 223),
     'pan-holdout': (255, 240, 216, 248, 255, 224, 232, 247, 185, 255, 225, 238),
+    **dict.fromkeys(PAN_LEVELS, tuple(range(21))),
 }
 HOLDOUT = ((253, 194, 109, 253, 254, 246, 184, 231, 141, 206, 80, 207, 251, 163),
            (10, 4, 12, 0, 7, 18, 19, 8, 10, 5, 6, 10, 17, 7),
@@ -36,16 +39,20 @@ PAN_HOLDOUT = ((192, 255, 255, 176, 224, 247, 208, 240, 255, 248, 217, 255),
 
 def fixture(case):
     mixed = {'gain-holdout': HOLDOUT, 'pan-holdout': PAN_HOLDOUT}.get(case)
-    song, voice = (255, 255) if case.startswith('edge-') or mixed else (160, 127)
-    notes = bytearray((0xE0, 2, 0xE1, 10, 0xE5, song, 0xED, voice, 0xE7, 96))
+    default_gain = (255, 255, 15) if case.startswith('edge-') or mixed else (160, 127, 15)
+    song, voice, initial_velocity = PAN_LEVELS.get(case, default_gain)
+    notes = bytearray((0xE0, 2))
+    if case not in PAN_LEVELS:
+        notes.extend((0xE1, 10))  # The pan-level sweeps set pan before each note.
+    notes.extend((0xE5, song, 0xED, voice, 0xE7, 96))
     if case not in ('velocity', 'edge-velocity') and not mixed:
-        notes.extend((16, 127))
+        notes.extend((16, 0x70 | initial_velocity))
     for index, value in enumerate(SWEEPS[case]):
         if case in ('song', 'joint') or mixed:
             notes.extend((0xE5, value))
         if case in ('voice', 'joint'):
             notes.extend((0xED, value))
-        if case in ('pan', 'edge-pan'):
+        if case in ('pan', 'edge-pan') or case in PAN_LEVELS:
             notes.extend((0xE1, value))
         if case in ('velocity', 'edge-velocity'):
             notes.extend((16, 0x70 | value))
@@ -100,7 +107,7 @@ def observe(trace, images, model, case, original, game, schedule, events):
 def compare(trace, reference, candidate, case, model):
     image = fixture(case)
     identities = {'case': case, 'model': model, 'cartridge_sha256': hashlib.sha256(image).hexdigest()}
-    maximum_total = None
+    maximum_total, maximum_channel = None, None
     with TemporaryDirectory(prefix='gbb-sgb-score-gain-') as name:
         work = Path(name)
         game, schedule = work / 'score.gb', work / 'input.txt'
@@ -116,8 +123,11 @@ def compare(trace, reference, candidate, case, model):
                 raise ValueError('saved observations used another board or cartridge')
             expected = matched[0]['reference']
             maximum_total = matched[0]['maximum_total_error']
+            maximum_channel = matched[0].get('maximum_channel_error')
             if type(maximum_total) is not int or maximum_total < 0:
                 raise ValueError('invalid saved stereo gain error bound')
+            if maximum_channel is not None and (type(maximum_channel) is not int or maximum_channel < 0):
+                raise ValueError('invalid saved per-channel gain error bound')
         else:
             expected = observe(trace, reference, model, case, True, game, schedule, work / 'ref.csv')
         actual = observe(trace, candidate, model, case, False, game, schedule, work / 'current.csv')
@@ -127,10 +137,13 @@ def compare(trace, reference, candidate, case, model):
     if any(abs(ref[1] - test[1]) * 100 > ref[1] for ref, test in pairs):
         raise ValueError('the reference and candidate runs contain different authored pitches')
     errors = [abs(ref[channel] - test[channel]) for ref, test in pairs for channel in (2, 3)]
-    return {**identities, 'inputs': SWEEPS[case],
-            'reference': expected, 'candidate': actual,
-            'absolute_error': sum(errors), 'maximum_error': max(errors),
-            'maximum_total_error': maximum_total}
+    report = {**identities, 'inputs': SWEEPS[case],
+              'reference': expected, 'candidate': actual,
+              'absolute_error': sum(errors), 'maximum_error': max(errors),
+              'maximum_total_error': maximum_total}
+    if maximum_channel is not None:
+        report['maximum_channel_error'] = maximum_channel
+    return report
 
 
 def main():
@@ -155,8 +168,11 @@ def main():
             output.write('\n')
         print(f"{args.model} {args.case}: error {report['absolute_error']}, "
               f"maximum {report['maximum_error']}")
-        if args.verify and report['absolute_error'] > report['maximum_total_error']:
-            raise ValueError('total stereo gain error exceeds the independent observation bound')
+        if args.verify:
+            if report['absolute_error'] > report['maximum_total_error']:
+                raise ValueError('total stereo gain error exceeds the independent observation bound')
+            if 'maximum_channel_error' in report and report['maximum_error'] > report['maximum_channel_error']:
+                raise ValueError('per-channel gain error exceeds the independent observation bound')
     except (OSError, KeyError, TypeError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'SGB score gain observation failed: {error}\n')
 

@@ -16292,6 +16292,49 @@ python3 -B scripts/probe_sgb_score_gain_curve.py build/gameboy_snes_65c816_apu_t
   velocity-pal-sgb2.json --model sgb2 --case edge-velocity --verify
 ```
 
+#### Stereo gain across pan positions and levels
+
+The steady-note sweeps use all 21 pan positions at five fixed
+combinations of song gain, voice gain and velocity. Each sweep sets pan
+before every new note on voice 2. Both locally supplied originals give
+the same stereo DSP gains for all five sweeps. The fixture records
+their observations and hashes for the authored cartridges and the
+observed images.
+
+The portable player now derives a monotonic curve from seven gain and
+slope anchors. The two stereo channels use the same curve in opposite
+directions. The third velocity control point moves from 105 to 104.
+The table still occupies 21 bytes and the velocity table 16 bytes.
+These changes affect the gains, with the same score and fade scheduling.
+
+| Authored sweep | Song / voice / velocity | Previous total error | Updated total error |
+| --- | --- | ---: | ---: |
+| Full | 255 / 255 / 15 | 32 | 12 |
+| Balanced | 255 / 192 / 15 | 28 | 10 |
+| Mid | 224 / 187 / 13 | 20 | 12 |
+| Soft | 176 / 165 / 11 | 8 | 6 |
+| Upper | 255 / 242 / 14 | 48 | 18 |
+| Mixed pan holdout | Varies | 12 | 7 |
+| Mixed gain holdout | Varies | 5 | 3 |
+| Full velocity sweep | Velocity varies | 8 | 8 |
+
+Total error sums the absolute difference at each measured onset across
+both DSP channels. The largest error in the five full pan sweeps is
+one DSP gain unit per channel. The mixed pan holdout still reaches two.
+All 32 comparisons meet their bounds across SGB1 and SGB2 in NTSC and
+PAL. The older portable build fails four of the five new sweep bounds.
+The current images also pass 156 native mixer, fade and pan cases
+across both regions, 12 bsnes mixer scenarios and four Mesen
+open-IPL sound and timed replay checks.
+This covers steady notes. The time and gain trajectory of a pan ramp
+are measured separately below.
+
+```sh
+python3 -B scripts/probe_sgb_score_gain_curve.py build/gameboy_snes_65c816_apu_trace \
+  tests/fixtures/sgb/portable/pan-gain-shape.json /path/to/portable-pal \
+  pan-balanced-pal-sgb2.json --model sgb2 --case pan-balanced --verify
+```
+
 #### Pan duration at three tempos
 
 The authored pan-clock probe uses a 24-tick fade between the two stereo
