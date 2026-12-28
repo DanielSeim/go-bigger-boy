@@ -112,6 +112,32 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `c029e99f` images [keep zero-slope pan fades active](#a-pan-fade-with-zero-slope-keeps-its-deadline)
+and publish their assignments at solo ties and rests. The regional
+archives and source are in
+`build-sgb-portable/pan-direction-v1/continuation-exports/`.
+The source archive reproduces all 14 regional firmware files.
+The extracted images pass ares v147 boot, eight forwarded buttons,
+viewport replay and all 16 fresh-process battery stages. Open-IPL
+Mesen 2.1.1 passes pan and long repeat replay on each profile.
+All 20 stable screen transfers match the authored pattern at the
+fifth guest VBlank. The exact binaries pass 12 targeted all-open bsnes
+PCM scenarios. The GBB host reproduces both SGB2 cable directions
+and live DMA replay on both regional exports.
+
+The 32 new native cases, all 20 steady pan sweeps, the eight selected
+long-score contracts and four ASan/UBSan solo continuation runs pass.
+The sanitizer runs disable leak detection. The frozen and mixed-gain
+observations remain covered separately by the score checks.
+The hosted build inputs reproduce the same regional archives and
+full-suite manifest hashes. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52374204594).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `77b37e64f1f39f338457fb08afe34caf12aacb7d6add50d95cac371b602071ce` |
+| `sgb-firmware-pal.tar.gz` | `0412463d83c9a1f5ea1a14ff66f443e8a5e8bfac077158ad001899931043e24b` |
+| `sgb-firmware-source-c029e99f.tar.gz` | `e2764a7470e25ff033a40a07208c1e4736acb3e2bee2ff37e2fffd316641adf4` |
+
 The `9c18a006` images include [the stereo gain update](#stereo-gain-across-pan-positions-and-levels).
 The local NTSC, PAL and source archives are in
 `build-sgb-portable/pan-gain-shape-v1/exports/`. Extracting and
@@ -16608,6 +16634,22 @@ experiment outside the shipped firmware. The isolated patch, image
 manifest and matched timing reports are in
 `build-sgb-portable/pan-gain-shape-v1/`.
 
+The subsequent clock witness records nonzero timer 0 counter reads
+and DSP writes against the second note's key-on using the same paired
+cartridges at tempos 48, 96 and 192. The median intervals between the
+reads are 2,046–2,047 SPC clocks on the originals and 2,033–2,038 on
+the replacement. Both originals first read a nonzero counter at
++279 clocks after key-on on all six runs. The portable player's first
+nonzero read is at +2,509 or +2,533. Its tempo-192 case returns two
+counts on that read. The original cases already service separate reads
+at +279 and +1,638. This establishes a post-key-on service phase
+difference, including a batched read on the faster case. It does
+not identify the exact interpolator or justify changing the timer
+period. Whole-tick gain changes still miss intermediate positions.
+The bounded `*-matched-clock-*.json` reports preserve the selected
+counter reads, relative clocks, gains and cartridge hashes under
+`build-sgb-portable/pan-direction-v1/`.
+
 The same investigation runs an equal-origin and target control. The
 originals continue writing their steady `44 / 44` gain through the
 requested fade duration. Their 31–123 writes and final timestamps
@@ -16672,6 +16714,15 @@ The updated firmware publishes it at 85,367–85,477 and returns at
 122,692–122,799. All 32 note, tie and rest cases pass across the four
 firmware profiles. The eight solo continuation cases fail on the
 build containing only the deadline fix.
+
+With the same continuation and a target one position above the
+original pan, the current firmware publishes the reassignment and
+reaches the new target. Both originals show five additional distinct
+gains between those events. This isolates fractional movement below
+one whole pan position without changing the existing deadline check.
+With duration zero, both originals and the replacement keep the new
+balance for the next note. Those cancellation controls leave the
+audible level of the tie or rest in place until the next note.
 
 The 24-tick version holds the new balance until 121,975 SPC clocks
 after key-on in both paired NTSC traces. Both originals return at
