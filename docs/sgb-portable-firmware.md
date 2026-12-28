@@ -105,7 +105,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `6d80f8f3` images clear
+The standard `c815ab1c` images recover
+[retained NTSC viewport rows across an unseen VBlank alias](#retained-rows-across-the-icd-vblank-alias).
+The source archive reproduces both qualification suites byte for byte.
+Each regional archive contains the corresponding seven emulator images.
+The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-c815ab1c/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `27789712d31048359595c8e70bd4af17d5f909e8d8538176d1fb1eaf6923bf44` |
+| `sgb-firmware-pal.tar.gz` | `48f5cf0c31f5f3bce3fececafbd95725f20f3b4b7024c7a2e9e3d202002162f0` |
+| `sgb-firmware-source-c815ab1c.tar.gz` | `b33381c2150f4cc29e7c7e9f12c6edfabd5851428682ba00a9b51f071bec00f6` |
+
+The preceding `6d80f8f3` images clear
 [counted-repeat history between score passes](#repeat-history-between-score-selections).
 Their regional archives come from the same images used in qualification.
 The source archive reproduces both complete 483-file suites byte for byte.
@@ -2476,6 +2489,73 @@ also changes when capture resumes and groups an OAM upload with
 the viewport. The production NTSC schedule remains in use.
 
 #### Retained rows across the ICD VBlank alias
+
+The NTSC `c815ab1c` firmware also recovers a retained bottom row when
+it sees the write head change directly from visible rows 15–17 to the
+zero alias. It uses the previous visible row and modulo-four bank advance
+to qualify the end-of-frame head. The existing distance bound and the
+pre- and post-DMA write-head checks still apply. The inferred head is
+kept until the last retained row has been processed. The PAL archive
+keeps its existing recovery path and matches the preceding PAL suite
+byte for byte. The change leaves the duration and timing of VRAM writes
+in place. [ICD2 row status and buffer lifetime](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
+
+In Mesen 2.1.1 at host field 650, the new NTSC SGB1 regression sees
+`8B` followed directly by `00` at master clock 232,246,326, with guest
+row 17 pending. It requests that row from bank 3 at 232,247,578. The
+previous image runs to the same observation bound without a qualifying
+DMA. Both use `video-rate-all-rows.gb` with SHA-256
+`098156a86a8f8793b2ad7c29b5eb8f41376c8c89a8044da5441445c0249d3254`.
+The trace proves the observed firmware path in Mesen. The public ICD2
+description covers the saturated VBlank status, and physical timing
+remains unmeasured here.
+
+| Emulator and settling fields | SGB1 before → after | SGB2 before → after |
+| --- | ---: | ---: |
+| All-open bsnes, 250 | 144 → 150 | 159 → 164 |
+| All-open bsnes, 650 | 144 → 146 | 159 → 163 |
+| Mesen 2.1.1 with the open IPL, initial default-RAM runs at 650 | 126 → 140 | 132 → 149 |
+| Mesen 2.1.1 with the open IPL and zero RAM requested, 650 | 102 → 110 | 114 → 111 |
+
+Each run compares all 180 sampled viewport images. Every counter has 18
+coherent rows and every non-counter tile has the expected pixels. Counts
+are complete updates out of 179 intervals. The exploratory build that
+also changed PAL yielded mixed results, including a one-update drop on
+PAL SGB2 at 650 fields in bsnes, so the exported change is NTSC-only.
+Repeated default-RAM Mesen launches vary even for the same image. The
+explicit zero-RAM runs still give mixed NTSC update counts. The observed
+row recovery supports the change independently of the cadence counts.
+
+The cadence checkers can also verify the default border on every sample.
+All eight board, region and emulator combinations pass at the 650-field
+settle point with the recorded default RAM settings. The bsnes counts
+are 146/163 in NTSC and 176/177 in PAL, in board order. The new checker
+rejects an earlier forced-blank trial on the first sample at bottom-left
+pixel `(0,223)`. The 21 Python tests include a border check that detects
+corruption on all four sides while allowing the guest viewport to vary.
+
+All 22 focused bsnes checks pass on the NTSC images for viewport and
+input, startup, menus, commands, masked palettes, borders, LCD recovery,
+WRAM transfers, mouse, replay and sound transfers. Both NTSC profiles
+also pass viewport, eight-button input and replay in ares v147 with
+the open IPL. GBB verifies the disconnected SGB1 serial line in both
+regions and reproduces both SGB2 clock-owner exchanges after restoring
+mid-byte or during a live viewport DMA.
+
+The before/after bus reports, full scanout results and replay reports are under
+`build-sgb-portable/cooperative-promotion-v2/viewport-hidden-alias-v1/`.
+The NTSC suite manifest SHA-256 is
+`d4980465b16c444d2104b15ab83d03983f5cb7c0d5816cc00de4e8f0dba42e0e`.
+
+```sh
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/ntsc-suite sgb1 hidden-alias --open-ipl --hidden-row-alias --timeout 420
+python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+  /path/to/ntsc-suite sgb1 cadence --all-rows --check-border --settle-frames 650
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/ntsc-suite sgb1 cadence-mesen --open-ipl --all-rows --check-border \
+  --zero-ram --settle-frames 650 --timeout 420
+```
 
 The all-row witness also exposes a separate receiver failure after the
 viewport DMA. In Mesen 2.1.1 at observed NTSC SGB1 field 678, the
