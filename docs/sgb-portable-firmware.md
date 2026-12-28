@@ -6815,6 +6815,48 @@ done
 The NTSC manifest SHA-256 is
 `0c32709198b57d337341d65c9de4d04d5dd3ced0cbc35d1ffd62f57a3a1cd307`.
 
+#### Preserve the low word of an uploaded tuning product
+
+The original SGB1 and SGB2 programs write the low 16 bits of
+`base_pitch × tuning / 1024` after truncating the fraction. They
+both produce the following raw DSP register pairs on the existing
+six-note `asset-tuning` cartridge. The DSP uses their low 14 bits
+for sample playback. The preceding replacement saturated the result
+as soon as it exceeded 14 bits.
+
+| Tuning word | Original DSP register pair | Previous replacement | Corrected replacement |
+| --- | ---: | ---: | ---: |
+| `0001` | `0002` | `0002` | `0002` |
+| `02B0` | `05F3` | `05F3` | `05F3` |
+| `0481` | `09F9` | `09F9` | `09F9` |
+| `1CE5` | `3FFF` | `3FFF` | `3FFF` |
+| `1CE6` | `4001` | `3FFF` | `4001` |
+| `FFFF` | `36FD` | `3FFF` | `36FD` |
+
+The SPC700 multiplier now carries the third product byte through
+both remaining right shifts. The existing note and pitch-slide paths
+share this multiplication. The checker still compares every raw
+register value and key-on. Its expectations for the two overflowing
+products follow the observed behavior above. All four board and
+region profiles pass on the same ROM. The two previous NTSC profiles
+fail. The cartridge SHA-256 is
+`78e72f9ecc528e6567e4cf60494df684159e71ac9e0ce2a07c42babbe5f1135a`.
+All four cases also pass under ASan/UBSan with leak detection disabled
+and in all-open bsnes PCM playback. The pitch slide, envelope, sample
+relocation and polyphony checks pass in both regions.
+
+Separate 72-note authored sweeps confirm the 3/2 tuning product on
+both originals and both tested voices, including seven notes whose
+raw result exceeds `3FFF`. The neutral tuning sweeps also expose
+remaining discrepancies in the note-to-base-pitch conversion. For
+example, both originals emit zero for the first note of this witness,
+and `3F78` for its highest note. The preceding replacement emits
+`010B` and `3F01`. The measurements establish the multiplication
+and output width independently of that remaining pitch-scale gap.
+See `tuning-original-*.json`, `pitch-wrap-negative-ntsc.log` and
+`pitch-law-octaves-v1.json` in
+`build-sgb-portable/pan-direction-v1/`.
+
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-eight-qualified \

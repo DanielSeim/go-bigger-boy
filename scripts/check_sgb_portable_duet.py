@@ -95,9 +95,9 @@ def verify_invalid(events):
 
 
 def verify_asset_tuning(events):
-    expected = [(4, {2: min(2268 * word // 1024, 0x3FFF)}) for word in ASSET_TUNING_WORDS]
+    expected = [(4, {2: (2268 * word // 1024) & 0xFFFF}) for word in ASSET_TUNING_WORDS]
     if [(mask, voices) for _, mask, voices in events] != expected:
-        raise ValueError(f'wrong fractional or saturated uploaded pitches: {events}')
+        raise ValueError(f'wrong truncated or wrapped uploaded pitches: {events}')
 
 
 def verify_upper_score(events):
@@ -1864,7 +1864,7 @@ def main():
     selection.add_argument('--pitch-envelope', action='store_true', help='check persistent note pitch envelopes')
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
-    selection.add_argument('--asset-tuning', action='store_true', help='check fractional and saturated tuning')
+    selection.add_argument('--asset-tuning', action='store_true', help='check fractional and wrapped tuning')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
     selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
     selection.add_argument('--score-range', action='store_true', help='check the upper score bank and bounds')
