@@ -313,6 +313,7 @@ MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
 HALF_FRAME = FRAME_SIZE / 2
 PAL_TAIL_DEADLINE = 292        ; Leave at least 19 complete PAL blank lines.
+PAL_FIRST_DEADLINE = PAL_TAIL_DEADLINE - 19
 TRANSFER_SIZE = $1000
 TRANSFER_ROWS = (TRANSFER_SIZE + ROW_BYTES - 1) / ROW_BYTES
 SYSTEM_PALETTES = $4000        ; Bank $7E, 512 palettes of four RGB555 words
@@ -802,7 +803,13 @@ prepared_viewport_layers:
     ora mask_mode
     ora editor_still
     ora menu_hide_border
+    .if REGION = 2
+    beq :+
+    jmp update_display_layers
+:
+    .else
     bne update_display_layers
+    .endif
     lda #5
     sta TM
     lda #>MAP
@@ -819,16 +826,23 @@ begin_prepared_viewport:
     ora credits_progress
     ora attract_combo
     bne prepared_first_half
+    .if REGION = 2
+    ; PAL can drain retained rows between halves after the NTSC deadline.
+    ; Reserve the first half's DMA budget before the existing tail check.
+    lda STAT78
+    and #$10
+    beq ntsc_prepared_window
+    jsr latch_scanline
+    bcc publish_pal_interleaved
+    cmp #PAL_FIRST_DEADLINE - 256
+    bcc publish_pal_interleaved
+    bra prepared_first_half
+ntsc_prepared_window:
+    .endif
     jsr latch_scanline
     bcs prepared_first_half
     cmp #227
     bcs prepared_first_half
-    .if REGION = 2
-    ; PAL leaves enough VBlank to drain retained rows between halves.
-    lda STAT78
-    and #$10
-    bne publish_pal_interleaved
-    .endif
     stx VMADD
     lda viewport_prepared
     inc viewport_pad_due

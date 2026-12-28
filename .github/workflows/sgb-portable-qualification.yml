@@ -133,18 +133,21 @@ jobs:
           python3 -B scripts/check_sgb_portable_suite.py qualification-inputs/bsnes_libretro.so \
             "qualification-inputs/$REGION" "qualification-$REGION-$SHARD" --shard "$SHARD/8" --jobs 3
 
-      - name: Check sustained NTSC viewport delivery and border pixels
-        if: matrix.region == 'ntsc' && (matrix.shard == 1 || matrix.shard == 2)
+      - name: Check sustained regional viewport delivery and border pixels
+        if: matrix.shard == 1 || matrix.shard == 2
         shell: bash
         run: |
           model="sgb$SHARD"
-          # Match the measured original firmware cadence for each board.
-          min_updates=$((180 - SHARD))
+          min_updates=179
+          # NTSC SGB2's independent clock produces one expected hold.
+          if [[ "$REGION" == ntsc && "$SHARD" == 2 ]]; then
+            min_updates=178
+          fi
           for settle in 250 650; do
             cadence=$(mktemp -d)
             trap 'rm -rf -- "$cadence"' EXIT
             python3 -B scripts/check_sgb_portable_video_rate.py qualification-inputs/bsnes_libretro.so \
-              qualification-inputs/ntsc "$model" "$cadence/sample" \
+              "qualification-inputs/$REGION" "$model" "$cadence/sample" \
               --all-rows --check-border --min-updates "$min_updates" --settle-frames "$settle"
             cp "$cadence/sample/report.json" "qualification-$REGION-$SHARD/cadence-$model-$settle.json"
             rm -rf -- "$cadence"
