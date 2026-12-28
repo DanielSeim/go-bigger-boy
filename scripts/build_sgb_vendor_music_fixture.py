@@ -82,6 +82,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-322-counted-cross-before': (322, 1),
                     'patterns-322-counted-then-loop': (322, 1),
                     'patterns-322-counted-then-cross-loop': (322, 1),
+                    'patterns-322-counted-then-offset-loop': (322, 1),
                     'patterns-322-counted-then-odd-loop': (322, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
@@ -146,10 +147,12 @@ WIDE_CROSS_TARGETS = {WIDE_CROSS_OFFSET_CASE: 2, 'patterns-322-counted-cross-com
                       'patterns-322-counted-cross-operand': 6, 'patterns-322-counted-cross-before': -2}
 WIDE_COUNTED_THEN_LOOP_CASE = 'patterns-322-counted-then-loop'
 WIDE_COUNTED_THEN_CROSS_LOOP_CASE = 'patterns-322-counted-then-cross-loop'
+WIDE_COUNTED_THEN_OFFSET_LOOP_CASE = 'patterns-322-counted-then-offset-loop'
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_SEQUENTIAL_COUNTED_CASE,
                       WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS,
                       WIDE_COUNTED_THEN_LOOP_CASE,
-                      WIDE_COUNTED_THEN_CROSS_LOOP_CASE, 'patterns-322-counted-then-odd-loop')
+                      WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
+                      'patterns-322-counted-then-odd-loop')
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
                        'empty-channels-middle', 'empty-channels-tail', 'empty-channels-head-unreachable',
                        'empty-channels-middle-unreachable', 'empty-channels-none-reachable')
@@ -474,9 +477,11 @@ def long_score(case):
     if case in WIDE_COUNTED_CASES:
         counted_cross = case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS)
         return wide_counted_score(patterns, odd=case.endswith('-odd'), sequential=patterns == 322,
-                                  cross_segment=counted_cross or case.endswith(('-cross-loop', '-odd-loop')),
+                                  cross_segment=counted_cross or case.endswith(('-cross-loop', '-offset-loop',
+                                                                               '-odd-loop')),
                                   second_count=2 if counted_cross and case != WIDE_CROSS_COUNTED_CASE else 1,
-                                  cross_offset=WIDE_CROSS_TARGETS.get(case, 0),
+                                  cross_offset=(2 if case == WIDE_COUNTED_THEN_OFFSET_LOOP_CASE
+                                                else WIDE_CROSS_TARGETS.get(case, 0)),
                                   terminal=case.endswith('-loop'), odd_terminal=case.endswith('-odd-loop'))
     if case in LONG_SCORE_CALL_BODY_NOTES:
         # Re-read one compact body through a finite call. Vary the count

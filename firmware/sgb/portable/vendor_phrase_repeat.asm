@@ -175,21 +175,19 @@ local_replay_terminal_loop:
     mov $AE, #$00
     jmp vendor_branch_phrase
 
-vendor_check_counted_offset:
-    bcc local_counted_offset_bad
-    mov a, $B0
-    bmi local_counted_offset_bad ; Terminal loops still require the prior entry.
+vendor_check_repeat_interior:
+    bcc local_repeat_interior_bad
     mov a, $43                  ; Y still holds the target's high byte.
     clrc
     adc a, #$04
-    bcc local_counted_offset_limit
+    bcc local_repeat_interior_limit
     .byte $FC                   ; INC Y.
-local_counted_offset_limit:
+local_repeat_interior_limit:
     ; Reject a jump into the prior command or its operand. $04 is its
     ; exclusive end, four bytes after the command's first word.
     .byte $5A,$04,$ED           ; CMPW YA,$04 / NOTC.
     ret
-local_counted_offset_bad:
+local_repeat_interior_bad:
     clrc
     ret
 
@@ -229,8 +227,8 @@ vendor_check_terminal_target:
     bcc local_terminal_bad
     jmp vendor_require_loop_progress
 local_terminal_linear_history:
-    ; A terminal branch may replay the preceding finite repeat from its
-    ; known entry, or repeat the following linear suffix.
+    ; A terminal branch may replay the preceding finite repeat from a
+    ; known phrase in its interval, or repeat the following linear suffix.
     call vendor_validate_wide_segment
 vendor_check_linear_target:
     .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
@@ -272,8 +270,8 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; A counted branch can re-enter the preceding repeat's proven range.
-    ; A terminal branch may re-enter at its proven entry.
+    ; Counted and terminal branches can re-enter the preceding repeat's
+    ; proven range. The terminal branch starts with an inactive countdown.
     mov a, $B3
     beq local_wide_segment_ready
     cmp a, #$04
@@ -380,4 +378,4 @@ vendor_compare_prior_repeat_target:
     bne local_compare_repeat_offset
     ret
 local_compare_repeat_offset:
-    jmp vendor_check_counted_offset
+    jmp vendor_check_repeat_interior

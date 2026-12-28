@@ -15,7 +15,8 @@ from build_sgb_vendor_music_fixture import (
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
-    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_SEQUENTIAL_COUNTED_CASE,
+    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
+    WIDE_SEQUENTIAL_COUNTED_CASE,
     WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_TWO_CASE,
     empty_channel_score, long_score, phrase_loop_intro,
 )
@@ -154,6 +155,14 @@ def verify(report, *, check_timing=True):
         loop_notes = len(keyons) - len(expected)
         if loop_notes < 2 * len(cycle):
             raise ValueError(f'expected at least two passes through the counted and terminal loop, got {loop_notes} notes')
+        expected += [cycle[index % len(cycle)] for index in range(loop_notes)]
+    if case == WIDE_COUNTED_THEN_OFFSET_LOOP_CASE:
+        pair = [PITCHES[4], PITCHES[9]]
+        expected = [PITCHES[0]] * (patterns - 4) + pair * 3 + list(PITCHES[10:12])
+        cycle = pair[1:] + pair * 2 + list(PITCHES[10:12])
+        loop_notes = len(keyons) - len(expected)
+        if loop_notes < 2 * len(cycle):
+            raise ValueError(f'expected at least two passes from the interior loop target, got {loop_notes} notes')
         expected += [cycle[index % len(cycle)] for index in range(loop_notes)]
     if report['case'] in LOOP_CASES:
         intro = notes if report['case'] == 'notes-page-loop' else phrase_loop_intro(report['case'])

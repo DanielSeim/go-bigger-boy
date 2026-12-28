@@ -14,7 +14,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_CROSS_COUNTED_CASE,
+    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
+    WIDE_CROSS_COUNTED_CASE,
     WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_TWO_CASE,
     build, compound_echo_score,
 )
@@ -257,6 +258,8 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
     terminal_cycle = [1908, 2020]
     if loop == 'cross-segment':
         terminal_cycle += [1348, 1800] * 3
+    elif loop == 'cross-segment-offset':
+        terminal_cycle += [1800, 1348, 1800, 1348, 1800]
     elif loop == 'shared-countdown':
         terminal_cycle += [1348, 1800]
     elif loop == 'shared-countdown-two':
@@ -298,8 +301,8 @@ def main():
     witness.add_argument('--cache-suffix-replay', action='store_true',
                          help='restore during a retained cache copy after a large sample preload')
     witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
-                         choices=('suffix', 'cross-segment', 'shared-countdown', 'shared-countdown-two',
-                                  'shared-countdown-offset'),
+                         choices=('suffix', 'cross-segment', 'cross-segment-offset', 'shared-countdown',
+                                  'shared-countdown-two', 'shared-countdown-offset'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
@@ -336,6 +339,7 @@ def main():
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
     counted_loop_case = {'suffix': WIDE_COUNTED_THEN_LOOP_CASE,
                          'cross-segment': WIDE_COUNTED_THEN_CROSS_LOOP_CASE,
+                         'cross-segment-offset': WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
                          'shared-countdown': WIDE_CROSS_COUNTED_CASE,
                          'shared-countdown-two': WIDE_CROSS_TWO_CASE,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
