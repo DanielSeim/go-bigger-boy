@@ -129,12 +129,13 @@ def verify(report, *, check_timing=True):
     if report['case'] == WIDE_SEQUENTIAL_COUNTED_CASE:
         expected = [PITCHES[0]] * (patterns - 4) + [PITCHES[4], PITCHES[9]] * 3
         expected += [PITCHES[10], PITCHES[11]] * 2 + [PITCHES[0] * 2]
-    if case == WIDE_CROSS_COUNTED_CASE:
-        # A count of one at the second command is consumed by the first
-        # command. The first command is skipped on each subsequent pass.
+    if case == WIDE_CROSS_COUNTED_CASE or (report['original'] and case == 'patterns-322-counted-cross-two'):
+        # The second command reloads the shared countdown. Each arrival at
+        # the first command consumes a count, with zero falling through.
         pair = [PITCHES[4], PITCHES[9]]
         expected = [PITCHES[0]] * (patterns - 4) + pair * 3 + list(PITCHES[10:12])
-        cycle = pair + list(PITCHES[10:12])
+        repeat = 1 if case == WIDE_CROSS_COUNTED_CASE else 2
+        cycle = pair * repeat + list(PITCHES[10:12])
         loop_notes = len(keyons) - len(expected)
         if loop_notes < 2 * len(cycle):
             raise ValueError(f'expected at least two passes through the overlapping repeat, got {loop_notes} notes')

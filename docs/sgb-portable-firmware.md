@@ -8682,6 +8682,11 @@ bound. The Mesen open-IPL checkpoints replay 312, 311, 377 and 366
 timed DSP writes exactly. The count-two guard returns `E2` at
 phrase 326 with no key-ons in all four profiles. Its cartridge hashes
 to `20ca442beb32327dea88b383cd148ae183e5eb06eb8b8a794af40f7cf43f6d76`.
+Both original board programs play that same cartridge. They repeat
+`1348 1800 1348 1800 1908 2020` after the initial finite repeat,
+for 1,454 and 1,537 observed key-ons. The original reports are in
+`cross-counted-repeat-v3/count-two-original/`. This confirms the
+count-two control is a remaining playback gap.
 All-open bsnes v115 keeps the count-one score audible through the
 900-field observation and reproduces the count-two rejection's silence
 on all four profiles. The 36 native cases cover the positive repeat
