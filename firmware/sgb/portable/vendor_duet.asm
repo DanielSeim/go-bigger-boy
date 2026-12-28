@@ -216,7 +216,7 @@ vendor_prepare_due_gate:
     mov x, $9A
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
 poly_prepare_due_next:
-    call vendor_next_pattern_voice
+    call vendor_next_pan_voice
     bcs poly_prepare_due_continue
     ret
 poly_prepare_due_continue:

@@ -131,6 +131,10 @@ fixed-point pitch calculation. The local archives are in
 Rebuilding the enclosed source reproduces all 14 regional firmware
 files and their manifests. All four bsnes PCM checks and Mesen 2.1.1
 pan-boundary replays pass on the same images with the open IPL.
+The hosted `f7ebbdf9` qualification passed all 19 jobs and 998 cases
+per region. All four range reports and both regional archives match
+the local results. The hosted source archive also includes the
+pinned transposition witness. [Hosted transposition qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52402852140).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -17053,6 +17057,41 @@ phase. The exact starting phase and part of the timer service
 ordering remain open. The reference reports are
 `pan-dynamics-*.json` and `steady-pan-*.json` under
 `build-sgb-portable/pan-gain-shape-v1/`.
+
+The paired renderer now interpolates the first pan step from the
+position that the scheduler already computed. It uses the two
+adjacent integer gains for each channel, including the mirrored
+fraction for the opposite channel. The transient interpolation
+request is cleared between due voices, and the endpoint cannot
+read past either end of the gain curve. The whole score tick path
+continues to schedule subsequent writes.
+
+| Authored paired fade | Earlier key-on gain | Original and corrected key-on gain |
+| --- | --- | --- |
+| Pan 0 → 20, tempo 96, 24 ticks | 0 / 70 | 0 / 69 |
+| Pan 2 → 14, tempo 96, 24 ticks | 1 / 69 | 2 / 68 |
+| Pan 5 → 15, tempo 192, 24 ticks | 11 / 66 | 13 / 64 |
+| Pan 6 → 14, tempo 77, 16 ticks | 16 / 63 | 19 / 62 |
+
+Both originals agree on the prefix, first step and endpoint in
+these four scores. The previous NTSC build fails all four. The
+corrected images pass all 16 cases across both models and regions.
+The [saved onset fixture](../tests/fixtures/sgb/portable/pan-fractional-onset.json)
+pins the cartridge and reference image hashes. The 24 one- and
+two-tick note, tie and rest controls, 12 stationary fade controls
+and 80 pattern-boundary controls pass. All four bsnes overlap
+playbacks and four Mesen timed replays pass on the same images.
+A separate trial
+also interpolated subsequent whole-tick writes. It changed an
+overlapping pan check's completion behavior and stays outside the
+firmware while the intervening timer-poll behavior is investigated.
+The exact check can run without the original images.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal paired-pan-onset-sgb2.json --model sgb2 --tracks paired \
+  --verify-fractional-onset
+```
 
 The probe's `--timers` option records each selected read as its
 offset in SPC half clocks from key-on, hardware register, counter and

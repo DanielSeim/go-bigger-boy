@@ -422,6 +422,11 @@ local_song_gain_scaled:
     .byte $eb,$34,$cf,$dd        ; Y = previous × voice gain / 256
     .byte $cf,$dd                ; Square the combined level (A holds Y).
     mov $4b, a
+    mov a, $BB
+    beq local_integer_pan_gain
+    call vendor_interpolate_note_pan
+    bra local_pan_phase_gain
+local_integer_pan_gain:
     mov x, $33
     mov a, vendor_pan_right+x
     .byte $eb,$4b,$cf,$dd
@@ -429,6 +434,7 @@ local_song_gain_scaled:
     mov a, vendor_pan_left+x
     .byte $eb,$4b,$cf,$dd
     mov $7a, a
+local_pan_phase_gain:
     call vendor_pan_phase
 ''' + body[publish:]
         # Keep the older diagnostic renderer's individual measured values
@@ -607,6 +613,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $266A' + mix_origin
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
+        source += '\n' + (effects / 'vendor_interpolate_pan.asm').read_text()
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n.org $28E8\n' + echo_action + '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n.org $2984\n' + fade_live

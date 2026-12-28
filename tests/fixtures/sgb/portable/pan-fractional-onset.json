@@ -1,0 +1,233 @@
+{
+  "format": "gbb-sgb-pan-fractional-onset-v1",
+  "boards": {
+    "sgb1": [
+      {
+        "input": [
+          96,
+          24,
+          0,
+          20
+        ],
+        "cartridge_sha256": "248c94731cb98784fe6436aa71ae30f339303bfd6c5dd7b91fa3b3d4c664c371",
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            0,
+            70
+          ],
+          [
+            0,
+            69
+          ],
+          [
+            70,
+            0
+          ]
+        ]
+      },
+      {
+        "input": [
+          96,
+          24,
+          2,
+          14
+        ],
+        "cartridge_sha256": "cb86748587ac374fede44d686dce700f2d6cf0511237c55f03c0605da24c8c9b",
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            1,
+            69
+          ],
+          [
+            2,
+            68
+          ],
+          [
+            63,
+            16
+          ]
+        ]
+      },
+      {
+        "input": [
+          192,
+          24,
+          5,
+          15
+        ],
+        "cartridge_sha256": "433c6251f294b8294bc71fbc2db690de444b9122ba6cad7dac27d950d7e3d408",
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            11,
+            66
+          ],
+          [
+            13,
+            64
+          ],
+          [
+            66,
+            11
+          ]
+        ]
+      },
+      {
+        "input": [
+          77,
+          16,
+          6,
+          14
+        ],
+        "cartridge_sha256": "6e9a11f2a4c698b7a2e664a54ec2a49d0532347bbfb206ba48b990f65c9471ab",
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            16,
+            63
+          ],
+          [
+            19,
+            62
+          ],
+          [
+            63,
+            16
+          ]
+        ]
+      }
+    ],
+    "sgb2": [
+      {
+        "input": [
+          96,
+          24,
+          0,
+          20
+        ],
+        "cartridge_sha256": "248c94731cb98784fe6436aa71ae30f339303bfd6c5dd7b91fa3b3d4c664c371",
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            0,
+            70
+          ],
+          [
+            0,
+            69
+          ],
+          [
+            70,
+            0
+          ]
+        ]
+      },
+      {
+        "input": [
+          96,
+          24,
+          2,
+          14
+        ],
+        "cartridge_sha256": "cb86748587ac374fede44d686dce700f2d6cf0511237c55f03c0605da24c8c9b",
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            1,
+            69
+          ],
+          [
+            2,
+            68
+          ],
+          [
+            63,
+            16
+          ]
+        ]
+      },
+      {
+        "input": [
+          192,
+          24,
+          5,
+          15
+        ],
+        "cartridge_sha256": "433c6251f294b8294bc71fbc2db690de444b9122ba6cad7dac27d950d7e3d408",
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            11,
+            66
+          ],
+          [
+            13,
+            64
+          ],
+          [
+            66,
+            11
+          ]
+        ]
+      },
+      {
+        "input": [
+          77,
+          16,
+          6,
+          14
+        ],
+        "cartridge_sha256": "6e9a11f2a4c698b7a2e664a54ec2a49d0532347bbfb206ba48b990f65c9471ab",
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "gains": [
+          [
+            16,
+            63
+          ],
+          [
+            19,
+            62
+          ],
+          [
+            63,
+            16
+          ]
+        ]
+      }
+    ]
+  }
+}

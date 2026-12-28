@@ -127,7 +127,7 @@ vendor_apply_poly_pan_onset:
     .byte $9c,$d5,$83,$04
     mov a, $33
     .byte $d5,$07,$27
-    call vendor_step_poly_pan
+    call vendor_step_onset_pan
     mov $33, a
     mov a, $42
     cmp a, #$C8
