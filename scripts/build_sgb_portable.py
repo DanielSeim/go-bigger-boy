@@ -171,7 +171,8 @@ def build_program(directory, model, tools, region, *, vendor_cache_page, custom_
     run(tools.ca65, '--bin-include-dir', directory, *defines, '-o', obj, FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
-    if len(rom) != 0x18000 or any(rom[0x7FDC:0x7FE0]):
+    linked_size = 0x19000 if palette_passwords or palette_indices else 0x18000
+    if len(rom) != linked_size or any(rom[0x7FDC:0x7FE0]):
         raise ValueError('unexpected linked ROM layout or checksum placeholders')
     rom.extend(bytes(ROM_SIZES[model] - len(rom)))
     checksum = (sum(rom) + 0x1FE) & 0xFFFF

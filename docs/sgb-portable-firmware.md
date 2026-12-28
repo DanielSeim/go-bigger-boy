@@ -2290,6 +2290,13 @@ at some guest/host phases. The NTSC qualification checks at least
 coherence and the full default border on both boards. The PAL suite
 rebuilds byte for byte.
 
+With the optional decimal palette tables enabled, the additional
+receiver exceeded the first ROM bank's layout limit. The viewport
+and mask maps now occupy ROM bank three in those builds, with the
+reset routine reading the initial map mirror and DMA sources from
+that bank. The normal NTSC and PAL exports keep their original
+binary layout, and the maximum-size palette build contract passes.
+
 The exact NTSC suite manifest SHA-256 is
 `674750aee393f4b63ef7276589adcdb3a5539427fb38183c1c0fc429394c3b8c`.
 The authored cartridge, open IPL, region and emulator configuration

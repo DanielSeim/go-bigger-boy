@@ -2,6 +2,9 @@
 ; Portable SGB program ROM. Video and input use hardware registers.
 .setcpu "65816"
 
+VIEWPORT_TABLE_BANK = 3
+VIEWPORT_TABLE_BASE = VIEWPORT_TABLE_BANK << 16
+
 INIDISP = $2100
 BGMODE  = $2105
 MOSAIC  = $2106
@@ -635,7 +638,11 @@ clear_second_empty:
 
     ldx #0
 copy_initial_map:
+    .ifdef LOCAL_PALETTE_PASSWORDS
+    lda f:VIEWPORT_TABLE_BASE + tilemap + 2 * MAP_VIEWPORT_OFFSET,x
+    .else
     lda tilemap + 2 * MAP_VIEWPORT_OFFSET,x
+    .endif
     sta MAP_COPY,x
     inx
     cpx #MAP_VIEWPORT_BYTES
@@ -646,7 +653,12 @@ copy_initial_map:
     stx A1T
     ldx #MAP_SIZE
     stx DAS
+    .ifdef LOCAL_PALETTE_PASSWORDS
+    lda #VIEWPORT_TABLE_BANK
+    sta A1B
+    .else
     stz A1B
+    .endif
     jsr copy_vram
     ldx #MASK_MAP
     stx VMADD
@@ -654,7 +666,12 @@ copy_initial_map:
     stx A1T
     ldx #MAP_SIZE
     stx DAS
+    .ifdef LOCAL_PALETTE_PASSWORDS
+    lda #VIEWPORT_TABLE_BANK
+    sta A1B
+    .else
     stz A1B
+    .endif
     jsr copy_vram
     jsr reset_border
     jsr reset_user_border
@@ -1581,6 +1598,11 @@ alternate_row_offsets:
         .word ALTERNATE_TAIL + row * ROW_BYTES
     .endrepeat
 
+; The optional palette lookup code also needs bank-zero space.
+; Reset loads the maps from bank three when that code is present.
+.ifdef LOCAL_PALETTE_PASSWORDS
+.segment "VIEWPORT_TABLES"
+.endif
 tilemap:
     .repeat 32, row
         .repeat 32, column
