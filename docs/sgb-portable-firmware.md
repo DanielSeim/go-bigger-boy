@@ -9212,7 +9212,16 @@ intervals in SGB1/SGB2 order. The earlier viewport-patch archives give
 146/163 and 176/177 in the corresponding samples. These runs leave
 sustained NTSC viewport delivery open.
 
-The 13 selected native CPU, DSP, APU and IPL contracts pass. Twelve
+The matched Mesen 2.1.1 runs with the open IPL and zero RAM requested
+also keep all rows and border pixels coherent. At the 250-field settle
+point the earlier and current builds each show 90/90 distinct updates.
+At 650 fields the earlier build shows 90/89 and the current build
+89/90. The 180-field sequences differ while both settle points show
+the same throughput to within one update per board. See
+`cadence-paired-*/report.json` and `archive-cadence-mesen-*/report.json`.
+
+The 13 selected native CPU, DSP, APU and IPL contracts and all 16
+native counted-branch CTests pass. Twelve
 commercial functionality runs use the same local Donkey Kong rev. 1.1,
 Kirby's Dream Land 2 and Mole Mania cartridge hashes and input steps as
 the terminal-repeat checkpoint. Every run shows four to seven distinct
