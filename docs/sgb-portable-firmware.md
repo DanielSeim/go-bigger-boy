@@ -25,7 +25,7 @@ behavior.
 | Function | Status | Evidence or open work |
 | --- | --- | --- |
 | Standalone boot and Game Boy input | Verified on both models | [All-open bsnes](#bsnes-with-all-three-replacement-images), [Mesen](#mesen-211-viewport-and-input), and [ares with the open IPL](#ares-with-all-three-replacement-images) cover NTSC and PAL. An emulator must support selecting these program and bootstrap images. |
-| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. Full retail palette coverage remains open. |
+| Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#additional-automatic-startup-palettes). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
 | Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [four-command counted repeats](#four-command-counted-repeat-witness), [solo gain](#solo-song-and-voice-gain), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
@@ -104,6 +104,18 @@ Use `--firmware-only` for the seven emulator images plus their manifest
 and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
+
+The `6fcb3f0f` programs include both [late PAL viewport fixes](#pal-viewport-uploads-after-line-226).
+The extracted source archive rebuilds both full suites byte for byte.
+The NTSC archive is identical to `9a360b63`. The two regions contain
+their seven emulator images, manifests and checksums under
+`build-sgb-portable/pal-viewport-followup-v1/final-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a9879a284c2bf732e338fb1392052fc001d1f61a47080d5f84a04eefe7cbd1fb` |
+| `sgb-firmware-pal.tar.gz` | `c4401283bff7db81c0dc2ab50e66366c5378a8f75b027f379e861d67a4a1e8b7` |
+| `sgb-firmware-source-6fcb3f0f.tar.gz` | `b169b50c420cd58b44c02711b0da14dc403dd75f6f0a7bfe7c52e97c63570813` |
 
 The `9a360b63` archives include both cartridge return conventions and
 the zero NMI pointer behavior. The extracted source archive rebuilds
@@ -2584,6 +2596,97 @@ python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
 ```
 
 #### Coherent frames and missed updates
+
+##### PAL viewport uploads after line 226
+
+On Mesen 2.1.1 at PAL SGB2 field 267, the firmware copies guest tile
+row 17 on SNES line 225. The complete viewport enters the prepared
+path after its NTSC full-upload cutoff. It sends a 2,880-byte first
+half on line 229 and waits for the next field to send the tail, even
+though PAL still has enough blanking for both halves. Fields 658
+and 694 show the same deferred tail. All visible samples stay
+coherent and the old image holds for a field.
+
+Commit `d404350e` checks the PPU's region bit before applying an upload
+deadline. When running on a PAL PPU it can start the interleaved two-half
+upload before line 273. This reserves 19 scanlines for the first half
+before the existing line-292 tail deadline. With 40 refresh clocks per
+1,364-clock scanline, 18 full lines provide 23,832 available clocks
+for 23,040 payload clocks plus setup. The tail still checks the beam
+after recovering guest rows. Display switches to the new tile set
+only after the second DMA completes. An NTSC PPU keeps the original
+deadline even when the PAL build is forced onto that timing. Mouse
+and pending controller gesture handling keep their existing split path.
+
+With the fix, field 267 starts at line 229 as before, starts its tail
+at line 248 and writes the new tile base on line 265. The exact
+master clocks are 113,513,558, 113,539,108 and 113,562,966. A separate
+trial attempted tail recovery only after the slow split path. Its
+bsnes counts were 176/174 after 250 fields and 176/175 after 650,
+so that trial stays outside the firmware.
+
+The first fix leaves one Mesen SGB2 hold at each settle point. In
+fields 411 and 802 the PPU enters VBlank before row 17 reaches the
+ICD receiver. The handler sees no complete frame and returns to
+polling. The final row's DMA starts on SNES line 232, and the
+resulting frame waits for the next field.
+
+Commit `6fcb3f0f` lets the PAL VBlank handler wait for a frame when
+only row 17 is outstanding. The wait ends if the row cursor moves
+away from 17 or the beam reaches line 269. The four lines before
+the first-half cutoff cover the 320-byte row DMA and setup. The
+existing bank checks still guard the row copy. Both formerly held
+fields now read the last row on line 228, start the first half on
+231 and switch the tile base on 267. The tail starts on line 249
+in field 411 and line 250 in field 802. The bounded wait remains
+disabled when mouse or controller gesture work needs priority.
+
+| PAL, 179 sampled intervals | Previous SGB1/SGB2 | `d404350e` SGB1/SGB2 | `6fcb3f0f` SGB1/SGB2 |
+| --- | ---: | ---: | ---: |
+| All-open bsnes, settle 250 | 175 / 177 | 179 / 179 | 179 / 179 |
+| All-open bsnes, settle 650 | 176 / 174 | 179 / 179 | 179 / 179 |
+| Mesen with open IPL, settle 250 | — | 179 / 178 | 179 / 179 |
+| Mesen with open IPL, settle 650 | — | 179 / 178 | 179 / 179 |
+
+All reported cadence samples check every pixel of the 18-row viewport
+and the complete default border. The hosted checks require 179
+updates on both PAL boards at both settle points and preserve the
+existing NTSC thresholds. [Hosted qualification for `6fcb3f0f`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52321049075).
+Ares v147 with the open IPL verifies PAL cold boot,
+all eight input press/release pairs, pixel-exact restore and clean
+quit on both boards. GBB reproduces SGB2 link replay, including
+live viewport DMA with either peer supplying the serial clock.
+Mesen also restores frozen fill, mask cancellation and a palette
+toggle on both final PAL images. All eight battery checks in ares
+pass from the extracted PAL archive across fresh processes. The
+bounded Space Invaders Arcade replay also matches all 22 earlier
+viewport hashes per board and the PCM peaks at Arcade entry, using
+a caller-owned cartridge. The reports retain scalar observations.
+Fourteen focused all-open bsnes runs pass across the two PAL boards
+for LCD lifecycle, reset and replay, sound transfers, mouse, menu
+commands, the default border and masked palettes. The 23 suite-runner,
+14 palette-build and five selected native contracts also pass.
+
+The full suite manifest hashes are
+`4575557673e75b92a47bc425f2968151fc3bb22ba2286faaa0043df64afc5150`
+for NTSC and
+`e169812bb65862a7bb75600c0687fae2a879ea4997a5955b02e26dd3318f6d1b`
+for the final PAL suite. All NTSC files match the preceding suite. The trace, sample
+reports and rejected trial are under
+`build-sgb-portable/pal-viewport-followup-v1/`.
+
+```sh
+python3 -B scripts/build_sgb_portable.py ./pal-suite --region pal
+for model in sgb1 sgb2; do
+  for settle in 250 650; do
+    python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+      ./pal-suite "$model" "./pal-rate-$model-$settle" \
+      --all-rows --check-border --min-updates 179 --settle-frames "$settle"
+  done
+done
+```
+
+##### Earlier viewport recovery experiments
 
 The `pan-assign-v2` images keep all 18 rows coherent through 180
 consecutive fields on both boards in each emulator and region below.
@@ -12651,6 +12754,10 @@ Omit `--stable` to reproduce the stamp sweep. For forced-PAL reference
 runs use the local original program and bootstrap directory and pass
 `--original`. The stable checker returns a failure status and saves
 the report when bytes differ at the checkpoint.
+
+The final PAL viewport images from `6fcb3f0f` also pass all five
+stable-payload phases on each board. The exact-input rerun is in
+`build-sgb-portable/pal-viewport-followup-v1/final-stable/`.
 
 ## Cartridge-callable SNES routines
 
