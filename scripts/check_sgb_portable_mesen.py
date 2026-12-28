@@ -14,7 +14,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, build, compound_echo_score,
+    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_CROSS_COUNTED_CASE,
+    build, compound_echo_score,
 )
 from check_sgb_portable_libretro import (
     HEIGHT, RGB, WIDTH, verify_cartridge_labels, verify_masked_palette, verify_picture,
@@ -221,7 +222,7 @@ def verify_promotion_replay(output, *, cache_suffix=False):
                                  'identical_timed_writes': identical}}, passed
 
 
-def verify_counted_loop_replay(output, *, cross_segment=False):
+def verify_counted_loop_replay(output, *, loop='suffix'):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
     if remaining not in (1, 2):
         raise ValueError(f'wrong saved repeat phase: {remaining}')
@@ -253,8 +254,10 @@ def verify_counted_loop_replay(output, *, cross_segment=False):
     # The first pair follows the saved repeat in both cases. On the cross-
     # segment path each subsequent pair follows a fresh finite repeat.
     terminal_cycle = [1908, 2020]
-    if cross_segment:
+    if loop == 'cross-segment':
         terminal_cycle += [1348, 1800] * 3
+    elif loop == 'shared-countdown':
+        terminal_cycle += [1348, 1800]
     expected = counted_tail[-terminal:] + [
         terminal_cycle[i % len(terminal_cycle)] for i in range(len(pitches) - terminal)
     ]
@@ -289,8 +292,9 @@ def main():
                          help='restore between a page-copy yield and the next sound upload')
     witness.add_argument('--cache-suffix-replay', action='store_true',
                          help='restore during a retained cache copy after a large sample preload')
-    witness.add_argument('--counted-loop-replay', nargs='?', const='suffix', choices=('suffix', 'cross-segment'),
-                         help='restore in a finite repeat and replay a suffix or cross-segment terminal loop')
+    witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
+                         choices=('suffix', 'cross-segment', 'shared-countdown'),
+                         help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
@@ -324,8 +328,9 @@ def main():
         image = ipl.read_bytes()
         if len(image) != 64 or image[-2:] != b'\xc0\xff':
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
-    cross_segment = args.counted_loop_replay == 'cross-segment'
-    counted_loop_case = WIDE_COUNTED_THEN_CROSS_LOOP_CASE if cross_segment else WIDE_COUNTED_THEN_LOOP_CASE
+    counted_loop_case = {'suffix': WIDE_COUNTED_THEN_LOOP_CASE,
+                         'cross-segment': WIDE_COUNTED_THEN_CROSS_LOOP_CASE,
+                         'shared-countdown': WIDE_CROSS_COUNTED_CASE}.get(args.counted_loop_replay)
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
                     'audio-commands.gb' if args.sound_replay else
                     f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else
@@ -427,7 +432,7 @@ def main():
                 evidence, passed = {'promotion_replay_error': str(error)}, False
         elif args.counted_loop_replay:
             try:
-                evidence, passed = verify_counted_loop_replay(Path(captures), cross_segment=cross_segment)
+                evidence, passed = verify_counted_loop_replay(Path(captures), loop=args.counted_loop_replay)
             except (OSError, ValueError) as error:
                 evidence, passed = {'counted_loop_replay_error': str(error)}, False
         elif args.apu_takeover:

@@ -8640,19 +8640,47 @@ for NTSC and `ffc53d31fb31980a78cd347598e9aac5ad1d54c9f580bc5b4bb76631559e44f2`
 for PAL. Results are in
 `cooperative-promotion-v2/cross-terminal-repeat-v1/`.
 
-A second *counted* branch targeting the preceding repeat is a
-separate gap. Both original boards play the authored
+A second *counted* branch targeting the preceding repeat follows a
+different sequence. Both original boards play the authored
 `patterns-322-counted-cross-segment` cartridge with a repeating
 four-note sequence after the initial finite repeat. With one count
 left at the second command, the trip back reaches the first command
 with that same count. The first command consumes it and falls
 through. Both reference runs confirm the predicted pitches for the
-entire observation, 1,454 and 1,537 key-ons respectively. The portable
-validator still returns `E2` at phrase 326. The original observation
-and the retained rejection use the same cartridge SHA-256,
+entire observation, 1,454 and 1,537 key-ons respectively. The prior
+portable validator returned `E2` at phrase 326. The original observation
+and the retained before-and-after traces use the same cartridge SHA-256,
 `b67015ba9e331caf70c44973e68ab4f14b5fdf8e341dc45536ee6d71392e2717`.
-Qualifying that crossing requires tracking the countdown at the
-revisited command as well as its target.
+
+The wide validator admits this crossing when the second command loads
+one and the target equals the verified entry of the preceding repeat.
+The existing target-alignment and timed-progress bounds still apply.
+The first repeat consumes the remaining count and falls through.
+The next visit to the second command begins with an inactive countdown,
+so reaching that same immutable command closes the cycle. The live
+player renews the read and event budgets there and retains the wide
+phrase count. Larger crossing counts can take the earlier jump with a
+live countdown and remain outside this qualification.
+
+The four native observations contain 1,432, 1,454, 1,452 and 1,453
+key-ons, in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order. The
+corresponding original-program events agree in order within five DSP
+pitch units. Each trace remains in the wide path at its observation
+bound. The Mesen open-IPL checkpoints replay 312, 311, 377 and 366
+timed DSP writes exactly. The count-two guard returns `E2` at
+phrase 326 with no key-ons in all four profiles. Its cartridge hashes
+to `20ca442beb32327dea88b383cd148ae183e5eb06eb8b8a794af40f7cf43f6d76`.
+All-open bsnes v115 keeps the count-one score audible through the
+900-field observation and reproduces the count-two rejection's silence
+on all four profiles.
+The native and Mesen reports are in `cross-counted-repeat-v2/`
+under `build-sgb-portable/cooperative-promotion-v2/`. The suite
+with the additional count-two fixture is in `cross-counted-repeat-v3/`.
+The seven emulator images per region match between the directories.
+The final suite manifest hashes are
+`9e1dc5df9e70c4ab94c057e4ddd7cbe85627690d58c7a7a9eca33635e2345ada`
+for NTSC and `0034554584487bd551c2b734bf66919d4cdb7ac215e63a0c5c20660b8eaff955`
+for PAL.
 
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
@@ -8663,6 +8691,10 @@ python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace
   /path/to/portable-suite cross-loop.json --model sgb1 --case patterns-322-counted-then-cross-loop --verify
 python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-suite sgb1 cross-loop-replay --open-ipl --counted-loop-replay cross-segment
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite cross-counted.json --model sgb1 --case patterns-322-counted-cross-segment --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb1 cross-counted-replay --open-ipl --counted-loop-replay shared-countdown
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
@@ -14002,7 +14034,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and terminal loops over the following suffix or the preceding repeat's entry. A late counted branch crossing an earlier counted command still requires wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a single-count crossing of the preceding repeat. Terminal loops can return to the preceding repeat's entry or the following suffix. Crossings with larger counts still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

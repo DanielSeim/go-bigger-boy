@@ -2,7 +2,7 @@
 ; Counted branches share one countdown. The silent pass recognizes
 ; a repeating phrase address and countdown, then the live pass renews
 ; traversal budgets only at that proven timed loop boundary.
-.org $1500
+.org $14FF                    ; Ends at the pattern-boundary entry at $1550.
 vendor_phrase_dispatch:
     mov a, $44
     bne vendor_play_phrase
@@ -12,30 +12,41 @@ vendor_phrase_dispatch:
     call vendor_word           ; Reads and bounds-checks the target word
     mov a, $B0
     cmp a, #$80
-    bcc vendor_counted_phrase
+    bcc local_counted_phrase
     cmp a, #$82
     bcc vendor_bad
     jmp vendor_terminal_loop
-vendor_counted_phrase:
+local_counted_phrase:
     mov a, $B4
-    beq vendor_begin_repeat
+    beq local_begin_repeat
     dec $B4
-    beq vendor_repeat_done
-    bra vendor_take_repeat
-vendor_begin_repeat:
-    mov a, $B0
-    mov $B4, a
-    jmp vendor_first_counted_loop
-vendor_take_repeat:
+    bne local_take_repeat
+    jmp vendor_phrase
+local_take_repeat:
     jmp vendor_counted_loop
-vendor_repeat_done:
-    jmp vendor_phrase
+local_begin_repeat:
+    .byte $FA,$B0,$B4         ; MOV $B4,$B0
+    jmp vendor_first_counted_loop
 vendor_branch_phrase:
-    mov a, $43
-    mov $20, a
-    mov a, $44
-    mov $21, a
+    .byte $BA,$43,$DA,$20     ; MOVW YA,$43 / MOVW $20,YA
     jmp vendor_phrase
+
+local_check_wide_counted_cycle:
+    beq local_wide_counted_linear
+    ; A second visit with an inactive countdown on entry repeats the
+    ; same immutable command, reloaded count and target.
+    .byte $BA,$20,$5A,$04     ; MOVW YA,$20 / CMPW YA,$04
+    beq local_wide_counted_cycle
+local_wide_counted_linear:
+    jmp vendor_check_wide_counted
+local_wide_counted_cycle:
+    ; The initial jump admitted a timed interval starting at the target.
+    ; The repeated command closes that validated interval.
+    mov a, $3D
+    beq local_wide_counted_done
+    jmp vendor_replay_wide_counted
+local_wide_counted_done:
+    ret
 
 vendor_check_counted_target:
     mov a, $43
@@ -258,8 +269,8 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; Counted branches require a linear segment. The terminal branch
-    ; also accepts the proven entry of the preceding finite repeat.
+    ; A terminal or single-count branch can revisit a proven entry.
+    ; A count of one falls through the crossed repeat on its next visit.
     mov a, $B3
     beq local_wide_segment_ready
     cmp a, #$04
@@ -295,6 +306,11 @@ vendor_finish_empty_table:
     ; End both passes here. Later words are outside the effective song.
     ret
 
+vendor_check_wide_counted_cycle:
+    mov a, $B3
+    and a, #$04               ; The cursor must belong to this traversal.
+    jmp local_check_wide_counted_cycle
+
 .org $05DB
 vendor_load_solo_track:
     mov x, $9A
@@ -307,17 +323,24 @@ vendor_load_solo_track:
 vendor_compare_wide_segment:
     .byte $BA,$43,$5A,$04     ; MOVW YA,$43 / CMPW YA,$04 (next segment).
     bcs local_wide_segment_compared
-    mov a, $B4                ; Only an unconditional branch has no countdown here.
-    bne local_wide_segment_compared
-    jmp vendor_compare_prior_repeat_target
+    mov a, $B4
+    jmp vendor_compare_wide_entry
 local_wide_segment_compared:
+    ret
+
+.org $0E1B
+vendor_compare_wide_entry:
+    and a, #$FE                ; Leave carry clear on count >= 2.
+    bne local_wide_entry_done
+    jmp vendor_compare_prior_repeat_target
+local_wide_entry_done:
     ret
 
 .org $0715
 vendor_first_counted_loop:
     mov a, $AE
     beq local_first_counted_narrow
-    jmp vendor_check_wide_counted
+    jmp vendor_check_wide_counted_cycle
 local_first_counted_narrow:
     jmp vendor_counted_loop
 
@@ -329,3 +352,9 @@ vendor_check_wide_repeat_active:
     jmp vendor_check_wide_repeat_cursor
 local_unadmitted_wide_repeat:
     jmp vendor_bad
+
+.org $037F
+vendor_replay_wide_counted:
+    ; Keep the wide traversal phase and match this command each pass.
+    call vendor_reset_loop_budget
+    jmp vendor_branch_phrase
