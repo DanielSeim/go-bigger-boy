@@ -185,6 +185,24 @@ def verify_score_clock(reports):
                              f'expected near {remaining_clocks:.0f} SPC clocks')
 
 
+def verify_stationary_assignment(report):
+    """E2 keeps a deadline even when its initial slope is zero."""
+    center = report['prefix_gain']
+    left, right = report['initial_gain']
+    if not 0 <= left < center[0] == center[1] < right:
+        raise ValueError(f'E1 did not move the balance at its note: {report["initial_gain"]}')
+    changes = report['changed_gain']
+    if len(changes) != 1 or list(changes[0][1:]) != center:
+        raise ValueError(f'zero-slope E2 must hold the assignment and then restore center: {changes}')
+    # A matched-cartridge check on both originals gives 1,361–5,157
+    # clocks for two ticks and 34,342–37,469 for eight ticks. Allow for
+    # the host starting phase within about one raw SPC timer pulse.
+    interval = {2: (1_000, 6_000), 8: (32_000, 40_000)}
+    earliest, latest = interval[report['duration_score_ticks']]
+    if not earliest <= changes[0][0] <= latest:
+        raise ValueError(f'zero-slope E2 finished outside its deadline window: {changes}')
+
+
 def verify_short_gain_onset(report):
     """Distinguish a gain fade's onset from its later score ticks."""
     at_note = report['event'] == 'note'
@@ -246,6 +264,8 @@ def main():
                             help='require equal gains at the event and the endpoint soon afterward')
     assertions.add_argument('--verify-score-clock', action='store_true',
                             help='require a 24-tick fade to follow the selected tempos')
+    assertions.add_argument('--verify-stationary-assignment', action='store_true',
+                            help='require a zero-slope fade to restore its target after an E1 assignment')
     assertions.add_argument('--verify-short-gain-onset', action='store_true',
                             help='require gain to change at a one- or two-tick fade event')
     parser.add_argument('--original', action='store_true', help='use local original firmware images')
@@ -266,6 +286,11 @@ def main():
                                     or args.origin or args.target != (20 if args.fade == 'pan' else 16)
                                     or args.assign_after is not None):
         parser.error('--verify-score-clock requires the default 24-tick note fade')
+    if args.verify_stationary_assignment and (
+            args.fade != 'pan' or args.tempo != [96] or not args.duration or not set(args.duration) <= {2, 8}
+            or args.origin != 10 or args.target != 10 or args.assign_after != 4 or args.event != 'note'):
+        parser.error('--verify-stationary-assignment needs --tempo 96, --duration 2 or 8, '
+                     '--origin 10 --target 10 --assign-after 4 and a note event')
     if args.verify_short_gain_onset and (
             args.fade == 'pan' or not args.duration or not set(args.duration) <= {1, 2}
             or args.target != 16 or args.origin or args.assign_after is not None):
@@ -290,6 +315,9 @@ def main():
                 verify_two_tick_center(report)
         if args.verify_score_clock:
             verify_score_clock(reports)
+        if args.verify_stationary_assignment:
+            for report in reports:
+                verify_stationary_assignment(report)
         if args.verify_short_gain_onset:
             for report in reports:
                 verify_short_gain_onset(report)

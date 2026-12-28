@@ -39,8 +39,13 @@ vendor_start_mix_slide:
     .byte $d5,$22,$26         ; MOV !$2622+X,A
     call vendor_mix_origin
     mov x, $BE
+    ; A positive E2 retains its deadline even when its slope is zero.
+    ; An E1 in the meantime changes the position until that deadline.
     cmp a, $BD
-    beq local_mix_cancel
+    bne local_mix_direction
+    cmp x, #$01
+    bcs local_mix_cancel
+local_mix_direction:
     bcc vendor_mix_slide_increase
     .byte $80,$a4,$BD         ; SETC / SBC A,$BD
     mov $BF, #$FF
@@ -59,7 +64,6 @@ vendor_mix_delta:
     .byte $d5,$24,$26         ; Reset the fractional remainder for a new ramp.
     ret
 local_mix_cancel:
-    jmp vendor_cancel_mix_slide
 vendor_cancel_mix_slide:
     mov a, #$00
     .byte $d5,$21,$26
@@ -84,8 +88,7 @@ vendor_mix_slide_pulse:
     .byte $05,$2D,$26
     beq vendor_mix_tick_done
     mov $BE, #$00             ; Any level changed.
-    .byte $cd,$00
-    mov $BC, #$00
+    .byte $cd,$00,$d8,$bc     ; MOV X,#0 / MOV $BC,X
 vendor_mix_tick_record:
     call vendor_mix_step_record
     bra vendor_mix_tick_next

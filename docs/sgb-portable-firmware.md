@@ -16625,6 +16625,47 @@ forward, reverse, inset and same-position reports retain the exact
 cartridge hashes. Future clock comparisons should use bounded
 trajectories and keep this compound assignment separate.
 
+#### A pan fade with zero slope keeps its deadline
+
+The authored score starts at the center, requests a positive E2 fade
+to the center, assigns pan position 4 with E1 and starts its next note.
+Both original board programs hold the reassigned gain until the E2
+deadline and return to the center. The previous portable schedulers
+discarded the fade when its starting position equalled its target.
+Its balance stayed at position 4.
+
+The solo scheduler now keeps an ordinary zero-distance pan record.
+The multitrack scheduler retains a zero-valued signed step for any
+duration greater than one. The existing one-tick path still applies
+its target at the owning event. Both schedulers use the same stored
+target and countdown at completion. The driver and extension sizes,
+phrase history ranges and sample allocation limits stay the same.
+
+| E2 duration and scheduler | Original return, SPC clocks after key-on | Portable return, NTSC and PAL |
+| --- | ---: | ---: |
+| 2 ticks, solo | 5,118–5,157 | 3,852–3,919 |
+| 2 ticks, paired | 1,361 | 3,203 |
+| 8 ticks, solo | 37,464–37,469 | 36,643 |
+| 8 ticks, paired | 34,342–34,347 | 35,947–36,011 |
+
+Both original programs pass the deadline check in all eight
+board, duration and track combinations. The preceding firmware fails
+all eight on the identical cartridges. The new firmware passes all
+16 across NTSC and PAL. The check requires the assignment at key-on,
+one audible transition back to center, and the deadline window for
+the requested duration. The originals still issue additional
+unchanged writes before that transition in some cases. Exact write
+cadence and the moving fade's fractional trajectory remain open.
+Reports with cartridge and firmware hashes are in
+`build-sgb-portable/pan-direction-v1/`.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal stationary-pal-sgb2.json --model sgb2 --tracks paired \
+  --tempo 96 --duration 2 --duration 8 --origin 10 --target 10 --assign-after 4 \
+  --verify-stationary-assignment
+```
+
 #### Pan completion follows score tempo
 
 The portable pan ramps now advance when the same fractional score

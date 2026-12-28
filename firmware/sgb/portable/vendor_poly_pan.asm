@@ -96,10 +96,12 @@ vendor_start_poly_pan:
     mov $BD, a
     mov a, $0481+x
     .byte $d5,$83,$04
+    ; The one-tick path has already committed the target. Longer fades
+    ; retain their deadline even if later assignments are their only motion.
+    cmp a, #$01
+    beq local_poly_pan_applied
     mov a, $0482+x
     .byte $d5,$84,$04
-    cmp a, $BD
-    beq vendor_poly_pan_applied
     mov $BF, #$00
     .byte $80,$a4,$BD         ; SETC / SBC A,$BD
     bcs vendor_poly_pan_distance
@@ -132,5 +134,5 @@ vendor_poly_pan_write_delta:
     mov a, $BD
     .byte $d5,$87,$04
     jmp vendor_apply_poly_pan_onset
-vendor_poly_pan_applied:
+local_poly_pan_applied:
     ret
