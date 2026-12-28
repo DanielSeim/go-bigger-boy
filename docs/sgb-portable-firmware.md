@@ -15524,6 +15524,13 @@ Both serial clock owners also pass the live-DMA replay in both regions
 on `80c9685b` with the same ASan and UBSan settings. The results are in
 `cooperative-promotion-v2/icon-retention-v1/native-link-live-dma-sanitized-*.log`.
 
+The exact `6d80f8f3` images repeat both GBB link witnesses. SGB1 reads
+`FF` from its disconnected line in both regions. SGB2 reads `39`, and
+the peer reads `A6`, with either clock owner. Restoring after three
+bits and restoring a live viewport DMA checkpoint each reproduce the
+completed exchange. The new native results are in
+`cooperative-promotion-v2/repeat-history-v1/link-{ntsc,pal}.log`.
+
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
 cmake --build build --target gameboy_sgb_host_tests
