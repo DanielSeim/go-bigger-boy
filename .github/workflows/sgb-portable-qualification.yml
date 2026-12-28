@@ -167,7 +167,12 @@ jobs:
         run: |
           inputs=qualification-artifacts/portable-sgb-inputs
           (cd "$inputs" && sha256sum --check INPUT-SHA256SUMS)
+          # A failed cadence step also fails the regional qualification,
+          # even if the corresponding suite report was already complete.
           status=0
+          if [[ '${{ needs.checks.result }}' != success ]]; then
+            status=1
+          fi
           for region in ntsc pal; do
             python3 -B scripts/check_sgb_portable_suite.py "$inputs/bsnes_libretro.so" \
               "$inputs/$region" "qualification-$region.json" \
