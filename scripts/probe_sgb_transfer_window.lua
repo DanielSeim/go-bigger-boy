@@ -25,6 +25,8 @@ local phase = nil
 local finished = nil
 local field = 0
 local packets = 0
+local joyp_writes = nil
+local stable = os.getenv("GBB_TRANSFER_STABLE") == "1"
 local function clock()
     return assert(emu.getState()["memoryManager.masterClock"])
 end
@@ -52,8 +54,32 @@ emu.addMemoryCallback(function(_, value)
         phase = value
         output:write(string.format("marker,%d,%d,%d\n", field, value, clock()))
     end
-    if value == 0xA5 then finished = field end
+    if value == 0x57 then joyp_writes = 0 end
+    if value == 0xA5 then
+        finished = field
+        if stable then
+            local wram = emu.memType.snesWorkRam
+            local bytes = {}
+            for offset = 0, 4095 do
+                bytes[#bytes + 1] = string.format("%02x", emu.read(0x12000 + offset, wram))
+            end
+            output:write("deadline,", table.concat(bytes), "\n")
+        end
+    end
 end, emu.callbackType.write, 0xFF80, 0xFF80, emu.cpuType.gameboy, emu.memType.gameboyMemory)
+emu.addMemoryCallback(function(_, value)
+    if joyp_writes == nil then return end
+    joyp_writes = joyp_writes + 1
+    -- One reset pulse, 128 data pulses, and one stop pulse. Each is
+    -- followed by a release. Stop observing before any follow-up packet.
+    if joyp_writes == 259 then
+        assert(value == 0x20)
+    elseif joyp_writes == 260 then
+        assert(value == 0x30)
+        output:write(string.format("request_end,%d,%d\n", field, clock()))
+        joyp_writes = nil
+    end
+end, emu.callbackType.write, 0xFF00, 0xFF00, emu.cpuType.gameboy, emu.memType.gameboyMemory)
 emu.addEventCallback(function(cpu)
     if cpu ~= emu.cpuType.snes then return end
     field = field + 1

@@ -52,7 +52,7 @@ coverage still limit the compatibility claim.
 | `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
 | `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
 | `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
-| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Frame selection and overlapping packets](#screen-transfer-frame-and-packet-order) have observed timing differences. |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint on both boards and regions. Rapidly changing payloads and overlapping packets expose timing differences. |
 | `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
 | `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
 | `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
@@ -12592,6 +12592,65 @@ python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
   "$root/mask-lcd-precedence/corrected-pal" sgb2 pal "$root/data-trn-phase-pal.json" \
   --delay 1 --delay 800 --delay 1650 --timeout 180
 ```
+
+#### Stable DATA_TRN across request phases
+
+The extended Mesen 2.1.1 probe timestamps the final JOYP release of
+the initial `DATA_TRN` packet. It also offers a cartridge variant that
+draws a distinct 4 KiB test pattern before the request and leaves it
+unchanged. At the fifth Game Boy VBlank entry after transmission, the
+probe compares all 4,096 destination bytes against the authored pattern.
+This checkpoint can occur before five complete Game Boy frame periods
+have elapsed. The cartridge prepares the transfer using the documented
+requirement to hold its video payload stable.
+[SGB screen transfers](https://eldred.fr/pandocs/SGB_VRAM_Transfer.html).
+
+| Mesen mode | Firmware | SGB1 complete at checkpoint | SGB2 complete at checkpoint |
+| --- | --- | ---: | ---: |
+| NTSC | Replacement `9a360b63` | 5/5 | 5/5 |
+| PAL | Replacement `9a360b63` | 5/5 | 5/5 |
+| NTSC | Caller-owned originals | 5/5 | 5/5 |
+| Forced PAL | Same caller-owned NTSC originals | 2/5 | 2/5 |
+
+Across the ten stable PAL runs, the replacement reads `$7000` 6–9,136
+SNES master clocks after the final JOYP release and finishes the
+destination write 620,902–921,106 clocks after release. The forced-PAL
+originals read the packet after 441,492–780,494 clocks. At the first
+three phases the copy finishes 70,308–75,498 clocks after the checkpoint
+and the snapshot differs in 833 bytes on SGB1 and 775 bytes on SGB2.
+This identifies late polling and destination writes in the forced-PAL
+setup. Timing on an original PAL system remains unverified.
+
+The changing-payload cartridge separately confirms a frame-selection
+difference. At delay 1,850 the packet crosses into Game Boy VBlank.
+The replacement captures the initial zero frame before the cartridge's
+first stamp, on both boards and regions. With the other four delays
+it copies stamp 1. The NTSC originals copy stamp 1 in all five cases.
+The forced-PAL originals copy stamps 3, 3, 3, 2 and 2. Each capture
+contains a single complete stamp. Both cartridge variants reproduce
+their observations with the extra JOYP callback installed.
+The stable-payload result supports keeping the existing replacement
+transfer schedule.
+
+The exact reports contain program, bootstrap, IPL (when injected),
+cartridge and observer hashes. They are in
+`build-sgb-portable/pal-transfer-followup-v1/complete-request/`.
+On Linux hosts where Mesen 2.1.1 throws `std::bad_cast` on startup,
+the runs use .NET's invariant globalization mode. With RGBDS 1.0.1
+and an X11 session, reproduce a profile with:
+
+```sh
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
+  /path/to/checked-pal sgb2 pal stable-pal-sgb2.json \
+  --stable --delay 1 --delay 640 --delay 1280 --delay 1850 --delay 2270
+```
+
+Use the corresponding model and region to reproduce the other reports.
+Omit `--stable` to reproduce the stamp sweep. For forced-PAL reference
+runs use the local original program and bootstrap directory and pass
+`--original`. The stable checker returns a failure status and saves
+the report when bytes differ at the checkpoint.
 
 ## Cartridge-callable SNES routines
 

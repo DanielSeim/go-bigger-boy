@@ -21,6 +21,38 @@ start:
     call wait_frames
     xor a
     ldh [$FF40], a
+IF DEF(STABLE_PAYLOAD)
+    ld hl, payload
+    ld de, $8000
+    ld bc, $1000
+.load_tiles:
+    ld a, [hli]
+    ld [de], a
+    inc de
+    dec bc
+    ld a, b
+    or c
+    jr nz, .load_tiles
+    ld hl, $9800
+    ld b, 13
+    ld d, 0
+.map_row:
+    ld c, 20
+.map_tile:
+    ld a, d
+    ld [hli], a
+    inc d
+    dec c
+    jr nz, .map_tile
+    ld a, l
+    add 12
+    ld l, a
+    jr nc, .map_row_end
+    inc h
+.map_row_end:
+    dec b
+    jr nz, .map_row
+ELSE
     ld hl, $8000
     ld bc, $1000
 .clear:
@@ -39,6 +71,7 @@ start:
     ld a, b
     or c
     jr nz, .map
+ENDC
     ld a, $E4
     ldh [$FF47], a
     ld a, $91
@@ -59,7 +92,7 @@ ENDC
     ldh [$FF80], a
     ld hl, transfer
     call send_packet
-IF DEF(REQUEST_DELAY)
+IF DEF(REQUEST_DELAY) && !DEF(STABLE_PAYLOAD)
     ; Make the first stamp during VBlank even for a request during draw.
     ld b, 1
     call wait_frames
@@ -72,6 +105,16 @@ ENDC
     ld hl, follow_up
     call send_packet
 ENDC
+IF DEF(STABLE_PAYLOAD)
+    ; Keep the 4 KiB image stable from before the request through the
+    ; entire observation. The phase markers only sample elapsed frames.
+    ld b, 5
+    call wait_frames
+    ld a, $A5
+    ldh [$FF80], a
+.done_stable:
+    jr .done_stable
+ELSE
     ld h, 1
 .phase:
     ld a, h
@@ -102,6 +145,7 @@ ENDC
     ldh [$FF80], a
 .done:
     jr .done
+ENDC
 
 write_tile:
     push hl
@@ -132,3 +176,12 @@ transfer:
 
 DEF GBB_WRAM_WITNESS EQU 1
 INCLUDE "display_commands.asm"
+
+IF DEF(STABLE_PAYLOAD)
+payload:
+    FOR tile, 256
+        FOR line, 8
+            db tile ^ (line * 17), (tile * 3 + line * 37) & $FF
+        ENDR
+    ENDR
+ENDC
