@@ -17100,6 +17100,24 @@ overlapping pan check's completion behavior and stays outside the
 firmware while the intervening timer-poll behavior is investigated.
 The exact check can run without the original images.
 
+The solo renderer now derives the first-step fraction from its
+existing division remainder. A descending step uses the lower
+integer position and the complementary fraction during rendering.
+The scheduler keeps the committed integer for subsequent pulses.
+The transient fraction is cleared on entry to the wait loop,
+including when an effect owns the score voice. A fade that already
+reaches its endpoint uses the exact integer position.
+
+The solo witnesses repeat the four rising cases and add a 32-tick
+fade from pan 17 to 3. Both originals start the descending fade at
+`68 / 4` and finish at `3 / 68`. All 20 solo cases and all 16
+paired cases pass on the final images. The preceding NTSC build
+matches none of the five solo witnesses on each board. The shared
+renderer uses one gain curve for both channels and keeps the existing
+firmware memory limits. The four profiles pass the 24 short solo
+fade controls, 80 pattern-boundary controls, four bsnes PCM checks
+and four Mesen timed replays.
+
 ```sh
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-pal paired-pan-onset-sgb2.json --model sgb2 --tracks paired \

@@ -24,7 +24,7 @@ local_solo_pan_valid_target:
     jmp vendor_track
 
 vendor_setup_solo_modulation:
-    call vendor_start_pending_solo_voice_fade
+    call vendor_clear_solo_pan_onset
     mov $BE, #$00
     mov $BC, #$00
     .byte $cd,$00
@@ -38,6 +38,8 @@ local_solo_mix_onset:
     cmp x, #$00
     bne local_solo_apply_mixer
     mov $BE, #$02
+    call vendor_set_solo_pan_fraction
+    bra local_solo_next_mixer
 local_solo_apply_mixer:
     call vendor_mix_step_record
 local_solo_next_mixer:

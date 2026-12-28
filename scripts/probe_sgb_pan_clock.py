@@ -212,17 +212,18 @@ def verify_score_clock(reports):
                              f'expected near {remaining_clocks:.0f} SPC clocks')
 
 
-def observe_fractional_onset(trace, images, model):
+def observe_fractional_onset(trace, images, model, tracks):
     observations = json.loads(ONSET_REFERENCE.read_text())
     if observations['format'] != 'gbb-sgb-pan-fractional-onset-v1':
         raise ValueError('incompatible fractional onset observations')
-    expected_cases = observations['boards'][model]
-    if len(expected_cases) != 4:
+    expected_cases = observations['boards'][model] if tracks == 'paired' else observations['solo'][model]
+    if len(expected_cases) != (4 if tracks == 'paired' else 5):
         raise ValueError('missing fractional onset reference cases')
     reports = []
     for expected in expected_cases:
         tempo, duration, origin, target = expected['input']
-        report = run(trace, images, model, tempo, True, duration, original=False, origin=origin, target=target)
+        report = run(trace, images, model, tempo, tracks == 'paired', duration,
+                     original=False, origin=origin, target=target)
         if report['cartridge_sha256'] != expected['cartridge_sha256']:
             raise ValueError('fractional onset verifier generated a different cartridge')
         last_gain = report['changed_gain'][-1][1:] if report['changed_gain'] else report['initial_gain']
@@ -329,7 +330,7 @@ def main():
     assertions.add_argument('--verify-score-clock', action='store_true',
                             help='require a 24-tick fade to follow the selected tempos')
     assertions.add_argument('--verify-fractional-onset', action='store_true',
-                            help='compare four authored paired fade onsets with saved observations')
+                            help='compare authored pan fade onsets and endpoints with saved observations')
     assertions.add_argument('--verify-stationary-assignment', action='store_true',
                             help='require a zero-slope fade to restore its target after an E1 assignment')
     assertions.add_argument('--verify-short-gain-onset', action='store_true',
@@ -366,14 +367,14 @@ def main():
     if args.held_peer and (args.tracks != 'paired' or args.event == 'note'):
         parser.error('--held-peer requires paired tracks and a tie or rest')
     if args.verify_fractional_onset and (
-            args.original or args.tracks != 'paired' or args.fade != 'pan' or args.event != 'note'
+            args.original or args.fade != 'pan' or args.event != 'note'
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
-        parser.error('--verify-fractional-onset uses its own paired note fade cartridges')
+        parser.error('--verify-fractional-onset uses its own note fade cartridges')
     try:
         trace, images = args.trace.resolve(), args.images.resolve()
         if args.verify_fractional_onset:
-            reports = observe_fractional_onset(trace, images, args.model)
+            reports = observe_fractional_onset(trace, images, args.model, args.tracks)
         else:
             reports = [run(trace, images, args.model, tempo,
                            args.tracks == 'paired', duration, original=args.original,
@@ -395,9 +396,9 @@ def main():
             verify_score_clock(reports)
         if args.verify_fractional_onset:
             matched = sum(report['matches_gains'] for report in reports)
-            print(f'{matched}/{len(reports)} paired fractional pan onsets matched')
+            print(f'{matched}/{len(reports)} {args.tracks} fractional pan onsets matched')
             if matched != len(reports):
-                raise ValueError('paired fractional pan onset or endpoint differs from the saved observation')
+                raise ValueError('fractional pan onset or endpoint differs from the saved observation')
         if args.verify_stationary_assignment:
             for report in reports:
                 verify_stationary_assignment(report)

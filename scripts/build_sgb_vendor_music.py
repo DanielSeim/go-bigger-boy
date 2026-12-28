@@ -422,19 +422,7 @@ local_song_gain_scaled:
     .byte $eb,$34,$cf,$dd        ; Y = previous × voice gain / 256
     .byte $cf,$dd                ; Square the combined level (A holds Y).
     mov $4b, a
-    mov a, $BB
-    beq local_integer_pan_gain
-    call vendor_interpolate_note_pan
-    bra local_pan_phase_gain
-local_integer_pan_gain:
-    mov x, $33
-    mov a, vendor_pan_right+x
-    .byte $eb,$4b,$cf,$dd
-    mov $79, a
-    mov a, vendor_pan_left+x
-    .byte $eb,$4b,$cf,$dd
-    mov $7a, a
-local_pan_phase_gain:
+    call vendor_interpolate_pan_onset
     call vendor_pan_phase
 ''' + body[publish:]
         # Keep the older diagnostic renderer's individual measured values
@@ -442,7 +430,6 @@ local_pan_phase_gain:
         pan = portable_pan()
         for table, count, entries in (
                 ('vendor_velocity', 16, portable_velocity()),
-                ('vendor_pan_left', 21, pan[::-1]),
                 ('vendor_pan_right', 21, pan)):
             label = f'{table}:\n'
             start = source.index(label) + len(label)
@@ -470,6 +457,8 @@ local_pan_phase_gain:
                        '    call vendor_echo_slide_tick\nlocal_echo_slide_tick_done:\n'
                        '    call vendor_solo_modulation_tick\n'
                        '    mov a, $AD\n    bne vendor_duration_tick\n')
+        body = replace(body, 'vendor_wait:\n    call vendor_service\n',
+                       'vendor_wait:\n    call vendor_service_after_pan\n')
         body = replace(body, '    call vendor_gate_pulse\n    mov a, $41\n',
                        '    call vendor_solo_modulation\n    mov a, $41\n')
         duration_tick = body.index('vendor_duration_tick:\n')
@@ -613,7 +602,10 @@ local_pitch_slide_tick_done:
         source += '\n.org $266A' + mix_origin
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
-        source += '\n' + (effects / 'vendor_interpolate_pan.asm').read_text()
+        pan_interp = (effects / 'vendor_interpolate_pan.asm').read_text()
+        pan_interp, solo_pan_onset = pan_interp.split('.org $0FD8\n', 1)
+        pan_interp, pan_dispatch = pan_interp.split('.org $0DB3\n', 1)
+        source += '\n' + pan_interp
         source += '\n' + (effects / 'vendor_poly_vibrato.asm').read_text()
         source += '\n.org $28E8\n' + echo_action + '\n' + (effects / 'vendor_tempo_fade.asm').read_text()
         source += '\n.org $2984\n' + fade_live
@@ -654,7 +646,8 @@ local_pitch_slide_tick_done:
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         gain_rewind, voice_reassign = gain_rewind.split('.org $0FB8\n', 1)
-        source = replace(source, '.org $0FE8\n', '.org $0FB8\n' + voice_reassign + '\n.org $0FE8\n')
+        source = replace(source, '.org $0FE8\n', '.org $0FB8\n' + voice_reassign +
+                         '\n.org $0FD8\n' + solo_pan_onset + '\n.org $0FE8\n')
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
         # Insert the tempo helpers into checked gaps before the next section.
         tempo_gaps = {'0434': '0440', '2374': '2380', '24B5': '24C0', '15F6': '1600',
@@ -689,6 +682,12 @@ local_pitch_slide_tick_done:
         repeat_end = source.index('\n.org $1400', repeat_start)
         source = (source[:repeat_start] + repeat_history_code + '\n.org $1343\n' + mask_tail_pan +
                   '\n.org $1354\n' + (effects / 'vendor_base_pitch.asm').read_text() + source[repeat_end:])
+        # Both channels can use the same curve. The portable gate uses
+        # vendor_gate.asm, so neither of these diagnostic tables is needed.
+        source = re.sub(r'vendor_pan_left:\n\.byte [^\n]+\n', '', source, count=1)
+        source = re.sub(r'vendor_quantization:\n\.byte [^\n]+\n', '', source, count=1)
+        source = replace(source, '.org $0DF8\n', '.org $0DB3\n' + pan_dispatch +
+                         '\n.org $0DF8\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

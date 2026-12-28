@@ -1,12 +1,22 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Interpolate the balance of a new paired pan fade at its owning event.
-; $BB is cleared between due voices. The mixer reuses it as the fraction
-; while rendering each side.
+; Interpolate a new fade at its owning event. $BB holds the solo
+; fraction or a request to read the paired voice's fraction. Clear it
+; before the next voice or timer step.
+; The integer part stays in the mixer record. For a descending solo
+; step, use the lower integer and its complementary fraction only
+; during rendering.
 .org $27B2
-vendor_interpolate_note_pan:
+vendor_interpolate_pan_onset:
+    mov a, $BB
+    beq local_read_solo_fraction
+    mov a, $96
+    bne local_interpolate_paired
+    jmp vendor_read_solo_fraction
+local_interpolate_paired:
     mov x, $9A
     mov a, $0485+x
     mov $BB, a
+local_read_solo_fraction:
     mov x, $33
     cmp x, #$14
     bcc local_pan_fraction_in_range
@@ -25,6 +35,7 @@ local_pan_fraction_in_range:
 local_note_pan_left:
     call local_interpolate_gain
     mov $7a, a
+    mov $BB, #$00
     ret
 local_interpolate_gain:
     mov a, vendor_pan_right+x
@@ -36,11 +47,30 @@ local_interpolate_gain:
     .byte $80,$a4,$bf,$eb,$bb,$cf,$dd
     clrc
     adc a, $BF
-    mov $BF, a
+    bra local_scale_pan_coefficient
 local_note_pan_scale:
     mov a, $BF
+local_scale_pan_coefficient:
     .byte $eb,$4b,$cf,$dd
     ret
+
+.org $0DB3
+vendor_read_solo_fraction:
+    mov a, $2620
+    bpl local_positive_solo_fraction
+    mov a, $33
+    beq local_positive_solo_fraction
+    .byte $2d
+    dec $33
+    mov a, $BB
+    .byte $48,$ff,$bc
+    mov $BB, a
+    call local_read_solo_fraction
+    .byte $ae
+    mov $33, a
+    ret
+local_positive_solo_fraction:
+    jmp local_read_solo_fraction
 
 vendor_next_pan_voice:
     mov $BB, #$00
@@ -50,6 +80,28 @@ vendor_step_onset_pan:
     mov $BB, #$01             ; Interpolate only the owning onset.
     jmp vendor_step_poly_pan
 
-vendor_clear_pan_and_voice_fade:
+vendor_clear_solo_pan_onset:
     mov $BB, #$00
-    jmp vendor_clear_solo_voice_fade
+    jmp vendor_start_pending_solo_voice_fade
+
+vendor_scale_solo_pan_fraction:
+    .byte $e9,$25,$26         ; MOV X,!$2625.
+    .byte $ec,$24,$26         ; MOV Y,!$2624.
+    mov a, #$00
+    .byte $9e
+    mov $BB, a
+    .byte $cd,$00
+    ret
+
+vendor_service_after_pan:
+    mov $BB, #$00
+    jmp vendor_service
+
+.org $0FD8
+vendor_set_solo_pan_fraction:
+    call vendor_mix_step_record
+    mov a, $2621
+    beq local_solo_pan_fraction_complete
+    jmp vendor_scale_solo_pan_fraction
+local_solo_pan_fraction_complete:
+    ret
