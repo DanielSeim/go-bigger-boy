@@ -344,7 +344,7 @@ def run(args, order, work):
         if order in SCORE_INSTRUMENT_UPDATES:
             replacement = [(1068, 4), (1132, 4), (1200, 4)]
         if order == 'score-only-legacy-overlap':
-            replacement = [(1068, 0), (1132, 0), (1199, 0)]
+            replacement = [(1068, 0), (1132, 0), (1200, 0)]
         expected = [replacement]
         if order in LIVE_SCORE_UPDATES:
             expected.insert(0, [(1602, 4), (1698, 4), (3210, 4)])
@@ -448,14 +448,14 @@ def run(args, order, work):
             # passages' DSP key-ons directly, as with the echo-overlap case.
             score_requested = None
         matched = (score_requested is not False and intact and
-                   [note['pitch'] for note in notes] == [1068, 1132, 1199] * 2)
+                   [note['pitch'] for note in notes] == [1068, 1132, 1200] * 2)
         extra = {'sample_address': ram_start, 'packed_sample_bytes': ram_size,
                  'packed_samples_intact': intact}
     elif order in REJECTED_PRELOAD_SCHEDULES:
         expected = bytes(ram_size - len(ECHO_PRELOAD_MARKER)) + ECHO_PRELOAD_MARKER
         differences = sum(a != b for a, b in zip(sample_bytes, expected))
         catalog = order == 'rejected-preload-catalog'
-        pitches = (1602, 1698, 1800) if catalog else (1068, 1132, 1199)
+        pitches = (1602, 1698, 1800) if catalog else (1068, 1132, 1200)
         expected_notes = [(pitch, 4 if catalog else 0) for pitch in pitches]
         if args.mesen:
             score_requested = None

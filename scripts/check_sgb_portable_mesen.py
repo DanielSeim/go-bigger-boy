@@ -302,7 +302,7 @@ def verify_promotion_replay(output, *, cache_suffix=False):
     identical = original == restored
     if cache_suffix:
         passed = identical and original[0][2] == 2 and ports == [0] and notes == [
-            (1068, 0), (1132, 0), (1199, 0)] * 2
+            (1068, 0), (1132, 0), (1200, 0)] * 2
     else:
         passed = identical and ports == [1, 1, 0] and notes == [(1602, 4), (1698, 5), (1800, 5)]
     return {'promotion_replay': {'page_cursor': original[0][2], 'writes': len(original) - 1,

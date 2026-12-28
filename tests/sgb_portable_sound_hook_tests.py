@@ -137,7 +137,7 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
         rb'^host SOUND delivery [^\n]*PCM_sample=(\d+) packet= 41 00 00 00 01 ', result.stdout,
         re.MULTILINE)]
     notes = [note for note in observations(events, clock_field='pcm_sample') if note['voice'] == 2]
-    pitches = [1602, 1698, 1800] if preload_catalog else [1068, 1132, 1199]
+    pitches = [1602, 1698, 1800] if preload_catalog else [1068, 1132, 1200]
     expected_source = 4 if preload_catalog else 0
     expected_notes = [(pitch, expected_source) for pitch in pitches]
     passages = [[(note['pitch'], note['sample']) for note in notes if start <= note['time'] < end]

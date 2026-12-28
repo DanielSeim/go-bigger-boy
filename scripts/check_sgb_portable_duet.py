@@ -44,7 +44,7 @@ def observe(path, *, mask_only=0):
 
 
 def verify_phrase(events, first_mask):
-    expected = [(12, {2: 2136, 3: 2136})]
+    expected = [(12, {2: 2140, 3: 2140})]
     if first_mask:
         expected.insert(0, (first_mask, {voice: pitch for voice, pitch in PITCHES.items()
                                          if first_mask & (1 << voice)}))
@@ -55,7 +55,7 @@ def verify_phrase(events, first_mask):
 
 
 def verify_solo(events, voice):
-    pitches = (1068, 1132, 1199, 1132, 1199, 1132, 1199, 2136)
+    pitches = (1068, 1132, 1200, 1132, 1200, 1132, 1200, 2140)
     if [(mask, voices) for _, mask, voices in events] != [
             (1 << voice, {voice: pitch}) for pitch in pitches]:
         raise ValueError(f'wrong voice or finite call sequence: {events}')
@@ -81,7 +81,7 @@ def verify_multi(events, asynchronous=False):
     else:
         expected.append((12, {2: 1132, 3: 1068}))
         bounds = ((40000, 48000), (40000, 57000))
-    expected.append((12, {2: 2136, 3: 2136}))
+    expected.append((12, {2: 2140, 3: 2140}))
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong paired note sequence: {events}')
     if any(not low <= after[0]-before[0] <= high
@@ -101,13 +101,13 @@ def verify_asset_tuning(events):
 
 
 def verify_upper_score(events):
-    if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in (1068, 1132, 1199)]:
+    if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in (1068, 1132, 1200)]:
         raise ValueError(f'wrong notes from the upper score bank: {events}')
 
 
 def verify_effect_allocation(events):
     score = [voices[6] for _, mask, voices in events if mask == 0x40]
-    if score != [1068, 1132, 1199]:
+    if score != [1068, 1132, 1200]:
         raise ValueError(f'effect displaced score voice 6: {events}')
     a_effects = [mask for _, mask, _ in events if mask & 0x80]
     b_effects = [mask for _, mask, _ in events if mask & 0x33]
@@ -116,13 +116,13 @@ def verify_effect_allocation(events):
 
 
 def verify_directory(events):
-    expected = [(4, {2: pitch}) for pitch in (1068, 1132, 1199)]
+    expected = [(4, {2: pitch}) for pitch in (1068, 1132, 1200)]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong sounds for requests 4, 8, 15 and 16: {events}')
 
 
 def verify_voice(events, voice):
-    expected = [(1 << voice, {voice: pitch}) for pitch in (1068, 1132, 2136)]
+    expected = [(1 << voice, {voice: pitch}) for pitch in (1068, 1132, 2140)]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong pitches or voice {voice}: {events}')
     if any(not 84000 <= after[0] - before[0] <= 92000 for before, after in zip(events, events[1:])):
@@ -196,7 +196,7 @@ def verify_full_sample_storage(path):
 
 
 def verify_pattern_boundary(events, trace, case):
-    tones = (1068, 1132, 1199, 1270, 1346, 1426, 2016, 2136)
+    tones = (1068, 1132, 1200, 1272, 1348, 1428, 2020, 2140)
     masks = (12, 12, 4, 4, 8, 8, 12, 12)
     expected = [(mask, {v: pitch for v in (2, 3) if mask & (1 << v)})
                 for mask, pitch in zip(masks, tones)]
@@ -216,7 +216,7 @@ def verify_pattern_boundary(events, trace, case):
                 levels.append({voice: [registers[voice * 16], registers[voice * 16 + 1]]
                                for voice in (2, 3) if value & (1 << voice)})
     reverse = not case.startswith('end-2-')
-    expected_pitches = [1695, 1199] if reverse and case.endswith('-note') else [1199]
+    expected_pitches = [1700, 1200] if reverse and case.endswith('-note') else [1200]
     if boundary_pitches != expected_pitches:
         raise ValueError(f'wrong voice 2 setup before the next KON: {boundary_pitches}')
     for level in levels[2:]:
@@ -239,9 +239,9 @@ def verify_pattern_handoff(events, trace, case):
     boundary_note = case not in ('pending-pending-rest', 'pending-follow-rest')
     masks = (12, 12, 12 if boundary_note else 8,
              12 if follows_rest else 8, 4, 4, 12, 12)
-    pitches = [(1068, 1068), (1132, 1132), (1695, 1199),
-               (1346, 1270), (1426 if follows_rest else 1346, 0),
-               (1510 if follows_rest else 1426, 0), (2016, 2016), (2136, 2136)]
+    pitches = [(1068, 1068), (1132, 1132), (1700, 1200),
+               (1348, 1272), (1428 if follows_rest else 1348, 0),
+               (1512 if follows_rest else 1428, 0), (2020, 2020), (2140, 2140)]
     expected = [(mask, {v: pair[v - 2] for v in (2, 3) if mask & (1 << v)})
                 for mask, pair in zip(masks, pitches)]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -283,7 +283,7 @@ def verify_pattern_handoff(events, trace, case):
 def verify_pattern_final(events, trace, *, note):
     expected = [(12, {2: pitch, 3: pitch}) for pitch in (1068, 1132)]
     if note:
-        expected.append((4, {2: 1695}))
+        expected.append((4, {2: 1700}))
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong terminal key-on sequence: {events}')
     gains, releases, key_values, envelope = [], [], [], []
@@ -325,7 +325,7 @@ def verify_boundary_control(events, trace, case):
     applies = position in ('before', 'ending')
     expected = [(mask, {v: pitch for v in (2, 3) if mask & (1 << v)})
                 for mask, pitch in zip((12, 12, 4, 4, 8, 8, 12, 12),
-                                       (1068, 1132, 1199, 1270, 1346, 1426, 2016, 2136))]
+                                       (1068, 1132, 1200, 1272, 1348, 1428, 2020, 2140))]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong notes while observing {case}: {events}')
     intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
@@ -448,7 +448,7 @@ def verify_pitch_controls(events, case):
 
 
 def verify_tempo_fade(events, case):
-    pitches = (1068, 1132, 1199, 1270, 1346, 1426, 1510)
+    pitches = (1068, 1132, 1200, 1272, 1348, 1428, 1512)
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in pitches]:
         raise ValueError(f'wrong pitch sequence in {case}: {events}')
     intervals = [after[0] - before[0] for before, after in zip(events, events[1:])]
@@ -460,8 +460,8 @@ def verify_tempo_fade(events, case):
 
 
 def verify_live_tempo(events, case):
-    left = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600)
-    right = (1695, 1796, 1903, 2016, 2136, 2263, 2404, 2548)
+    left = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604)
+    right = (1700, 1800, 1908, 2020, 2140, 2268, 2404, 2548)
     paired = '-paired-' in case
     expected = [(12, {2: a, 3: b}) if paired else (4, {2: a}) for a, b in zip(left, right)]
     if [(mask, voices) for _, mask, voices in events] != expected:
@@ -479,8 +479,8 @@ def verify_live_tempo(events, case):
 
 
 def verify_tempo_order(events, case):
-    left = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600)
-    right = (1695, 1796, 1903, 2016, 2136, 2263, 2404, 2548)
+    left = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604)
+    right = (1700, 1800, 1908, 2020, 2140, 2268, 2404, 2548)
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: a, 3: b}) for a, b in zip(left, right)]:
         raise ValueError(f'wrong tempo-order key-ons in {case}: {events}')
@@ -570,7 +570,7 @@ def verify_poly_gain(events, trace, *, case):
 
 
 def observe_score_gain(events, trace, case, *, paired=True):
-    pitches = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
+    pitches = ((1068, 1700), (1132, 1800), (1200, 1908), (1272, 2020))
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: left, 3: right}) if paired else (4, {2: left}) for left, right in pitches]:
         raise ValueError(f'wrong notes in {case}: {events}')
@@ -698,7 +698,7 @@ def verify_solo_gain(events, trace, case):
 
 
 def verify_long_form(events):
-    authored = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600, 1695, 1796, 1903, 2016)
+    authored = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
     if len(events) != len(authored) or any(
             mask != 4 or set(voices) != {2} or abs(voices[2] - pitch) > 5
             for (_, mask, voices), pitch in zip(events, authored)):
@@ -907,7 +907,7 @@ PAN_ORDER_OFFSETS = (40000, 43008, 45056, 47104, 49152, 50999)
 
 def verify_pan_changes(events, trace, case):
     paired = '-paired-' in case
-    expected = ((1068, 1695), (1132, 1796), (1199, 1903), (1270, 2016))
+    expected = ((1068, 1700), (1132, 1800), (1200, 1908), (1272, 2020))
     if [(mask, voices) for _, mask, voices in events] != [
             (12, {2: left, 3: right}) if paired else (4, {2: left}) for left, right in expected]:
         raise ValueError(f'wrong notes while changing a pan fade: {events}')
@@ -989,7 +989,7 @@ def verify_pan_changes(events, trace, case):
 
 
 def verify_pattern_tail_pan(events, trace, case):
-    pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136), (1796, 2263), (1903, 2404))
+    pitch_pairs = ((1068, 1348), (1132, 1428), (1700, 2140), (1800, 2268), (1908, 2404))
     expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong notes across the pan boundary: {events}')
@@ -1029,8 +1029,8 @@ def verify_pattern_tail_pan(events, trace, case):
 
 
 def verify_pattern_tail_gain(events, trace, case):
-    pitch_pairs = ((1068, 1346), (1132, 1426), (1695, 2136),
-                   (1796, 2263), (1903, 2404), (2016, 2548))
+    pitch_pairs = ((1068, 1348), (1132, 1428), (1700, 2140),
+                   (1800, 2268), (1908, 2404), (2020, 2548))
     expected = [(12, {2: own, 3: peer}) for own, peer in pitch_pairs]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong notes across the gain boundary: {events}')
@@ -1078,7 +1078,7 @@ def verify_pattern_tail_gain(events, trace, case):
 
 
 def verify_solo_tail_gain(events, trace, case):
-    pitches = (1068, 1132, 1695, 1796, 1903, 2016)
+    pitches = (1068, 1132, 1700, 1800, 1908, 2020)
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in pitches]:
         raise ValueError(f'wrong solo pitches across the gain boundary: {events}')
     registers = {}
@@ -1647,7 +1647,7 @@ def verify_paired_tremolo(events, trace, *, active):
 
 def verify_poly_vibrato(events, trace, *, active):
     if [(mask, voices) for _, mask, voices in events] != [
-            (12, {2: 1068, 3: 1132}), (12, {2: 1199, 3: 1270})]:
+            (12, {2: 1068, 3: 1132}), (12, {2: 1200, 3: 1272})]:
         raise ValueError(f'vibrato changed paired note onsets: {events}')
     first, after = (event[0] for event in events)
     if not 255000 <= after - first <= 267000:
@@ -1691,8 +1691,8 @@ def verify_polyphony(events, case):
     voices = VOICES[case]
     steps = (voices, voices[::2], voices[1::2], voices)
     notes = (0x98, 0x99, 0x99, 0xA0)
-    pitches = (1068, 1132, 1199, 1270, 1346, 1426, 1510, 1600,
-               1695, 1796, 1903, 2016, 2136, 2263, 2404, 2548)
+    pitches = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604,
+               1700, 1800, 1908, 2020, 2140, 2268, 2404, 2548)
     expected = [(sum(1 << voice for voice in active),
                  {voice: pitches[note + voice - 0x98] for voice in active})
                 for active, note in zip(steps, notes)]
@@ -1705,7 +1705,7 @@ def verify_polyphony(events, case):
 
 
 def verify_tie(events, trace, *, rest):
-    expected = [(4, {2: 1199}), (4, {2: 1695})]
+    expected = [(4, {2: 1200}), (4, {2: 1700})]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong key-ons across tie or rest: {events}')
     first, after = (event[0] for event in events)
@@ -1750,8 +1750,8 @@ def verify_poly_tie(events, trace, *, rest):
 def verify_pattern_leading(events, trace, case):
     paired = '-paired-' in case
     loop = '-loop-' in case
-    intro = (12, {2: 1068, 3: 1695}) if paired else (4, {2: 1068})
-    pattern = ((8, {3: 1796}), (12, {2: 1132, 3: 1903})) if paired else ((4, {2: 1132}),)
+    intro = (12, {2: 1068, 3: 1700}) if paired else (4, {2: 1068})
+    pattern = ((8, {3: 1800}), (12, {2: 1132, 3: 1908})) if paired else ((4, {2: 1132}),)
     repeats, remainder = divmod(len(events) - 1, len(pattern))
     minimum, maximum = (7, 10) if loop else (1, 1)
     if not minimum <= repeats <= maximum or (remainder and not loop):
@@ -1781,9 +1781,9 @@ def verify_pattern_carry(events, trace, case):
     next_note = case.endswith('-note')
     absent = case.endswith('-absent')
     closed = case.endswith('-closed')
-    expected = [(12, {2: 1068, 3: 1695}),
-                (12, {2: 1199, 3: 1796}) if next_note else (8, {3: 1796}),
-                (8, {3: 1903}) if absent else (12, {2: 1132, 3: 1903})]
+    expected = [(12, {2: 1068, 3: 1700}),
+                (12, {2: 1200, 3: 1800}) if next_note else (8, {3: 1800}),
+                (8, {3: 1908}) if absent else (12, {2: 1132, 3: 1908})]
     if [(mask, voices) for _, mask, voices in events] != expected:
         raise ValueError(f'wrong pattern onsets after clipping the old voice: {events}')
     first, boundary, last = (cycle for cycle, _, _ in events)

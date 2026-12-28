@@ -49,11 +49,11 @@ vendor_pitch_index:
     ret
 
 vendor_apply_fine_pitch:
-    mov a, $9C
-    beq vendor_pitch_control_done
     mov a, $4C
-    cmp a, #$47
-    bcs vendor_pitch_control_done
+    beq vendor_low_note_fine_pitch
+    mov a, $9C
+    beq local_pitch_no_global_change
+    mov a, $4C
     clrc
     adc a, $4C
     .byte $5d,$3d,$3d         ; MOV X,A / INC X / INC X
@@ -78,11 +78,35 @@ vendor_apply_fine_pitch:
     .byte $dd                 ; MOV A,Y
     adc a, #$00
     mov $6C, a
-    mov a, $6B
+    ; Base pitch is quantized to four DSP units before instrument tuning.
+    .byte $BA,$6B,$7A,$60     ; MOVW YA,$6B / ADDW YA,$60
     clrc
-    adc a, $60
+    adc a, #$02
+    and a, #$FC
     mov $60, a
-    mov a, $61
-    adc a, $6C
+    .byte $DD                 ; MOV A,Y
+    adc a, #$00
     mov $61, a
+    ret
+
+; LOW_PITCH
+vendor_low_note_fine_pitch:
+    mov a, $9C
+    cmp a, #$26
+    bcc local_low_note_silent
+    ; Neutral pitch is gated until F4 reaches 26. Above that gate the
+    ; measured pitch is 264 + 4 * floor((24 + floor(F4 * 254 / 256)) / 64).
+    .byte $8D,$FE,$CF,$DD     ; MOV Y,#254 / MUL YA / MOV A,Y
+    clrc
+    adc a, #$98               ; Include the low byte of the 264 base pitch.
+    .byte $7C                 ; ROR A, retaining the ninth sum bit
+    lsr a
+    lsr a
+    lsr a
+    and a, #$FC
+    mov $60, a               ; Pitch high byte is still 01 from the table.
+    ret
+local_low_note_silent:
+    mov $60, #$00
+    dec $61                  ; The table starts at $0108.
     ret

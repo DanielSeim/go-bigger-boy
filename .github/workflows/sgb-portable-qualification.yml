@@ -11,7 +11,9 @@ on:
       - scripts/check_sgb_portable*.py
       - scripts/prepare_sgb_portable_bsnes.py
       - scripts/probe_sgb_four_counted_repeats.py
+      - scripts/probe_sgb_pan_boundary.py
       - scripts/probe_sgb_pan_clock.py
+      - scripts/probe_sgb_pitch_steps.py
       - scripts/probe_sgb_score_gain_curve.py
       - scripts/probe_sgb_score_gates.py
       - scripts/probe_sgb_score_limits.py
@@ -248,6 +250,9 @@ jobs:
               python3 -B scripts/probe_sgb_pan_boundary.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                 "score-pan-$region-$model-boundaries.json" --model "$model" --verify || status=1
+              python3 -B scripts/probe_sgb_pitch_steps.py \
+                build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                "score-pitch-$region-$model.json" --model "$model" --verify || status=1
               for case in patterns-314-counted-cross-compact patterns-314-counted-cross-compact-operand \
                 patterns-374-counted-cross-budget patterns-322-counted-cross-extended \
                 patterns-322-counted-cross-extended-operand patterns-384-counted-cross-full-plane \
@@ -268,6 +273,7 @@ jobs:
             solo-score-*.json
             score-gain-*.json
             score-pan-*.json
+            score-pitch-*.json
             score-repeat-*.json
             score-tuning-*/report.json
           if-no-files-found: error

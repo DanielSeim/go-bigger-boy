@@ -122,6 +122,11 @@ all 16 battery-write, read, erase and empty-state checks. The same
 four profiles also pass boot, all eight buttons and viewport replay.
 Mesen replays the pan boundary on each profile and all 20 stable
 screen transfers match at the fifth guest VBlank.
+All 19 hosted jobs pass, including 998 cases per region and all four
+native DSP tuning checks. Both hosted regional archives are byte-identical
+to the local archives below. The hosted source archive is for workflow
+commit `eb179230` and hashes to
+`44f70f71040135f2a54ee81fbca53071003bb5af0998ec95b6c1d52d1107184d`.
 [Hosted qualification for these firmware images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52385538383).
 
 | Archive | SHA-256 |
@@ -6897,7 +6902,7 @@ through 264, 268, 272, 276 and 280. Indices 12, 24 and 36 show
 four-unit steps with the same fractional slope after accounting for
 octave and starting phase. One unconstrained linear model still
 misses five observations at index 60, including neutral tuning.
-The portable scale remains as it was. The report
+The report
 `pitch-fraction-grid-v1.json` records each authored ROM hash and
 every output, including the breakpoints the linear model misses.
 The portable probe can run the same authored scores on either set
@@ -6908,6 +6913,60 @@ and optionally select a subset with repeated `--note` arguments.
 python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace \
   /path/to/local/reference-images pitch-steps-original-sgb2.json \
   --model sgb2 --original --note 0 --note 60
+```
+
+#### Correct the portable score's note scale and its fine-tuning bounds
+
+The authored neutral sweeps give the same 72 pitches on both original
+programs, on both score voices and with either the resident or uploaded
+instrument. The replacement uses these measured base pitches in both
+note and pitch-slide setup. Previously resident instruments used the
+equal-temperament approximation and uploaded instruments applied a
+separate measured correction to only part of the range. Fixed pitch
+assertions now use the independent neutral observations. Their voice,
+count, ordering and timing checks are retained.
+
+The lowest in-range note writes zero through `F4 25`, 264 at
+`F4 26`, then increments to 280. The new low-note calculation
+reproduces all 256 outputs at each tuning word. The highest playable
+note previously ignored fine tuning and wrote 16,129 throughout the
+sweep. It now starts at 16,248 and continues to 17,212 at `F4 FF`,
+four units above the observed 17,208 at neutral instrument tuning.
+Transposing the authored top note up one semitone measures 17,216,
+which provides the interpolation endpoint. The replacement continues
+to bound transposition to its playable note range. A separate
+original-program control transposed below note zero changes the
+opening threshold from `26` to `35`; this behavior remains open.
+
+The replacement rounds ordinary fine-tuned pitches to four raw DSP
+units before applying the uploaded instrument multiplier. It uses
+linear interpolation between observed semitone endpoints. Original
+breakpoints inside those intervals still differ. The exact raw
+neutral values and low-note output are required in the qualification
+fixture. The other sampled notes have an eight-unit maximum error at
+`0400` and twelve at `0600`. Total error bounds are also checked for
+each note and tuning pair.
+
+The same eight hashed authored cases pass on all four replacement
+profiles, covering 8,192 raw DSP observations in total. The preceding
+SGB1 NTSC image passes zero of the eight cases on the same ROMs. The
+exact updated builds also pass all 40 native transposition and tuning
+controls, 12 sample relocation checks, four uploaded tuning-product
+checks and four all-open bsnes PCM runs. Mesen 2.1.1 restores the
+running pan boundary and replays all 25–29 timed writes on each
+profile. The GBB link and live-DMA replays also pass. The fixture
+is [the saved cross-board observation set](../tests/fixtures/sgb/portable/pitch-steps.json).
+Raw sweep reports, including the transposed controls, are in
+`build-sgb-portable/pan-direction-v1/`. The diagnostic firmware used
+by GBB's older vendor-score experiments keeps its existing pitch
+table and interpolation path.
+
+```sh
+python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal pitch-steps-pal-sgb2.json --model sgb2 --verify
+python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/local/reference-images pitch-steps-upper-original-sgb2.json \
+  --model sgb2 --original --note 71 --transpose 1
 ```
 
 ```sh
@@ -17577,6 +17636,3 @@ for region in ntsc pal; do
   build/gameboy_sgb_host_tests --portable-link-live-dma "$suite"
 done
 ```
-requested fade duration. Their 31–123 writes and final timestamps
-match the moving-fade case at each tempo. The replacement holds
-`45 / 45` without
