@@ -129,8 +129,11 @@ The 32 new native cases, all 20 steady pan sweeps, the eight selected
 long-score contracts and four ASan/UBSan solo continuation runs pass.
 The sanitizer runs disable leak detection. The frozen and mixed-gain
 observations remain covered separately by the score checks.
-The hosted build inputs reproduce the same regional archives and
-full-suite manifest hashes. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52374204594).
+The hosted qualification passes all 19 jobs, including 998 of 998
+cases per region. Its three archives are byte-identical to the local
+exports. All 24 timed pan reports match the local results. Twelve
+local commercial cartridge checks boot, accept input, update the
+viewport and produce audio. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52374204594).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -16750,6 +16753,54 @@ python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   --verify-stationary-assignment
 python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-pal sgb2 stationary-replay-pal-sgb2 --open-ipl --zero-ram --pan-replay
+```
+
+#### End a running pan fade at a pattern boundary
+
+A 24-tick pan fade begins on the second eight-tick note. Its pattern
+ends before the fade reaches the far side. The next pattern plays two
+more notes on that voice, with or without a companion track in either
+pattern. Both original board programs keep the balance reached at the
+boundary, `20 / 61`, through both returning notes. A new E2 on the
+terminator is discarded. An E1 after it still applies, giving
+`11 / 66`. The no-fade control returns at `0 / 70`.
+
+The previous solo player leaves its countdown and pending pan command
+active across the boundary. The multitrack player leaves its active
+mask set and can overwrite the terminating voice's live position with
+the pan captured during lookahead. The correction ends the active
+ramps and preserves each reached balance. The first ready terminator
+retains E1 on either side of E2. The voice and sample storage layout
+stays the same.
+
+| Track count before and after the boundary | Previous portable live fade | Updated portable |
+| --- | --- | --- |
+| Solo to solo | Starts at `22 / 61`, continues to `71 / 0` | `22 / 61` held |
+| Solo to paired | `22 / 61` held | `22 / 61` held |
+| Paired to solo | Reverts to `0 / 71` | `22 / 61` held |
+| Paired to paired | Starts at `0 / 71`, continues to `71 / 0` | `22 / 61` held |
+
+Both original board programs pass all 40 cases. The preceding NTSC
+build passes 30 of those 40 on the same ROMs. The corrected build
+passes all 80 across SGB1 and SGB2 in NTSC and PAL. The test checks
+pitch order, stereo position, both returning gains and every gain
+change between them. The 212 adjacent native cases cover pan
+assignment and cancellation, pattern-tail pan and voice gain,
+carried notes and the eight-voice transition bound. The exact
+binaries also pass eight all-open bsnes PCM checks, four Mesen
+open-IPL pan replays and four ares v147 boot, input and restore runs.
+All 16 live-fade cases pass under ASan and UBSan with leak detection
+disabled.
+
+Reports with cartridge and firmware hashes are under
+`build-sgb-portable/pan-direction-v1/`. The standalone observer
+starts each run with the same authored score and sample.
+
+```sh
+python3 -B scripts/probe_sgb_pan_boundary.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal pattern-pan-pal-sgb2.json --model sgb2 --verify
+python3 -B scripts/probe_sgb_pan_boundary.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/local/reference-images pattern-pan-original-sgb2.json --model sgb2 --original --verify
 ```
 
 #### Pan completion follows score tempo

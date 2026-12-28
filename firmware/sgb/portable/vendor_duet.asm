@@ -121,6 +121,7 @@ vendor_finish_poly_pattern:
     ; The phrase dispatcher loads its own cursor from $22:$23.
     ; No departing voice parser state is needed after the boundary.
     call vendor_rewind_voices
+    mov $5C, #$00             ; Keep the committed pan and end the fade.
     mov $96, #$00
     jmp vendor_pattern_done
 

@@ -104,25 +104,30 @@ local_boundary_tempo:
 
 .org $0788
 vendor_commit_boundary_mixer:
-    mov a, $0480+x
-    bpl local_boundary_pan_ready
+    ; A terminator without E1 keeps the live pan, not its lookahead value.
     call vendor_apply_poly_pan
-local_boundary_pan_ready:
     jmp vendor_commit_boundary_voice_gain
 
 .org $207D
 vendor_save_pending_pan:
     mov a, $A0
     and a, $9E
-    beq local_keep_pan
+    bne vendor_mask_terminator_pan
     mov a, $5D
-    ; A positive E2 has no event to start it. The boundary only applies
-    ; records with bit 7 set, and bit 0 retains E1 when cancelling.
-    and a, #$81
-    bra local_store_pan
-local_keep_pan:
+    jmp vendor_store_pending_pan
+
+.org $1343
+vendor_mask_terminator_pan:
+    ; A positive E2 has no event to start it. Keep an E1 on either side.
     mov a, $5D
-local_store_pan:
+    and a, #$05
+    beq local_cancel_or_hold_pan
+    mov a, #$01
+    bra local_store_terminator_pan
+local_cancel_or_hold_pan:
+    mov a, $5D
+    and a, #$80
+local_store_terminator_pan:
     jmp vendor_store_pending_pan
 
 .org $1AE8

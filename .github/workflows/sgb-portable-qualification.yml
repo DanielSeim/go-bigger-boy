@@ -242,6 +242,9 @@ jobs:
                     --verify-stationary-assignment || status=1
                 done
               done
+              python3 -B scripts/probe_sgb_pan_boundary.py \
+                build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                "score-pan-$region-$model-boundaries.json" --model "$model" --verify || status=1
               for case in patterns-314-counted-cross-compact patterns-314-counted-cross-compact-operand \
                 patterns-374-counted-cross-budget patterns-322-counted-cross-extended \
                 patterns-322-counted-cross-extended-operand patterns-384-counted-cross-full-plane \

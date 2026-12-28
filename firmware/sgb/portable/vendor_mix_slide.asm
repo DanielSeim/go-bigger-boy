@@ -64,7 +64,6 @@ vendor_mix_delta:
     .byte $d5,$24,$26         ; Reset the fractional remainder for a new ramp.
     ret
 local_mix_cancel:
-vendor_cancel_mix_slide:
     mov a, #$00
     .byte $d5,$21,$26
     ret

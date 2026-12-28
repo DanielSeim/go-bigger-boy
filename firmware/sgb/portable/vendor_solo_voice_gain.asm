@@ -5,6 +5,12 @@
 ; assignment is the starting level when the timed event begins.
 ; A positive duration needs a timed event. The track end retains the
 ; current level and cancels the live ramp before the next phrase.
+.org $0E1B
+vendor_drop_pending_solo_pan:
+    mov a, #$00
+    .byte $c5,$e0,$4f         ; E2 on a terminator has no timed event.
+    jmp vendor_pattern_done
+
 .org $0E24
 vendor_save_solo_fade_origin:
     mov a, $49
@@ -31,12 +37,11 @@ vendor_queue_solo_voice_fade:
 
 .org $247C
 vendor_finish_pending_solo_voice_fade:
-    .byte $cd,$0c
-    call vendor_cancel_mix_slide
     call vendor_clear_solo_voice_fade
+    .byte $c5,$21,$26,$c5,$2d,$26 ; Stop the live solo pan and voice gain.
     mov x, $9A
     call vendor_remember_voice_settings
-    jmp vendor_pattern_done
+    jmp vendor_drop_pending_solo_pan
 
 ; SOLO_VOICE_GAIN_EXTENSION
 vendor_start_pending_solo_voice_fade:

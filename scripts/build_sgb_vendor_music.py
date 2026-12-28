@@ -233,6 +233,7 @@ def build_payload(*, selection_wait=False, portable=False):
         completion, boundary_controls = completion.split('\n.org $1A28\n', 1)
         boundary_controls, defer_echo = boundary_controls.split('\n.org $1AE8\n', 1)
         boundary_controls, boundary_pan = boundary_controls.split('\n.org $0788\n', 1)
+        boundary_pan, mask_tail_pan = boundary_pan.split('\n.org $1343\n', 1)
         boundary_pan, tail_pan = boundary_pan.split('\n.org $207D\n', 1)
         source = replace(source, '.org $07A0\n', '.org $0788\n' + boundary_pan + '\n.org $07A0\n')
         defer_echo, echo_handoff = defer_echo.split('\n.org $0FE8\n', 1)
@@ -578,7 +579,7 @@ local_pitch_slide_tick_done:
             '\nvendor_prepare_due_gain:\n', 1)
         solo_voice = (effects / 'vendor_solo_voice_gain.asm').read_text()
         solo_voice_main, solo_voice_extension = solo_voice.split('; SOLO_VOICE_GAIN_EXTENSION\n', 1)
-        solo_voice_origin, solo_voice_target, solo_voice_command, solo_voice_end = (
+        drop_solo_pan, solo_voice_origin, solo_voice_target, solo_voice_command, solo_voice_end = (
             '.org $' + part for part in solo_voice_main.split('.org $')[1:])
         source += '\n' + solo_voice_target + '\n.org $1FBD\n' + continuation + '\n'
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
@@ -637,7 +638,8 @@ local_pitch_slide_tick_done:
         scan_controls, scan_lengths = scan_controls.split('; SOLO_LOOKAHEAD_LENGTHS\n', 1)
         scan_lengths, scan_call = scan_lengths.split('; SOLO_LOOKAHEAD_CALL\n', 1)
         source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
-        source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n.org $0E24\n')
+        source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n' +
+                         drop_solo_pan + '\n.org $0E24\n')
         source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
                          '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
         source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')
@@ -693,7 +695,7 @@ local_pitch_slide_tick_done:
         repeat_start = source.index('vendor_measured_volume:\n')
         repeat_end = source.index('vendor_measured_pitch:\n', repeat_start)
         source = (source[:repeat_start] + repeat_history_code +
-                  '\n.org $1354\n' + source[repeat_end:])
+                  '\n.org $1343\n' + mask_tail_pan + '\n.org $1354\n' + source[repeat_end:])
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
