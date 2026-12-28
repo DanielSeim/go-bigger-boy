@@ -297,6 +297,74 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     return
 end
 
+if witness == "pan-replay" then
+    local observed = {[0x20] = true, [0x21] = true, [0x22] = true,
+                      [0x23] = true, [0x4C] = true, [0x5C] = true}
+    local values, savedValues = {}, {}
+    local armed, savedFrame, events, count = false, nil, nil, 0
+    local function startTrace(label)
+        soundClock = assert(emu.getState()["memoryManager.masterClock"])
+        soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
+        events = assert(io.open(outputDirectory .. "/pan-" .. label .. ".csv", "w"))
+        events:write(string.format("%d,%d\n", values[0x20], values[0x21]))
+        count = 0
+    end
+    emu.addMemoryCallback(function(address, value)
+        if address == 0xF2 then
+            soundRegister = value & 0x7F
+            return
+        end
+        if not observed[soundRegister] then return end
+        values[soundRegister] = value
+        -- Snapshot at the second test pitch (1132) with the E1
+        -- assignment audible. The 24-tick fade has yet to finish.
+        if not armed and soundRegister == 0x4C and value == 12
+                and values[0x22] == 0x6C and values[0x23] == 0x04
+                and values[0x20] and values[0x21] and values[0x20] < values[0x21] then
+            armed = true
+            onNextInstruction(function()
+                savedFrame = frame
+                for register, sample in pairs(values) do savedValues[register] = sample end
+                snapshot = assert(emu.createSavestate())
+                startTrace("original")
+            end)
+        end
+        if events then
+            count = count + 1
+            assert(count < 256, "pan replay exceeded its write bound")
+            local now = assert(emu.getState()["memoryManager.masterClock"])
+            events:write(string.format("%d,%d,%d,%d\n", now - soundClock, soundRegister,
+                         value, soundRegister == 0x21 and values[0x20] or 0))
+        end
+    end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
+    emu.addEventCallback(function(cpu)
+        if cpu ~= emu.cpuType.snes then return end
+        frame = frame + 1
+        assert(frame < 480, "assigned pan checkpoint was not reached")
+        if not savedFrame then return end
+        if frame == savedFrame + 16 then timingStart = assert(emu.getState()["memoryManager.masterClock"]) end
+        if frame ~= savedFrame + 24 then return end
+        events:close()
+        events = nil
+        if not replaying then
+            onNextInstruction(function()
+                replaying = true
+                frame = savedFrame
+                values = savedValues
+                emu.loadSavestate(assert(snapshot))
+                startTrace("restored")
+            end)
+            return
+        end
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        local timing = assert(io.open(outputDirectory .. "/frame-clocks.txt", "w"))
+        timing:write(string.format("%d\n", clock - timingStart))
+        timing:close()
+        emu.stop(0)
+    end, emu.eventType.endFrame)
+    return
+end
+
 if witness == "echo-replay" then
     local phase = assert(os.getenv("GBB_MESEN_ECHO_PHASE"))
     local echoRegisters = {[0x0D] = true, [0x2C] = true, [0x3C] = true,

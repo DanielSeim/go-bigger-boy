@@ -29,6 +29,7 @@ from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame, default_border_spans, verify_viewport_border
 from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
 from probe_sgb_four_counted_repeats import HISTORY_CYCLES, PITCHES as FOUR_COMMAND_PITCHES
+from probe_sgb_pan_clock import build as pan_cartridge
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
 ECHO_MIX_TIMER = 0x4F8D
@@ -198,6 +199,41 @@ def verify_sound_replay(output, model):
     return evidence, passed and key_off is not None and traces['original'] == traces['restored']
 
 
+def verify_pan_replay(output):
+    traces = []
+    for label in ('original', 'restored'):
+        lines = (output / f'pan-{label}.csv').read_text().splitlines()
+        if not 3 <= len(lines) <= 256:
+            raise ValueError(f'{label}: invalid pan replay write count')
+        saved = tuple(map(int, lines[0].split(',')))
+        if len(saved) != 2 or not 0 <= saved[0] < saved[1] < 128:
+            raise ValueError(f'{label}: snapshot missed the reassigned gain')
+        writes = []
+        for line in lines[1:]:
+            time, register, value, left = map(int, line.split(','))
+            if time < 0 or writes and time < writes[-1][0]:
+                raise ValueError(f'{label}: pan writes out of order')
+            writes.append((time, register, value, left))
+        traces.append((saved, writes))
+    saved, writes = traces[0]
+    next_note = next((index for index, (_, register, value, _) in enumerate(writes)
+                      if register == 0x4C and value & 4), None)
+    if next_note is None:
+        raise ValueError('pan replay did not reach the next note')
+    gain = saved
+    transitions = []
+    for time, register, right, left in writes[:next_note]:
+        if register == 0x21 and (left, right) != gain:
+            gain = (left, right)
+            transitions.append((time, left, right))
+    complete = (len(transitions) == 1 and transitions[0][0] > 0
+                and saved[0] < gain[0] == gain[1] < saved[1])
+    identical = traces[0] == traces[1]
+    return {'pan_replay': {'clock_domain': 'SNES master clocks', 'gain_at_save': saved,
+                           'transitions': transitions, 'writes': len(writes),
+                           'identical_timed_writes': identical}}, complete and identical
+
+
 def verify_echo_replay(output, phase):
     traces = []
     for label in ('original', 'restored'):
@@ -338,6 +374,8 @@ def main():
                          help='restore a frozen color-zero fill and replay mask cancel')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
+    witness.add_argument('--pan-replay', action='store_true',
+                         help='restore a zero-slope pan fade after an E1 assignment')
     witness.add_argument('--echo-replay', choices=('guard', 'mixer'),
                          help='restore the old-buffer guard or the new-buffer mixer wait')
     witness.add_argument('--promotion-replay', action='store_true',
@@ -411,6 +449,7 @@ def main():
                     'mask-replay' if args.mask_replay else
                     'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
+                    'pan-replay' if args.pan_replay else
                     'echo-replay' if args.echo_replay else
                     'promotion-replay' if args.promotion_replay else
                     'cache-suffix-replay' if args.cache_suffix_replay else
@@ -439,7 +478,7 @@ def main():
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if (args.all_rows or args.apu_takeover or row_recovery or args.echo_replay
                              or args.promotion_replay or args.cache_suffix_replay or args.mask_replay
-                             or args.counted_loop_replay)
+                             or args.counted_loop_replay or args.pan_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -469,6 +508,11 @@ def main():
         elif args.cache_suffix_replay:
             cart = portable / 'echo-preload-fallback-40.gb'
             image_data = compound_echo_score('resize-send', new_delay=4, replay_after=40, preload_size=0x7900)
+            cart.write_bytes(image_data)
+            cartridge_hash = hashlib.sha256(image_data).hexdigest()
+        elif args.pan_replay:
+            cart = portable / 'stationary-pan.gb'
+            image_data = pan_cartridge(96, True, 24, origin=10, target=10, assign_after=4)
             cart.write_bytes(image_data)
             cartridge_hash = hashlib.sha256(image_data).hexdigest()
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
@@ -501,6 +545,11 @@ def main():
             evidence, passed = verify_reset(Path(captures), model)
         elif args.sound_replay:
             evidence, passed = verify_sound_replay(Path(captures), model)
+        elif args.pan_replay:
+            try:
+                evidence, passed = verify_pan_replay(Path(captures))
+            except (OSError, ValueError) as error:
+                evidence, passed = {'pan_replay_error': str(error)}, False
         elif args.echo_replay:
             try:
                 evidence, passed = verify_echo_replay(Path(captures), args.echo_replay)

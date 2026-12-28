@@ -16659,11 +16659,21 @@ cadence and the moving fade's fractional trajectory remain open.
 Reports with cartridge and firmware hashes are in
 `build-sgb-portable/pan-direction-v1/`.
 
+The 24-tick version holds the new balance until 121,975 SPC clocks
+after key-on in both paired NTSC traces. Both originals return at
+121,946–121,988. Mesen 2.1.1 with the open IPL saves after the second
+key-on and verifies the center transition before the third. Restoring
+replays all nine timed voice writes per NTSC profile and all twelve per
+PAL profile. The preceding SGB2 NTSC image reproduces the writes on
+restore and fails the required center transition.
+
 ```sh
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-pal stationary-pal-sgb2.json --model sgb2 --tracks paired \
   --tempo 96 --duration 2 --duration 8 --origin 10 --target 10 --assign-after 4 \
   --verify-stationary-assignment
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-pal sgb2 stationary-replay-pal-sgb2 --open-ipl --zero-ram --pan-replay
 ```
 
 #### Pan completion follows score tempo
