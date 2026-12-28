@@ -12308,11 +12308,66 @@ ares v147 completes the eight WRAM operations on both boards with the
 open boot trailer. Both ares runs then time out during Xvfb teardown.
 
 `JUMP` runs code in the cartridge work RAM ranges, with an NMI vector
-at `$00:00BB`. Bank-zero code can return with RTS, and code in another
-bank can return with RTL. The firmware restores its status and data/direct
+at `$00:00BB`. Bank-zero code can return with RTS. Code in another
+bank can return with RTL or jump to an RTS in bank zero.
+The firmware restores its status and data/direct
 page registers on return. Cartridge code owns the SNES while running and
 must preserve its return frame if it intends to exit back to the host.
 [JUMP packet and NMI behavior](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-12--jump).
+
+#### Far JUMP through a bank-zero return trampoline
+
+The previous wrapper used a single JSL for a target outside bank zero.
+The cartridge's bank-zero RTS popped the two return-address bytes and
+left the saved program bank on top of the stack. The host then pulled
+that byte as part of the saved direct page and returned through a
+corrupted stack frame. The new wrapper makes the inner call from the
+`$80` mirror. It can detect whether the return resumes there via RTL
+or in bank zero via RTS, discard the extra byte in the RTS case and
+return to the original caller's bank. The outer return frame is local
+to the active call, including calls entered through the bank-zero poll.
+
+The authored cartridge uploads an RTS at `$00:1840`, a target at
+`$7F:2000`, and a command hook that suppresses PAL01 until the target
+stores its marker. It sends a green palette first, then starts the
+target, which deliberately leaves the accumulator in 16-bit mode.
+After the call, a separate PAL01 changes the viewport from green to
+red. The no-jump control must stay green.
+
+With all-open bsnes v115, the previous `a175ec4e` programs fail the RTS
+case on all four board/region profiles. The updated programs pass all
+12 checks including the RTL and no-jump controls. All four existing
+WRAM and reset checks pass. The native GBB trace reaches its instruction
+bound with the uploaded marker and the later PAL01 packet present on
+all four profiles. The 180-field all-row cadence samples remain coherent.
+NTSC gives 179/178 updates at both 250 and 650 settling fields. The
+four PAL counter sequences match the previous firmware exactly.
+
+The authored hook and the palette assertion are replacement-firmware
+tests. A trial against the original programs did not reach the same
+green control state. The original's return convention is documented by
+public interface observations. Physical hardware and callers that
+inspect bytes beyond the return address remain unverified.
+[Independent SGB interface observations](https://github.com/nitro2k01/sgb-dumper).
+
+```sh
+result=build-sgb-portable/cartridge-return
+mkdir -p "$result"
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$result/$region" --region "$region"
+  for model in sgb1 sgb2; do
+    for mode in rts rtl control; do
+      python3 -B scripts/check_sgb_cartridge_abi.py "$result/$region" "$model" \
+        "$result/$region-$model-$mode.json" \
+        --libretro /path/to/all-open/bsnes_libretro.so --jump-return "$mode"
+    done
+  done
+done
+```
+
+The local reports and exact suite manifests are in
+`build-sgb-portable/cartridge-return-v1/`. The regional qualification
+workflow runs the 12 cases before publishing its inputs for sharded tests.
 
 Use the `wram-final` build and pass `--wram` to an external checker. The
 fixture uploads its own 65C816 programs, checks near and far returns,

@@ -175,7 +175,7 @@ far_cartridge_jump:
     php
     phb
     phd
-    jsl cartridge_jump
+    jsl $800000 + call_far_cartridge
 cartridge_return:
     pld
     plb
@@ -186,3 +186,19 @@ cartridge_jump:
 
 cartridge_nmi:
     jml [nmi_target]
+
+.pushseg
+.segment "LATE_CODE"
+call_far_cartridge:
+    ; The inner JSL always stacks bank $80, even when called via bank $00.
+    ; A cartridge may return with RTL or JMP to a bank-zero RTS trampoline.
+    jsl cartridge_jump
+    sep #$20
+.a8
+    phk
+    pla
+    bmi far_return_complete
+    pla                        ; A bank-zero RTS leaves the inner bank byte.
+far_return_complete:
+    rtl                        ; Return to the original caller's bank.
+.popseg

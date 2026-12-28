@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Verify cartridge-callable capture and packet polling without reading firmware code."""
+"""Exercise the cartridge-side SGB interface through authored ROMs."""
 
 import argparse
 import hashlib
@@ -16,17 +16,22 @@ from gb_hardware_rom import LOGO, checksums
 FIXTURES = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable'
 
 
-def build_fixture(work, alias, lcd_off):
+def build_fixture(work, alias, lcd_off, jump_return=None):
     flags = ['-D', f'LCD_DISABLED={int(lcd_off)}']
+    fixture = 'cartridge_abi'
+    if jump_return:
+        fixture = 'cartridge_jump'
+        flags = ['-D', f'LONG_RETURN={int(jump_return == "rtl")}',
+                 '-D', f'SKIP_JUMP={int(jump_return == "control")}']
     obj = work / 'caller.o'
-    binary = work / 'cartridge_abi_snes.bin'
+    binary = work / f'{fixture}_snes.bin'
     gb_obj = work / 'guest.o'
     cart = work / 'cartridge-abi.gb'
     subprocess.run(['ca65', *flags, '-D', f'ENTRY_ALIAS={int(alias)}', '-o', obj,
-                    FIXTURES / 'cartridge_abi_snes.asm'], check=True)
-    subprocess.run(['ld65', '-C', FIXTURES / 'cartridge_abi.cfg', '-o', binary, obj], check=True)
+                    FIXTURES / f'{fixture}_snes.asm'], check=True)
+    subprocess.run(['ld65', '-C', FIXTURES / f'{fixture}.cfg', '-o', binary, obj], check=True)
     subprocess.run(['rgbasm', '-Wall', '-Wextra', '-I', f'{FIXTURES}/', '-I', f'{work}/',
-                    *flags, '-o', gb_obj, FIXTURES / 'cartridge_abi_gb.asm'], check=True)
+                    *flags, '-o', gb_obj, FIXTURES / f'{fixture}_gb.asm'], check=True)
     subprocess.run(['rgblink', '-o', cart, gb_obj], check=True)
     rom = bytearray(cart.read_bytes())
     if len(rom) > 0x8000 or rom[0x100:0x104] != bytes.fromhex('00 c3 50 01') or any(rom[0x104:0x150]):
@@ -65,28 +70,39 @@ def word(data, address):
     return int.from_bytes(data[address:address + 2], 'little')
 
 
-def check_libretro(executable, firmware, cartridge, work):
+def check_libretro(executable, firmware, cartridge, work, jump_return):
     harness = Harness(executable, work)
     harness.core.retro_init()
-    rgb_at_corners = []
+    observed = {}
     try:
         harness.load(firmware, cartridge)
         try:
-            def measure(rgb):
-                for x, y in ((12, 12), (244, 12), (12, 211), (244, 211)):
-                    index = (y * 256 + x) * 3
-                    rgb_at_corners.append(list(rgb[index:index + 3]))
-
-            harness.exercise(work, 0, 'capture', 330, verifier=measure, capture=False)
             region = 'pal' if harness.core.retro_get_region() == 1 else 'ntsc'
             expected = 'pal' if firmware.read_bytes()[0x7FD9] == 2 else 'ntsc'
             if region != expected:
                 raise ValueError(f'expected {expected}, got {region}')
+
+            def sample(label, fields, points):
+                def measure(rgb):
+                    observed[label] = []
+                    for x, y in points:
+                        index = (y * 256 + x) * 3
+                        observed[label].append(list(rgb[index:index + 3]))
+
+                harness.exercise(work, 0, label, fields, verifier=measure, capture=False)
+
+            if jump_return:
+                # Sample the guest backdrop after JUMP, then after PAL01.
+                settle = 675 if region == 'pal' else 810
+                for label, fields in (('before_follow_up', settle), ('after_follow_up', 125)):
+                    sample(label, fields, ((52, 48), (128, 100), (198, 180)))
+            else:
+                sample('rgb_at_corners', 330, ((12, 12), (244, 12), (12, 211), (244, 211)))
         finally:
             harness.core.retro_unload_game()
     finally:
         harness.core.retro_deinit()
-    return {'region': region, 'rgb_at_corners': rgb_at_corners}
+    return {'region': region, **observed}
 
 
 def sha(path):
@@ -103,15 +119,23 @@ def main():
     engine.add_argument('--libretro', type=Path, help='SNES core with an SGB subsystem')
     parser.add_argument('--alias', action='store_true', help='use $C590/$BBF0')
     parser.add_argument('--lcd-off', action='store_true', help='check capture timeout and stale data')
+    parser.add_argument('--jump-return', choices=('rts', 'rtl', 'control'),
+                        help='check far JUMP return and the next packet, or omit JUMP as a control')
     args = parser.parse_args()
+    if args.jump_return and (args.gbb or args.alias or args.lcd_off):
+        parser.error('--jump-return requires a Libretro core and no capture options')
     case = 'lcd-off' if args.lcd_off else 'capture-and-poll'
+    if args.jump_return:
+        case = f'far-jump-{args.jump_return}'
     report = {'model': args.model, 'case': case, 'entry': 'C590/BBF0' if args.alias else 'C58D/BBED'}
+    if args.jump_return:
+        report['entry'] = '7F:2000' if args.jump_return != 'control' else None
     firmware = (args.suite / f'{args.model}.program.rom').resolve()
     boot = (args.suite / f'{args.model}.boot.rom').resolve()
     ipl = (args.suite / 'spc700.rom').resolve()
     with TemporaryDirectory(prefix='gbb-sgb-cartridge-abi-') as name:
         work = Path(name)
-        cartridge = build_fixture(work, args.alias, args.lcd_off)
+        cartridge = build_fixture(work, args.alias, args.lcd_off, args.jump_return)
         if args.gbb:
             executable = args.gbb.resolve()
             observed = trace_gbb(executable, firmware, ipl, args.model, cartridge, boot, work)
@@ -121,11 +145,19 @@ def main():
             combined = (args.suite / f'{args.model}.sfc').resolve()
             if combined.read_bytes() != firmware.read_bytes() + boot.read_bytes():
                 raise ValueError('unexpected SFC program and boot trailer')
-            observed = check_libretro(executable, combined, cartridge, work)
-            passed = all(red < 24 and green > 225 and blue < 24
-                         for red, green, blue in observed['rgb_at_corners'])
-        report.update(observed=observed, passed=passed, sha256={path.name: sha(path) for path in
-                      (firmware, boot, ipl, executable, cartridge)})
+            observed = check_libretro(executable, combined, cartridge, work, args.jump_return)
+            if args.jump_return:
+                green = [0, 255, 0]
+                expected = green if args.jump_return == 'control' else [255, 0, 0]
+                passed = (all(rgb == green for rgb in observed['before_follow_up'])
+                          and all(rgb == expected for rgb in observed['after_follow_up']))
+            else:
+                passed = all(red < 24 and green > 225 and blue < 24
+                             for red, green, blue in observed['rgb_at_corners'])
+        inputs = [firmware, boot, ipl, executable, cartridge]
+        if not args.gbb:
+            inputs.append(combined)
+        report.update(observed=observed, passed=passed, sha256={path.name: sha(path) for path in inputs})
     with args.output.open('x') as stream:
         json.dump(report, stream, indent=2)
         stream.write('\n')

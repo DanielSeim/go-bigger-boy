@@ -7,6 +7,7 @@ on:
       - .github/workflows/sgb-portable-qualification.yml
       - firmware/**
       - scripts/build_sgb_*.py
+      - scripts/check_sgb_cartridge_abi.py
       - scripts/check_sgb_portable*.py
       - scripts/prepare_sgb_portable_bsnes.py
       - tests/fixtures/sgb/portable/**
@@ -72,6 +73,16 @@ jobs:
           make -C "$scratch/bsnes/bsnes" -j2 target=libretro binary=library local=false
           strip --strip-unneeded "$scratch/bsnes/bsnes/out/bsnes_libretro.so" \
             -o qualification-inputs/bsnes_libretro.so
+          mkdir qualification-inputs/cartridge-abi
+          for region in ntsc pal; do
+            for model in sgb1 sgb2; do
+              for return in rts rtl control; do
+                python3 -B scripts/check_sgb_cartridge_abi.py "qualification-inputs/$region" "$model" \
+                  "qualification-inputs/cartridge-abi/$region-$model-$return.json" \
+                  --libretro qualification-inputs/bsnes_libretro.so --jump-return "$return"
+              done
+            done
+          done
           (
             cd qualification-inputs
             sha256sum bsnes_libretro.so ntsc/manifest.json pal/manifest.json >INPUT-SHA256SUMS
@@ -84,6 +95,7 @@ jobs:
           path: |
             qualification-inputs/INPUT-SHA256SUMS
             qualification-inputs/bsnes_libretro.so
+            qualification-inputs/cartridge-abi/
             qualification-inputs/ntsc/
             qualification-inputs/pal/
           if-no-files-found: error
