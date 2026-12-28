@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [28 counted-repeat intervals](#retaining-28-counted-intervals), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [63 counted-repeat intervals](#reusing-the-wide-phrase-address-plane), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -111,6 +111,28 @@ with `SHA256SUMS`. The workflow extracts the regional archives and
 compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
+
+The `c2d8a039` regional archives include [63 counted-repeat history entries](#reusing-the-wide-phrase-address-plane).
+They are under
+`build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/cross-read-budget-v1/extended-history-v1/exports/`.
+The extracted images match the checked suites. Both boards and regions
+pass ares v147 cold boot, eight forwarded buttons, viewport replay,
+clean quit and four fresh-process battery stages each. All eight bsnes
+cadence runs pass the viewport and border checks. At both settle points
+NTSC shows 179 and 178 updates in board order. Both PAL boards show 179.
+The source archive reproduces both suites byte for byte.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `c6aaafdccd8ae70777d4119dba8fa717276bcfb195ba4717cb131d6cdc0d4e2e` |
+| `sgb-firmware-pal.tar.gz` | `9ea36eee0b4081ae5afc44bdbecc4fc7d8a4a7d19beba7cc07ce875d01b0f0e2` |
+| `sgb-firmware-source-c2d8a039.tar.gz` | `79e6d5f1187bbc8b53eda5e46f11e41ea8955a9e9cc8f6ce74c82cfecb92bb6c` |
+
+The full suite manifests hash to
+`6201efa988893ebf9cfe71ca0b697c417f2563e4685861afd5981cf247a05132`
+for NTSC and
+`1aa7ff5246130d362ec1c22db16eeefb7a24d067178906984961d4e320054ab0`
+for PAL. Each records 493 firmware and authored fixture files.
 
 The `06f340ae` archives add [the counted-repeat read renewal](#read-renewal-for-a-crossed-counted-repeat).
 The source archive reproduces both suites byte for byte. The regional
@@ -10025,6 +10047,66 @@ The before/after, legacy rejection and replay observations are under
 Unobserved longer traversals and additional branch orderings remain
 outside this result.
 
+##### Reusing the wide phrase address plane
+
+The authored `patterns-322-counted-cross-extended` score returns to
+the second note of the oldest of 32 preceding counted intervals.
+Both caller-owned NTSC programs complete the expected pitch sequence
+in Mesen 2.1.1. They record 1,454 and 1,537 key-ons over the fixed
+observation window. The preceding replacement rejects at pattern 388
+with 3,958 reads left and emits no score notes. The target's interval
+has fallen out of its 28-entry history. The valid cartridge's SHA-256
+is `2dbcc620cfd04af223bca3bc0a06abe19d80b2575f9e8c66399def57db4536e9`.
+The companion points at the older command's operand and hashes to
+`193553f0e95388b447e4eb026b1f0b291892db02cd681474420717e5b4aa50a7`.
+
+After the 256th pattern, the wide validator no longer reads its
+narrow phrase address plane. Commit `c2d8a039` keeps up to 63 repeat
+records in that plane at `$5B20–$5C1B`. Its backward copy uses an
+unsigned byte count so index 128 copies correctly. The live pass
+starts with an empty history and uses the same storage. A narrow
+live loop can reset the wide pattern count after validation. The
+live loop uses its validated cursor and countdown at that point.
+The checked addresses, budgets and available sample RAM are unchanged.
+
+| Result | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
+| --- | ---: | ---: | ---: | ---: |
+| 32 intervals, verified key-ons | 1,451 | 1,444 | 1,391 | 1,391 |
+| 63 intervals, verified key-ons | 1,414 | 1,408 | 1,356 | 1,356 |
+| Aligned operand, verified rejection status | `E2` | `E2` | `E2` | `E2` |
+| Identical timed DSP writes after restore | 3,509 | 3,510 | 4,096 | 4,096 |
+
+The `patterns-384-counted-cross-full-plane` fixture hashes to
+`80622b50bc3d18affe00c809bc46166c0c78077bc1b22ae6033f77c2b3af5dff`.
+After the introduction it reuses tempo and instrument settings so
+the admitted reads can reach the oldest of all 63 entries. Both original
+programs play the full cycle, at 1,454 and 1,537 key-ons respectively.
+The preceding SGB2 NTSC firmware emits zero notes and rejects at pattern
+512 with 2,302 reads left. A separate
+63-interval experiment re-emits every control and reaches the read
+limit at pattern 505. The original boundary and linear read-limit
+checks remain in place.
+
+All 36 targeted native cases pass, including the previous wide loops,
+budget bounds and the selection-reset control. All 16 bsnes
+playback, operand-rejection and sample-capacity controls pass, and
+the 22 pinned solo timing checks remain green.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for case in patterns-322-counted-cross-extended patterns-322-counted-cross-extended-operand \
+  patterns-384-counted-cross-full-plane; do
+  python3 -B scripts/probe_sgb_score_limits.py "$trace" suite-pal \
+    "$case.json" --model sgb2 --case "$case" --verify
+done
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen suite-pal \
+  extended-replay --open-ipl --zero-ram --counted-loop-replay extended-history
+```
+
+The local comparative reports are under `extended-history-v1/` in
+the preceding read-renewal directory. The firmware and authored
+fixtures rebuild with cc65 2.19 and RGBDS 1.0.1.
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two
@@ -15646,7 +15728,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across 28 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
@@ -16943,6 +17025,17 @@ byte-exact paired restore with each clock owner. The live DMA takes
 47,522 master clocks in NTSC and 23,818 in PAL. The four reports are
 `native-portable-link*.log` under
 `build-sgb-portable/cartridge-null-nmi-v1/`.
+
+With `06f340ae` and `c2d8a039`, the old live-DMA witness queues the
+47,482-clock NTSC transfer before the first serial edge. PAL already
+reaches a partial byte. Arming the authored cartridge one scanline
+earlier restores the intended overlap in both regions. The test keeps
+the same partial-byte, DMA completion, IRQ and exact replay assertions.
+NTSC saves after one and two edges with the guest and peer supplying the
+clock respectively. PAL saves after two and three edges and completes
+in a 23,778-clock DMA step. The two firmware versions produce the same
+observations with the revised witness. This change only affects the
+test input schedule. Reports are in `extended-history-v1/`.
 
 ```sh
 ctest --test-dir build --output-on-failure -R '^gameboy_(sgb_host|serial_link)_contract$'
