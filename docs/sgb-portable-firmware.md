@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `4833db3e` images include wrapped score transposition and the
+fixed-point pitch calculation. The local archives are in
+`build-sgb-portable/pan-direction-v1/pitch-transpose-exports/`.
+Rebuilding the enclosed source reproduces all 14 regional firmware
+files and their manifests. All four bsnes PCM checks and Mesen 2.1.1
+pan-boundary replays pass on the same images with the open IPL.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `12a84e679680a1e88ca12f8d2d515ab5ef7fd496aea55607a23ad071263adb71` |
+| `sgb-firmware-pal.tar.gz` | `1891f8c16426da54bc74afec0362c518812a8c7836a6daf3e58622ffb036c64b` |
+| `sgb-firmware-source-4833db3e.tar.gz` | `9a1a64dd7fcf5a092c9b36e9165efd94a19420b4bab7a4100a15273adca484cb` |
+
 The `dc31e993` images include the
 [fixed-point pitch correction](#derive-the-fixed-point-pitch-rule-from-authored-notes).
 Local archives are in `build-sgb-portable/pan-direction-v1/pitch-law-exports/`.
