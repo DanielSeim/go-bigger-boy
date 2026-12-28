@@ -112,6 +112,36 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `9c18a006` images include [the stereo gain update](#stereo-gain-across-pan-positions-and-levels).
+The local NTSC, PAL and source archives are in
+`build-sgb-portable/pan-gain-shape-v1/exports/`. Extracting and
+rebuilding the source reproduces all 14 regional firmware files.
+The same files match the hosted qualification build. The extracted
+archives pass ares v147 cold boot, eight forwarded buttons, viewport
+replay and all 16 fresh-process battery stages with the open IPL.
+Mesen 2.1.1 with the open IPL passes the live SOUND checks and
+reproduces 3,509 and 3,510 timed DSP writes during counted-loop
+restore in NTSC and 4,096 on each PAL board. The GBB host reproduces
+the SGB2 cable exchange and paired restore with both clock owners.
+Four ASan/UBSan gain sweeps pass with leak detection disabled. The
+48 one- and two-tick fade checks preserve note, tie and rest behavior
+in both schedulers. The 12 bounded commercial checks across Kirby's
+Dream Land 2, Mole Mania and Mario's Picross record four to seven
+distinct viewports and audible output at their final checkpoint.
+The reports are in `build-sgb-portable/pan-gain-shape-v1/`.
+All 19 hosted jobs pass, including 998/998 tests per region.
+All 32 hosted gain reports reproduce the local DSP observations
+and meet both bounds where specified. The two 11-case score-timing
+reports match the local results. The downloaded archives match
+the locally rebuilt archives byte for byte.
+[Download the tested NTSC, PAL and source archives](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52365752038#artifacts).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `61636916602f51e161f1c13431a87ed1bbf3d4de73ae8cb39353353b4c9d1d80` |
+| `sgb-firmware-pal.tar.gz` | `96abef821c2b80631438d2d9784ea04e112c6a7f8438aab2ed8467b7ec0b345f` |
+| `sgb-firmware-source-9c18a006.tar.gz` | `fa22ced76162da6846741eec4f978754324c6b5f348ec0470c922bee4bf02bf7` |
+
 The `f8bcedb6` images include [the earlier wide-repeat read allowance](#read-allowance-at-the-first-admitted-wide-repeat).
 The archives are in
 `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/cross-read-budget-v1/extended-history-v1/first-wide-read-v1/exports/`.
@@ -16323,6 +16353,10 @@ both DSP channels. The largest error in the five full pan sweeps is
 one DSP gain unit per channel. The mixed pan holdout still reaches two.
 All 32 comparisons meet their bounds across SGB1 and SGB2 in NTSC and
 PAL. The older portable build fails four of the five new sweep bounds.
+On the earlier independent low-gain pan sweep the total error falls
+from four to zero on both boards. Song and voice sweeps remain exact.
+The joint gain and ordinary velocity sweeps retain error sums of two
+and eight, with at most one unit per channel.
 The current images also pass 156 native mixer, fade and pan cases
 across both regions, 12 bsnes mixer scenarios and four Mesen
 open-IPL sound and timed replay checks.
@@ -16554,6 +16588,42 @@ trial retains the linear pan curve and arrives later. It does not ship
 in the firmware. The matched report and candidate source patch are in
 `build-sgb-portable/pan-fraction-clock-v7/`. The retail staggered
 DSP observations are in `build-sgb-portable/pan-overlap-retail-v1/`.
+
+A short-score follow-up after the steady gain update samples each
+paired pan ramp at every raw timer pulse and linearly interpolates
+between adjacent gain coefficients. The stored position still advances
+at whole score ticks. The authored matrix uses 24-tick full and inset
+fades, both directions, on each board. Five cartridges per board match
+their corresponding original-run hashes. Comparing held gains at
+512-SPC-clock intervals, the trial lowers mean per-channel error in
+eight of ten cases. At tempo 96, the forward cases improve from 4.07
+to 1.05 and from 4.29 to 1.20 on SGB1 and SGB2. At tempo 192 the
+errors increase from 1.88 to 2.32 and from 1.84 to 2.40. The trial
+produces 28–89 distinct gain changes over these passages, compared
+with 10–18 in the current portable player and 27–86 in the original
+observations. Its final writes remain close to the current player's.
+The fast cases need separate clock-phase evidence. The trial uses part
+of the wide validator's scratch space, so it remains a short-score
+experiment outside the shipped firmware. The isolated patch, image
+manifest and matched timing reports are in
+`build-sgb-portable/pan-gain-shape-v1/`.
+
+The same investigation runs an equal-origin and target control. The
+originals continue writing their steady `44 / 44` gain through the
+requested fade duration. Their 31–123 writes and final timestamps
+match the moving-fade case at each tempo. The replacement holds
+`45 / 45` without repeating the writes. With an E1 assignment to
+position 5 after a 24-tick E2 from 0 to 20, both originals start at
+`15 / 63` and produce out-of-range pan gains near the ramp's end.
+For example, at tempo 192 SGB1 writes raw gain bytes `115 / 88`
+at +52,541 SPC clocks and `0 / 137` at +56,405. DSP gains are
+signed, so byte 137 represents -119. The replacement bounds the
+intermediate position and stays within the normal gain range. These
+are observations of the supplied programs in emulation. The
+overrun's hardware behavior and cause remain unverified. The
+forward, reverse, inset and same-position reports retain the exact
+cartridge hashes. Future clock comparisons should use bounded
+trajectories and keep this compound assignment separate.
 
 #### Pan completion follows score tempo
 
@@ -17207,3 +17277,6 @@ for region in ntsc pal; do
   build/gameboy_sgb_host_tests --portable-link-live-dma "$suite"
 done
 ```
+requested fade duration. Their 31–123 writes and final timestamps
+match the moving-fade case at each tempo. The replacement holds
+`45 / 45` without
