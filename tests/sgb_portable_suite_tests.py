@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_vendor_music import build_payload
 import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
-from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm
-from check_sgb_portable_video_rate import decode_frame
+from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm, with_default_border
+from check_sgb_portable_video_rate import decode_frame, default_border_spans, verify_viewport_border
 from check_sgb_portable_vblank_path import verify_trace
 from check_sgb_portable_mesen import (
     MASK_STEPS, verify_counted_loop_replay, verify_counters, verify_echo_replay, verify_mask_replay,
@@ -118,6 +118,22 @@ class CountedLoopReplayTests(unittest.TestCase):
 
 
 class CadenceScanoutTests(unittest.TestCase):
+    def test_detects_border_corruption_outside_the_viewport(self):
+        for model in (1, 2):
+            screen = bytearray(with_default_border(bytes(HEIGHT * WIDTH * 3), model))
+            border = tuple(default_border_spans(model))
+            offset = 3 * (TOP * WIDTH + LEFT)
+            screen[offset:offset + 3] = bytes([255] * 3)
+            verify_viewport_border(screen, border)
+            for x, y in ((22, 0), (121, HEIGHT - 1), (LEFT - 1, TOP), (LEFT + 160, TOP)):
+                with self.subTest(model=model, x=x, y=y):
+                    offset = 3 * (y * WIDTH + x)
+                    original = screen[offset:offset + 3]
+                    screen[offset:offset + 3] = bytes(255 if value < 128 else 0 for value in original)
+                    with self.assertRaisesRegex(ValueError, rf'default border: pixel \({x},{y}\)'):
+                        verify_viewport_border(screen, border)
+                    screen[offset:offset + 3] = original
+
     def test_early_dma_requires_complete_image_and_post_transfer_tile_commit(self):
         def row(event, clock, address, value, ready='1'):
             return dict(event=event, clock=str(clock), field='650', address=address,

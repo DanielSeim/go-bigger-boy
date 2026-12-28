@@ -400,14 +400,15 @@ def verify_border_frame(rgb, boot_model, step):
     verify_rgb(rgb, expected, step)
 
 
-def verify_rgb(rgb, expected, step):
+def verify_rgb(rgb, expected, step, *, origin=0):
     if len(rgb) != len(expected):
         raise ValueError(f'{step}: unexpected RGB framebuffer size')
     for channel, (actual, target) in enumerate(zip(rgb, expected)):
         if abs(actual - target) > 24:
             pixel = channel // 3
             offset = pixel * 3
-            raise ValueError(f'{step}: pixel ({pixel % WIDTH},{pixel // WIDTH}) '
+            absolute_pixel = origin + pixel
+            raise ValueError(f'{step}: pixel ({absolute_pixel % WIDTH},{absolute_pixel // WIDTH}) '
                              f'has RGB {tuple(rgb[offset:offset+3])}, expected {tuple(expected[offset:offset+3])}')
 
 

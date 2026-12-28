@@ -9,7 +9,26 @@ import hashlib
 import json
 from pathlib import Path
 
-from check_sgb_portable_libretro import Harness, LEFT, SystemAvInfo, TOP, WIDTH
+from check_sgb_portable_libretro import (
+    HEIGHT, Harness, LEFT, SystemAvInfo, TOP, WIDTH, verify_rgb, with_default_border,
+)
+
+
+def default_border_spans(model):
+    """Return the expected border rows and x spans outside the viewport."""
+    expected = with_default_border(bytes(HEIGHT * WIDTH * 3), model)
+    for y in range(HEIGHT):
+        spans = ((0, LEFT), (LEFT + 160, WIDTH)) if TOP <= y < TOP + 144 else ((0, WIDTH),)
+        for start, stop in spans:
+            offset = (y * WIDTH + start) * 3
+            yield offset, expected[offset:offset + (stop - start) * 3]
+
+
+def verify_viewport_border(screen, border):
+    for offset, expected in border:
+        actual = screen[offset:offset + len(expected)]
+        if actual != expected:
+            verify_rgb(actual, expected, 'default border', origin=offset // 3)
 
 
 def decode_frame(screen, *, model, all_rows=False, tile_centers=False):
@@ -74,6 +93,12 @@ def sample_frames(args, program, rom, directory, video_region):
     region, expected_region, expected_fps = video_region
     harness = Harness(args.core.resolve(), directory)
     frames = []
+    border = tuple(default_border_spans(model)) if args.check_border else ()
+
+    def observe(rgb):
+        verify_viewport_border(rgb, border)
+        frames.append(decode_frame(rgb, model=model, all_rows=args.all_rows, tile_centers=args.tile_centers))
+
     harness.core.retro_init()
     try:
         harness.load(program, rom)
@@ -87,9 +112,7 @@ def sample_frames(args, program, rom, directory, video_region):
             for index in range(180):
                 try:
                     harness.exercise(directory, model, f'frame-{index:03d}', 1,
-                                     verifier=lambda rgb: frames.append(decode_frame(
-                                         rgb, model=model, all_rows=args.all_rows,
-                                         tile_centers=args.tile_centers)),
+                                     verifier=observe,
                                      capture=args.keep_captures)
                 except ValueError as error:
                     raise ValueError(f'frame {index}: {error}') from error
@@ -112,10 +135,14 @@ def main():
     parser.add_argument('--all-rows', action='store_true', help='check a counter in every tile row')
     parser.add_argument('--tile-centers', action='store_true',
                         help='compare tile centers when the reference frame clips tile edges')
+    parser.add_argument('--check-border', action='store_true',
+                        help='check the replacement default border on every sampled frame')
     parser.add_argument('--keep-captures', action='store_true', help='retain the sampled PPM frames')
     args = parser.parse_args()
     if not 0 <= args.min_updates <= 179 or args.settle_frames < 1:
         parser.error('expected 0–179 minimum updates and at least one settling frame')
+    if args.check_border and args.tile_centers:
+        parser.error('--check-border requires full viewport pixel checks')
     rom = args.suite.resolve() / ('video-rate-all-rows.gb' if args.all_rows else 'video-rate.gb')
     program = (args.firmware or args.suite).resolve() / f'{args.model}.sfc'
     try:
@@ -130,6 +157,7 @@ def main():
               'new_frames': sum(count for delta, count in advances.items() if delta),
               'counter_rows': 18 if args.all_rows else 2,
               'pixel_coverage': 'tile centers' if args.tile_centers else 'all viewport pixels',
+              'default_border': args.check_border,
               'frame_advances': dict(advances), 'counters': frames,
               'sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in (args.core, rom, program)}}

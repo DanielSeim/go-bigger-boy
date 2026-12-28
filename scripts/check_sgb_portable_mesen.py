@@ -23,7 +23,7 @@ from check_sgb_portable_libretro import (
     HEIGHT, RGB, WIDTH, verify_cartridge_labels, verify_masked_palette, verify_picture,
 )
 from check_sgb_portable_suite import verify_inventory
-from check_sgb_portable_video_rate import decode_frame
+from check_sgb_portable_video_rate import decode_frame, default_border_spans, verify_viewport_border
 from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
@@ -85,17 +85,20 @@ def verify_mask_replay(output, model):
         result == 'pass' for result in checks.values())
 
 
-def verify_counters(output, model, minimum, settle=279):
+def verify_counters(output, model, minimum, settle=279, *, check_border=False):
     counters = []
+    border = tuple(default_border_spans(model)) if check_border else ()
     try:
         for frame in range(settle + 1, settle + 181):
             picture = read_picture(output / f'frame-{frame:03d}.ppm')
+            verify_viewport_border(picture, border)
             counters.append(decode_frame(picture, model=model, all_rows=True))
     except (OSError, ValueError) as error:
         return {'frame': frame, 'error': str(error), 'counters': counters}, False
     advances = Counter((after - before) % 256 for before, after in zip(counters, counters[1:]))
     updates = len(counters) - 1 - advances[0]
     return {'new_frames': updates, 'min_updates': minimum, 'settle_frames': settle,
+            'default_border': check_border,
             'frame_advances': dict(advances),
             'counters': counters}, updates >= minimum
 
@@ -322,8 +325,12 @@ def main():
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
+    parser.add_argument('--zero-ram', action='store_true',
+                        help='request zero-filled SNES and Game Boy RAM at power-on')
     parser.add_argument('--keep-captures', action='store_true',
                         help='retain the sampled images when measuring all rows')
+    parser.add_argument('--check-border', action='store_true',
+                        help='check the replacement default border on every all-row sample')
     parser.add_argument('--min-updates', type=int, default=80,
                         help='minimum distinct updates with --all-rows')
     parser.add_argument('--settle-frames', type=int,
@@ -335,6 +342,8 @@ def main():
         parser.error('--min-updates must be between 1 and 179')
     if args.settle_frames is not None and (not args.all_rows or not 1 <= args.settle_frames <= 3000):
         parser.error('--settle-frames must be between 1 and 3000 and requires --all-rows')
+    if args.check_border and not args.all_rows:
+        parser.error('--check-border requires --all-rows')
     settle = args.settle_frames if args.settle_frames is not None else 279
     if not 1 <= args.timeout <= 600:
         parser.error('--timeout must be between 1 and 600 seconds')
@@ -431,12 +440,16 @@ def main():
         command = [str(app), '--testRunner', f'--timeout={args.timeout}', f'--snes.region={region.capitalize()}',
                    '--gameBoy.model=SuperGameboy',
                    f'--gameBoy.useSgb2={str(model == 2).lower()}', '--snes.port1.type=SnesController',
-                   '--debug.scriptWindow.allowIoOsAccess=true', str(cart), str(script)]
+                   '--debug.scriptWindow.allowIoOsAccess=true']
+        if args.zero_ram:
+            command.extend(('--snes.ramPowerOnState=AllZeros', '--gameBoy.ramPowerOnState=AllZeros'))
+        command.extend((str(cart), str(script)))
         with (output / 'mesen.log').open('wb') as log:
             result = subprocess.run(command, cwd=portable, env=env, stdout=log, stderr=subprocess.STDOUT,
                                     timeout=args.timeout + 15, check=False)
         if args.all_rows:
-            evidence, passed = verify_counters(Path(captures), model, args.min_updates, settle)
+            evidence, passed = verify_counters(Path(captures), model, args.min_updates, settle,
+                                               check_border=args.check_border)
         elif row_recovery:
             try:
                 evidence, passed = verify_row_recovery(Path(captures), hidden=args.hidden_row_alias)
@@ -492,7 +505,8 @@ def main():
     images = (mesen, program, boot, script) + ((ipl,) if args.open_ipl else ())
     hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in images}
     hashes[cart.name] = cartridge_hash if cartridge_hash is not None else hashlib.sha256(cart.read_bytes()).hexdigest()
-    report = {'model': args.model, 'region': region, 'master_clocks_over_eight_fields': field_clocks,
+    report = {'model': args.model, 'region': region, 'zero_ram_requested': args.zero_ram,
+              'master_clocks_over_eight_fields': field_clocks,
               'timeout_seconds': args.timeout, 'exit': result.returncode, **evidence,
               'sha256': hashes}
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
