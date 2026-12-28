@@ -105,7 +105,19 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `ce6ede71` images support
+The standard `afe94df1` images support
+[terminal loops with an interior target](#terminal-loops-with-an-interior-target).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-afe94df1/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e60874fe8226c7530ff2e73640a5c3bceaeb13ef511fa2accdb8289a9ef2ada7` |
+| `sgb-firmware-pal.tar.gz` | `b5cfaba5aa16cbda74966c6cf987dae14bade3f55954e9e24115c100feadbdcc` |
+| `sgb-firmware-source-afe94df1.tar.gz` | `24f8c50efe906bc8693ef462b2693f00e7df079dff18c8383617591257cc9bdf` |
+
+The preceding `ce6ede71` images support
 [counted crossings with an interior target](#counted-crossings-with-an-interior-target).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
@@ -8822,6 +8834,44 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-suite sgb1 offset-repeat-replay --open-ipl --counted-loop-replay shared-countdown-offset
 ```
 
+##### Terminal loops with an interior target
+
+The terminal variant also works from an aligned interior phrase of
+the preceding counted repeat. On every return it plays the offset
+note, runs the earlier repeat twice more, and plays the two-note
+suffix. The terminal branch starts with an inactive countdown.
+The branch uses the same range and timed-progress checks as the
+other late branches.
+
+The exact cartridge SHA-256 is
+`a911a9b7cd0efd88e734f47444c301df79c202331cd9ccbaa63000f20ba32fcc`.
+The previous validator rejects it at phrase 326 with `E2` and no
+key-ons. The two original boards play 781 and 802 key-ons in Mesen.
+The updated native runs play prefixes of 685, 704, 692 and 704 in
+NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order. The pitches match
+within five DSP units. The two original reference runs use NTSC.
+All eight bsnes PCM checks pass, covering the explicit stop for this
+score and silence after the chime for the odd-target control. Open-IPL
+Mesen replays 312, 312, 377 and 366 timed DSP writes. All four ares
+profiles boot with the open IPL, route input and replay the viewport.
+The focused CPU, audio and IPL CTest selection passes 21/21, and the
+portable-suite unit tests pass 19/19.
+
+Reference, baseline and updated observations are in
+`build-sgb-portable/cooperative-promotion-v2/cross-terminal-offset-v1/`.
+See `terminal-offset-comparison.json` for the cross-check with the
+originals. The regional manifest SHA-256 values are
+`6cbc9b5fab938d2fd47f0bd9d1dcc622f2eb1b6df20004f05dbd3b5436959372`
+for NTSC and `d26f2dd2da9fa2df8f8f58e388c0779586ff6ccc47ad9e645863a79bbfcbc971`
+for PAL.
+
+```sh
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite terminal-offset.json --model sgb2 --case patterns-322-counted-then-offset-loop --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb2 terminal-offset-replay --open-ipl --counted-loop-replay cross-segment-offset
+```
+
 ```sh
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite cross-two.json --model sgb1 --case patterns-322-counted-cross-two --verify
@@ -14181,7 +14231,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and crossings into the immediately preceding repeat's entry or interior. Terminal loops can return to the preceding repeat's entry or the following suffix. Crossings across several repeat commands still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and crossings into the immediately preceding repeat's entry or interior. Terminal loops can return within that interval or the following suffix. Crossings across several repeat commands still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
