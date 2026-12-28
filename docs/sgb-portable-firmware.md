@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `ae552d1d` standalone images also
+[retain the reached pan at pattern boundaries](#end-a-running-pan-fade-at-a-pattern-boundary).
+The reproducible archives and checksums are in
+`build-sgb-portable/pan-direction-v1/pattern-exports/`.
+All seven files per region match the full test suite and a rebuild
+from the enclosed source. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52379981368).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `dff3804197c1d1cc9474333ed561f8532d5aee8d4a30eb138f013f749a440914` |
+| `sgb-firmware-pal.tar.gz` | `d7be0cb53beca3205b9a4f511060198dc55863432347ab4f657fbd4870b1b447` |
+| `sgb-firmware-source-ae552d1d.tar.gz` | `1704566cabbad65de00c3a88e20a7cde7cb21d1e7854dd4c45866cde6b822a52` |
+
 The `c029e99f` images [keep zero-slope pan fades active](#a-pan-fade-with-zero-slope-keeps-its-deadline)
 and publish their assignments at solo ties and rests. The regional
 archives and source are in
