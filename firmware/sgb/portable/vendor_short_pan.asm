@@ -33,6 +33,12 @@ local_solo_mix_onset:
     beq local_solo_next_mixer
     mov a, #$00
     .byte $d5,$e0,$4f
+    ; A timed pan can publish an E1 assignment even if its first step
+    ; has no integer movement. Ties and rests have no note gain write.
+    cmp x, #$00
+    bne local_solo_apply_mixer
+    mov $BE, #$02
+local_solo_apply_mixer:
     call vendor_mix_step_record
 local_solo_next_mixer:
     mov a, x

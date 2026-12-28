@@ -234,6 +234,13 @@ jobs:
                   "score-pan-$region-$model-$tracks.json" --model "$model" --tracks "$tracks" \
                   --tempo 96 --duration 2 --duration 8 --origin 10 --target 10 --assign-after 4 \
                   --verify-stationary-assignment || status=1
+                for event in tie rest; do
+                  python3 -B scripts/probe_sgb_pan_clock.py \
+                    build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                    "score-pan-$region-$model-$tracks-$event.json" --model "$model" --tracks "$tracks" \
+                    --event "$event" --tempo 96 --duration 8 --origin 10 --target 10 --assign-after 4 \
+                    --verify-stationary-assignment || status=1
+                done
               done
               for case in patterns-314-counted-cross-compact patterns-314-counted-cross-compact-operand \
                 patterns-374-counted-cross-budget patterns-322-counted-cross-extended \

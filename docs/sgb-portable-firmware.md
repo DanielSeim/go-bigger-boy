@@ -16659,6 +16659,20 @@ cadence and the moving fade's fractional trajectory remain open.
 Reports with cartridge and firmware hashes are in
 `build-sgb-portable/pan-direction-v1/`.
 
+The eight-tick tie and rest controls find a second mismatch in the
+solo scheduler. With no integer movement at the timed event, it
+sets no gain update marker. A tie or rest also has no new note
+setup, so the E1 assignment remains inaudible until the next DSP
+update. The scheduler now requests a gain write at those boundaries
+when it consumes the queued E2. The resident effect ownership guard
+still applies. The shared multitrack implementation already publishes
+the assignment. Both originals place the solo transition 85,229–85,276
+SPC clocks after the first key-on and return at 123,720–123,762.
+The updated firmware publishes it at 85,367–85,477 and returns at
+122,692–122,799. All 32 note, tie and rest cases pass across the four
+firmware profiles. The eight solo continuation cases fail on the
+build containing only the deadline fix.
+
 The 24-tick version holds the new balance until 121,975 SPC clocks
 after key-on in both paired NTSC traces. Both originals return at
 121,946–121,988. Mesen 2.1.1 with the open IPL saves after the second

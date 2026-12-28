@@ -188,6 +188,21 @@ def verify_score_clock(reports):
 def verify_stationary_assignment(report):
     """E2 keeps a deadline even when its initial slope is zero."""
     center = report['prefix_gain']
+    if report['event'] != 'note':
+        midpoint = report['note_intervals_spc_clocks'][0] // 2
+        gain = center
+        changes = []
+        for time, left, right in report['gain_writes_between_first_and_second_key_on']:
+            if [left, right] != gain:
+                gain = [left, right]
+                changes.append((time, left, right))
+        if len(changes) != 2 or report['initial_gain'] != center:
+            raise ValueError(f'zero-slope E2 must publish and restore the continuation gain: {changes}')
+        (start, left, right), (end, *restored) = changes
+        if (not 0 <= left < center[0] == center[1] < right or restored != center
+                or abs(start - midpoint) > midpoint // 10 or not 30_000 <= end - start <= 44_000):
+            raise ValueError(f'zero-slope E2 changed the gain outside its continuation window: {changes}')
+        return
     left, right = report['initial_gain']
     if not 0 <= left < center[0] == center[1] < right:
         raise ValueError(f'E1 did not move the balance at its note: {report["initial_gain"]}')
@@ -287,10 +302,12 @@ def main():
                                     or args.assign_after is not None):
         parser.error('--verify-score-clock requires the default 24-tick note fade')
     if args.verify_stationary_assignment and (
-            args.fade != 'pan' or args.tempo != [96] or not args.duration or not set(args.duration) <= {2, 8}
-            or args.origin != 10 or args.target != 10 or args.assign_after != 4 or args.event != 'note'):
+            args.fade != 'pan' or args.tempo != [96] or not args.duration
+            or not set(args.duration) <= ({2, 8} if args.event == 'note' else {8})
+            or args.origin != 10 or args.target != 10 or args.assign_after != 4 or args.held_peer):
         parser.error('--verify-stationary-assignment needs --tempo 96, --duration 2 or 8, '
-                     '--origin 10 --target 10 --assign-after 4 and a note event')
+                     '--origin 10 --target 10 --assign-after 4 and no --held-peer. '
+                     'Use --duration 8 for a tie or rest.')
     if args.verify_short_gain_onset and (
             args.fade == 'pan' or not args.duration or not set(args.duration) <= {1, 2}
             or args.target != 16 or args.origin or args.assign_after is not None):
