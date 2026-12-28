@@ -7,6 +7,8 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import random
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -37,7 +39,46 @@ PAN_HOLDOUT = ((192, 255, 255, 176, 224, 247, 208, 240, 255, 248, 217, 255),
                (15, 14, 15, 15, 15, 12, 13, 11, 15, 14, 15, 15))
 
 
+def steady_grid():
+    cases = {}
+    for block in range(4):
+        volumes = range(block * 64, (block + 1) * 64)
+        cases[f'song-{block}'] = tuple((volume, 255, 15, 20) for volume in volumes)
+        cases[f'voice-{block}'] = tuple((255, volume, 15, 20) for volume in volumes)
+    caps = ((255, 255), (255, 249), (247, 255), (253, 245),
+            (192, 255), (255, 192), (248, 200), (201, 243))
+    for block, gains in enumerate(caps):
+        cases[f'velocity-{block}'] = tuple((*gains, velocity, pan)
+                                          for velocity in range(16) for pan in (20, 10, 7, 3))
+    for block, seed in enumerate((37001, 49371, 58271, 73829)):
+        randomizer = random.Random(seed)
+        cases[f'combined-{block}'] = tuple((randomizer.randrange(128, 256), randomizer.randrange(128, 256),
+                                           index % 16, randomizer.randrange(21))
+                                          for index in range(64))
+    return cases
+
+
+STEADY_GRID = steady_grid()
+SWEEPS.update(STEADY_GRID)
+
+
+def grid_fixture(inputs):
+    score = bytearray(768)
+    struct.pack_into('<2H', score, 0, 0x2B10, 0)
+    struct.pack_into('<2H', score, 0x10, 0x2B20, 0)
+    struct.pack_into('<H', score, 0x24, 0x2B60)
+    events = bytearray((0xE0, 2, 0xE7, 96))
+    for index, (song, voice, velocity, pan) in enumerate(inputs):
+        events.extend((0xE5, song, 0xED, voice, 0xE1, pan, 4, 0x70 | velocity, 0x80 + index))
+    score[0x60:0x60 + len(events)] = events
+    descriptor = (2, 255, 224, 184, 4, 0)
+    return build_cartridge((payload(((0x2B00, score),)), payload(assets(descriptor=descriptor))),
+                           ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
+
+
 def fixture(case):
+    if case in STEADY_GRID:
+        return grid_fixture(STEADY_GRID[case])
     mixed = {'gain-holdout': HOLDOUT, 'pan-holdout': PAN_HOLDOUT}.get(case)
     default_gain = (255, 255, 15) if case.startswith('edge-') or mixed else (160, 127, 15)
     song, voice, initial_velocity = PAN_LEVELS.get(case, default_gain)
@@ -121,6 +162,8 @@ def compare(trace, reference, candidate, case, model):
                        if all(row.get(key) == value for key, value in identities.items())]
             if len(matched) != 1:
                 raise ValueError('saved observations used another board or cartridge')
+            if case in STEADY_GRID and matched[0].get('inputs') != [list(row) for row in STEADY_GRID[case]]:
+                raise ValueError('saved gain observations used another input sequence')
             expected = matched[0]['reference']
             maximum_total = matched[0]['maximum_total_error']
             maximum_channel = matched[0].get('maximum_channel_error')
@@ -132,9 +175,10 @@ def compare(trace, reference, candidate, case, model):
             expected = observe(trace, reference, model, case, True, game, schedule, work / 'ref.csv')
         actual = observe(trace, candidate, model, case, False, game, schedule, work / 'current.csv')
     pairs = list(zip(expected['notes'], actual['notes'], strict=True))
-    # The upper notes use the two engines' approximated pitch scales.
-    # A one-percent tolerance admits that rounding and disallows a semitone.
-    if any(abs(ref[1] - test[1]) * 100 > ref[1] for ref, test in pairs):
+    # Keep historical observations usable with builds before the exact
+    # pitch correction. The tolerance disallows a shifted note sequence.
+    pitch_tolerance_percent = 0 if case in STEADY_GRID else 1
+    if any(abs(ref[1] - test[1]) * 100 > ref[1] * pitch_tolerance_percent for ref, test in pairs):
         raise ValueError('the reference and candidate runs contain different authored pitches')
     errors = [abs(ref[channel] - test[channel]) for ref, test in pairs for channel in (2, 3)]
     report = {**identities, 'inputs': SWEEPS[case],

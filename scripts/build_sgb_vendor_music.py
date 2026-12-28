@@ -27,30 +27,15 @@ def replace(source, old, new):
 
 
 def portable_velocity():
-    # Interpolate six monotonic control points fitted to steady DSP levels.
-    anchors = (0, 104, 142, 178, 218, 254)
-    return tuple((anchors[index // 3] * (3 - index % 3)
-                  + anchors[min(5, index // 3 + 1)] * (index % 3) + 1) // 3
-                 for index in range(16))
+    # Constraints from authored velocity sweeps with different song and
+    # channel volumes give one coefficient per nonzero velocity.
+    return (0, 50, 76, 101, 114, 127, 140, 152, 165, 178, 191, 203, 216, 229, 242, 252)
 
 
 def portable_pan():
-    # Interpolate gain and slope across the legal positions. Both channels
-    # use the same curve with opposite travel. The control points are fitted
-    # to DSP observations of authored scores.
-    anchors = ((0, 0, 0), (4, 13, 7), (8, 51, 12), (10, 79, 13),
-               (12, 101, 7), (16, 119, 2), (20, 124, 0))
-    gains = []
-    for (start, low, start_slope), (end, high, end_slope) in zip(anchors, anchors[1:]):
-        width = end - start
-        scale = width ** 3
-        for offset in range(width):
-            remaining = width - offset
-            gain = (low * scale + (high - low) * offset ** 2 * (width + 2 * remaining)
-                    + start_slope * offset * remaining ** 2 * width
-                    - end_slope * offset ** 2 * remaining * width)
-            gains.append((gain + scale // 2) // scale)
-    return (*gains, anchors[-1][1])
+    # Both channels traverse the same curve in opposite directions.
+    # These coefficients reproduce authored sweeps at five gain levels.
+    return (0, 0, 3, 7, 13, 21, 30, 41, 52, 66, 81, 94, 103, 110, 115, 119, 122, 124, 125, 126, 127)
 
 
 def build_payload(*, selection_wait=False, portable=False):
@@ -424,11 +409,16 @@ def build_payload(*, selection_wait=False, portable=False):
                        'vendor_gate_off:\n    call vendor_score_gate_off\n')
         initial = body.index('    mov a, $35\n', body.index('vendor_voice_volume:\n'))
         publish = body.index('    mov a, #$20\n    call vendor_select_voice\n', initial)
-        body = body[:initial] + '''    mov a, $31
+        body = body[:initial] + '''    mov a, $35
+    beq local_song_gain_scaled
+    .byte $9c                    ; DEC A: high byte of song gain × 255
+local_song_gain_scaled:
+    .byte $fd                    ; MOV Y,A
+    mov a, $31
     and a, #$0f
     .byte $5d                    ; MOV X,A
     mov a, vendor_velocity+x
-    .byte $eb,$35,$cf,$dd        ; Y = velocity × song gain / 256
+    .byte $cf,$dd                ; Y = velocity × scaled song gain / 256
     .byte $eb,$34,$cf,$dd        ; Y = previous × voice gain / 256
     .byte $cf,$dd                ; Square the combined level (A holds Y).
     mov $4b, a
@@ -656,6 +646,8 @@ local_pitch_slide_tick_done:
         extension_end = 0x5B20  # The phrase histories follow the executable extension.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
+        gain_rewind, voice_reassign = gain_rewind.split('.org $0FB8\n', 1)
+        source = replace(source, '.org $0FE8\n', '.org $0FB8\n' + voice_reassign + '\n.org $0FE8\n')
         source = replace(source, '.org $1b00\n', '.org $1AF1\n' + gain_rewind + '\n.org $1b00\n')
         # Insert the tempo helpers into checked gaps before the next section.
         tempo_gaps = {'0434': '0440', '2374': '2380', '24B5': '24C0', '15F6': '1600',

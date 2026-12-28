@@ -130,6 +130,9 @@ The `dc31e993` images include the
 Local archives are in `build-sgb-portable/pan-direction-v1/pitch-law-exports/`.
 The enclosed source reproduces all 14 regional firmware files. Each
 image matches the full suite used by the local checks below.
+All 19 hosted jobs passed. The two regional suites each passed all 998
+cases. The four exact pitch reports and all three archives match the
+local copies. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52398141379).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -16698,6 +16701,66 @@ their existing precision.
 python3 -B scripts/probe_sgb_score_gain_curve.py build/gameboy_snes_65c816_apu_trace \
   tests/fixtures/sgb/portable/pan-gain-shape.json /path/to/portable-pal \
   pan-balanced-pal-sgb2.json --model sgb2 --case pan-balanced --verify
+```
+
+#### Exact steady gain and reassignment during a voice fade
+
+Twenty authored scores sweep all 256 song and voice volume bytes
+independently, all 16 velocities at different volume combinations
+and pan positions, and four sets of mixed controls. At each key-on
+the probe records pitch and both DSP gains for the uploaded voice.
+Both supplied original programs agree on the 1,280 observations.
+The portable mixer matches all of them on each board and regional
+build. The earlier NTSC SGB1 build matches 828 of 1,280 stereo pairs.
+The five independent full pan sweeps and the three earlier velocity
+and mixed-volume checks also report zero gain error on all four
+profiles.
+
+The observed rule takes the high byte of the song volume multiplied
+by 255. It multiplies that result by the measured velocity
+coefficient, then by the voice volume, truncating after each
+product. It squares the resulting byte and takes the high byte,
+then applies the same 21-point pan curve in opposite directions.
+Each of the 15 nonzero velocity coefficients is determined uniquely
+by the gain observations. Velocity zero is silent. The diagnostic
+player built without the portable host keeps its previous mixer.
+
+At a timed event with an existing voice fade, ED replaces the
+current level and the existing slope advances once before the
+note's gains are written. Rising and falling controls distinguish
+this step from a bare assignment. On the original 90-volume
+descending test, the right channel starts the reassigned note
+at 9. The updated mixer alone starts it at 10. The extra step
+restores 9 and preserves the peer voice. ED after a newly queued
+EE still uses the first step of that new fade. An assignment at
+a track terminator does not take an extra step.
+
+All 48 rising and falling reassignment onsets match the supplied
+originals across both boards and regions. With exact gain arithmetic
+and the old fade scheduling, the twelve NTSC SGB1 control cases
+match none of those onsets. Both updated images in each region pass
+the independent voice-fade and command-order assertions. On the exact
+regional images, bsnes passes all four reassignment PCM checks and
+Mesen replays all 25–29 timed pan writes from the saved checkpoint.
+All four ares v147 profiles also boot, accept eight forwarded
+buttons, restore the viewport and quit.
+
+The checked-in [steady-gain observations](../tests/fixtures/sgb/portable/steady-gain-grid.json)
+include both original program identities, cartridge hashes and
+explicit input sequences. The verifier requires exact pitch and
+stereo gains for eight representative scores on each profile.
+The full grid, baseline failures and authored reassignment reports
+are in `build-sgb-portable/pan-gain-shape-v1/`. The sustained
+fade schedule and sub-tick stereo trajectory still differ from the
+reference, even when the gain calculation at key-on agrees.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_score_gain_curve.py "$trace" \
+  tests/fixtures/sgb/portable/steady-gain-grid.json /path/to/portable-pal \
+  gain-combined-pal-sgb2.json --model sgb2 --case combined-3 --verify
+python3 -B scripts/check_sgb_portable_duet.py "$trace" \
+  /path/to/portable-pal voice-fade-pal --voice-fades
 ```
 
 #### Pan duration at three tempos

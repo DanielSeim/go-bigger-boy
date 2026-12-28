@@ -233,6 +233,12 @@ jobs:
                   tests/fixtures/sgb/portable/pan-gain-shape.json "qualification-inputs/$region" \
                   "score-gain-$region-$model-$case.json" --model "$model" --case "$case" --verify || status=1
               done
+              for case in song-1 song-3 voice-3 velocity-0 velocity-3 velocity-5 combined-1 combined-3; do
+                python3 -B scripts/probe_sgb_score_gain_curve.py \
+                  build-score-clock/gameboy_snes_65c816_apu_trace \
+                  tests/fixtures/sgb/portable/steady-gain-grid.json "qualification-inputs/$region" \
+                  "score-gain-$region-$model-$case.json" --model "$model" --case "$case" --verify || status=1
+              done
               for tracks in solo paired; do
                 python3 -B scripts/probe_sgb_pan_clock.py \
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \

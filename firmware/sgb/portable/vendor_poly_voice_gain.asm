@@ -106,9 +106,7 @@ local_check_voice_gain_after:
     .byte $44,$9e,$c5,$85,$4f ; EOR A,$9E / MOV !$4F85,A
     .byte $ae
     mov $34, a
-    mov a, #$00
-    .byte $d5,$96,$4e         ; ED changes the level, preserving a running step.
-    bra local_voice_gain_onset
+    jmp vendor_reassign_voice_fade
 local_skip_voice_gain_after:
     .byte $ae
 local_voice_gain_onset:
@@ -119,6 +117,7 @@ local_voice_gain_onset:
     .byte $44,$9e,$c5,$89,$4f
     mov a, $4E92+x
     beq local_voice_gain_done
+local_voice_gain_continue:
     call vendor_step_voice_fade
     mov $34, a
     mov a, $9E
@@ -238,3 +237,25 @@ vendor_rewind_after_gain:
     mov a, #$00
     .byte $c5,$88,$4f
     jmp vendor_rewind_voices
+
+.org $0FB8
+vendor_reassign_voice_fade:
+    ; ED sets the level while keeping the slope of a running fade.
+    mov a, #$00
+    .byte $d5,$96,$4e
+    mov a, $4F89
+    and a, $9E
+    bne local_reassigned_new_fade
+    ; A track-end assignment has no timed event for the extra step.
+    mov a, $A0
+    and a, $9E
+    bne local_reassigned_done
+    mov a, $4F86
+    and a, $9E
+    bne local_reassigned_live_fade
+local_reassigned_done:
+    ret
+local_reassigned_new_fade:
+    jmp local_voice_gain_onset
+local_reassigned_live_fade:
+    jmp local_voice_gain_continue
