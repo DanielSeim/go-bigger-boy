@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `2ee5c0bd` images include the [exact steady mixer and fade reassignment](#exact-steady-gain-and-reassignment-during-a-voice-fade).
+Local archives are in `build-sgb-portable/pan-gain-shape-v1/steady-gain-exports/`.
+The source archive reproduces both regions' 14 firmware images and
+their manifests with cc65 2.19-2build1, RGBDS 1.0.1 and Python 3.14.4.
+All images match the full suites used for the bsnes, Mesen and ares
+checks.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `dabec6bf9a9fbda6e9cec2570320b720a338a3c84952e586c8aa7dfd44b78112` |
+| `sgb-firmware-pal.tar.gz` | `3907665489961500817e7cd66c5fd3d37162bd0c401bb042445fb1998f2ee8e2` |
+| `sgb-firmware-source-2ee5c0bd86da09ad42c9e6e786154cf205d6b36c.tar.gz` | `d37d7262596afcd05598d712429c309f41dd8fd8fc3bde63212ac16c75adaefa` |
+
 The `4833db3e` images include wrapped score transposition and the
 fixed-point pitch calculation. The local archives are in
 `build-sgb-portable/pan-direction-v1/pitch-transpose-exports/`.
@@ -16185,7 +16198,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, fractional stereo gain during fades, and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
@@ -17007,6 +17020,39 @@ period. Whole-tick gain changes still miss intermediate positions.
 The bounded `*-matched-clock-*.json` reports preserve the selected
 counter reads, relative clocks, gains and cartridge hashes under
 `build-sgb-portable/pan-direction-v1/`.
+
+The steady-mixer build `2ee5c0bd` was measured again on the same
+24-tick endpoint fade, with all cartridge hashes matching the originals.
+The portable programs produce 20 gain pairs per fade at tempos 48, 96
+and 192. The two originals produce 31–123. The original starts with
+`0 / 69` at key-on, one gain unit below the held prefix and the
+portable onset `0 / 70`. Every observed original gain pair in
+these twelve fades is obtainable by interpolating between adjacent
+steady curve coefficients with an 8-bit fraction, then applying the
+common gain. This establishes that the steady gain rule can account
+for the observed amplitudes.
+
+The optional timer report also retains repeated writes. Separate
+inset, descending and full-span controls distinguish update cadence
+from gain quantization. The original 24-tick fade from pan 2 to 14
+at tempo 96 issues 60 gain pairs on both boards, including adjacent
+identical pairs. Each write follows a distinct nonzero timer 0
+read. The first read returns two, with one stereo pair before the
+next timer 0 read. Processing every elapsed pulse as an independent
+publication would add an extra write at that boundary.
+
+The decoded gain intervals do not uniquely fix the interpolation
+position on any one pulse. Projecting the fraction only on timer
+reads without a score tick fits all writes in six of eight new
+inset, descending and tempo-77 cases. Adding the residual phase
+on score ticks misses at least ten pairs in each case even after
+fitting the phase. The two remaining cases each differ at one gain
+pair under the better model. The observed outputs are consistent
+with taking one full step at onset without projecting the scheduler
+phase. The exact starting phase and part of the timer service
+ordering remain open. The reference reports are
+`pan-dynamics-*.json` and `steady-pan-*.json` under
+`build-sgb-portable/pan-gain-shape-v1/`.
 
 The probe's `--timers` option records each selected read as its
 offset in SPC half clocks from key-on, hardware register, counter and

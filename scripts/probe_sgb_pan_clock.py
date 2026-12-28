@@ -108,6 +108,9 @@ def observe(trace, paired, origin, *, fade='pan', timer_trace=None):
         if ramp and polls[-1][0] <= 2 * ramp[-1][0]:
             raise ValueError('timer trace ends before the final gain write')
         report['timer_polls_after_onset_half_clocks'] = polls
+        # Retain repeated writes so a polled mixer update can be distinguished
+        # from a change caused by gain quantization.
+        report['gain_writes_after_onset'] = ramp
     return report
 
 
@@ -278,7 +281,7 @@ def main():
     parser.add_argument('images', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
-    parser.add_argument('--tempo', choices=(48, 96, 192), type=int, action='append')
+    parser.add_argument('--tempo', choices=range(1, 256), metavar='1..255', type=int, action='append')
     parser.add_argument('--duration', choices=range(1, 49), metavar='1..48', type=int,
                         action='append', help='fade durations in score ticks, default 24')
     parser.add_argument('--tracks', choices=('solo', 'paired'), required=True)
