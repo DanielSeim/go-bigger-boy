@@ -112,6 +112,42 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `f8bcedb6` images include [the earlier wide-repeat read allowance](#read-allowance-at-the-first-admitted-wide-repeat).
+The archives are in
+`build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/cross-read-budget-v1/extended-history-v1/first-wide-read-v1/exports/`.
+Both extracted regions pass ares v147 cold boot, eight forwarded buttons,
+viewport replay, clean quit and all 16 fresh-process battery stages with
+the open IPL. The source archive reproduces both suites byte for byte.
+All eight bsnes viewport and border checks pass. At both settle points
+NTSC shows 179 and 178 updates in board order. Both PAL boards show 179.
+Six of the eight runs sample a different counter at one or more points
+than the preceding binaries. All eight start with the same counter.
+Stock bsnes v115 and Mesen 2.1.1 pass startup, viewport, input and reset
+on all four profiles. The open-IPL Mesen tests also pass all 20 stable
+screen transfers and the four timed DSP restore checks.
+Configured builds on all four profiles pass 257 local password
+checkpoints each, including export and exact reimport, and select all
+32 supplied presets. The standard archives use the authored RGB555
+editor and independently authored palettes.
+The 12 bounded commercial checks across Kirby's Dream Land 2, Mole
+Mania and Mario's Picross record four to seven distinct viewports and
+audible PCM through the final input release. The reports preserve
+hashes and scalar observations. All 16 cartridge entry tests also pass.
+The full suite manifests hash to
+`5680d5f9037768226fc0aec1214517ae3f38e6696a42a2da0371cce087821879`
+for NTSC and
+`fd49346eac056ccedb8308ef5641b27b0ce6abd8e107e185c552a80125811202`
+for PAL. Each records 494 firmware or authored fixture files.
+All 19 hosted jobs pass, including the 998-case matrix in each region.
+The downloadable archives match the local files byte for byte.
+[Download the tested NTSC, PAL and source archives](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52359147342#artifacts).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `cc32a092e93a4c767a58045f254e4f56e7783e20f43e0af50e1a3f43264e55f9` |
+| `sgb-firmware-pal.tar.gz` | `544e76dd01ca9a0f831b0ef1aa1889b3cd227068b1ce1e67a621cb4f250f0927` |
+| `sgb-firmware-source-f8bcedb6.tar.gz` | `1096d60e5adacabfaba86e8d203817b9635905e4f596311690d379f6064fd65b` |
+
 The `c2d8a039` regional archives include [63 counted-repeat history entries](#reusing-the-wide-phrase-address-plane).
 They are under
 `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/cross-read-budget-v1/extended-history-v1/exports/`.
@@ -133,6 +169,10 @@ The full suite manifests hash to
 for NTSC and
 `1aa7ff5246130d362ec1c22db16eeefb7a24d067178906984961d4e320054ab0`
 for PAL. Each records 493 firmware and authored fixture files.
+The hosted run passed all 19 jobs and all 996 cases per region. Its
+three downloadable archives match the local files byte for byte.
+All 28 hosted native repeat reports match the local DSP observations
+and final parser state. [Download the 63-entry milestone](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52354650751).
 
 The `06f340ae` archives add [the counted-repeat read renewal](#read-renewal-for-a-crossed-counted-repeat).
 The source archive reproduces both suites byte for byte. The regional
@@ -10067,7 +10107,7 @@ unsigned byte count so index 128 copies correctly. The live pass
 starts with an empty history and uses the same storage. A narrow
 live loop can reset the wide pattern count after validation. The
 live loop uses its validated cursor and countdown at that point.
-The checked addresses, budgets and available sample RAM are unchanged.
+The sample-capacity witness still fills the entire 41,296-byte area.
 
 | Result | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
 | --- | ---: | ---: | ---: | ---: |
@@ -10106,6 +10146,69 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen suite-pal \
 The local comparative reports are under `extended-history-v1/` in
 the preceding read-renewal directory. The firmware and authored
 fixtures rebuild with cc65 2.19 and RGBDS 1.0.1.
+
+##### Read allowance at the first admitted wide repeat
+
+`patterns-384-counted-cross-verbose` uses the full set of 63 earlier
+intervals and restates the instrument, pan, gain and tempo for every
+pattern. Its SHA-256 is
+`803601f446a3ec47bf013e9e7901cfd3e9269766226b7a427baad7a2eac014a0`.
+Both privately supplied original NTSC programs play the correct pitch
+sequence, with 1,454 and 1,537 key-ons over the fixed observation.
+The `c2d8a039` replacement exhausts its read counter before reaching
+the last command, after 505 patterns. Extra renewals at the later
+backward branch therefore have no effect on this score.
+
+The first admitted wide repeat now adds one 16,640-read allowance to
+the current pass. A taken branch to a validated predecessor can still
+add one more allowance during the same pass. Both additions retain the
+reads already left. The history flag prevents repeated admission from
+granting additional early allowances. The separate established loop
+boundary renews the budget as before. Linear input still has only the
+initial 16,640 reads. All admitted addresses and the predecessor
+operand exclusions remain checked.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for case in patterns-384-counted-cross-verbose patterns-384-counted-cross-full-plane \
+  patterns-322-counted-cross-extended-operand notes-16656-read-limit; do
+  python3 -B scripts/probe_sgb_score_limits.py "$trace" suite-pal \
+    "$case.json" --model sgb2 --case "$case" --verify
+done
+```
+
+The reference and rejected traces are in `extended-history-v1/`.
+Successful reproductions and packaged images are in its
+`first-wide-read-v1/` subdirectory.
+
+| Verbose score | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
+| --- | ---: | ---: | ---: | ---: |
+| Verified key-ons | 1,359 | 1,352 | 1,302 | 1,300 |
+| Final parser status | `00` | `00` | `00` | `00` |
+
+All four bsnes PCM runs remain audible through the final checkpoint.
+Mesen's extended-history save and restore reproduces 3,509, 3,510,
+4,096 and 4,096 timed DSP writes respectively. Both GBB serial clocks
+continue to complete inside the queued viewport DMA on each regional
+build.
+All 32 targeted native cases and 22 pinned solo timing checks pass.
+The malformed operand remains silent and fails at pattern 388 on all
+four profiles. The 16,656-event linear control still exhausts its
+allowance and fails at event 16,597. Separate RGB555 code, detailed
+drawing and multiplayer checks also pass in bsnes on all four profiles.
+The hosted audio job passes all 32 repeat controls, 22 solo timing
+checks and 12 gain controls. All 20 repeat traces with local counterparts
+match DSP events and final parser state exactly, and both solo reports
+match in full. [Hosted firmware qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52359147342).
+
+GCC 15.2 ASan and UBSan produce identical DSP events and final parser
+state in all eight full-length runs for the verbose score and malformed
+operand control. The GBB trace uses `halt_on_error=1` with leak
+detection disabled. The initial verbose runs exceed their 420-second
+wall-clock limit under concurrent load. The completed reruns retain the
+20-million-instruction bound and use a 1,200-second host timeout. Both
+serial clock owners also pass the live-DMA sanitizer replay in both
+regions.
 
 ##### Counted loops across three commands
 

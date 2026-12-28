@@ -133,7 +133,9 @@ Platform-specific support and limitations are described above and in the
 
 The independent [SGB1 and SGB2 firmware](docs/sgb-portable-firmware.md#build-and-load)
 builds as standalone NTSC and PAL images for compatible SNES emulators.
-The guide lists the boot files, emulator setup and validation limits.
+Each regional archive includes the SNES programs, Game Boy boot images
+and SPC700 IPL. The guide links to the builds and explains how to load
+them in bsnes, Mesen and ares.
 
 ## Experimental presentation
 
