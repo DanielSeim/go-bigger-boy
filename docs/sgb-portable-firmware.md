@@ -8543,7 +8543,7 @@ The terminal target now uses the same lower bound as the next finite
 repeat. It must start in the linear suffix after the previous branch's
 operands and reach a timed event before returning to the terminal
 branch. A terminal branch starting inside a previously repeated
-segment is still rejected. The existing loop budget renewal applies
+segment is rejected in those images. The existing loop budget renewal applies
 only after validation succeeds.
 
 Across NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 the native
@@ -8589,6 +8589,55 @@ python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace
   /path/to/portable-suite counted-terminal.json --model sgb1 --case patterns-322-counted-then-loop --verify
 python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-suite sgb1 counted-terminal-replay --open-ipl --counted-loop-replay
+```
+
+##### Terminal loops that include a counted repeat
+
+The `patterns-322-counted-then-cross-loop` witness returns to the
+entry of the preceding counted repeat. Both caller-owned programs
+play 318 opening notes, then repeat the eight-note sequence
+`1348 1800 1348 1800 1348 1800 1908 2020` until the authored stop.
+The original-board Mesen runs record 781 and 802 key-ons at their
+observation bounds. The cartridge SHA-256 is
+`04b72622c082696551d883983d466d94ab5f273b0916ac7330b2b10a5505cf52`.
+The original reports are in `cross-segment-repeat-reference-v1/`
+under `build-sgb-portable/cooperative-promotion-v2/`.
+
+The silent pass now retains the counted command's target as well as
+its return cursor. A terminal branch can target that verified entry
+or the following linear suffix. Alignment and timed-progress checks
+apply in both cases. Each live traversal that returns to the repeat
+initializes its countdown again. A new odd terminal target ends
+validation at phrase 326 with status `E2` and no key-ons.
+Its cartridge SHA-256 is
+`29347444b93271b6391d03e1571a584c53ea1c0b28658bc074b7c6d5c54f3756`.
+
+In NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order, the native
+observations have 685, 704, 692 and 704 key-ons. Each observed pitch
+is within five DSP pitch units of the corresponding original-board
+event. The four Mesen 2.1.1 open-IPL save-state captures restore and
+replay 312, 312, 377 and 366 timed DSP writes exactly. The replay
+witness requires the saved finite tail and at least one full new
+counted group before the next terminal pair. Results are in
+`cooperative-promotion-v2/cross-terminal-repeat-v1/`.
+
+A second *counted* branch targeting the preceding repeat is a
+separate gap. Both original boards play the authored
+`patterns-322-counted-cross-segment` cartridge with a repeating
+four-note sequence after the initial finite repeat. The portable
+validator still returns `E2` at phrase 326. The original observation
+and the retained rejection use the same cartridge SHA-256,
+`b67015ba9e331caf70c44973e68ab4f14b5fdf8e341dc45536ee6d71392e2717`.
+Qualifying that crossing requires tracking the countdown at the
+revisited command as well as its target.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
+  cross-loop-reference --score-case patterns-322-counted-then-cross-loop
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite cross-loop.json --model sgb1 --case patterns-322-counted-then-cross-loop --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb1 cross-loop-replay --open-ipl --counted-loop-replay cross-segment
 ```
 
 Uploaded songs can branch back to their own phrase list. A counted branch
@@ -13928,7 +13977,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long linear scores support sequential late repeats and terminal loops over separate linear segments. Branches across earlier segments still require the compact 255-entry history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and terminal loops over the following suffix or the preceding repeat's entry. A late counted branch crossing an earlier counted command still requires wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

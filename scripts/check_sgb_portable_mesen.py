@@ -13,7 +13,9 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import WIDE_COUNTED_THEN_LOOP_CASE, build, compound_echo_score
+from build_sgb_vendor_music_fixture import (
+    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, build, compound_echo_score,
+)
 from check_sgb_portable_libretro import (
     HEIGHT, RGB, WIDTH, verify_cartridge_labels, verify_masked_palette, verify_picture,
 )
@@ -219,7 +221,7 @@ def verify_promotion_replay(output, *, cache_suffix=False):
                                  'identical_timed_writes': identical}}, passed
 
 
-def verify_counted_loop_replay(output):
+def verify_counted_loop_replay(output, *, cross_segment=False):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
     if remaining not in (1, 2):
         raise ValueError(f'wrong saved repeat phase: {remaining}')
@@ -246,11 +248,18 @@ def verify_counted_loop_replay(output):
             pitches.append(regs[0x22] | regs[0x23] << 8)
     terminal = next((index for index, pitch in enumerate(pitches) if abs(pitch - 1908) <= 5), len(pitches))
     # Mesen can run several SPC writes before the SNES snapshot callback.
-    # Require the tail of the saved repeat and two complete terminal pairs.
+    # Require the tail of the saved repeat and at least two terminal passes.
     counted_tail = [1348, 1800] * remaining
-    expected = counted_tail[-terminal:] + [1908 if i % 2 == 0 else 2020 for i in range(len(pitches) - terminal)]
+    # The first pair follows the saved repeat in both cases. On the cross-
+    # segment path each subsequent pair follows a fresh finite repeat.
+    terminal_cycle = [1908, 2020]
+    if cross_segment:
+        terminal_cycle += [1348, 1800] * 3
+    expected = counted_tail[-terminal:] + [
+        terminal_cycle[i % len(terminal_cycle)] for i in range(len(pitches) - terminal)
+    ]
     complete_transition = (2 * remaining - 1 <= terminal <= 2 * remaining
-                           and len(pitches) - terminal >= 4
+                           and len(pitches) - terminal >= len(terminal_cycle) + 2
                            and all(abs(x - y) <= 5 for x, y in zip(expected, pitches)))
     identical = traces[0] == traces[1]
     return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
@@ -280,8 +289,8 @@ def main():
                          help='restore between a page-copy yield and the next sound upload')
     witness.add_argument('--cache-suffix-replay', action='store_true',
                          help='restore during a retained cache copy after a large sample preload')
-    witness.add_argument('--counted-loop-replay', action='store_true',
-                         help='restore in a finite repeat and replay the following terminal loop')
+    witness.add_argument('--counted-loop-replay', nargs='?', const='suffix', choices=('suffix', 'cross-segment'),
+                         help='restore in a finite repeat and replay a suffix or cross-segment terminal loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
                         help='load the open SPC700 IPL and its reset vector before execution')
@@ -315,9 +324,11 @@ def main():
         image = ipl.read_bytes()
         if len(image) != 64 or image[-2:] != b'\xc0\xff':
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
+    cross_segment = args.counted_loop_replay == 'cross-segment'
+    counted_loop_case = WIDE_COUNTED_THEN_CROSS_LOOP_CASE if cross_segment else WIDE_COUNTED_THEN_LOOP_CASE
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
                     'audio-commands.gb' if args.sound_replay else
-                    f'uploaded-music-{WIDE_COUNTED_THEN_LOOP_CASE}.gb' if args.counted_loop_replay else
+                    f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else
                     'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
     if args.reset:
@@ -416,7 +427,7 @@ def main():
                 evidence, passed = {'promotion_replay_error': str(error)}, False
         elif args.counted_loop_replay:
             try:
-                evidence, passed = verify_counted_loop_replay(Path(captures))
+                evidence, passed = verify_counted_loop_replay(Path(captures), cross_segment=cross_segment)
             except (OSError, ValueError) as error:
                 evidence, passed = {'counted_loop_replay_error': str(error)}, False
         elif args.apu_takeover:

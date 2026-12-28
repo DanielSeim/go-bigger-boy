@@ -60,6 +60,21 @@ class VendorPlayerMemoryTests(unittest.TestCase):
 
 
 class CountedLoopReplayTests(unittest.TestCase):
+    def test_requires_finite_repeat_on_each_terminal_pass(self):
+        finite = (1348, 1800) * 3
+        suffix = (1908, 2020)
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            (output / 'counted-loop-phase.txt').write_text('2\n')
+            for pitches, expected in (((1348, 1800) * 2 + suffix + finite + suffix, True),
+                                       ((1348, 1800) * 2 + suffix * 5, False)):
+                rows = ''.join(f'{tick},{register},{value}\n'
+                               for tick, pitch in enumerate(pitches, start=1)
+                               for register, value in ((0x22, pitch & 255), (0x23, pitch >> 8), (0x4C, 4)))
+                for label in ('original', 'restored'):
+                    (output / f'counted-loop-{label}.csv').write_text(rows)
+                self.assertEqual(verify_counted_loop_replay(output, cross_segment=True)[1], expected)
+
     def test_requires_the_finite_tail_and_timed_terminal_replay(self):
         pitches = (1348, 1800, 1348, 1800, 1908, 2020, 1908, 2020)
         rows = [f'{tick},{register},{value}\n'

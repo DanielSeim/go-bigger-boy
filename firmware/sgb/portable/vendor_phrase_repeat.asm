@@ -212,8 +212,8 @@ vendor_check_terminal_target:
     bcc local_terminal_bad
     jmp vendor_require_loop_progress
 local_terminal_linear_history:
-    ; A terminal branch may repeat the linear suffix after a finite
-    ; repeat. Both terminal and counted branches require timed progress.
+    ; A terminal branch may replay the preceding finite repeat from its
+    ; known entry, or repeat the following linear suffix.
     call vendor_validate_wide_segment
 vendor_check_linear_target:
     .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
@@ -229,13 +229,16 @@ local_terminal_bad:
 
 .org $142D
 vendor_check_wide_repeat_cursor:
-    mov a, $4FFA
-    cmp a, $20
-    bne local_terminal_bad
-    mov a, $4FFB
-    cmp a, $21
+    .byte $BA,$20,$5A,$04      ; MOVW YA,$20 / CMPW YA,$04 (repeat cursor).
     bne local_terminal_bad
     jmp vendor_branch_phrase
+
+vendor_compare_prior_repeat_target:
+    .byte $BA,$43,$5A,$06      ; MOVW YA,$43 / CMPW YA,$06 (repeat entry).
+    beq local_prior_repeat_target_ready
+    clrc
+local_prior_repeat_target_ready:
+    ret
 
 .org $1460
 vendor_require_loop_progress:
@@ -255,8 +258,8 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; A new counted branch may only visit the linear segment following
-    ; the previous count. Nested or cross-segment branches need history.
+    ; Counted branches require a linear segment. The terminal branch
+    ; also accepts the proven entry of the preceding finite repeat.
     mov a, $B3
     beq local_wide_segment_ready
     cmp a, #$04
@@ -271,10 +274,9 @@ local_wide_segment_bad:
 .org $1473
 vendor_store_wide_repeat:
     .byte $42,$B3             ; SET1 $B3.2: a wide counted command was admitted.
-    mov a, $20
-    .byte $C5,$FA,$4F
-    mov a, $21
-    .byte $C5,$FB,$4F
+    ; The retired cache cleanup uses $04–$07 before the score driver runs.
+    .byte $BA,$20,$DA,$04     ; MOVW YA,$20 / MOVW $04,YA (command end).
+    .byte $BA,$43,$DA,$06     ; MOVW YA,$43 / MOVW $06,YA (branch target).
     jmp vendor_branch_phrase
 
 .org $14E6
@@ -303,10 +305,12 @@ vendor_load_solo_track:
     jmp vendor_select_solo_renderer
 
 vendor_compare_wide_segment:
-    mov a, $43
-    .byte $65,$FA,$4F         ; CMP A,!$4FFA (low byte of segment start).
-    mov a, $44
-    .byte $A5,$FB,$4F         ; SBC A,!$4FFB (carry is target >= segment start).
+    .byte $BA,$43,$5A,$04     ; MOVW YA,$43 / CMPW YA,$04 (next segment).
+    bcs local_wide_segment_compared
+    mov a, $B4                ; Only an unconditional branch has no countdown here.
+    bne local_wide_segment_compared
+    jmp vendor_compare_prior_repeat_target
+local_wide_segment_compared:
     ret
 
 .org $0715

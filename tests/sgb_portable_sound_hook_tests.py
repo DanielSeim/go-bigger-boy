@@ -21,7 +21,7 @@ from build_sgb_vendor_music_fixture import (
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
     EMPTY_CHANNEL_CASES, MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_REJECTIONS,
-    WIDE_COUNTED_CASES, WIDE_COUNTED_THEN_LOOP_CASE,
+    WIDE_COUNTED_CASES, WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
     WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES, WIDE_SEQUENTIAL_COUNTED_CASE,
     build, compound_echo_score, modulation_peer_score,
 )
@@ -326,7 +326,8 @@ def main():
                                                        'patterns-384', 'patterns-512', *PHRASE_EMPTY_STOP_CASES,
                                                        *WIDE_PHRASE_LOOP_CASES,
                                                        'patterns-320-counted', WIDE_SEQUENTIAL_COUNTED_CASE,
-                                                       WIDE_COUNTED_THEN_LOOP_CASE) else
+                                                       WIDE_COUNTED_THEN_LOOP_CASE,
+                                                       WIDE_COUNTED_THEN_CROSS_LOOP_CASE) else
                                        300 if case in MAX_COUNT_SCORE_CASES else 180)
                             subprocess.run([sys.executable, '-B', scripts / 'probe_sgb_score_limits.py',
                                             args.trace.resolve(), suite, work / f'{region}-{model}-{case}.json',

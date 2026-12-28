@@ -77,6 +77,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-322-counted-cross-segment': (322, 1),
                     'patterns-322-counted-then-loop': (322, 1),
                     'patterns-322-counted-then-cross-loop': (322, 1),
+                    'patterns-322-counted-then-odd-loop': (322, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
                     'notes-128': (1, 128), 'notes-129': (1, 129), 'notes-255': (1, 255),
@@ -124,7 +125,7 @@ LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
                          'patterns-384-odd-target': 384, 'patterns-384-untimed-loop': 384,
                          'patterns-320-counted-odd': 320,
                          'patterns-322-counted-cross-segment': 326,
-                         'patterns-322-counted-then-cross-loop': 326}
+                         'patterns-322-counted-then-odd-loop': 326}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082}
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
@@ -133,9 +134,10 @@ PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-target', 'patterns-384-untimed-loop'
 PHRASE_EMPTY_STOP_CASES = ('patterns-384-empty-loop', 'patterns-384-odd-loop')
 WIDE_SEQUENTIAL_COUNTED_CASE = 'patterns-322-counted-twice'
 WIDE_COUNTED_THEN_LOOP_CASE = 'patterns-322-counted-then-loop'
+WIDE_COUNTED_THEN_CROSS_LOOP_CASE = 'patterns-322-counted-then-cross-loop'
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_SEQUENTIAL_COUNTED_CASE,
                       'patterns-322-counted-cross-segment', WIDE_COUNTED_THEN_LOOP_CASE,
-                      'patterns-322-counted-then-cross-loop')
+                      WIDE_COUNTED_THEN_CROSS_LOOP_CASE, 'patterns-322-counted-then-odd-loop')
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
                        'empty-channels-middle', 'empty-channels-tail', 'empty-channels-head-unreachable',
                        'empty-channels-middle-unreachable', 'empty-channels-none-reachable')
@@ -392,7 +394,8 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     return build_cartridge(chunks, commands)
 
 
-def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=False, terminal=False):
+def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=False,
+                        terminal=False, odd_terminal=False):
     # Each call to the two-pattern repeat should end before the final note.
     # Keep the original one-repeat fixture layout. The sequential fixture
     # needs six extra words for two branches, a final note and termination.
@@ -415,7 +418,7 @@ def wide_counted_score(patterns, *, odd=False, sequential=False, cross_segment=F
     target = 0x20 + 2 * prelude
     words = (*tables[1:3], 2, 0x2B00 + target + int(odd), tables[3], 0)
     if sequential:
-        second_target = 0x2B00 + target + (0 if cross_segment else 8)
+        second_target = 0x2B00 + target + (int(odd_terminal) if cross_segment else 8)
         if terminal:
             words = (*words[:4], *tables[3:5], 0xFF, second_target)
         else:
@@ -458,8 +461,8 @@ def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
     if case in WIDE_COUNTED_CASES:
         return wide_counted_score(patterns, odd=case.endswith('-odd'), sequential=patterns == 322,
-                                  cross_segment=case.endswith(('-cross-segment', '-cross-loop')),
-                                  terminal=case.endswith('-loop'))
+                                  cross_segment=case.endswith(('-cross-segment', '-cross-loop', '-odd-loop')),
+                                  terminal=case.endswith('-loop'), odd_terminal=case.endswith('-odd-loop'))
     if case in LONG_SCORE_CALL_BODY_NOTES:
         # Re-read one compact body through a finite call. Vary the count
         # while keeping the upload extent, pitches and setup unchanged.
