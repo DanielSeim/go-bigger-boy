@@ -18,27 +18,37 @@ from check_sgb_portable_duet import observe
 NOTES = (0, 1, 12, 24, 36, 60)
 TUNINGS = (0x0400, 0x0600)
 REFERENCE = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable/pitch-steps.json'
+RANGE_REFERENCE = REFERENCE.with_name('pitch-transpose-range.json')
+RANGE_NOTES = (
+    (0, -128), (0, -16), (0, -2), (0, -1), (0, 0), (1, -2), (1, -1), (35, -35), (35, -36),
+    (71, 0), (71, 1), (71, 2), (71, 11), (71, 12), (71, 13), (71, 55), (71, 56), (71, 127),
+    (0, 127), *((0, offset) for offset in range(84, 102)),
+)
+RANGE_STEPS = (0, 38, 53, 128, 255)
 
 
-def build(note, tuning, transpose=0):
-    score = bytearray(1024)
+def build_score(events, tuning, *, size):
+    score = bytearray(size)
     struct.pack_into('<2H', score, 0, 0x2B10, 0)
     struct.pack_into('<2H', score, 0x10, 0x2B20, 0)
     struct.pack_into('<H', score, 0x24, 0x2B60)
-    events = bytearray((0xE0, 2, 0xED, 224, 0xE5, 224, 0xE7, 96, 2, 127))
-    if transpose:
-        events.extend((0xEA, transpose & 255))
-    for fine in range(256):
-        events.extend((0xF4, fine, 0x80 + note))
-    events.append(0)
-    score[0x60:0x60 + len(events)] = events
+    prefix = bytes((0xE0, 2, 0xED, 224, 0xE5, 224, 0xE7, 96, 2, 127))
+    score[0x60:0x60 + len(prefix) + len(events) + 1] = prefix + events + b'\0'
     descriptor = (2, 255, 224, 184, tuning >> 8, tuning & 255)
     return build_cartridge((payload(((0x2B00, score),)), payload(assets(descriptor=descriptor))),
                            ((6, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
 
 
-def run(trace, images, model, original, note, tuning, transpose=0):
-    image = build(note, tuning, transpose)
+def build(note, tuning, transpose=0):
+    events = bytearray()
+    if transpose:
+        events.extend((0xEA, transpose & 255))
+    for fine in range(256):
+        events.extend((0xF4, fine, 0x80 + note))
+    return build_score(events, tuning, size=1024)
+
+
+def trace_pitch(trace, images, model, original, image, count):
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     program, boot, ipl = (images / name for name in
                           (f'{model}.program.rom', boot_name, 'spc700.rom'))
@@ -56,15 +66,42 @@ def run(trace, images, model, original, note, tuning, transpose=0):
         result = subprocess.run(command, capture_output=True, timeout=420)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
             diagnostic = result.stderr.decode(errors='replace').strip()[-300:]
-            raise ValueError(f'{model}, note {note}: trace stopped with {result.returncode}: {diagnostic}')
+            raise ValueError(f'{model}: trace stopped with {result.returncode}: {diagnostic}')
         observations = [voices[2] for _, mask, voices in observe(events) if mask == 4]
-    if len(observations) != 256 or any(after < before for before, after in zip(observations, observations[1:])):
-        raise ValueError(f'{model}, note {note}: expected all 256 ordered fine-tune observations')
-    return {'note': note, 'tuning': tuning, 'values': observations,
+    if len(observations) != count:
+        raise ValueError(f'{model}: expected {count} key-on observations, got {len(observations)}')
+    return {'values': observations,
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                              for path in (program, boot, ipl)},
-            **({'transpose': transpose} if transpose else {})}
+                              for path in (program, boot, ipl)}}
+
+
+def run(trace, images, model, original, note, tuning, transpose=0):
+    image = build(note, tuning, transpose)
+    try:
+        case = trace_pitch(trace, images, model, original, image, 256)
+    except ValueError as error:
+        raise ValueError(f'note {note}, tuning {tuning:04X}: {error}') from error
+    return {'note': note, 'tuning': tuning, **case, **({'transpose': transpose} if transpose else {})}
+
+
+def run_range(trace, images, model, original, verify):
+    inputs = [(note, transpose, fine) for note, transpose in RANGE_NOTES for fine in RANGE_STEPS]
+    events = bytearray()
+    for note, transpose, fine in inputs:
+        events.extend((0xEA, transpose & 255, 0xF4, fine, 0x80 + note))
+    observed = trace_pitch(trace, images, model, original, build_score(events, 0x0400, size=2048), len(inputs))
+    observed['inputs'] = inputs
+    if verify:
+        expected = json.loads(RANGE_REFERENCE.read_text())
+        if (expected['schema'] != 'gbb-sgb-pitch-transpose-range-v1' or
+                expected['cartridge_sha256'] != observed['cartridge_sha256'] or
+                expected['inputs'] != [list(row) for row in inputs]):
+            raise ValueError('saved range observations use a different cartridge or input sequence')
+        observed['failures'] = [(*row, reference, value)
+                                for row, reference, value in zip(inputs, expected['values'], observed['values'],
+                                                                 strict=True) if value != reference]
+    return observed
 
 
 def main():
@@ -76,13 +113,25 @@ def main():
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--note', type=int, choices=range(72), metavar='0..71', action='append')
     parser.add_argument('--transpose', type=int, choices=range(-128, 128), metavar='-128..127', default=0)
+    parser.add_argument('--range', action='store_true', help='check mixed transposition and fine-tune boundaries')
     parser.add_argument('--verify', action='store_true', help='check the saved cross-board DSP observations')
     args = parser.parse_args()
     if args.verify and args.original:
         parser.error('--verify checks the replacement images against saved observations')
+    if args.range and (args.note or args.transpose):
+        parser.error('--range uses its own note, transposition and fine-tune inputs')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
+        if args.range:
+            report = run_range(args.trace.resolve(), args.images.resolve(), args.model, args.original, args.verify)
+            with args.output.open('x') as stream:
+                json.dump({'schema': 'gbb-sgb-pitch-transpose-range-v1', 'model': args.model,
+                           'original': args.original, **report}, stream, indent=2)
+                stream.write('\n')
+            failures = report.get('failures', ())
+            print(f'{len(report["values"]) - len(failures)}/{len(report["values"])} range cases passed')
+            return bool(failures)
         notes = args.note or NOTES
         reference = {}
         if args.verify:

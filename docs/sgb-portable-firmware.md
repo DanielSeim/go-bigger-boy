@@ -7088,6 +7088,13 @@ in-range selection, plus 92 pitch-control, slide, envelope and
 instrument tuning-product cases.
 
 ```sh
+python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal range-pal-sgb2.json --model sgb2 --verify --range
+python3 -B scripts/probe_sgb_pitch_steps.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/local/reference-images range-original-sgb2.json --model sgb2 --original --range
+```
+
+```sh
 python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/poly-eight-qualified \
   build-sgb-portable/poly-observations --polyphony

@@ -259,6 +259,9 @@ jobs:
                   "score-pitch-$region-$model-transpose-$transpose.json" \
                   --model "$model" --verify --transpose "$transpose" || status=1
               done
+              python3 -B scripts/probe_sgb_pitch_steps.py \
+                build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                "score-pitch-$region-$model-range.json" --model "$model" --verify --range || status=1
               for case in patterns-314-counted-cross-compact patterns-314-counted-cross-compact-operand \
                 patterns-374-counted-cross-budget patterns-322-counted-cross-extended \
                 patterns-322-counted-cross-extended-operand patterns-384-counted-cross-full-plane \
