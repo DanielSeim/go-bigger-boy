@@ -105,6 +105,24 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `595d9b7b` images include the
+[guarded NTSC viewport receiver](#viewport-update-cadence). Two source
+archive builds reproduce the regional archives, and the reconstructed
+full suites match the checked manifests. The exported NTSC images pass
+startup, all eight inputs, viewport save-state replay, clean quit and
+battery write, relaunch, erase and empty-state checks in all-open ares
+v147. Both boards also pass the full-size optional-palette viewport and
+mask checks in bsnes in both regions.
+
+The archives and `SHA256SUMS` are under
+`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/archives-595d9b7b/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `5b93a3105905fb36b2f838662f5af35aee0f3a44820d89344945924288c5b4da` |
+| `sgb-firmware-pal.tar.gz` | `d5b6886d1f906f0d28d351da4bc087ad30b3cccf7cf3a42035076fbf1b1bf6fc` |
+| `sgb-firmware-source-595d9b7b.tar.gz` | `b359089a0c1665218b9d5fbcabf052f978f2a025f56bdcae9ba102e08adf2f9f` |
+
 The standard `9584e6aa` images support
 [four-command counted repeats](#four-command-counted-repeat-witness)
 and reproduce the two high pitches measured in the linear control.
@@ -2281,6 +2299,7 @@ visible guest counter advances across 179 intervals.
 | Mesen 2.1.1 with the open IPL, 250 | 146 / 154 | 173 / 175 |
 | Mesen 2.1.1 with the open IPL, 650 | 144 / 156 | 173 / 175 |
 | All-open bsnes v115, 250 | — | 176 / 177 |
+| All-open bsnes v115, 2100 | — | 176 / 177 |
 
 The earlier black-box reference sample after 650 bsnes fields has
 179/178 updates, using tile-center checks because the retail image
@@ -2302,6 +2321,20 @@ The exact NTSC suite manifest SHA-256 is
 The authored cartridge, open IPL, region and emulator configuration
 are recorded in the bounded reports under
 `build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/`.
+
+The remaining held fields have two demonstrated causes on this
+fixture. In the SGB1 Mesen trace for field 693, recovering row 14
+finishes after the next ICD status has become the saturated row 17
+value. The receiver reaches the wrap with row 15 still pending. In
+SGB2 field 699, capturing guest row 17 at the blanking boundary
+leaves the first viewport DMA request on SNES line 228, where the
+firmware uses the split path. Prioritizing an extra ICD read without
+a beam check sometimes improved throughput, with stale final rows
+or border damage at adverse phases. A bounded ordinary-poll recovery
+trial retained coherent pixels and reached 177/178 in bsnes at 650,
+with little improvement over the checked build. The branch retains
+the qualified deadline and post-upload receiver. Physical scanout
+and exact retail cadence remain open.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py ./viewport-ntsc --region ntsc
