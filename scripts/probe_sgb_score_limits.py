@@ -279,6 +279,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.timeout <= 1800:
         parser.error('--timeout must be between 1 and 1800 seconds')
+    if args.original and args.verify and args.case == WIDE_HISTORY_RESET_CASE:
+        parser.error('repeat history verification requires the replacement player')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
