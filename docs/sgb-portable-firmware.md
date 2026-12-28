@@ -112,6 +112,22 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `0632ffaf` images include the
+[portable score pitch correction](#correct-the-portable-scores-note-scale-and-its-fine-tuning-bounds).
+The local source and regional archives are in
+`build-sgb-portable/pan-direction-v1/pitch-scale-exports/`.
+Rebuilding from the enclosed source reproduces all 14 regional firmware
+files and their manifests. Each image matches the corresponding full
+test suite. On all four profiles, ares v147 passes cold boot, all eight
+buttons, viewport restore and clean quit using the open IPL.
+[Hosted qualification for these firmware images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52392991358).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `095231e3cf37257a29b07e8cdf49ac020bb85623bae6ac4e2bd2150ed95d5019` |
+| `sgb-firmware-pal.tar.gz` | `1812d119091a3131a149d4a9408c697c723e9ede83cfef55b5dcff2de69c3701` |
+| `sgb-firmware-source-0632ffaf.tar.gz` | `b3cccdd76ed55ea525b2610222aab39e1acd971baa2a3b67681221af53a7a3fa` |
+
 The `06fbd3e0` images include the
 [uploaded tuning product correction](#preserve-the-low-word-of-an-uploaded-tuning-product).
 The local source and regional archives are in
@@ -6951,11 +6967,18 @@ The same eight hashed authored cases pass on all four replacement
 profiles, covering 8,192 raw DSP observations in total. The preceding
 SGB1 NTSC image passes zero of the eight cases on the same ROMs. The
 exact updated builds also pass all 40 native transposition and tuning
-controls, 12 sample relocation checks, four uploaded tuning-product
-checks and four all-open bsnes PCM runs. Mesen 2.1.1 restores the
-running pan boundary and replays all 25–29 timed writes on each
-profile. The GBB link and live-DMA replays also pass. The fixture
+controls, 32 pitch slide and 16 envelope cases, 12 sample relocation
+checks, four uploaded tuning-product checks and four all-open bsnes
+PCM runs. Mesen 2.1.1 restores the running pan boundary and replays
+all 25–29 timed writes on each profile. The GBB link and live-DMA
+replays also pass. The fixture
 is [the saved cross-board observation set](../tests/fixtures/sgb/portable/pitch-steps.json).
+Four uploaded tuning-product cases pass under ASan/UBSan with leak
+detection disabled. The longer sanitized sweeps exceeded their
+420-second process limit when run concurrently with local qualification.
+The native sweep also covers indices 12, 37, 59 and 60. Each of the
+four profiles matches 3,328 of those 4,096 combined observations,
+with a maximum error of twelve and a total absolute error of 3,880.
 Raw sweep reports, including the transposed controls, are in
 `build-sgb-portable/pan-direction-v1/`. The diagnostic firmware used
 by GBB's older vendor-score experiments keeps its existing pitch
