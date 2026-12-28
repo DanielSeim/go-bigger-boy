@@ -341,32 +341,32 @@ vendor_save_repeat_start:
 
 ; REPEAT_HISTORY_CODE
 ; Wide validation no longer consults the narrow validator's countdown
-; plane. $4F10–$4F7F fits 18 six-byte records with four bytes left over.
-; Records are newest first and hold command end, target and command start.
+; plane. $4F10–$4F7F fits 28 four-byte records, newest first. Each
+; record holds the command end and target. The two-word command starts
+; exactly four bytes before its end.
 ; The in-place backwards copy needs the byte index below $80 for BPL.
 ; $EE is the valid byte count, reset at the start of each score pass.
 vendor_shift_repeat_history:
     mov x, $EE
-    cmp x, #$6C              ; 18 records × 6 bytes.
+    cmp x, #$70              ; 28 records × 4 bytes.
     bne local_repeat_history_grow
-    .byte $CD,$65             ; MOV X,#101 (17 records minus one byte).
+    .byte $CD,$6B             ; MOV X,#107 (27 records minus one byte).
 local_shift_repeat_word:
     mov a, $4F10+x
-    .byte $D5,$16,$4F         ; MOV !$4F16+X,A.
+    .byte $D5,$14,$4F         ; MOV !$4F14+X,A.
     .byte $1D                 ; DEC X.
     bpl local_shift_repeat_word
     bra local_store_repeat_history
 local_repeat_history_grow:
     mov a, x
     clrc
-    adc a, #$06
+    adc a, #$04
     mov $EE, a
     .byte $1D                 ; DEC X.
     bpl local_shift_repeat_word
 local_store_repeat_history:
     .byte $BA,$04,$C5,$10,$4F,$DD,$C5,$11,$4F ; Store command end.
     .byte $BA,$06,$C5,$12,$4F,$DD,$C5,$13,$4F ; Store branch target.
-    .byte $BA,$E4,$C5,$14,$4F,$DD,$C5,$15,$4F ; Store command start.
     ret
 
 vendor_compare_prior_repeat_target:
@@ -385,15 +385,15 @@ local_check_repeat_interval:
     call vendor_load_predecessor_word
     .byte $BA,$2E,$5A,$2C
     bcc local_unknown_repeat_target
+    .byte $BA,$2C,$DA,$2E     ; Keep the command end while loading its target.
     call vendor_load_predecessor_word
     .byte $BA,$43,$5A,$2C
     bcc local_advance_repeat_interval
-    call vendor_load_predecessor_word
-    .byte $BA,$43,$5A,$2C,$ED ; Target must precede the command.
+    .byte $1A,$2E,$1A,$2E,$1A,$2E,$1A,$2E ; DECW $2E four times.
+    .byte $BA,$43,$5A,$2E,$ED ; Target must precede the command.
     ret
 local_advance_repeat_interval:
     .byte $BA,$2C,$DA,$2E
-    .byte $3D,$3D             ; Skip the command start.
     bra local_check_repeat_interval
 local_unknown_repeat_target:
     clrc
@@ -407,7 +407,7 @@ local_find_repeat_cursor:
     call vendor_load_predecessor_word
     .byte $BA,$20,$5A,$2C
     beq local_known_repeat_cursor
-    .byte $3D,$3D,$3D,$3D     ; Skip the other two words.
+    .byte $3D,$3D             ; Skip the branch target.
     bra local_find_repeat_cursor
 local_unknown_repeat_cursor:
     jmp vendor_bad

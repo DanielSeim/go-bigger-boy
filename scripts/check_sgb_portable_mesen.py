@@ -14,9 +14,11 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
+    COMPACT_REPEAT_COUNT,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COUNTED_CASE,
-    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
+    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
     build, compound_echo_score,
 )
 from check_sgb_portable_libretro import (
@@ -25,12 +27,16 @@ from check_sgb_portable_libretro import (
 from check_sgb_portable_suite import verify_inventory
 from check_sgb_portable_video_rate import decode_frame, default_border_spans, verify_viewport_border
 from probe_sgb_apu_takeover import fixture as takeover_cartridge, measure_ports
-from probe_sgb_four_counted_repeats import CYCLE as FOUR_COMMAND_CYCLE, FULL_HISTORY_CYCLE, PITCHES as FOUR_COMMAND_PITCHES
+from probe_sgb_four_counted_repeats import HISTORY_CYCLES, PITCHES as FOUR_COMMAND_PITCHES
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
 ECHO_MIX_TIMER = 0x4F8D
 CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
 EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
+REPEAT_REPLAY_CASES = {'shared-countdown-four': WIDE_CROSS_FOUR_CASE,
+                       'full-history': WIDE_CROSS_FULL_CASE, 'compact-history': WIDE_CROSS_COMPACT_CASE}
+REPEAT_REPLAY_WINDOWS = {'shared-countdown-four': (64, 0), 'full-history': (168, (18 - 1) * 4),
+                         'compact-history': (230, (COMPACT_REPEAT_COUNT - 1) * 4)}
 MASK_STEPS = (
     ('initial', 'right', 'yrgb', None),
     ('freeze', 'left', 'yrgb', None),
@@ -241,8 +247,10 @@ def verify_promotion_replay(output, *, cache_suffix=False):
 
 def verify_counted_loop_replay(output, *, loop='suffix'):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
-    oldest_target = loop in ('shared-countdown-four', 'full-history')
-    expected_counts = (0,) if loop == 'full-history' else (3,) if oldest_target else (1, 2)
+    history_cycle = HISTORY_CYCLES.get(REPEAT_REPLAY_CASES.get(loop))
+    oldest_target = history_cycle is not None
+    before_lookup = oldest_target and loop != 'shared-countdown-four'
+    expected_counts = (0, 3) if before_lookup else (3,) if oldest_target else (1, 2)
     if remaining not in expected_counts:
         raise ValueError(f'wrong saved repeat phase: {remaining}')
     traces = []
@@ -293,10 +301,10 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
                            and all(abs(x - y) <= 5 for x, y in zip(expected, pitches)))
     if oldest_target:
         # The last command jumps to the second note of the oldest repeat.
-        # The SNES snapshot boundary can already have passed that key-on.
-        sequence = FULL_HISTORY_CYCLE if loop == 'full-history' else FOUR_COMMAND_CYCLE
-        cycle = [FOUR_COMMAND_PITCHES[note] for note in sequence]
-        starts = (len(cycle) - 2, len(cycle) - 1) if loop == 'full-history' else (len(cycle) - 1, 0)
+        # A restore armed at the next SNES field can land in the first
+        # two repeat intervals. Check the subsequent crossings as well.
+        cycle = [FOUR_COMMAND_PITCHES[note] for note in history_cycle]
+        starts = range(-2, 6) if before_lookup else (-1, 0)
         complete_transition = len(pitches) >= 2 * len(cycle) and any(
             all(abs(pitch - cycle[(start + index) % len(cycle)]) <= 5
                 for index, pitch in enumerate(pitches))
@@ -334,7 +342,7 @@ def main():
     witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
                          choices=('suffix', 'cross-segment', 'cross-segment-offset', 'shared-countdown',
                                   'shared-countdown-two', 'shared-countdown-offset', 'shared-countdown-three',
-                                  'shared-countdown-four', 'full-history'),
+                                  'shared-countdown-four', 'full-history', 'compact-history'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
@@ -382,8 +390,7 @@ def main():
                          'shared-countdown': WIDE_CROSS_COUNTED_CASE,
                          'shared-countdown-two': WIDE_CROSS_TWO_CASE,
                          'shared-countdown-three': WIDE_CROSS_THREE_CASE,
-                         'shared-countdown-four': WIDE_CROSS_FOUR_CASE,
-                         'full-history': WIDE_CROSS_FULL_CASE,
+                         **REPEAT_REPLAY_CASES,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
                     'audio-commands.gb' if args.sound_replay else
@@ -404,10 +411,13 @@ def main():
                     'counted-loop-replay' if args.counted_loop_replay else
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
-    if args.counted_loop_replay in ('shared-countdown-four', 'full-history'):
-        env['GBB_MESEN_REPEAT_FIELDS'] = '168' if args.counted_loop_replay == 'full-history' else '64'
-    else:
-        env.pop('GBB_MESEN_REPEAT_FIELDS', None)
+    env.pop('GBB_MESEN_REPEAT_FIELDS', None)
+    env.pop('GBB_MESEN_REPEAT_HISTORY_BYTES', None)
+    if args.counted_loop_replay in REPEAT_REPLAY_CASES:
+        fields, history_bytes = REPEAT_REPLAY_WINDOWS[args.counted_loop_replay]
+        env['GBB_MESEN_REPEAT_FIELDS'] = str(fields)
+        if history_bytes:
+            env['GBB_MESEN_REPEAT_HISTORY_BYTES'] = str(history_bytes)
     if args.mask_replay:
         env['GBB_MESEN_MASK_STEPS'] = ','.join(f'{label}:{button}' for label, button, _, _ in MASK_STEPS)
         env['GBB_MESEN_MASK_SNAPSHOT'] = MASK_SNAPSHOT_STEP

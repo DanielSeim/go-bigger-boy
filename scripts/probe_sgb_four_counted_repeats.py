@@ -8,17 +8,27 @@ import json
 from pathlib import Path
 
 from build_sgb_vendor_music_fixture import (
-    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, cross_four_counted_score,
+    COMPACT_REPEAT_COUNT,
+    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, cross_four_counted_score,
 )
 
 
 PITCHES = (1068, 1348, 1800, 1908, 2020, 2140, 2268, 2404, 2548)
 INTRO = (0,) * 318 + (1, 2)
 CYCLE = (1, 2, 1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 8, 2)
-FULL_HISTORY_CYCLE = CYCLE[:-3] + tuple(
-    note for repeat in range(3, 18)
-    for note in ((3, 4, 3, 4) if repeat % 2 else (5, 6, 5, 6))
-) + CYCLE[-3:]
+
+
+def crossing_cycle(repeat_count):
+    return CYCLE[:-3] + tuple(
+        note for repeat in range(3, repeat_count)
+        for note in ((3, 4, 3, 4) if repeat % 2 else (5, 6, 5, 6))
+    ) + CYCLE[-3:]
+
+
+FULL_HISTORY_CYCLE = crossing_cycle(18)
+COMPACT_HISTORY_CYCLE = crossing_cycle(COMPACT_REPEAT_COUNT)
+HISTORY_CYCLES = {WIDE_CROSS_FOUR_CASE: CYCLE, WIDE_CROSS_FULL_CASE: FULL_HISTORY_CYCLE,
+                  WIDE_CROSS_COMPACT_CASE: COMPACT_HISTORY_CYCLE}
 
 
 def build(*, pitch_control=False, full_history=False):
@@ -32,12 +42,11 @@ def verify_pitch_control(keyons):
         raise ValueError(f'expected the two high voice-2 pitches, got {observed}')
 
 
-def verify(keyons, *, full_history=False):
-    cycle = FULL_HISTORY_CYCLE if full_history else CYCLE
-    if len(keyons) < len(INTRO) + 2 * len(cycle):
+def verify(keyons, *, intro=INTRO, cycle=CYCLE):
+    if len(keyons) < len(intro) + 2 * len(cycle):
         raise ValueError(f'expected at least two complete repeat cycles, got {len(keyons)} key-ons')
     for index, (_, mask, voices) in enumerate(keyons):
-        note = INTRO[index] if index < len(INTRO) else cycle[(index - len(INTRO)) % len(cycle)]
+        note = intro[index] if index < len(intro) else cycle[(index - len(intro)) % len(cycle)]
         expected = PITCHES[note]
         pitch = voices.get(2, voices.get('2'))
         # The linear control independently establishes the two high notes
@@ -74,7 +83,7 @@ def main():
             if args.pitch_control:
                 verify_pitch_control(keyons)
             else:
-                verify(keyons, full_history=args.full_history)
+                verify(keyons, cycle=FULL_HISTORY_CYCLE if args.full_history else CYCLE)
             print(f'{len(keyons)} matching voice-2 key-ons')
     except (OSError, KeyError, ValueError) as error:
         parser.exit(1, f'SGB four-command witness: {error}\n')

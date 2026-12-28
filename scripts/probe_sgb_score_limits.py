@@ -12,17 +12,17 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
+    COMPACT_REPEAT_PRELUDE, EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_SEQUENTIAL_COUNTED_CASE,
-    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE,
     WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
     empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
-from probe_sgb_four_counted_repeats import verify as verify_four_repeats
+from probe_sgb_four_counted_repeats import HISTORY_CYCLES, INTRO, verify as verify_crossing_repeats
 
 
 FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie',
@@ -112,10 +112,11 @@ def run(args):
 def verify(report, *, check_timing=True):
     case = report['case']
     keyons = report['keyons']
-    if case in (WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE):
+    if case in HISTORY_CYCLES:
         if not report['original'] and report['player_state']['status'] != 0:
             raise ValueError(f'{case}: parser rejected the crossing counted command')
-        verify_four_repeats(keyons, full_history=case == WIDE_CROSS_FULL_CASE)
+        intro = (0,) * COMPACT_REPEAT_PRELUDE + (1, 2) if case == WIDE_CROSS_COMPACT_CASE else INTRO
+        verify_crossing_repeats(keyons, intro=intro, cycle=HISTORY_CYCLES[case])
         return
     if case == WIDE_HISTORY_RESET_CASE:
         if report['original']:
