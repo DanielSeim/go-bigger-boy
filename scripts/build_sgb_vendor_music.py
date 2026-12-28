@@ -517,6 +517,8 @@ def build_payload(*, selection_wait=False, portable=False):
         crossed_error, crossed_target = crossed_target.split('\n.org $0E1B\n', 1)
         first_counted, check_repeat_active = first_counted.split('\n.org $0533\n', 1)
         check_repeat_active, replay_wide_counted = check_repeat_active.split('\n.org $037F\n', 1)
+        replay_wide_counted, wide_repeat_target = replay_wide_counted.split('\n.org $1A89\n', 1)
+        wide_repeat_target, wide_repeat_entry = wide_repeat_target.split('\n.org $2228\n', 1)
         source = replace(source, '.org $0388\n', '.org $037F\n' + replay_wide_counted + '\n.org $0388\n')
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
@@ -537,7 +539,7 @@ def build_payload(*, selection_wait=False, portable=False):
                                            (effects / 'vendor_save_pan.asm').read_text(),
                                            tremolo_control, '.org $1600\n' + envelope_offset,
                                            pan_phase, inheritance, '.org $16EC' + pan_cancel, '.org $1700\n')))
-        source += '\n.org $1A90\n' + tremolo_live
+        source += '\n.org $1A89\n' + wide_repeat_target + '\n.org $1A90\n' + tremolo_live
         source += '''
 vendor_solo_modulation_tick:
     call vendor_vibrato_score_tick
@@ -581,7 +583,7 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0E3A\n', solo_voice_origin + '\n.org $0E3A\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
-        source += '\n.org $2230\n' + tie
+        source += '\n.org $2228\n' + wide_repeat_entry + '\n.org $2230\n' + tie
         source = replace(source, '.org $1440\n', '.org $1400\n' + count_events + '\n.org $1409\n'
                          + check_wide_terminal + '\n.org $1440\n')
         source = replace(source, '.org $1240\n', '.org $1240\n' +

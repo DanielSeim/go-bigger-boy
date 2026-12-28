@@ -77,6 +77,9 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-322-counted-cross-segment': (322, 1),
                     'patterns-322-counted-cross-two': (322, 1),
                     'patterns-322-counted-cross-offset': (322, 1),
+                    'patterns-322-counted-cross-command': (322, 1),
+                    'patterns-322-counted-cross-operand': (322, 1),
+                    'patterns-322-counted-cross-before': (322, 1),
                     'patterns-322-counted-then-loop': (322, 1),
                     'patterns-322-counted-then-cross-loop': (322, 1),
                     'patterns-322-counted-then-odd-loop': (322, 1),
@@ -126,7 +129,8 @@ FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie',
 LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
                          'patterns-384-odd-target': 384, 'patterns-384-untimed-loop': 384,
                          'patterns-320-counted-odd': 320,
-                         'patterns-322-counted-cross-offset': 326,
+                         'patterns-322-counted-cross-command': 326, 'patterns-322-counted-cross-operand': 326,
+                         'patterns-322-counted-cross-before': 326,
                          'patterns-322-counted-then-odd-loop': 326}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082}
@@ -137,10 +141,13 @@ PHRASE_EMPTY_STOP_CASES = ('patterns-384-empty-loop', 'patterns-384-odd-loop')
 WIDE_SEQUENTIAL_COUNTED_CASE = 'patterns-322-counted-twice'
 WIDE_CROSS_COUNTED_CASE = 'patterns-322-counted-cross-segment'
 WIDE_CROSS_TWO_CASE = 'patterns-322-counted-cross-two'
+WIDE_CROSS_OFFSET_CASE = 'patterns-322-counted-cross-offset'
+WIDE_CROSS_TARGETS = {WIDE_CROSS_OFFSET_CASE: 2, 'patterns-322-counted-cross-command': 4,
+                      'patterns-322-counted-cross-operand': 6, 'patterns-322-counted-cross-before': -2}
 WIDE_COUNTED_THEN_LOOP_CASE = 'patterns-322-counted-then-loop'
 WIDE_COUNTED_THEN_CROSS_LOOP_CASE = 'patterns-322-counted-then-cross-loop'
 WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_SEQUENTIAL_COUNTED_CASE,
-                      WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, 'patterns-322-counted-cross-offset',
+                      WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS,
                       WIDE_COUNTED_THEN_LOOP_CASE,
                       WIDE_COUNTED_THEN_CROSS_LOOP_CASE, 'patterns-322-counted-then-odd-loop')
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
@@ -465,11 +472,11 @@ def empty_channel_score(case):
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
     if case in WIDE_COUNTED_CASES:
+        counted_cross = case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS)
         return wide_counted_score(patterns, odd=case.endswith('-odd'), sequential=patterns == 322,
-                                  cross_segment=case.endswith(('-cross-segment', '-cross-two', '-cross-offset',
-                                                               '-cross-loop', '-odd-loop')),
-                                  second_count=2 if case.endswith(('-cross-two', '-cross-offset')) else 1,
-                                  cross_offset=2 if case.endswith('-cross-offset') else 0,
+                                  cross_segment=counted_cross or case.endswith(('-cross-loop', '-odd-loop')),
+                                  second_count=2 if counted_cross and case != WIDE_CROSS_COUNTED_CASE else 1,
+                                  cross_offset=WIDE_CROSS_TARGETS.get(case, 0),
                                   terminal=case.endswith('-loop'), odd_terminal=case.endswith('-odd-loop'))
     if case in LONG_SCORE_CALL_BODY_NOTES:
         # Re-read one compact body through a finite call. Vary the count

@@ -16,7 +16,8 @@ from build_sgb_vendor_music_fixture import (
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_SEQUENTIAL_COUNTED_CASE,
-    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, empty_channel_score, long_score, phrase_loop_intro,
+    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_TWO_CASE,
+    empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
 
@@ -129,14 +130,13 @@ def verify(report, *, check_timing=True):
     if report['case'] == WIDE_SEQUENTIAL_COUNTED_CASE:
         expected = [PITCHES[0]] * (patterns - 4) + [PITCHES[4], PITCHES[9]] * 3
         expected += [PITCHES[10], PITCHES[11]] * 2 + [PITCHES[0] * 2]
-    offset_reference = report['original'] and case == 'patterns-322-counted-cross-offset'
-    if case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE) or offset_reference:
+    if case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, WIDE_CROSS_OFFSET_CASE):
         # The second command reloads the shared countdown. Each arrival at
         # the first command consumes a count, with zero falling through.
         pair = [PITCHES[4], PITCHES[9]]
         expected = [PITCHES[0]] * (patterns - 4) + pair * 3 + list(PITCHES[10:12])
         repeat = 1 if case == WIDE_CROSS_COUNTED_CASE else 2
-        prefix = pair[1:] + pair if offset_reference else pair * repeat
+        prefix = pair[1:] + pair if case == WIDE_CROSS_OFFSET_CASE else pair * repeat
         cycle = prefix + list(PITCHES[10:12])
         loop_notes = len(keyons) - len(expected)
         if loop_notes < 2 * len(cycle):

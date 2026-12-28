@@ -116,11 +116,7 @@ vendor_counted_loop:
     beq local_repeat_not_cyclic
     cmp a, $B4
     bne local_repeat_not_cyclic
-    mov a, $4FEE
-    cmp a, $43
-    bne local_repeat_not_cyclic
-    mov a, $4FEF
-    cmp a, $44
+    .byte $BA,$43,$5A,$E2      ; MOVW YA,$43 / CMPW YA,$E2 (narrow loop entry).
     bne local_repeat_not_cyclic
     ; Only the second and later arrivals renew the loop budget.
     mov a, $B3
@@ -132,12 +128,8 @@ local_validate_counted_loop:
     call vendor_find_phrase_state
     bcc local_repeat_not_cyclic
     call vendor_require_loop_progress
-    mov a, $43
-    .byte $C5,$ee,$4f
-    mov a, $44
-    .byte $C5,$ef,$4f
-    mov a, $B4
-    mov $B2, a
+    .byte $BA,$43,$DA,$E2      ; MOVW YA,$43 / MOVW $E2,YA.
+    .byte $FA,$B4,$B2          ; MOV $B2,$B4.
     ret
 local_repeat_not_cyclic:
     jmp vendor_branch_phrase
@@ -150,11 +142,7 @@ vendor_terminal_loop:
     beq vendor_bad
     mov a, $3D
     bne local_replay_terminal_loop
-    mov a, $43
-    cmp a, $B5
-    bne local_lookup_loop_target
-    mov a, $44
-    cmp a, $B6
+    .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
     bne local_lookup_loop_target
     ret                       ; The root can begin with a branch command.
 local_lookup_loop_target:
@@ -186,6 +174,24 @@ local_replay_terminal_loop:
     call vendor_reset_loop_budget
     mov $AE, #$00
     jmp vendor_branch_phrase
+
+vendor_check_counted_offset:
+    bcc local_counted_offset_bad
+    mov a, $B0
+    bmi local_counted_offset_bad ; Terminal loops still require the prior entry.
+    mov a, $43                  ; Y still holds the target's high byte.
+    clrc
+    adc a, #$04
+    bcc local_counted_offset_limit
+    .byte $FC                   ; INC Y.
+local_counted_offset_limit:
+    ; Reject a jump into the prior command or its operand. $04 is its
+    ; exclusive end, four bytes after the command's first word.
+    .byte $5A,$04,$ED           ; CMPW YA,$04 / NOTC.
+    ret
+local_counted_offset_bad:
+    clrc
+    ret
 
 ; Map the countdown index to one of three RAM spans. The two bytes at
 ; $2C are scratch during validation. Y gets the unchanged one-based X.
@@ -244,12 +250,9 @@ vendor_check_wide_repeat_cursor:
     bne local_check_crossed_repeat
     jmp vendor_branch_phrase
 
-vendor_compare_prior_repeat_target:
-    .byte $BA,$43,$5A,$06      ; MOVW YA,$43 / CMPW YA,$06 (repeat entry).
-    beq local_prior_repeat_target_ready
-    clrc
-local_prior_repeat_target_ready:
-    ret
+local_check_crossed_repeat:
+    bcs local_terminal_bad
+    jmp vendor_check_repeat_predecessor
 
 .org $1460
 vendor_require_loop_progress:
@@ -269,8 +272,8 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; A terminal or counted branch can revisit the preceding repeat's
-    ; proven entry. Any taken jump there must reuse that same target.
+    ; A counted branch can re-enter the preceding repeat's proven range.
+    ; A terminal branch may re-enter at its proven entry.
     mov a, $B3
     beq local_wide_segment_ready
     cmp a, #$04
@@ -284,15 +287,16 @@ local_wide_segment_bad:
 
 .org $1473
 vendor_store_wide_repeat:
+    ; Remember the predecessor's identity, since its immutable branch
+    ; can spend the shared countdown with a different target.
+    .byte $BA,$20             ; MOVW YA,$20 (current cursor if no predecessor).
+    .byte $53,$B3,$02         ; BBC $B3.2, +2.
+    .byte $BA,$04             ; MOVW YA,$04 (previous cursor).
+    .byte $DA,$E0             ; MOVW $E0,YA.
     .byte $42,$B3             ; SET1 $B3.2: a wide counted command was admitted.
     ; The retired cache cleanup uses $04–$07 before the score driver runs.
     .byte $BA,$20,$DA,$04     ; MOVW YA,$20 / MOVW $04,YA (command end).
-    .byte $BA,$43,$DA,$06     ; MOVW YA,$43 / MOVW $06,YA (branch target).
-    jmp vendor_branch_phrase
-
-local_check_crossed_repeat:
-    bcs local_terminal_bad
-    jmp vendor_check_crossed_target
+    jmp vendor_store_wide_repeat_target
 
 .org $14E6
 vendor_reset_loop_budget:
@@ -332,14 +336,14 @@ local_wide_segment_compared:
     ret
 
 .org $0DF1
-local_crossed_target_bad:
+local_repeat_predecessor_bad:
     jmp vendor_bad
 .org $0E1B
-vendor_check_crossed_target:
-    ; The preceding repeat shares the current target. Its branch neither
-    ; replaces the owner nor starts a second countdown.
-    call vendor_compare_prior_repeat_target
-    bcc local_crossed_target_bad
+vendor_check_repeat_predecessor:
+    ; The preceding command was already validated. Its earlier taken
+    ; branch neither replaces the owner nor starts a second countdown.
+    .byte $5A,$E0             ; CMPW YA,$E0 (predecessor cursor).
+    bne local_repeat_predecessor_bad
     jmp vendor_branch_phrase
 
 .org $0715
@@ -364,3 +368,16 @@ vendor_replay_wide_counted:
     ; Keep the wide traversal phase and match this command each pass.
     call vendor_reset_loop_budget
     jmp vendor_branch_phrase
+
+.org $1A89
+vendor_store_wide_repeat_target:
+    .byte $BA,$43,$DA,$06     ; MOVW YA,$43 / MOVW $06,YA (branch target).
+    jmp vendor_branch_phrase
+
+.org $2228
+vendor_compare_prior_repeat_target:
+    .byte $5A,$06             ; CMPW YA,$06 (repeat entry).
+    bne local_compare_repeat_offset
+    ret
+local_compare_repeat_offset:
+    jmp vendor_check_counted_offset
