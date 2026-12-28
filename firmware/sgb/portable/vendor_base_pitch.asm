@@ -3,7 +3,7 @@
 ; an octave of pitch anchors using an 8.8 semitone position. Quantize
 ; the resulting octave before scaling by an instrument's tuning word.
 vendor_base_pitch:
-    call vendor_play_pitch_index
+    call vendor_pitch_index
     mov x, a
     ; Signed phase adjustment in 1/256 semitone units. The lower
     ; register moves two units per note and the upper one moves one.
@@ -30,7 +30,8 @@ local_base_low:
     bmi local_base_silent
 local_base_fraction:
     mov $4C, a
-    mov a, x
+    call vendor_wrap_pitch_index
+    bcs local_base_silent     ; Octave 7 and above have no pitch.
     .byte $8D,$00,$CD,$0C,$9E ; MOV Y,#0 / MOV X,#12 / DIV YA,X
     mov $6B, a               ; Octave
     .byte $DD                 ; MOV A,Y

@@ -25,20 +25,6 @@ vendor_commit_global_transpose:
 local_pitch_no_global_change:
     ret
 
-vendor_play_pitch_index:
-    call vendor_pitch_index
-    cmp a, #$48
-    bcc vendor_pitch_control_done
-    ; A multivoice offset may depend on another voice's future control.
-    ; Bound the lookup in both passes. Wrapped negative indices are
-    ; interpreted as negative semitones.
-    bmi vendor_pitch_floor
-    mov a, #$47
-    ret
-vendor_pitch_floor:
-    mov a, #$00
-vendor_pitch_control_done:
-    ret
 vendor_pitch_index:
     mov a, $42
     and a, #$7F
@@ -46,4 +32,10 @@ vendor_pitch_index:
     adc a, $97
     clrc
     adc a, $95
+    ret
+
+vendor_wrap_pitch_index:
+    mov a, x
+    and a, #$7F               ; The interpolated semitone wraps at 128.
+    cmp a, #$54
     ret

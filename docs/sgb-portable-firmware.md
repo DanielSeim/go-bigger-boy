@@ -7051,10 +7051,28 @@ additional authored transposition sweep
 (`pitch-transpose-range-original.json`). They continue through
 transposed index 83 and emit zero at index 84. On index 83, a fine
 tune of `FF` also emits zero. The same index -1 obtained from
-three starting notes gives the same threshold. Larger offsets can
-wrap into the audible range. The existing clamp remains until the
-wrapping calculation is qualified independently of ordinary upshift
-and downshift behavior.
+three starting notes gives the same threshold.
+
+The replacement now adds transposition in eight-bit note space,
+applies the fractional adjustment using that full sum, and wraps
+the interpolation index at 128 after the carry from the fine-tune
+byte. Indices 84–127 then produce zero. For example, the last playable
+note shifted up by one semitone starts at 17,216 and rises to 18,240
+over the `F4` sweep. With a much larger offset, semitone 127 stays
+silent until the fractional addition wraps into the playable range.
+This keeps every anchor lookup within its octave.
+
+On the identical 185-observation cartridge, the preceding NTSC
+SGB1 image matches 31 values. The corrected image matches all 185
+on each board and regional build. The cartridge SHA-256 is
+`3a3d70d6005e8684d43882ec3a62eb2988e02b054f7bd5f3a39c3510910d3321`.
+The original and replacement reports are under
+`build-sgb-portable/pan-direction-v1/`. The saved exact pitch
+fixture also retains the full 256-step sweeps across both adjacent
+out-of-range notes, at two instrument tuning words.
+The four profiles pass all 48 exact sweeps, including the original
+in-range selection, plus 92 pitch-control, slide, envelope and
+instrument tuning-product cases.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \

@@ -78,8 +78,8 @@ def main():
     parser.add_argument('--transpose', type=int, choices=range(-128, 128), metavar='-128..127', default=0)
     parser.add_argument('--verify', action='store_true', help='check the saved cross-board DSP observations')
     args = parser.parse_args()
-    if args.verify and (args.original or args.transpose):
-        parser.error('--verify uses the untransposed authored score on the replacement images')
+    if args.verify and args.original:
+        parser.error('--verify checks the replacement images against saved observations')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
@@ -89,9 +89,10 @@ def main():
             fixture = json.loads(REFERENCE.read_text())
             if fixture['schema'] != 'gbb-sgb-pitch-steps-v1':
                 raise ValueError('unexpected saved observation format')
-            reference = {(row['note'], row['tuning']): row for row in fixture['cases']}
+            reference = {(row['note'], row['tuning']): row for row in fixture['cases']
+                         if row.get('transpose', 0) == args.transpose}
             notes = args.note or sorted({note for note, _ in reference})
-            if any((note, tuning) not in reference for note in notes for tuning in TUNINGS):
+            if not notes or any((note, tuning) not in reference for note in notes for tuning in TUNINGS):
                 raise ValueError('the requested notes are missing saved observations')
         cases = [run(args.trace.resolve(), args.images.resolve(), args.model, args.original, note, tuning,
                      args.transpose)
