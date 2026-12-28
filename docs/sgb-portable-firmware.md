@@ -2651,7 +2651,9 @@ disabled when mouse or controller gesture work needs priority.
 All reported cadence samples check every pixel of the 18-row viewport
 and the complete default border. The hosted checks require 179
 updates on both PAL boards at both settle points and preserve the
-existing NTSC thresholds. [Hosted qualification for `6fcb3f0f`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52321049075).
+existing NTSC thresholds. The run passes 980 of 980 cases in each
+region. The merged manifests and all eight cadence reports match
+the local suite and program hashes. [Hosted qualification for `6fcb3f0f`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52321049075).
 Ares v147 with the open IPL verifies PAL cold boot,
 all eight input press/release pairs, pixel-exact restore and clean
 quit on both boards. GBB reproduces SGB2 link replay, including
@@ -15280,6 +15282,10 @@ the last release from score completion. The
 [public N-SPC format](https://sneslab.net/wiki/N-SPC#Note_Duration_(VCMD_$01-$7F))
 describes the gate selector and its fractional units.
 
+The later [varied-duration tests](#articulation-across-varied-durations)
+update the gate fractions and reproduce the latest remaining release
+differences with the current score clock.
+
 The portable gate uses the high byte of duration times an
 independently fitted articulation fraction. It clamps the result to at
 least one score tick and leaves two ticks for release for durations of
@@ -15313,6 +15319,53 @@ suite=build-sgb-portable/score-gate-v1/refitted/ntsc
 python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-images \
   "$suite" gates-long.json --model sgb2 --case long --verify
 ```
+
+#### Articulation across varied durations
+
+The latest paired eight-tick comparison passes the onset and release
+windows on both boards after the catalog clock change. A separate
+paired passage uses note lengths 27, 38, 19, 51, 24, 37, 29 and 46
+while the peer holds a longer note. The observed onsets fit the
+window, but articulation 0 releases too early and articulations 1
+and 6 too late. For example, at tempo 77 SGB1's second release is
+46.08 timer pulses after key-on on the original and 49.02 on the
+preceding portable player. The note durations and their onset order
+agree. A fast solo passage exposes a separate early release for
+articulation 2.
+
+The correction updates the independently fitted fractions in the
+shared gate calculation. The countdown, shortest gate and final
+two-tick release allowance are unchanged. The pinned evidence
+covers paired passages at tempos 66, 77 and 137 and the fast solo
+passage at 192 on both boards. The fixture retains the inputs,
+program and boot hashes and DSP observations of authored notes.
+The preceding firmware passes 0 of 8. The corrected firmware
+passes 8 of 8 in each region. The maximum release error across
+the eight cases falls from 8,041 to 2,649 SPC clocks in NTSC.
+The checks run from the pinned observations without the original
+binaries.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/check_sgb_portable_catalog_clock.py "$trace" \
+    "suite-$region" "score-gate-$region.json" \
+    --reference tests/fixtures/sgb/portable/score-gate-quantization.json
+done
+```
+
+The reference control keeps the existing two-pulse tolerance,
+including the additional 32 SPC clocks for a release. The first
+trial repaired the varied-duration passage but failed the existing
+64-tick solo check. A second trial repaired the long notes and
+still keyed off articulation 2 too early in the fast solo case.
+The final fractions pass the original eight solo sweeps, the
+larger paired and two-tick controls, and the 20 NTSC and 14 PAL
+bsnes playback controls. The measurements establish the checked
+articulation behavior with a bounded timing error. Exact DSP phase
+and a wider range of durations remain open. Input hashes,
+before/after results and the rejected trials are under
+`build-sgb-portable/pal-viewport-followup-v1/audio-remaining/`.
 
 #### Paired score startup
 

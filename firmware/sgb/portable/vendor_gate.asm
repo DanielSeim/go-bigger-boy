@@ -25,4 +25,4 @@ local_minimum_gate:
 
 ; Fractions fitted to independently authored articulation sweeps.
 vendor_gate_fractions:
-    .byte $2E,$66,$7A,$98,$AE,$CA,$E6,$FC
+    .byte $30,$64,$7D,$98,$B0,$CA,$E4,$FC
