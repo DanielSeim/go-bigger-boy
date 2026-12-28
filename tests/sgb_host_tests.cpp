@@ -374,9 +374,11 @@ void exported_serial_link(const std::filesystem::path& suite, gameboy::HardwareM
     if (live_viewport) {
         // Arm close enough to VBlank that a byte is still in flight when
         // firmware queues a viewport transfer. Snapshot after the MDMAEN
-        // write, while the host is still about to service the DMA.
+        // write, while the host is still about to service the DMA. Start
+        // on line 222 so the NTSC fast path can overlap at least one
+        // serial edge before it queues the transfer on line 225.
         const auto first_frame = host.cpu().timing().frames() + 2;
-        while (host.cpu().timing().frames() < first_frame || host.cpu().timing().line() < 223)
+        while (host.cpu().timing().frames() < first_frame || host.cpu().timing().line() < 222)
             tick();
         host.set_button(gameboy::Button::a, true);
         const auto dma_bound = clock() + field;
