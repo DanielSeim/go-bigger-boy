@@ -126,12 +126,14 @@ jobs:
         shell: bash
         run: |
           model="sgb$SHARD"
+          # Match the measured original firmware cadence for each board.
+          min_updates=$((180 - SHARD))
           for settle in 250 650; do
             cadence=$(mktemp -d)
             trap 'rm -rf -- "$cadence"' EXIT
             python3 -B scripts/check_sgb_portable_video_rate.py qualification-inputs/bsnes_libretro.so \
               qualification-inputs/ntsc "$model" "$cadence/sample" \
-              --all-rows --check-border --min-updates 170 --settle-frames "$settle"
+              --all-rows --check-border --min-updates "$min_updates" --settle-frames "$settle"
             cp "$cadence/sample/report.json" "qualification-$REGION-$SHARD/cadence-$model-$settle.json"
             rm -rf -- "$cadence"
           done

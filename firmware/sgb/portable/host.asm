@@ -1324,7 +1324,13 @@ recover_visible_row:
     bne :+
     jmp invalidate_wrapped_capture
 :
-    cmp #(15 << 3)
+    .if REGION = 0
+    ; Four rows can elapse from an explicit row-14 origin to the
+    ; VBlank alias. The bank check below resolves this transition.
+    cmp #((ROWS - 4) << 3)
+    .else
+    cmp #((ROWS - 3) << 3)
+    .endif
     bcs :+
     jmp invalidate_wrapped_capture
 :
@@ -1393,7 +1399,11 @@ recover_last_visible_row:
     lsr a
     lsr a
     lsr a
-    cmp #14
+    .if REGION = 0
+    cmp #ROWS - 5
+    .else
+    cmp #ROWS - 4
+    .endif
     bcc recover_last_row_ordinary
     cmp #17
     bcs recover_last_row_ordinary
@@ -1409,7 +1419,16 @@ recover_last_visible_row:
     clc
     adc old_status
     cmp #17
+    .if REGION = 0
+    bcs :+
+    ; Row 17 in the high bits rules out an earlier head. If the
+    ; bank delta places it before row 17, the ring made a full turn.
+    ; The following distance check still limits reads to three banks.
+    adc #4
+:
+    .else
     bcc invalidate_capture_position
+    .endif
     cmp #19
     bcc :+
     jmp invalidate_capture_position
