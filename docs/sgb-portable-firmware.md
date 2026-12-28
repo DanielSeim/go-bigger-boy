@@ -112,6 +112,8 @@ The source archive reproduces both complete 485-file suites byte for
 byte. Each regional archive contains the corresponding seven emulator
 images. All four extracted profiles pass cold boot, eight-button input,
 viewport save-state replay and hotkey shutdown in all-open ares v147.
+They also pass all 16 battery-write, relaunch, erase and empty-state
+checks across fresh ares processes.
 The files are in
 `build-sgb-portable/cooperative-promotion-v2/cross-four-fit-v1/archives-9584e6aa/`.
 
@@ -2012,6 +2014,19 @@ Use `--merge` with all of one region's reports-only shards to create a
 single result. It checks case coverage, core and firmware identity,
 matching checker source hashes and each passing case's report. A failed
 case stays in the combined report and returns a failing exit status.
+
+The [portable qualification workflow](../.github/workflows/sgb-portable-qualification.yml)
+builds the authored NTSC and PAL inputs on Ubuntu 24.04 and runs eight
+shards per region. Its input artifact records both manifests and the
+shared all-open core hash. The initial workflow inherited bsnes's
+`-march=native` flag. The resulting core raised an illegal-instruction
+signal at an AVX-512 instruction while loading on a different CPU.
+The workflow now builds with `local=false` and checks that every runner
+can load the shared library before starting the cases. The formerly
+failing PAL SGB1 attribute-divider case passes locally with the rebuilt
+CI core. Both GitHub firmware suites reproduce the packaged inputs
+byte for byte. The merge job verifies all reports, even when a shard
+reports a case failure.
 
 ```sh
 root=build-sgb-portable/pixel-pair-packing-v1/checked
@@ -9170,6 +9185,27 @@ The exact suites and reports are under
 The NTSC and PAL full-suite manifests hash to
 `ea7dc6418805d8f59da44eb37a61e9ccea1d01a3ed7141ab431d95179eb9d10c`
 and `44ccafc381667b1a08ee6622e1f71d77344f7ec42318a5892cf5d1401eb563bb`.
+
+All 16 additional native rejection runs pass across the four profiles,
+covering earlier command words, operands, targets before the admitted
+interval and odd terminal targets. The GBB host reproduces both SGB2
+serial clock directions after restore, including during live viewport
+DMA, and checks the disconnected SGB1 line in both regions.
+The same bsnes core preserves the default border and all 18 coherent
+viewport rows at every sample. After 650 settling fields it shows
+147/161 distinct NTSC updates and 176/174 PAL updates out of 179
+intervals in SGB1/SGB2 order. The earlier viewport-patch archives give
+146/163 and 176/177 in the corresponding samples. These runs leave
+sustained NTSC viewport delivery open.
+
+The 13 selected native CPU, DSP, APU and IPL contracts pass. Twelve
+commercial functionality runs use the same local Donkey Kong rev. 1.1,
+Kirby's Dream Land 2 and Mole Mania cartridge hashes and input steps as
+the terminal-repeat checkpoint. Every run shows four to seven distinct
+viewports and audible output in the final interval. Seventy-four of
+84 individual picture checkpoints have the same hashes as that earlier
+build. These are bounded gameplay and audio observations with timed
+inputs. Only hashes and scalar results remain in `commercial-smoke/`.
 
 ```sh
 python3 -B scripts/probe_sgb_four_counted_repeats.py --build four-repeat.gb
