@@ -15858,6 +15858,37 @@ python3 -B scripts/probe_sgb_score_gain_curve.py "$trace" "$reference" \
   "$root/final/pal" pan-sgb2.json --model sgb2 --case pan-holdout --verify
 ```
 
+#### Uploaded note velocity interpolation
+
+Both locally supplied original programs agree on the DSP gains of a
+16-note velocity sweep. The portable player's middle velocity control
+points put several full-gain notes one DSP unit below the reference
+on both sides. The interpolation now uses 142, 178 and 218 at those
+control points. Zero and full velocity, pan and score timing use the
+same paths. The two measured mixed-control passages check the same
+curve at other song and voice gains, pan positions and velocities.
+
+| Authored score | Prior total stereo gain error | Updated error |
+| --- | ---: | ---: |
+| Full-gain velocity sweep | 14 | 8 |
+| Mixed gain holdout | 6 | 5 |
+| Mixed pan holdout | 15 | 12 |
+| Full-gain pan sweep at maximum velocity | 32 | 32 |
+
+The totals are sums of absolute DSP register differences across the
+two channels and all note onsets. All 12 pinned comparisons pass
+across SGB1 and SGB2 in NTSC and PAL. The 84 native mixer checks cover
+slides, pan phases, shared gain, solo gain, tremolo and voice gain
+ordering. Residual steady gain errors and interpolation between DSP
+writes remain measurable. The reports are in `steady-gain-followup/`
+under `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/`.
+
+```sh
+python3 -B scripts/probe_sgb_score_gain_curve.py build/gameboy_snes_65c816_apu_trace \
+  tests/fixtures/sgb/portable/velocity-gain.json /path/to/portable-pal \
+  velocity-pal-sgb2.json --model sgb2 --case edge-velocity --verify
+```
+
 #### Pan duration at three tempos
 
 The authored pan-clock probe uses a 24-tick fade between the two stereo

@@ -27,8 +27,8 @@ def replace(source, old, new):
 
 
 def portable_velocity():
-    # Independently interpolate six monotonic control points over 0..15.
-    anchors = (0, 105, 141, 177, 217, 254)
+    # Interpolate six monotonic control points fitted to steady DSP levels.
+    anchors = (0, 105, 142, 178, 218, 254)
     return tuple((anchors[index // 3] * (3 - index % 3)
                   + anchors[min(5, index // 3 + 1)] * (index % 3) + 1) // 3
                  for index in range(16))

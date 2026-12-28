@@ -10,6 +10,7 @@ on:
       - scripts/check_sgb_cartridge_abi.py
       - scripts/check_sgb_portable*.py
       - scripts/prepare_sgb_portable_bsnes.py
+      - scripts/probe_sgb_score_gain_curve.py
       - scripts/probe_sgb_score_gates.py
       - tests/fixtures/sgb/portable/**
   workflow_dispatch:
@@ -184,7 +185,7 @@ jobs:
           retention-days: 7
 
   solo-clock:
-    name: Verify the first solo score interval on both boards and regions
+    name: Verify uploaded score timing and gain on both boards and regions
     needs: inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -211,6 +212,14 @@ jobs:
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
               "solo-score-$region.json" \
               --reference tests/fixtures/sgb/portable/solo-start-phase.json || status=1
+            for model in sgb1 sgb2; do
+              for case in edge-velocity gain-holdout pan-holdout; do
+                python3 -B scripts/probe_sgb_score_gain_curve.py \
+                  build-score-clock/gameboy_snes_65c816_apu_trace \
+                  tests/fixtures/sgb/portable/velocity-gain.json "qualification-inputs/$region" \
+                  "score-gain-$region-$model-$case.json" --model "$model" --case "$case" --verify || status=1
+              done
+            done
           done
           exit "$status"
 
@@ -218,7 +227,9 @@ jobs:
         if: always()
         with:
           name: sgb-solo-score-timing
-          path: solo-score-*.json
+          path: |
+            solo-score-*.json
+            score-gain-*.json
           if-no-files-found: error
           retention-days: 7
 
