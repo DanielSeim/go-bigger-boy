@@ -105,23 +105,26 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `595d9b7b` images include the
-[guarded NTSC viewport receiver](#viewport-update-cadence). Two source
-archive builds reproduce the regional archives, and the reconstructed
-full suites match the checked manifests. The exported NTSC images pass
+The standard `5c224246` images include the
+[guarded NTSC viewport receiver](#viewport-update-cadence) and consume
+waiting ICD packets without dropping them during the beam wait. Two
+source archive builds reproduce the regional archives, and reconstructed
+full suites match the checked manifests. The exported images pass
 startup, all eight inputs, viewport save-state replay, clean quit and
 battery write, relaunch, erase and empty-state checks in all-open ares
-v147. Both boards also pass the full-size optional-palette viewport and
-mask checks in bsnes in both regions.
+v147 on both boards in both regions.
 
 The archives and `SHA256SUMS` are under
-`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/archives-595d9b7b/`.
+`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/archives-5c224246/`.
 
 | Archive | SHA-256 |
 | --- | --- |
-| `sgb-firmware-ntsc.tar.gz` | `5b93a3105905fb36b2f838662f5af35aee0f3a44820d89344945924288c5b4da` |
+| `sgb-firmware-ntsc.tar.gz` | `7818a166b73fe95f2cdd0404c72e0ea97b7910d963e99f21c5520cc2a0b6134b` |
 | `sgb-firmware-pal.tar.gz` | `d5b6886d1f906f0d28d351da4bc087ad30b3cccf7cf3a42035076fbf1b1bf6fc` |
-| `sgb-firmware-source-595d9b7b.tar.gz` | `b359089a0c1665218b9d5fbcabf052f978f2a025f56bdcae9ba102e08adf2f9f` |
+| `sgb-firmware-source-5c224246.tar.gz` | `8837c89f5c9f21e89af6ed3f60772d468235fe15cbabd916a32c9f089653a30c` |
+
+Use the `5c224246` archives for NTSC play. The earlier `595d9b7b`
+archives are kept with the historical viewport and packet-loss results.
 
 The standard `9584e6aa` images support
 [four-command counted repeats](#four-command-counted-repeat-witness)
@@ -2335,6 +2338,76 @@ trial retained coherent pixels and reached 177/178 in bsnes at 650,
 with little improvement over the checked build. The branch retains
 the qualified deadline and post-upload receiver. Physical scanout
 and exact retail cadence remain open.
+
+`5c224246` updates the retained-row origin after a verified copy under
+an unsaturated head. The earlier origin can lag by four banks at the
+next saturated read, where its bank can no longer distinguish row 17
+from the VBlank head. The independent hidden row-alias witness passes
+with the updated origin. The older diagnostic requiring a particular
+row-16/17 pair on one SNES field continues to use its original offsets.
+That exact pair occurs in its historical image and was absent in the
+newer schedule sampled before the packet fix.
+
+The same commit repairs command delivery during the beam wait. On the
+CI bsnes revision, a successful read of `$6002` dequeues the packet into
+the `$7000–$700F` latch. If the beam wait returned with the latch unread,
+the next regular poll could see an empty queue or replace the latched
+packet. The host now consumes the latched packet through the ordinary
+receiver after the first successful ready read. This also handles the
+ICD2 interface that keeps the flag set until `$7000` is read.
+[ICD2 command flag](https://gbdev.gg8.se/wiki/articles/ICD2#%246002_read:_16-Byte_Packet_Available_Flag).
+
+On the failing SGB1 echo-restart run, the trace records two SOUND
+packets with bytes `41 00 00 00 01`, one `$7000` read and one command
+pair reaching the SPC. With the correction both latch reads occur and
+the second command pair uses tokens `03/04`. The failing SGB2 resident
+run likewise dequeues the track `09` request and never reads it before
+the next stop request. All 36 SOUND packets in that run are read after
+the fix. The original PCM assertions pass for resident selection, fade
+and resume, echo restart and echo preload replay with the exact CI
+core. The speculative DSP-delay and audio-only polling trials are
+outside the shipped firmware.
+
+| Checker and settling fields | SGB1 updates / 179 | SGB2 updates / 179 |
+| --- | ---: | ---: |
+| All-open bsnes v115, 250 | 178 | 178 |
+| All-open bsnes v115, 650 | 178 | 178 |
+| Mesen 2.1.1 with the open IPL, 250 | 175 | 176 |
+| Mesen 2.1.1 with the open IPL, 650 | 176 | 176 |
+
+All samples cover the entire 18-row viewport and default border.
+The remaining held fields include the SGB2 Mesen trace at field 699.
+The guest's last row reaches the receiver near SNES line 223, and
+the first VRAM DMA starts on line 228. The safe split upload keeps
+the old picture visible until its second half is ready.
+An isolated trial that also entered the beam wait with no queued
+viewport and one row left captured that row through the prearmed
+channel. At the 650-field settle it delivered 177/177 in bsnes and
+175/176 in Mesen. It was kept as a diagnostic because the complete
+viewport cadence was lower or equal across the four runs.
+
+A second authored witness adds one SOUND request to the all-row
+cartridge once its guest counter reaches 32. The bsnes runs at 650
+settling fields deliver 178 updates on both boards while the active
+resident score produces a peak of 659. Disabling the fast path for
+the rest of the session after any SOUND request gave 140 and 156
+updates in the same experiment. See `active-audio-cadence/` for the
+cartridge source, image, counters and PCM statistics.
+
+The updated NTSC manifest SHA-256 is
+`35ea0c37013ba64814618c2c4e809790388bde1e3165992bd8b6ff7ceeda9f19`.
+The PAL suite remains byte-identical with manifest SHA-256
+`44ccafc381667b1a08ee6622e1f71d77344f7ec42318a5892cf5d1401eb563bb`.
+The `packet-latch-*` reports and `latch-trace-*` traces are alongside
+the earlier measurements.
+
+The focused local qualification also passes 23 suite-runner tests,
+nine native contracts and the four NTSC/PAL GBB link and live-DMA replay
+checks under ASan/UBSan with leak detection disabled. The builds with
+256 explicit palette overrides, 1,000 membership entries and 32 preset
+tables pass the masked-palette witness on both boards and regions.
+Mesen also replays 847 and 857 timed DSP writes exactly on SGB1 and
+SGB2 in the NTSC counted-loop save-state witness.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py ./viewport-ntsc --region ntsc
