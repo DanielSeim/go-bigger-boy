@@ -23,6 +23,7 @@ from check_sgb_portable_mesen import (
     verify_row_recovery,
 )
 from probe_sgb_echo_order import read_ring_state
+from probe_sgb_four_counted_repeats import build as build_four_repeats, verify as verify_four_repeats
 import prepare_sgb_portable_ares as ares
 
 
@@ -60,6 +61,20 @@ class VendorPlayerMemoryTests(unittest.TestCase):
 
 
 class CountedLoopReplayTests(unittest.TestCase):
+    def test_four_command_witness_requires_the_complete_shared_countdown_cycle(self):
+        digest = hashlib.sha256(build_four_repeats()).hexdigest()
+        self.assertEqual(digest, '57995713668491d8c8d139f6ce4bce6a3713dd28ba3592e3010c452b302db032')
+        cycle = (1348, 1800, 1348, 1800, 1908, 2020, 1908, 2020,
+                 2140, 2268, 2140, 2268, 2404, 2548, 1800)
+        pitches = (1068,) * 318 + (1348, 1800) + cycle * 2
+        keyons = [(index, 4, {2: pitch}) for index, pitch in enumerate(pitches)]
+        verify_four_repeats(keyons)
+        with self.assertRaisesRegex(ValueError, 'at least two complete repeat cycles'):
+            verify_four_repeats(keyons[:-1])
+        keyons[332] = (332, 4, {2: 2548})
+        with self.assertRaisesRegex(ValueError, 'key-on 333'):
+            verify_four_repeats(keyons)
+
     def test_requires_finite_repeat_on_each_terminal_pass(self):
         finite = (1348, 1800) * 3
         suffix = (1908, 2020)
