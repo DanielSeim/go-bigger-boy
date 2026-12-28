@@ -105,6 +105,18 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The standard `7dd02828` images support
+[counted crossings that take the earlier jump](#counted-crossings-that-take-the-earlier-jump).
+Both regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the full validation suite. The files
+are in `build-sgb-portable/cooperative-promotion-v2/archives-7dd02828/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `8ac1690e7a40dc691b405172bc1c4b0120a0cc728f907f6b86909c6ec64fd5ea` |
+| `sgb-firmware-pal.tar.gz` | `dbaac93d1f08228dcdad1f358f077aebefc7ac66e3e33982a55f2f23b1b655f1` |
+| `sgb-firmware-source-7dd02828.tar.gz` | `9180821d39d6de59919484c2cb89f48ecaf7a1a61f763c0f80d68506cd07d391` |
+
 The standard `3e38cbb0` images support the
 [shared countdown across two wide phrase commands](#terminal-loops-that-include-a-counted-repeat).
 Both regional archives reproduce from the checkout and extracted source.
@@ -8726,7 +8738,9 @@ second target to the next phrase inside the earlier repeat. The
 validator reports `E2` at phrase 326 on all four profiles.
 Open-IPL bsnes v115 observes count-two playback through the end
 of the 900-field test and silence on the offset control on every
-profile.
+profile. All 24 focused native cases pass. Open-IPL ares v147
+passes boot, controller input and viewport replay on all four
+profiles.
 Its cartridge SHA-256 is
 `0934f0c5a05351adb645ff7b9f10a61754d5372e0c7be58510f12ebdec9fb055`.
 Reports and full inventories are in
