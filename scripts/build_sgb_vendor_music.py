@@ -504,6 +504,8 @@ def build_payload(*, selection_wait=False, portable=False):
                                 '\n.org $0FE8\n' + echo_dispatch +
                                 '\n.org $1000\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
+        phrase_repeat, repeat_extension = phrase_repeat.split('; REPEAT_EXTENSION\n', 1)
+        repeat_extension, repeat_gaps = repeat_extension.split('; REPEAT_GAPS\n', 1)
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         counted_target, count_phrase = counted_target.split('\n.org $052A\n', 1)
         count_phrase, wide_loop = count_phrase.split('\n.org $1409\n', 1)
@@ -518,7 +520,6 @@ def build_payload(*, selection_wait=False, portable=False):
         first_counted, check_repeat_active = first_counted.split('\n.org $0533\n', 1)
         check_repeat_active, replay_wide_counted = check_repeat_active.split('\n.org $037F\n', 1)
         replay_wide_counted, wide_repeat_target = replay_wide_counted.split('\n.org $1A89\n', 1)
-        wide_repeat_target, wide_repeat_entry = wide_repeat_target.split('\n.org $2228\n', 1)
         source = replace(source, '.org $0388\n', '.org $037F\n' + replay_wide_counted + '\n.org $0388\n')
         poly_tempo, pending_controls = (effects / 'vendor_poly_tempo.asm').read_text().split('.org $248D\n', 1)
         poly_tempo = replace(poly_tempo, '.org $1494\n', '.org $1460\n' + wide_loop + '\n.org $1494\n')
@@ -583,7 +584,7 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0E3A\n', solo_voice_origin + '\n.org $0E3A\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
         source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
-        source += '\n.org $2228\n' + wide_repeat_entry + '\n.org $2230\n' + tie
+        source += '\n.org $2230\n' + tie
         source = replace(source, '.org $1440\n', '.org $1400\n' + count_events + '\n.org $1409\n'
                          + check_wide_terminal + '\n.org $1440\n')
         source = replace(source, '.org $1240\n', '.org $1240\n' +
@@ -638,6 +639,10 @@ local_pitch_slide_tick_done:
                                 for index, dp in enumerate(envelope_fields))
         poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
         poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
+        source = replace(source, 'vendor_phrase:\n    call vendor_word\n    mov a, $20\n'
+                         '    mov $22, a\n    mov a, $21\n    mov $23, a\n',
+                         'vendor_phrase:\n    .byte $BA,$20,$DA,$E8\n    call vendor_word\n'
+                         '    .byte $BA,$20,$DA,$22\n')
         extension_end = 0x5B20  # The phrase histories follow the executable extension.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
@@ -663,6 +668,14 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $2289\n', '.org $226B\n' + wide_counted + '\n.org $2289\n')
         source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
         source = replace(source, '.org $0720\n', '.org $0715\n' + first_counted + '\n.org $0720\n')
+        # Bound each fixed-address helper by the following section.
+        repeat_gap_ends = {'1239': '1240', '2475': '247C', '236D': '2374', '2295': '229B',
+                           '28F8': '2900', '143B': '1440', '22A8': '22B0',
+                           '2228': '2230', '147F': '1485', '1490': '1494'}
+        for part in repeat_gaps.split('.org $')[1:]:
+            position, body = part.split('\n', 1)
+            marker = f'.org ${repeat_gap_ends[position]}\n'
+            source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
@@ -673,7 +686,7 @@ local_pitch_slide_tick_done:
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
-                                          + '\n' + score_state + scan + scan_call),
+                                          + '\n' + score_state + scan + scan_call + '\n' + repeat_extension),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

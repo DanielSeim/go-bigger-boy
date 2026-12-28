@@ -36,17 +36,13 @@ local_check_wide_counted_cycle:
     ; A second visit with an inactive countdown on entry repeats the
     ; same immutable command, reloaded count and target.
     .byte $BA,$20,$5A,$04     ; MOVW YA,$20 / CMPW YA,$04
-    beq local_wide_counted_cycle
+    bne local_wide_counted_branch
+    jmp vendor_finish_wide_counted_cycle
 local_wide_counted_linear:
     jmp vendor_check_wide_counted
-local_wide_counted_cycle:
-    ; The initial jump admitted a timed interval starting at the target.
-    ; The repeated command closes that validated interval.
-    mov a, $3D
-    beq local_wide_counted_done
-    jmp vendor_replay_wide_counted
-local_wide_counted_done:
-    ret
+local_wide_counted_branch:
+    bcs local_wide_counted_linear
+    jmp vendor_check_repeat_predecessor
 
 vendor_check_counted_target:
     mov a, $43
@@ -96,12 +92,9 @@ vendor_record_phrase:
     call vendor_phrase_countdown_address
     mov a, $B4
     .byte $D7,$2C             ; MOV [$2C]+Y,A.
-    mov a, $22                ; Address just past the pattern's pointer.
-    .byte $80                 ; SETC
-    .byte $A8,$02             ; SBC A,#$02
+    mov a, $E8                ; Address of the current phrase word.
     .byte $D5,$1F,$5B         ; Phrase-list address low, $5B20–$5C1E.
-    mov a, $23
-    .byte $A8,$00             ; SBC A,#$00
+    mov a, $E9
     .byte $D5,$1E,$5C         ; Phrase-list address high, $5C1F–$5D1D.
 local_record_phrase_done:
     ret
@@ -174,22 +167,6 @@ local_replay_terminal_loop:
     call vendor_reset_loop_budget
     mov $AE, #$00
     jmp vendor_branch_phrase
-
-vendor_check_repeat_interior:
-    bcc local_repeat_interior_bad
-    mov a, $43                  ; Y still holds the target's high byte.
-    clrc
-    adc a, #$04
-    bcc local_repeat_interior_limit
-    .byte $FC                   ; INC Y.
-local_repeat_interior_limit:
-    ; Reject a jump into the prior command or its operand. $04 is its
-    ; exclusive end, four bytes after the command's first word.
-    .byte $5A,$04,$ED           ; CMPW YA,$04 / NOTC.
-    ret
-local_repeat_interior_bad:
-    clrc
-    ret
 
 ; Map the countdown index to one of three RAM spans. The two bytes at
 ; $2C are scratch during validation. Y gets the unchanged one-based X.
@@ -270,14 +247,14 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; Counted and terminal branches can re-enter the preceding repeat's
-    ; proven range. The terminal branch starts with an inactive countdown.
+    ; A branch can re-enter the preceding repeat or the two consecutive
+    ; intervals ending at that repeat. Budget renewal preserves this history.
     mov a, $B3
+    and a, #$05
     beq local_wide_segment_ready
     cmp a, #$04
     bne local_wide_segment_bad
-    call vendor_compare_wide_segment
-    bcc local_wide_segment_bad
+    jmp vendor_check_wide_segment
 local_wide_segment_ready:
     ret
 local_wide_segment_bad:
@@ -285,12 +262,7 @@ local_wide_segment_bad:
 
 .org $1473
 vendor_store_wide_repeat:
-    ; Remember the predecessor's identity, since its immutable branch
-    ; can spend the shared countdown with a different target.
-    .byte $BA,$20             ; MOVW YA,$20 (current cursor if no predecessor).
-    .byte $53,$B3,$02         ; BBC $B3.2, +2.
-    .byte $BA,$04             ; MOVW YA,$04 (previous cursor).
-    .byte $DA,$E0             ; MOVW $E0,YA.
+    call vendor_update_repeat_history
     .byte $42,$B3             ; SET1 $B3.2: a wide counted command was admitted.
     ; The retired cache cleanup uses $04–$07 before the score driver runs.
     .byte $BA,$20,$DA,$04     ; MOVW YA,$20 / MOVW $04,YA (command end).
@@ -334,14 +306,14 @@ local_wide_segment_compared:
     ret
 
 .org $0DF1
-local_repeat_predecessor_bad:
-    jmp vendor_bad
+local_check_previous_predecessor:
+    jmp vendor_check_older_predecessor
 .org $0E1B
 vendor_check_repeat_predecessor:
     ; The preceding command was already validated. Its earlier taken
     ; branch neither replaces the owner nor starts a second countdown.
     .byte $5A,$E0             ; CMPW YA,$E0 (predecessor cursor).
-    bne local_repeat_predecessor_bad
+    bne local_check_previous_predecessor
     jmp vendor_branch_phrase
 
 .org $0715
@@ -370,12 +342,82 @@ vendor_replay_wide_counted:
 .org $1A89
 vendor_store_wide_repeat_target:
     .byte $BA,$43,$DA,$06     ; MOVW YA,$43 / MOVW $06,YA (branch target).
-    jmp vendor_branch_phrase
+    jmp vendor_save_repeat_start
 
-.org $2228
+
+; REPEAT_EXTENSION
 vendor_compare_prior_repeat_target:
     .byte $5A,$06             ; CMPW YA,$06 (repeat entry).
-    bne local_compare_repeat_offset
+    bcc local_compare_earlier_repeat_target
+vendor_check_repeat_interior:
+    ; Only allow phrase words strictly before the prior command.
+    .byte $5A,$EA,$ED         ; CMPW YA,$EA / NOTC.
     ret
-local_compare_repeat_offset:
-    jmp vendor_check_repeat_interior
+
+local_compare_earlier_repeat_target:
+    ; The older interval can extend the lower bound only if the
+    ; previous repeat began in the linear suffix after that interval.
+    .byte $5A,$E6             ; CMPW YA,$E6 (older target).
+    bcc local_earlier_target_done
+    .byte $5A,$EC,$ED         ; CMPW YA,$EC (older command start) / NOTC.
+    bcc local_earlier_target_done
+    .byte $BA,$06,$5A,$E0     ; CMPW previous target with older command end.
+local_earlier_target_done:
+    ret
+
+vendor_save_repeat_start:
+    .byte $BA,$E8,$DA,$EA     ; MOVW YA,$E8 / MOVW $EA,YA (command start).
+    jmp vendor_branch_phrase
+
+; REPEAT_GAPS
+.org $2475
+vendor_finish_wide_counted_cycle:
+    .byte $13,$3D,$03          ; BBC $3D.0, +3: silent validation pass.
+    jmp vendor_replay_wide_counted
+    ret
+
+.org $2228
+vendor_shift_repeat_history:
+    .byte $BA,$E0,$DA,$E4     ; MOVW YA,$E0 / MOVW $E4,YA.
+    jmp vendor_remember_repeat_entry
+
+.org $236D
+vendor_remember_repeat_entry:
+    .byte $BA,$06,$DA,$E6     ; MOVW YA,$06 / MOVW $E6,YA.
+    jmp vendor_record_older_repeat_start
+
+.org $2295
+vendor_remember_repeat_cursor:
+    .byte $BA,$04,$DA,$E0     ; MOVW YA,$04 / MOVW $E0,YA.
+    ret
+
+.org $22A8
+vendor_record_older_repeat_start:
+    .byte $BA,$EA,$DA,$EC     ; MOVW YA,$EA / MOVW $EC,YA.
+    jmp vendor_remember_repeat_cursor
+
+.org $28F8
+vendor_check_older_predecessor:
+    .byte $5A,$E4             ; CMPW YA,$E4 (earlier cursor).
+    jmp vendor_branch_known_repeat
+
+.org $143B
+vendor_branch_known_repeat:
+    bne local_terminal_bad
+    jmp vendor_branch_phrase
+
+.org $1239
+vendor_update_repeat_history:
+    .byte $53,$B3,$03         ; BBC $B3.2, +3: no earlier repeat in this traversal.
+    jmp vendor_shift_repeat_history
+    ret
+
+.org $147F
+vendor_check_wide_segment:
+    call vendor_compare_wide_segment
+    jmp vendor_finish_wide_segment
+
+.org $1490
+vendor_finish_wide_segment:
+    bcc local_terminal_bad
+    ret

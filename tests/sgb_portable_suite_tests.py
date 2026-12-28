@@ -77,7 +77,11 @@ class CountedLoopReplayTests(unittest.TestCase):
                     ('shared-countdown-two', tail + suffix + (1348, 1800) * 2 + suffix, True),
                     ('shared-countdown-two', tail + suffix + finite + suffix, False),
                     ('shared-countdown-offset', tail + suffix + (1800, 1348, 1800) + suffix, True),
-                    ('shared-countdown-offset', tail + suffix + (1348, 1800) * 2 + suffix, False)):
+                    ('shared-countdown-offset', tail + suffix + (1348, 1800) * 2 + suffix, False),
+                    ('shared-countdown-three', tail + suffix * 2 + (2140, 2268, 1800, 1348, 1800, 1348, 1800)
+                     + suffix * 2, True),
+                    ('shared-countdown-three', tail + suffix * 2 + (2140, 2268, 1348, 1800, 1348, 1800)
+                     + suffix * 2, False)):
                 rows = ''.join(f'{tick},{register},{value}\n'
                                for tick, pitch in enumerate(pitches, start=1)
                                for register, value in ((0x22, pitch & 255), (0x23, pitch >> 8), (0x4C, 4)))
