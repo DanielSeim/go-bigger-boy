@@ -122,6 +122,7 @@ all 16 battery-write, read, erase and empty-state checks. The same
 four profiles also pass boot, all eight buttons and viewport replay.
 Mesen replays the pan boundary on each profile and all 20 stable
 screen transfers match at the fifth guest VBlank.
+[Hosted qualification for these firmware images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52385538383).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -134,7 +135,9 @@ The `ae552d1d` standalone images also
 The reproducible archives and checksums are in
 `build-sgb-portable/pan-direction-v1/pattern-exports/`.
 All seven files per region match the full test suite and a rebuild
-from the enclosed source. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52379981368).
+from the enclosed source. All 19 hosted jobs pass, including 998
+cases per region. Its 80 pattern-boundary observations and three
+archives match the local results. [Hosted qualification for this commit](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52379981368).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -6883,6 +6886,20 @@ note. Fine tuning `3F`, `80` and `FF` writes 268, 272 and
 interpolated low-note pitches incorrect. The raw DSP writes and
 cartridge hashes are in `pitch-low-note-v1.json` and
 `pitch-low-fine-tune-v1.json` in the same directory.
+
+A subsequent exhaustive `F4` sweep covers all 256 fine-tune bytes
+for note indices 0, 1, 12, 24, 36 and 60, with tuning words `0400`
+and `0600`. Both originals agree on all 3,072 register observations
+per board. Every `0600` output is exactly 3/2 of its matching
+`0400` output, so the precision loss occurs before instrument
+scaling. Index zero produces zero through `F4 25`, then increments
+through 264, 268, 272, 276 and 280. Indices 12, 24 and 36 show
+four-unit steps with the same fractional slope after accounting for
+octave and starting phase. One unconstrained linear model still
+misses five observations at index 60, including neutral tuning.
+The portable scale remains as it was. The report
+`pitch-fraction-grid-v1.json` records each authored ROM hash and
+every output, including the breakpoints the linear model misses.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
