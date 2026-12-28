@@ -9051,6 +9051,49 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 ctest --test-dir build --output-on-failure -R '^gameboy_sgb_portable_wide_counted_branches_'
 ```
 
+##### Four-command counted-repeat witness
+
+The authored witness has three disjoint finite repeats followed by a
+fourth counted command that targets the second note of the first repeat.
+All four commands use the same countdown. The test cartridge SHA-256 is
+`57995713668491d8c8d139f6ce4bce6a3713dd28ba3592e3010c452b302db032`.
+The original SGB1 and SGB2 programs in NTSC Mesen 2.1.1 produce
+1,454 and 1,537 matching key-ons respectively. The comparison checks
+voice, pitch order, and at least two passes through the 15-event cycle.
+The host plays only the authored score.
+
+The standard `c815ab1c` NTSC firmware produces zero key-ons on both
+boards in the GBB trace. Its silent validation pass ends with status
+`E2` after 334 patterns. The fourth command ends at `$2DBC` and
+reloads the count to three with target `$2D9E`. That target is valid
+for the earliest repeat, whose cursor is outside the two-predecessor
+history. The saved table experiment exceeded the `$5B20` executable
+boundary by 146 bytes. It was never executed. Further implementation
+needs a checked allocation or a smaller traversal strategy that keeps
+the current phrase, voice, echo and sample limits.
+
+The authored cartridge, input hashes, bounded original observations,
+GBB rejection reports and experimental patch are in
+`build-sgb-portable/cooperative-promotion-v2/cross-four-predecessor-v1/`.
+The probe generates the identical cartridge and checks either the
+Mesen DSP callback CSV or a native JSON result. This case is an open
+compatibility witness and is outside the passing qualification matrix.
+
+```sh
+python3 -B scripts/probe_sgb_four_counted_repeats.py --build four-repeat.gb
+python3 -B scripts/probe_sgb_four_counted_repeats.py --verify reference-sgb1.csv
+```
+
+For the original-program observation, use the same caller-owned firmware
+setup and `check_sgb_late_voice_mesen.lua` callback as the long score
+comparison, with `GBB_SGB_MAX_KEYONS=2048` and
+`GBB_SGB_LAST_FIELD=1900`. Use NTSC and request zero-filled SNES and Game
+Boy RAM. The CSV captures only voice and pitch writes from this fixture.
+For the replacement use `gameboy_snes_65c816_apu_trace` with
+`--sync-gb-sgb1` or `--sync-gb-sgb2`, the matching replacement bootstrap
+and IPL, the ordinary native input, DMA and clock flags from
+`probe_sgb_score_limits.py` and a 12,000,000-instruction bound.
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two
