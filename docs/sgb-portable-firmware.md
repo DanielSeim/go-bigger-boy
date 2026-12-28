@@ -105,7 +105,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `e071d5a9` images support
+The standard `6d80f8f3` images clear
+[counted-repeat history between score passes](#repeat-history-between-score-selections).
+Their regional archives come from the same images used in qualification.
+The source archive reproduces both complete 483-file suites byte for byte.
+The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-6d80f8f3/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `9f96cc88a07971eb694fbc3d93c42ae4fbd8a90738fd66c982ab3bc4bd443dc0` |
+| `sgb-firmware-pal.tar.gz` | `dfe7e5b306c39629eb7403277465b2737645796df51977d4704807c9319e9544` |
+| `sgb-firmware-source-6d80f8f3.tar.gz` | `8ef98ae9e0ca327bc56c3712c0206f8d765c6b3e3923b57c9e807f20d4991e42` |
+
+The preceding `e071d5a9` images support
 [counted loops spanning three phrase commands](#counted-loops-across-three-commands).
 The regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the corresponding qualification
@@ -8885,6 +8898,79 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-suite sgb2 terminal-offset-replay --open-ipl --counted-loop-replay cross-segment-offset
 ```
 
+##### Repeat history between score selections
+
+One authored upload contains two selectable scores. The first finishes a
+329-note passage with two finite repeats. The second selects a different
+phrase root and targets a position before its first admitted repeat. In
+`e071d5a9` all four profiles retain the first score's predecessor cursor
+`$2DA4` and older interval `$2D9C–$2DA0` while validating the second
+score. Both implementations play the first passage and reject the second
+before it can key on. This witness demonstrates stale validator state.
+
+The portable player now seeds both predecessor cursors and the bounds of
+the empty older interval with the current phrase root on entry to each
+pass. A command end lies strictly after that root. An interval whose
+start and end are both the root admits no targets. The two-pass player
+therefore begins validation and playback with the same empty history.
+
+`patterns-326-counted-history-reset` has SHA-256
+`3e826a2d7b9cd45cad47129a6a3e0e827d1144acdf89c6e1f4d12eee440f523f`.
+Across both boards and regions the native probe observes all 329 key-ons
+in order, a clean history rooted at `$2E84`, and status `E2` at phrase
+330 of the second selection. The prior images fail the history check in
+all four profiles. The three-command positive case still matches its
+previous note order on each profile. The complete cartridge hashes match
+between the older and newer suites except for the addition of this new
+witness.
+
+All four bsnes PCM checks hear the first selection and observe silence
+through the second. The three-command score continues through its bounded
+PCM capture, and Mesen with the open IPL replays 311, 312, 367 and 377
+timed DSP writes from an active repeat. bsnes and ares v147 boot the
+replacement and forward all eight controls on each profile. Ares also
+reproduces the saved viewport and input sequence. The complete 180-field
+scanout checks have coherent rows on all four profiles. They show 144 and
+159 distinct NTSC updates and 176 and 177 PAL updates out of 179 intervals
+after 650 settling fields, in SGB1/SGB2 order. NTSC throughput remains
+below the separately measured original 179/178 updates. Mesen with the
+open IPL gives 126 and 132 complete NTSC updates in the same 180-field
+window length after its 650-field settle, also with every row coherent.
+The cadence comparison keeps the two emulator timelines separate.
+
+Twelve local commercial smoke runs cover Donkey Kong rev. 1.1,
+Kirby's Dream Land 2 and Mole Mania with the same cartridge hashes
+and input schedule as the terminal-repeat checkpoint. Every run shows
+gameplay progression, four to seven distinct viewports and audible
+output in the final interval. Five individual picture checkpoints differ
+from that older build, so this is a functionality check with timed inputs.
+Only hashes and scalar results are retained under `commercial-smoke/`.
+
+The two completed earlier `2645ad80` matrices each pass 948/948 in the
+all-open Libretro core with SHA-256
+`65ce563f6f16a6e72f0c6b8ddf58b7e0be1e65656a392b956f55aa8072bde345`.
+Those merged results qualify their own NTSC and PAL inputs. They are
+under `cooperative-promotion-v2/phrase-counted-then-terminal-final-v1/qualification/`.
+The new manifests hash to
+`2aa6545464d71b36a2462f4a8eaa5890c65cde3165e9f7af20dc1b39446adacf`
+and `886e2e350ab58e06a7ce1e34c1ab989db2fe0733d1edc8a7a22c8f441daf6e2c`.
+Inputs and reports are under `cooperative-promotion-v2/repeat-history-v1/`,
+including `before-v4-*` and `after-v4-*` with the exact native comparison.
+The focused CPU, SPC700, IPL and score-decoder selection passes 20/20.
+The portable suite's Python tests pass 19/19. The counted-branch CTest
+selection passes 16/16 after splitting finite, crossing, terminal and
+selection scenarios into separately scheduled tests with the existing
+per-test wall limit. See `ctest-wide-counted.log` for the individual times.
+
+```sh
+python3 -B scripts/build_sgb_portable.py /path/to/portable-suite --region pal
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite repeat-history.json --model sgb2 --case patterns-326-counted-history-reset --verify
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  /path/to/portable-suite repeat-history-pcm --uploaded-music patterns-326-counted-history-reset
+ctest --test-dir build --output-on-failure -R '^gameboy_sgb_portable_wide_counted_branches_'
+```
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two
@@ -14297,7 +14383,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across two preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Wider and differently ordered repeat histories remain unverified. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
-| Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
+| Platform | Refresh the expanded per-region matrix on the newest archives. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
 
 ### Uploaded-note articulation
 
