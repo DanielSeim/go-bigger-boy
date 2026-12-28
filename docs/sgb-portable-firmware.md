@@ -8740,9 +8740,17 @@ Open-IPL bsnes v115 observes count-two playback through the end
 of the 900-field test and silence on the offset control on every
 profile. All 24 focused native cases pass. Open-IPL ares v147
 passes boot, controller input and viewport replay on all four
-profiles.
-Its cartridge SHA-256 is
+profiles. The 180-field bsnes viewport checks decode all 18 rows
+coherently in every sample. They see 149 and 160 distinct updates in
+NTSC and 175 on both PAL profiles after 650 settling fields.
+The offset cartridge SHA-256 is
 `0934f0c5a05351adb645ff7b9f10a61754d5372e0c7be58510f12ebdec9fb055`.
+Both original board programs play that exact cartridge. The
+five-note cycle starts with the offset note `1800`, then follows the
+earlier branch to `1348 1800` and falls through to `1908 2020`.
+The original observations contain 1,454 and 1,537 key-ons through
+their respective bounds. See `offset-original/report.json` in the
+directory below.
 Reports and full inventories are in
 `build-sgb-portable/cooperative-promotion-v2/cross-counted-repeat-expanded-v1/`.
 The manifest hashes are
