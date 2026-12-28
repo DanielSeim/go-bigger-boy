@@ -105,7 +105,20 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
-The standard `afe94df1` images support
+The standard `e071d5a9` images support
+[counted loops spanning three phrase commands](#counted-loops-across-three-commands).
+The regional archives reproduce from the checkout and extracted source.
+All seven images in each archive match the corresponding qualification
+suite. The files are in
+`build-sgb-portable/cooperative-promotion-v2/archives-e071d5a9/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `bda5f666ec48bd1b1681c0b50c6173f38999208d6294e24ecbeb7dc2e4eb0c95` |
+| `sgb-firmware-pal.tar.gz` | `3500804a4f37beeec8aaf1318a31284f88cbba25c312ddf56b1bf43fe1ed632d` |
+| `sgb-firmware-source-e071d5a9.tar.gz` | `69f62bce7c3db5027bb686101fb314c3460edf2e8c2586d3f8afb0ab770ca3e4` |
+
+The preceding `afe94df1` images support
 [terminal loops with an interior target](#terminal-loops-with-an-interior-target).
 Both regional archives reproduce from the checkout and extracted source.
 All seven images in each archive match the full validation suite. The files
@@ -8872,6 +8885,56 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
   /path/to/portable-suite sgb2 terminal-offset-replay --open-ipl --counted-loop-replay cross-segment-offset
 ```
 
+##### Counted loops across three commands
+
+The authored `patterns-324-counted-cross-three` score has two
+independent finite repeats and an outer counted command. Its backward
+jump begins at the second note of the earlier repeat. On each pass the
+shared countdown reaches zero before the middle command, which reloads
+it for its own finite repeat. The original boards play 1,454 and 1,537
+key-ons through the bounded Mesen observations. The repeated notes are
+`1800, 1348, 1800, 1348, 1800, 1908, 2020, 1908, 2020, 2140, 2268`.
+
+The previous validator rejects before playback at phrase 330. An
+initial wider-history trial reaches phrase 341 before rejecting the
+middle command's reload. The qualified implementation retains two
+predecessor cursors. The older target must lie in an admitted interval
+before its command word. The intervals must be in linear order. When
+a predecessor reloads the shared countdown, it takes its verified jump
+without displacing the current outer command. Only recurrence of the
+outer command with its countdown reloaded renews the wide read budget.
+
+All comparisons use the same authored cartridge with SHA-256
+`de7f6a2a4b538019de70b7b5b26aadc58c1452846ac11c4fe40878606977050e`.
+The 16 targeted GBB runs pass, including the previous offset repeats
+and the out-of-range guard. The new positive observations are 1,430,
+1,450, 1,447 and 1,449 matching-prefix key-ons across NTSC SGB1,
+NTSC SGB2, PAL SGB1 and PAL SGB2. The maximum pitch difference is
+five DSP units. Both original observations use NTSC.
+Eight all-open bsnes PCM checks pass, and open-IPL Mesen replays
+311, 312, 367 and 377 timed DSP writes. Four open-IPL ares runs
+verify boot, all eight forwarded inputs and viewport replay.
+The portable-suite unit tests pass 19/19.
+
+Reports are in
+`build-sgb-portable/cooperative-promotion-v2/cross-three-v1/`.
+See `three-command-comparison.json` for the before/after comparison
+and `trial3/` for the exact qualified suites. The manifest hashes are
+`ffdfb88ce0243e1b92a7b7ef5a3d1e52c21c4aa8f64e44f2a66266d2eb613008`
+for NTSC and `8ab382c08ec3b5c65eee7c31d7e1b3a7b286f999e854e7e66386484690a1f7a4`
+for PAL. The preceding full native counted-branch aggregate passed
+both NTSC profiles on `afe94df1`. Its two PAL profiles reached the
+960-second CTest wall-clock limit during the terminal-offset case.
+The individual PAL terminal-offset checks on that checkpoint and the
+exact-image checks above ran to their observation bounds.
+
+```sh
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite three-command.json --model sgb2 --case patterns-324-counted-cross-three --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb2 three-command-replay --open-ipl --counted-loop-replay shared-countdown-three
+```
+
 ```sh
 python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-suite cross-two.json --model sgb1 --case patterns-322-counted-cross-two --verify
@@ -14231,7 +14294,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and crossings into the immediately preceding repeat's entry or interior. Terminal loops can return within that interval or the following suffix. Crossings across several repeat commands still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across two preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Wider and differently ordered repeat histories remain unverified. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
