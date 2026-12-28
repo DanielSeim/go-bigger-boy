@@ -112,6 +112,28 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `24fbb667` archives add [the uploaded-note velocity adjustment](#uploaded-note-velocity-interpolation).
+The source archive reproduces both 489-file suites. Each extracted
+profile passes ares v147 boot, all eight forwarded inputs, viewport
+replay, clean quit and all four battery stages with the open IPL.
+Eight bsnes cadence runs match the `f287504f` pixel and timing checks.
+Mesen 2.1.1 reproduces the same full-history timed write counts after
+save and restore on all four profiles.
+The archives and hashes are under
+`build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/steady-gain-followup/exports-24fbb667/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `f7ec8b28d515edbe1783d06a9beecadcdcf8ddf91d9d383c049be57b684aaab6` |
+| `sgb-firmware-pal.tar.gz` | `91b43628810e7728482d8af709560a2c82f867530ab2261f181c0097decdadf1` |
+| `sgb-firmware-source-24fbb667.tar.gz` | `b9909b9d9ec57e889280191127962c1841f676d79436fbf6ebbbe6555aec78b2` |
+
+The full suite manifest hashes are
+`0259acdcf544cca784004cf94a6c17d628bfb535f02e49fe23c72dfdeb57f5c7`
+for NTSC and
+`99046016eabcb5ef73dc1281b09eba4f47b2c9b9e06dd1b6a718660f3230bd26`
+for PAL.
+
 The `f287504f` programs add [full counted-repeat history](#crossing-the-full-counted-repeat-history)
 to both boards. The source archive rebuilds both 489-file suites byte for
 byte. Each extracted profile passes ares v147 cold boot, all eight
