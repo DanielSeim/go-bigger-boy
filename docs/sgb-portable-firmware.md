@@ -121,19 +121,33 @@ buttons, deterministic viewport replay, clean quit and all 16
 fresh-process battery stages with the open IPL.
 The same images pass 16 cartridge entry tests in all-open bsnes,
 20 stable 4 KiB screen transfers in Mesen and 22 pinned solo timing
-checks in GBB. The eight full-pixel bsnes cadence runs retain 179
-updates on both PAL profiles and NTSC SGB1 and 178 on NTSC SGB2.
+checks in GBB. The eight full-pixel cadence runs in each of bsnes and
+Mesen retain 179 updates on both PAL profiles and NTSC SGB1 and
+178 on NTSC SGB2.
 Individual sampled frame counters can move with the audio startup
 phase. The checks verify the complete viewport and border.
 Twelve local title checks for Kirby's Dream Land 2, Mole Mania and
 Mario's Picross record four to seven distinct viewports each and
 final PCM peaks of 9,446–19,238. The reports retain hashes and scalar
 observations for those bounded input sequences.
+Stock bsnes v115 passes startup, all eight forwarded inputs, reset
+and resident audio on the four profiles with its integrated boot
+images. Stock Mesen 2.1.1 passes each startup, viewport and button
+checkpoint before and after reset. The open-IPL harness also exercises
+the replacement SPC700 IPL independently.
 The optional decimal editor also passes 257 checkpoints per profile
 using the local measured shade table. It reimports the generated
 password to the same four colors. All four local preset runs select
 32 menu presets and apply preset 6 to the authored startup header.
 The measured table and configured test images stay local.
+
+The hosted run at `a042be44` passed all 19 jobs and all 990 cases in
+each region. The downloaded regional archives match the local archives
+byte for byte. Rebuilding the downloaded source archive reproduces both
+tested suites, including their manifests, byte for byte. The hosted
+source archive has SHA-256
+`c02f9ee7f1f0f877e18291cbd86786c5e7eba2013b404d1bbdb61b70c476feac`.
+[Download the qualified firmware and source](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52346458303).
 
 | Archive | SHA-256 |
 | --- | --- |
