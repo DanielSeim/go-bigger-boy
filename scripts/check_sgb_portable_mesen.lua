@@ -297,7 +297,9 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     return
 end
 
-if witness == "pan-replay" then
+if witness == "pan-replay" or witness == "pan-boundary-replay" then
+    local boundary = witness == "pan-boundary-replay"
+    local pitch = boundary and 760 or 1132
     local observed = {[0x20] = true, [0x21] = true, [0x22] = true,
                       [0x23] = true, [0x4C] = true, [0x5C] = true}
     local values, savedValues = {}, {}
@@ -316,10 +318,9 @@ if witness == "pan-replay" then
         end
         if not observed[soundRegister] then return end
         values[soundRegister] = value
-        -- Snapshot at the second test pitch (1132) with the E1
-        -- assignment audible. The 24-tick fade has yet to finish.
-        if not armed and soundRegister == 0x4C and value == 12
-                and values[0x22] == 0x6C and values[0x23] == 0x04
+        -- Snapshot on the second note, before the 24-tick fade ends.
+        if not armed and soundRegister == 0x4C and (boundary and value == 4 or not boundary and value == 12)
+                and values[0x22] == (pitch & 0xFF) and values[0x23] == (pitch >> 8)
                 and values[0x20] and values[0x21] and values[0x20] < values[0x21] then
             armed = true
             onNextInstruction(function()

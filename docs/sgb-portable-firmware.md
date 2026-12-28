@@ -16805,6 +16805,17 @@ open-IPL pan replays and four ares v147 boot, input and restore runs.
 All 16 live-fade cases pass under ASan and UBSan with leak detection
 disabled.
 
+The Mesen boundary replay saves on the second note while its pan is
+still moving. Both returning notes use `22 / 61` on all four
+replacement profiles, and restoring reproduces all 25–29 timed
+writes. The preceding NTSC images replay deterministically and
+return at `0 / 71` and `71 / 0` on their two notes. The original
+stationary-pan replay still passes on all four profiles.
+The GBB link witnesses also pass with these exact images. All
+twelve bsnes commercial smoke checks reproduce every viewport hash
+from the previous images and retain audible final intervals. Six
+checks produce different PCM peaks.
+
 Reports with cartridge and firmware hashes are under
 `build-sgb-portable/pan-direction-v1/`. The standalone observer
 starts each run with the same authored score and sample.
@@ -16814,6 +16825,9 @@ python3 -B scripts/probe_sgb_pan_boundary.py build/gameboy_snes_65c816_apu_trace
   /path/to/portable-pal pattern-pan-pal-sgb2.json --model sgb2 --verify
 python3 -B scripts/probe_sgb_pan_boundary.py build/gameboy_snes_65c816_apu_trace \
   /path/to/local/reference-images pattern-pan-original-sgb2.json --model sgb2 --original --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-pal sgb2 pattern-replay-pal-sgb2 \
+  --open-ipl --zero-ram --pan-boundary-replay
 ```
 
 #### Pan completion follows score tempo
