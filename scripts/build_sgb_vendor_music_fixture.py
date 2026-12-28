@@ -60,6 +60,8 @@ def payload(chunks, entry=0x0400):
     return result+bytes(4096-len(result))
 
 
+WIDE_CROSS_FOUR_CASE = 'patterns-326-counted-cross-four'
+WIDE_CROSS_FOUR_INVALID_CASE = 'patterns-326-counted-cross-four-operand'
 LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80': (80, 1),
                     'patterns-81': (81, 1), 'patterns-112': (112, 1),
                     'patterns-128': (128, 1), 'patterns-129-limit': (129, 1),
@@ -85,6 +87,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'patterns-322-counted-then-offset-loop': (322, 1),
                     'patterns-322-counted-then-odd-loop': (322, 1),
                     'patterns-324-counted-cross-three': (324, 1),
+                    WIDE_CROSS_FOUR_CASE: (326, 1), WIDE_CROSS_FOUR_INVALID_CASE: (326, 1),
                     'patterns-326-counted-history-reset': (326, 1),
                     'patterns-255-late-loop': (255, 1),
                     'patterns-late-loop': (112, 1),
@@ -134,7 +137,7 @@ LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
                          'patterns-320-counted-odd': 320,
                          'patterns-322-counted-cross-command': 326, 'patterns-322-counted-cross-operand': 326,
                          'patterns-322-counted-cross-before': 326,
-                         'patterns-322-counted-then-odd-loop': 326}
+                         'patterns-322-counted-then-odd-loop': 326, WIDE_CROSS_FOUR_INVALID_CASE: 334}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082}
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
@@ -156,7 +159,8 @@ WIDE_COUNTED_CASES = ('patterns-320-counted', 'patterns-320-counted-odd', WIDE_S
                       WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, *WIDE_CROSS_TARGETS,
                       WIDE_COUNTED_THEN_LOOP_CASE,
                       WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
-                      'patterns-322-counted-then-odd-loop', WIDE_CROSS_THREE_CASE, WIDE_HISTORY_RESET_CASE)
+                      'patterns-322-counted-then-odd-loop', WIDE_CROSS_THREE_CASE,
+                      WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FOUR_INVALID_CASE, WIDE_HISTORY_RESET_CASE)
 EMPTY_CHANNEL_CASES = ('empty-channels-none', 'empty-channels-head',
                        'empty-channels-middle', 'empty-channels-tail', 'empty-channels-head-unreachable',
                        'empty-channels-middle-unreachable', 'empty-channels-none-reachable')
@@ -500,8 +504,48 @@ def empty_channel_score(case):
                            ((35, b'\x41\0\0\0\1', None), (105, b'\x41\0\0\0\2', None)))
 
 
+def cross_four_counted_score(case, *, pitch_control=False):
+    base, phrase_start, prelude = 0x2B00, 0x20, 318
+    phrases = [0] * prelude + [
+        1, 2, (2, prelude), 3, 4, (1, prelude + 3),
+        5, 6, (1, prelude + 6), 7, 8, (3, prelude + 1), 9, None,
+    ]
+    if pitch_control:
+        phrases = [7, 8, None]
+    score = bytearray(phrase_start + 2 * sum(2 if isinstance(word, tuple) else 1 for word in phrases))
+    struct.pack_into('<H', score, 0, base + phrase_start)
+    tables = []
+    for pitch in (0x98, 0x9C, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8):
+        address = base + len(score)
+        tables.append(address)
+        score.extend(struct.pack('<8H', 0, 0, address + 16, 0, 0, 0, 0, 0))
+        score.extend((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 127, pitch, 0))
+
+    addresses = []
+    cursor = phrase_start
+    for word in phrases:
+        addresses.append(base + cursor)
+        cursor += 4 if isinstance(word, tuple) else 2
+    cursor = phrase_start
+    for index, word in enumerate(phrases):
+        if isinstance(word, tuple):
+            count, target = word
+            address = addresses[target]
+            if case == WIDE_CROSS_FOUR_INVALID_CASE and index == len(phrases) - 3:
+                # The oldest repeat's operand is aligned but cannot be a pattern.
+                address = addresses[prelude + 2] + 2
+            struct.pack_into('<HH', score, cursor, count, address)
+            cursor += 4
+        else:
+            struct.pack_into('<H', score, cursor, 0 if word is None else tables[word])
+            cursor += 2
+    return build_cartridge((payload(((base, score),)),), ((35, b'\x41\0\0\0\1', None),))
+
+
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
+    if case in (WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FOUR_INVALID_CASE):
+        return cross_four_counted_score(case)
     if case == WIDE_HISTORY_RESET_CASE:
         return wide_counted_history_reset()
     if case in WIDE_COUNTED_CASES:

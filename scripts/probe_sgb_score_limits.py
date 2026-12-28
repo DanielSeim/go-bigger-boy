@@ -17,11 +17,12 @@ from build_sgb_vendor_music_fixture import (
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_SEQUENTIAL_COUNTED_CASE,
-    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
+    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
     WIDE_HISTORY_RESET_CASE,
     empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
+from probe_sgb_four_counted_repeats import verify as verify_four_repeats
 
 
 FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie',
@@ -104,21 +105,24 @@ def run(args):
                 def word(address):
                     return int.from_bytes(memory[address:address + 2], 'little')
 
-                report['repeat_history'] = {'root': word(0xB5), 'prior_cursor': word(0xE0),
-                                            'older_cursor': word(0xE4), 'older_target': word(0xE6),
-                                            'older_command': word(0xEC)}
+                report['repeat_history'] = {'root': word(0xB5), 'size': memory[0xEE]}
     return report
 
 
 def verify(report, *, check_timing=True):
     case = report['case']
     keyons = report['keyons']
+    if case == WIDE_CROSS_FOUR_CASE:
+        if not report['original'] and report['player_state']['status'] != 0:
+            raise ValueError(f'{case}: parser rejected the fourth counted command')
+        verify_four_repeats(keyons)
+        return
     if case == WIDE_HISTORY_RESET_CASE:
         if report['original']:
             raise ValueError('repeat history verification requires the replacement player')
         history = report['repeat_history']
-        if history['root'] <= 0x2B20 or any(value != history['root'] for value in history.values()):
-            raise ValueError(f'empty repeat history must start at the current score root, observed {history}')
+        if history['root'] <= 0x2B20 or history['size']:
+            raise ValueError(f'new score must have no admitted predecessor records, observed {history}')
     if case in EMPTY_CHANNEL_CASES:
         rejected = case == 'empty-channels-none-reachable'
         prefixes = {'empty-channels-none': (0, 4, 9), 'empty-channels-head': (),

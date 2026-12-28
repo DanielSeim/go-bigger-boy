@@ -6,50 +6,25 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import struct
 
-from build_sgb_vendor_music_fixture import build_cartridge, payload
-from check_sgb_late_voice_mesen import observe
+from build_sgb_vendor_music_fixture import (
+    WIDE_CROSS_FOUR_CASE, cross_four_counted_score,
+)
 
 
-PRELUDE = 318
-PHRASES = [0] * PRELUDE + [
-    1, 2, (2, PRELUDE), 3, 4, (1, PRELUDE + 3),
-    5, 6, (1, PRELUDE + 6), 7, 8, (3, PRELUDE + 1), 9, None,
-]
-NOTE_CODES = (0x98, 0x9C, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8)
 PITCHES = (1068, 1348, 1800, 1908, 2020, 2140, 2268, 2404, 2548)
-INTRO = (0,) * PRELUDE + (1, 2)
+INTRO = (0,) * 318 + (1, 2)
 CYCLE = (1, 2, 1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 8, 2)
 
 
-def build():
-    base = 0x2B00
-    phrase_start = 0x20
-    score = bytearray(phrase_start + 2 * sum(2 if isinstance(word, tuple) else 1 for word in PHRASES))
-    struct.pack_into('<H', score, 0, base + phrase_start)
-    tables = []
-    for pitch in NOTE_CODES:
-        address = base + len(score)
-        tables.append(address)
-        score.extend(struct.pack('<8H', 0, 0, address + 16, 0, 0, 0, 0, 0))
-        score.extend((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 96, 3, 127, pitch, 0))
+def build(*, pitch_control=False):
+    return cross_four_counted_score(WIDE_CROSS_FOUR_CASE, pitch_control=pitch_control)
 
-    addresses = []
-    cursor = phrase_start
-    for word in PHRASES:
-        addresses.append(base + cursor)
-        cursor += 4 if isinstance(word, tuple) else 2
-    cursor = phrase_start
-    for word in PHRASES:
-        if isinstance(word, tuple):
-            count, target = word
-            struct.pack_into('<HH', score, cursor, count, addresses[target])
-            cursor += 4
-        else:
-            struct.pack_into('<H', score, cursor, 0 if word is None else tables[word])
-            cursor += 2
-    return build_cartridge((payload(((base, score),)),), ((35, b'\x41\0\0\0\1', None),))
+
+def verify_pitch_control(keyons):
+    observed = [(mask, len(voices), voices.get(2, voices.get('2'))) for _, mask, voices in keyons]
+    if observed != [(4, 1, pitch) for pitch in PITCHES[-2:]]:
+        raise ValueError(f'expected the two high voice-2 pitches, got {observed}')
 
 
 def verify(keyons):
@@ -68,17 +43,26 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--build', type=Path, help='new Game Boy cartridge file')
     mode.add_argument('--verify', type=Path, help='bounded Mesen CSV or native score JSON')
+    parser.add_argument('--pitch-control', action='store_true',
+                        help='build or verify the two high notes as a short linear score')
     args = parser.parse_args()
     try:
         if args.build:
-            image = build()
+            image = build(pitch_control=args.pitch_control)
             with args.build.open('xb') as output:
                 output.write(image)
             print(f'{hashlib.sha256(image).hexdigest()}  {args.build}')
         else:
-            keyons = (observe(args.verify) if args.verify.suffix == '.csv'
-                      else json.loads(args.verify.read_text())['keyons'])
-            verify(keyons)
+            if args.verify.suffix == '.csv':
+                from check_sgb_late_voice_mesen import observe
+
+                keyons = observe(args.verify)
+            else:
+                keyons = json.loads(args.verify.read_text())['keyons']
+            if args.pitch_control:
+                verify_pitch_control(keyons)
+            else:
+                verify(keyons)
             print(f'{len(keyons)} matching voice-2 key-ons')
     except (OSError, KeyError, ValueError) as error:
         parser.exit(1, f'SGB four-command witness: {error}\n')

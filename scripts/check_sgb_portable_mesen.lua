@@ -136,7 +136,9 @@ end
 
 if witness == "counted-loop-replay" then
     local armed, savedFrame, events, count = false, nil, nil, 0
-    local replayFields = 24
+    local fourCommands = os.getenv("GBB_MESEN_FOUR_COMMAND_REPLAY") == "1"
+    local reloadCount = fourCommands and 3 or 2
+    local replayFields = fourCommands and 64 or 24
     local function startTrace(label)
         soundClock = assert(emu.getState()["memoryManager.masterClock"])
         soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
@@ -144,13 +146,14 @@ if witness == "counted-loop-replay" then
         count = 0
     end
     emu.addMemoryCallback(function(_, value)
-        if armed or value ~= 2 or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
+        if armed or value ~= reloadCount or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
         -- Request the snapshot as the live repeat counter is initialized.
         -- The SNES instruction boundary can follow its first DSP key-on.
         armed = true
         onNextInstruction(function()
             local repeatCount = emu.read(0xB4, emu.memType.spcRam)
-            assert(repeatCount == 1 or repeatCount == 2, "wrong repeat phase")
+            assert((fourCommands and repeatCount == 3) or
+                (not fourCommands and (repeatCount == 1 or repeatCount == 2)), "wrong repeat phase")
             local phase = assert(io.open(outputDirectory .. "/counted-loop-phase.txt", "w"))
             phase:write(string.format("%d\n", repeatCount))
             phase:close()

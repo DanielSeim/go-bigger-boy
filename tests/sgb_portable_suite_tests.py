@@ -75,6 +75,28 @@ class CountedLoopReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'key-on 333'):
             verify_four_repeats(keyons)
 
+    def test_four_command_replay_preserves_the_cycle_and_timed_writes(self):
+        body = (1348, 1800, 1348, 1800, 1908, 2020, 1908, 2020,
+                2140, 2268, 2140, 2268, 2404, 2548, 1800)
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            (output / 'counted-loop-phase.txt').write_text('3\n')
+            original = output / 'counted-loop-original.csv'
+            restored = output / 'counted-loop-restored.csv'
+
+            def trace(pitches):
+                return ''.join(f'{tick},{register},{value}\n'
+                               for tick, pitch in enumerate(pitches)
+                               for register, value in ((0x22, pitch & 255), (0x23, pitch >> 8), (0x4C, 4)))
+
+            for pitches in (body * 2, (1800,) + body * 2):
+                with self.subTest(first=pitches[0]):
+                    original.write_text(trace(pitches))
+                    restored.write_text(trace(pitches))
+                    self.assertTrue(verify_counted_loop_replay(output, loop='shared-countdown-four')[1])
+                    restored.write_text(trace(pitches[:-1]))
+                    self.assertFalse(verify_counted_loop_replay(output, loop='shared-countdown-four')[1])
+
     def test_requires_finite_repeat_on_each_terminal_pass(self):
         finite = (1348, 1800) * 3
         suffix = (1908, 2020)

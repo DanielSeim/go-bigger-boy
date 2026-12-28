@@ -68,6 +68,10 @@ def build_payload(*, selection_wait=False, portable=False):
             (ROOT / 'firmware/sgb/vendor_selection_wait.asm').read_text()+'\nvendor_measured_pitch:\n')
     source = replace(source, '    mov x, #$00\n', '    .byte $cd, $00\n')
     pitches = [min(16383, round(1068 * 2 ** ((note - 24) / 12))) for note in range(72)]
+    if portable:
+        # The linear instrument-2 witness measures these two base pitches
+        # independently of phrase replay. Keep the diagnostic scale intact.
+        pitches[38:40] = (2404, 2548)
     # Limited register observations from owned note fixtures, not a resident
     # table extraction or a pitch law outside these fourteen notes.
     measured = (1068,1132,1200,1272,1348,1428,1512,1604,1700,1800,1908,2020,2140,2268)
@@ -274,13 +278,12 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov $29, #$08\n', '    mov $29, #$41\n    mov $AE, #$00\n')
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
-        # Both score passes start with an empty predecessor history. Use the
-        # root as an unreachable command end and an empty older interval.
+        # Narrow and wide validation reuse the same history bytes. Each
+        # pass starts with no wide predecessor records.
         source = replace(source, '    mov a, $43\n    mov $20, a\n'
                          '    mov a, $44\n    mov $21, a\nvendor_phrase:\n',
                          '    .byte $BA,$43,$DA,$20,$DA,$B5  ; Start cursor and root.\n'
-                         '    .byte $DA,$E0,$DA,$E4           ; Predecessor cursors.\n'
-                         '    .byte $DA,$E6,$DA,$EC           ; Empty older interval.\n'
+                         '    mov $EE, #$00                  ; No predecessor records.\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
         source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
                          '    mov $B4, #$00\n    mov $B3, #$00\n    mov a, $3D\n'
@@ -509,6 +512,7 @@ def build_payload(*, selection_wait=False, portable=False):
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
         phrase_repeat, repeat_extension = phrase_repeat.split('; REPEAT_EXTENSION\n', 1)
         repeat_extension, repeat_gaps = repeat_extension.split('; REPEAT_GAPS\n', 1)
+        repeat_extension, repeat_history_code = repeat_extension.split('; REPEAT_HISTORY_CODE\n', 1)
         phrase_repeat, counted_target = phrase_repeat.split('vendor_check_counted_target:\n', 1)
         counted_target, count_phrase = counted_target.split('\n.org $052A\n', 1)
         count_phrase, wide_loop = count_phrase.split('\n.org $1409\n', 1)
@@ -518,8 +522,6 @@ def build_payload(*, selection_wait=False, portable=False):
         wide_repeat_store, rewind_loop = wide_repeat_store.split('\n.org $14E6\n', 1)
         rewind_loop, solo_dispatch = rewind_loop.split('\n.org $05DB\n', 1)
         solo_dispatch, first_counted = solo_dispatch.split('\n.org $0715\n', 1)
-        solo_dispatch, crossed_target = solo_dispatch.split('\n.org $0DF1\n', 1)
-        crossed_error, crossed_target = crossed_target.split('\n.org $0E1B\n', 1)
         first_counted, check_repeat_active = first_counted.split('\n.org $0533\n', 1)
         check_repeat_active, replay_wide_counted = check_repeat_active.split('\n.org $037F\n', 1)
         replay_wide_counted, wide_repeat_target = replay_wide_counted.split('\n.org $1A89\n', 1)
@@ -624,9 +626,7 @@ local_pitch_slide_tick_done:
         scan_controls, scan_lengths = scan_controls.split('; SOLO_LOOKAHEAD_LENGTHS\n', 1)
         scan_lengths, scan_call = scan_lengths.split('; SOLO_LOOKAHEAD_CALL\n', 1)
         source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
-        source = replace(source, '.org $0E24\n', '.org $0DF1\n' + crossed_error +
-                         '\n.org $0DF8\n' + scan_controls +
-                         '\n.org $0E1B\n' + crossed_target + '\n.org $0E24\n')
+        source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n.org $0E24\n')
         source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
                          '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
         source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')
@@ -672,13 +672,17 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
         source = replace(source, '.org $0720\n', '.org $0715\n' + first_counted + '\n.org $0720\n')
         # Bound each fixed-address helper by the following section.
-        repeat_gap_ends = {'1239': '1240', '2475': '247C', '236D': '2374', '2295': '229B',
-                           '28F8': '2900', '143B': '1440', '22A8': '22B0',
-                           '2228': '2230', '147F': '1485', '1490': '1494'}
+        repeat_gap_ends = {'1239': '1240', '2475': '247C', '147F': '1485', '1490': '1494'}
         for part in repeat_gaps.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${repeat_gap_ends[position]}\n'
             source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
+        # The portable mixer already calculates volume above. Reclaim the
+        # diagnostic-only measured volume routine for the repeat traversal.
+        repeat_start = source.index('vendor_measured_volume:\n')
+        repeat_end = source.index('vendor_measured_pitch:\n', repeat_start)
+        source = (source[:repeat_start] + repeat_history_code +
+                  '\n.org $1354\n' + source[repeat_end:])
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

@@ -180,7 +180,7 @@ vendor_phrase_countdown_address:
     mov $2D, #$4C
     ret
 local_countdown_first:
-    mov $2C, #$0F             ; $4F10–$4F7F.
+    mov $2C, #$0F             ; $4F10–$4F7F, retired IPL copier.
     bra local_countdown_page
 local_countdown_second:
     mov $2C, #$1F             ; $4F90–$4FDF.
@@ -247,8 +247,8 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; A branch can re-enter the preceding repeat or the two consecutive
-    ; intervals ending at that repeat. Budget renewal preserves this history.
+    ; A branch can re-enter the current repeat or an earlier disjoint
+    ; interval in the bounded history. Budget renewal preserves it.
     mov a, $B3
     and a, #$05
     beq local_wide_segment_ready
@@ -305,17 +305,6 @@ vendor_compare_wide_segment:
 local_wide_segment_compared:
     ret
 
-.org $0DF1
-local_check_previous_predecessor:
-    jmp vendor_check_older_predecessor
-.org $0E1B
-vendor_check_repeat_predecessor:
-    ; The preceding command was already validated. Its earlier taken
-    ; branch neither replaces the owner nor starts a second countdown.
-    .byte $5A,$E0             ; CMPW YA,$E0 (predecessor cursor).
-    bne local_check_previous_predecessor
-    jmp vendor_branch_phrase
-
 .org $0715
 vendor_first_counted_loop:
     mov a, $AE
@@ -346,28 +335,92 @@ vendor_store_wide_repeat_target:
 
 
 ; REPEAT_EXTENSION
+vendor_save_repeat_start:
+    .byte $BA,$E8,$DA,$E4     ; MOVW YA,$E8 / MOVW $E4,YA (command start).
+    jmp vendor_branch_phrase
+
+; REPEAT_HISTORY_CODE
+; Wide validation no longer consults the narrow validator's countdown
+; plane. Use its first 18 bytes for three six-byte predecessor records,
+; newest first. Each holds command end, target and command start.
+; $EE is the valid byte count, reset at the start of each score pass.
+vendor_shift_repeat_history:
+    mov x, $EE
+    cmp x, #$12
+    bne local_repeat_history_grow
+    .byte $CD,$0B             ; MOV X,#11.
+local_shift_repeat_word:
+    mov a, $4F10+x
+    .byte $D5,$16,$4F         ; MOV !$4F16+X,A.
+    .byte $1D                 ; DEC X.
+    bpl local_shift_repeat_word
+    bra local_store_repeat_history
+local_repeat_history_grow:
+    mov a, x
+    clrc
+    adc a, #$06
+    mov $EE, a
+    .byte $1D                 ; DEC X.
+    bpl local_shift_repeat_word
+local_store_repeat_history:
+    .byte $BA,$04,$C5,$10,$4F,$DD,$C5,$11,$4F ; Store command end.
+    .byte $BA,$06,$C5,$12,$4F,$DD,$C5,$13,$4F ; Store branch target.
+    .byte $BA,$E4,$C5,$14,$4F,$DD,$C5,$15,$4F ; Store command start.
+    ret
+
 vendor_compare_prior_repeat_target:
     .byte $5A,$06             ; CMPW YA,$06 (repeat entry).
-    bcc local_compare_earlier_repeat_target
-vendor_check_repeat_interior:
-    ; Only allow phrase words strictly before the prior command.
-    .byte $5A,$EA,$ED         ; CMPW YA,$EA / NOTC.
+    bcc local_find_repeat_interval
+    .byte $5A,$E4,$ED         ; CMPW YA,$E4 / NOTC.
     ret
 
-local_compare_earlier_repeat_target:
-    ; The older interval can extend the lower bound only if the
-    ; previous repeat began in the linear suffix after that interval.
-    .byte $5A,$E6             ; CMPW YA,$E6 (older target).
-    bcc local_earlier_target_done
-    .byte $5A,$EC,$ED         ; CMPW YA,$EC (older command start) / NOTC.
-    bcc local_earlier_target_done
-    .byte $BA,$06,$5A,$E0     ; CMPW previous target with older command end.
-local_earlier_target_done:
+local_find_repeat_interval:
+    .byte $CD,$00             ; MOV X,#0.
+    .byte $BA,$06,$DA,$2E     ; Entry of the following interval.
+local_check_repeat_interval:
+    .byte $3E,$EE             ; CMP X,$EE.
+    beq local_unknown_repeat_target
+    ; A predecessor must be disjoint from all later intervals.
+    call vendor_load_predecessor_word
+    .byte $BA,$2E,$5A,$2C
+    bcc local_unknown_repeat_target
+    call vendor_load_predecessor_word
+    .byte $BA,$43,$5A,$2C
+    bcc local_advance_repeat_interval
+    call vendor_load_predecessor_word
+    .byte $BA,$43,$5A,$2C,$ED ; Target must precede the command.
+    ret
+local_advance_repeat_interval:
+    .byte $BA,$2C,$DA,$2E
+    .byte $3D,$3D             ; Skip the command start.
+    bra local_check_repeat_interval
+local_unknown_repeat_target:
+    clrc
     ret
 
-vendor_save_repeat_start:
-    .byte $BA,$E8,$DA,$EA     ; MOVW YA,$E8 / MOVW $EA,YA (command start).
+vendor_check_repeat_predecessor:
+    .byte $CD,$00             ; MOV X,#0.
+local_find_repeat_cursor:
+    .byte $3E,$EE             ; CMP X,$EE.
+    beq local_unknown_repeat_cursor
+    call vendor_load_predecessor_word
+    .byte $BA,$20,$5A,$2C
+    beq local_known_repeat_cursor
+    .byte $3D,$3D,$3D,$3D     ; Skip the other two words.
+    bra local_find_repeat_cursor
+local_unknown_repeat_cursor:
+    jmp vendor_bad
+local_known_repeat_cursor:
     jmp vendor_branch_phrase
+
+vendor_load_predecessor_word:
+    mov a, $4F10+x
+    mov $2C, a
+    .byte $3D                 ; INC X.
+    mov a, $4F10+x
+    mov $2D, a
+    .byte $3D                 ; INC X.
+    ret
 
 ; REPEAT_GAPS
 .org $2475
@@ -375,36 +428,6 @@ vendor_finish_wide_counted_cycle:
     .byte $13,$3D,$03          ; BBC $3D.0, +3: silent validation pass.
     jmp vendor_replay_wide_counted
     ret
-
-.org $2228
-vendor_shift_repeat_history:
-    .byte $BA,$E0,$DA,$E4     ; MOVW YA,$E0 / MOVW $E4,YA.
-    jmp vendor_remember_repeat_entry
-
-.org $236D
-vendor_remember_repeat_entry:
-    .byte $BA,$06,$DA,$E6     ; MOVW YA,$06 / MOVW $E6,YA.
-    jmp vendor_record_older_repeat_start
-
-.org $2295
-vendor_remember_repeat_cursor:
-    .byte $BA,$04,$DA,$E0     ; MOVW YA,$04 / MOVW $E0,YA.
-    ret
-
-.org $22A8
-vendor_record_older_repeat_start:
-    .byte $BA,$EA,$DA,$EC     ; MOVW YA,$EA / MOVW $EC,YA.
-    jmp vendor_remember_repeat_cursor
-
-.org $28F8
-vendor_check_older_predecessor:
-    .byte $5A,$E4             ; CMPW YA,$E4 (earlier cursor).
-    jmp vendor_branch_known_repeat
-
-.org $143B
-vendor_branch_known_repeat:
-    bne local_terminal_bad
-    jmp vendor_branch_phrase
 
 .org $1239
 vendor_update_repeat_history:
