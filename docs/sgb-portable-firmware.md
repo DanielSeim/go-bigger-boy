@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [full counted-repeat history](#crossing-the-full-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [28 counted-repeat intervals](#retaining-28-counted-intervals), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -112,6 +112,26 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `0d06e637` archives add [28 counted-repeat intervals](#retaining-28-counted-intervals).
+The source archive reproduces both suites byte for byte. The regional
+archives and checksums are under
+`build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/exports-0d06e637/`.
+The extracted images pass ares v147 cold boot, all eight forwarded
+buttons, viewport save replay, clean quit and all 16 battery stages.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4c2bb0e9fd64ba95f7c6c5a854b94fb697fd6cf2a0da9ec519127fa3161cdd07` |
+| `sgb-firmware-pal.tar.gz` | `c182cb2feb84b34c72e7d960f0d70b12b97f1e0968d08dda978ed35a7fda9ab1` |
+| `sgb-firmware-source-0d06e637.tar.gz` | `634682aea9fa8c0447fb4950ad9276957fe3f025116b769b8c27ed59f205e6a2` |
+
+The full manifest hashes are
+`b963bad6a3a62276bb5bc813efc85a950e73492fd60bb01e16bd44f1a192f39f`
+for NTSC and
+`ad88b2500bff3296479638d5dd348dadd2b9278c08640e44971b6eaff303e1b8`
+for PAL. The build reproduces 489 manifest entries plus the manifest and
+its checksum list in each region.
+
 The `24fbb667` archives add [the uploaded-note velocity adjustment](#uploaded-note-velocity-interpolation).
 The source archive reproduces both 489-file suites. Each extracted
 profile passes ares v147 boot, all eight forwarded inputs, viewport
@@ -140,6 +160,9 @@ byte. Each extracted profile passes ares v147 cold boot, all eight
 forwarded inputs, viewport replay and all four battery stages with the
 open IPL. The firmware archives and hashes are under
 `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/exports-f287504f/`.
+The hosted run completed all 19 jobs and all 984 cases in each region.
+Its regional archives match these files byte for byte.
+[Hosted qualification and archives](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52336224484).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -9829,6 +9852,74 @@ The original rejected and relocated replacement runs used `gameboy_snes_65c816_a
 and IPL, the ordinary native input, DMA and clock flags from
 `probe_sgb_score_limits.py` and a 12-million-instruction bound.
 
+##### Retaining 28 counted intervals
+
+The next authored cartridge reaches back across 28 preceding counted
+intervals. Both locally supplied original programs play it in pitch
+order in NTSC Mesen 2.1.1, with 1,454 and 1,537 key-ons in their
+bounded runs. The 18-record firmware stops with status `E2` at
+pattern 372 and 4,502 checked reads left. Its saved predecessor
+records no longer include the target interval.
+
+The portable player now retains 28 four-byte records in the same
+112 bytes of SPC RAM. Each history record keeps the target and the
+address immediately following the command. The command always
+contains two words, so the lookup derives its start by subtracting
+four. A branch into the command's operand remains invalid. The
+live repeat cursor, checked-read bound, sample allocation and
+score selection reset use the existing behavior.
+
+| Authored cartridge | SHA-256 |
+| --- | --- |
+| Crossing all 28 intervals | `df4f37a31052a718029651a38b178b7cfb2f9bde2be168e8e4639ad87826e42d` |
+| Target inside the oldest command | `441caf8fcfcd92ca71bc0d9aa99ec37c80fc9eca826d41b62ed0c5854048cd94` |
+
+| GBB result | NTSC SGB1 | NTSC SGB2 | PAL SGB1 | PAL SGB2 |
+| --- | ---: | ---: | ---: | ---: |
+| Prior firmware key-ons | 0 | 0 | 0 | 0 |
+| Compact history, verified pitch order | 1,463 | 1,456 | 1,405 | 1,403 |
+| Operand control key-ons | 0 | 0 | 0 | 0 |
+
+The earlier 18-interval witness and two-selection reset pass on
+all four profiles. Eight independent bsnes runs verify sustained
+sound in the new valid case and silence in the malformed control.
+Mesen replays 3,096 and 3,095 timed DSP writes in NTSC and 3,730
+on each PAL board. The one-shot SNES save callback is armed from the
+SNES frame event after the SPC note marker. It exercises the retained
+history before or immediately after the crossing and verifies two
+more complete cycles. The earlier SPC-only callback could miss the
+save boundary on NTSC SGB1 even though the score was playing.
+
+All eight bsnes viewport runs retain the same full-pixel counters
+and border checks as the velocity milestone. Four ASan/UBSan score
+runs reproduce the native DSP events and parser status exactly.
+The two sanitized live-DMA link checks also pass with either clock
+owner. Both sanitizers used `halt_on_error=1` with leak detection disabled.
+The 22 pinned solo timing checks remain green.
+
+The longer 27-predecessor exploratory cartridge reaches the
+independent 16,640-read bound after compact history admits the
+branch. The originals play that case. Its recorded zero-read failure
+remains separate from the history-capacity correction.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  for model in sgb1 sgb2; do
+    for case in patterns-314-counted-cross-compact patterns-314-counted-cross-compact-operand; do
+      python3 -B scripts/probe_sgb_score_limits.py "$trace" "suite-$region" \
+        "$region-$model-$case.json" --model "$model" --case "$case" --verify
+    done
+  done
+done
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen suite-pal \
+  sgb2 compact-replay --open-ipl --zero-ram --counted-loop-replay compact-history
+```
+
+The reports, complete build manifests and earlier negative trials are
+under `build-sgb-portable/pal-viewport-followup-v1/repeat-five-v1/compact-history-v1/`.
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two
@@ -15450,7 +15541,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across 18 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered repeat histories remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across 28 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
