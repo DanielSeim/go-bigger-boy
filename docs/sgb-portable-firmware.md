@@ -12410,7 +12410,9 @@ contains the address of the firmware's fallback handler. The existing
 All 16 JUMP checks and all four WRAM and reset checks pass in all-open
 bsnes v115. All-open ares v147 passes cold boot, eight forwarded buttons,
 viewport save-state replay and hotkey shutdown on each profile with
-these exact programs. The reports and checksummed NTSC/PAL exports
+these exact programs. It also passes all eight steps of the WRAM
+cartridge on each profile and both SPC transfer entry points on all
+four profiles. The reports and checksummed NTSC/PAL exports
 are in `build-sgb-portable/cartridge-null-nmi-v1/`. The regional exports
 contain both boards' program and boot images, the combined images and
 the open IPL. All seven files in each archive match the qualified suite.
@@ -13030,6 +13032,15 @@ but its final audio window stays quiet, and it does not exercise the
 Arcade entry plan. The exact plan, input hashes, measurements and
 local replay script are in `icon-retention-v1/arcade-replay/` under
 `cooperative-promotion-v2/`. The suite retains only scalar results.
+
+The `9a360b63` archives repeat the same 22-step Arcade input plan with
+the same cartridge and bsnes core hashes. Both boards and regions
+reach changing native Arcade pictures. Each run has two distinct
+viewport hashes in the final four samples. The Arcade Start peaks
+are 17,682/17,530 in NTSC and 17,384/17,090 in PAL, in board order.
+The four runs match 21/22, 22/22, 20/22 and 20/22 earlier viewport
+hashes respectively. The playback observations are in
+`build-sgb-portable/cartridge-null-nmi-v1/arcade-replay/`.
 
 The resident driver now interprets `$FE` on SPC input port 0 as a return
 to IPL. The firmware's ordinary mailbox skips that token. An independently
