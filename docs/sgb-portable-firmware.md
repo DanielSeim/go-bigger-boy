@@ -2541,6 +2541,11 @@ also pass viewport, eight-button input and replay in ares v147 with
 the open IPL. GBB verifies the disconnected SGB1 serial line in both
 regions and reproduces both SGB2 clock-owner exchanges after restoring
 mid-byte or during a live viewport DMA.
+The four fresh-process battery runs also pass all 16 write, read,
+erase and empty stages. Six NTSC cartridge smoke runs with the same
+local cartridge hashes show input progression and audible output.
+Of 42 timed viewport hashes, 39 match the preceding representative
+run. The functional checks admit timing-dependent pictures.
 
 The before/after bus reports, full scanout results and replay reports are under
 `build-sgb-portable/cooperative-promotion-v2/viewport-hidden-alias-v1/`.
@@ -9068,12 +9073,27 @@ boards in the GBB trace. Its silent validation pass ends with status
 reloads the count to three with target `$2D9E`. That target is valid
 for the earliest repeat, whose cursor is outside the two-predecessor
 history. The saved table experiment exceeded the `$5B20` executable
-boundary by 146 bytes. It was never executed. Further implementation
-needs a checked allocation or a smaller traversal strategy that keeps
-the current phrase, voice, echo and sample limits.
+boundary by 146 bytes. A separate NTSC trial relocated the validation
+planes and voice records to run the same implementation. GBB initially
+stopped at `$5B66` on SPC700 opcode `3E`. Commit `793f0f54` implements
+that direct-page X comparison and verifies both pages, flags, and its
+three-cycle duration. [SPC700 instruction reference](https://snes.nesdev.org/wiki/SPC-700_instruction_set).
+The rebuilt SPC700 contract and the targeted ASan/UBSan run pass.
+The sanitizer run instruments the SPC700 CPU and test sources with
+leak detection enabled.
+
+With that opcode implemented, the trial plays 763 and 774 voice-2
+key-ons in the expected order and reports no parse error. The two
+highest pitches differ by six and eight DSP units from the reference,
+outside the witness's five-unit pitch window. The relocation also reduces
+available sample space from `$A150` to `$A0B0`, losing 160 bytes from a
+previously qualified upload. The trial stays outside the distributed
+firmware. A production fix needs a smaller traversal or a checked
+allocation that preserves the existing phrase, voice, echo and sample
+limits.
 
 The authored cartridge, input hashes, bounded original observations,
-GBB rejection reports and experimental patch are in
+GBB rejection reports, both experimental patches and trial images are in
 `build-sgb-portable/cooperative-promotion-v2/cross-four-predecessor-v1/`.
 The probe generates the identical cartridge and checks either the
 Mesen DSP callback CSV or a native JSON result. This case is an open
