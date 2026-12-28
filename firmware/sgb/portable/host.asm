@@ -22,6 +22,7 @@ VMDATA  = $2118
 CGADD   = $2121
 CGDATA  = $2122
 SLHV    = $2137
+OPHCT   = $213C
 OPVCT   = $213D
 STAT78  = $213F
 WMDATA  = $2180
@@ -688,6 +689,12 @@ poll:
     bpl poll_game
     jmp show_cartridge_error
 poll_game:
+    .if REGION = 0
+    jsr try_ntsc_viewport
+    bcc :+
+    jmp viewport_accept
+:
+    .endif
     lda HVBJOY
     bmi vblank
     stz in_vblank
@@ -990,6 +997,7 @@ viewport_commit:
     sta BG34NBA
     eor #SECOND_BASE
     sta tile_base
+viewport_accept:
     stz frame_ready
     lda capture_complete
     beq viewport_dma_done
@@ -1034,6 +1042,10 @@ check_attribute_pending:
     jsr receive_attributes      ; Run long map updates after this frame's pad read.
 continue_poll:
     jmp poll
+
+    .if REGION = 0
+    .include "viewport_ntsc.asm"
+    .endif
 
 service_viewport_recovery:
     lda viewport_recover
@@ -1555,6 +1567,12 @@ row_offsets:
     .repeat ROWS, row
         .word row * ROW_BYTES
     .endrepeat
+    .if REGION = 0
+ntsc_row_addresses:
+    .repeat ROWS, row
+        .word FRAME + row * ROW_BYTES
+    .endrepeat
+    .endif
 alternate_row_offsets:
     .repeat ROWS / 2, row
         .word ALTERNATE_FRAME + row * ROW_BYTES

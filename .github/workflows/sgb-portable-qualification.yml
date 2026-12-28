@@ -121,6 +121,21 @@ jobs:
           python3 -B scripts/check_sgb_portable_suite.py qualification-inputs/bsnes_libretro.so \
             "qualification-inputs/$REGION" "qualification-$REGION-$SHARD" --shard "$SHARD/8" --jobs 3
 
+      - name: Check sustained NTSC viewport delivery and border pixels
+        if: matrix.region == 'ntsc' && (matrix.shard == 1 || matrix.shard == 2)
+        shell: bash
+        run: |
+          model="sgb$SHARD"
+          for settle in 250 650; do
+            cadence=$(mktemp -d)
+            trap 'rm -rf -- "$cadence"' EXIT
+            python3 -B scripts/check_sgb_portable_video_rate.py qualification-inputs/bsnes_libretro.so \
+              qualification-inputs/ntsc "$model" "$cadence/sample" \
+              --all-rows --check-border --min-updates 170 --settle-frames "$settle"
+            cp "$cadence/sample/report.json" "qualification-$REGION-$SHARD/cadence-$model-$settle.json"
+            rm -rf -- "$cadence"
+          done
+
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: always()
         with:

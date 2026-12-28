@@ -2247,6 +2247,69 @@ temporary images behind.
 
 ### Viewport update cadence
 
+The NTSC viewport receiver can reserve the start of SNES VBlank for a
+ready image. During the final visible lines, it uses DMA channel 5 to
+copy retained ICD rows to the other staging buffer. It checks the
+write bank again after each copy. At VBlank it checks the latched
+beam position before writing the 5,760-byte viewport, then switches
+the visible tile base after the upload. A late upload still uses the
+two-field path. The blanking guard uses the non-overscan 224-line
+window with refresh and the short scanline accounted for.
+[SNES timing](https://snes.nesdev.org/wiki/Timing).
+
+The first post-upload recovery can finish a final guest row even if
+the upload hid the VBlank status. It requires a previous row 17
+observation, an eligible write head in rows 0–2 and matching bank
+progression. When the current write head's row field is saturated,
+the earlier unsaturated status remains available to the following
+recovery pass. The receiver abandons a row when its bank becomes the
+write head. [ICD2 row ring](https://gbdev.gg8.se/wiki/articles/ICD2).
+
+The fast path yields to pending packets and the ordinary layer,
+controller and audio work. It restores the plain gameplay layer
+selection when publishing the viewport. The SGB2 menu-command test
+caught a settings overlay that remained visible at the first close
+checkpoint before the layer writes were included.
+
+The all-row fixture below compares 180 consecutive full viewport
+images and every default border pixel. The test counts how often the
+visible guest counter advances across 179 intervals.
+
+| Checker and settling fields | Previous SGB1 / SGB2 | Updated SGB1 / SGB2 |
+| --- | ---: | ---: |
+| All-open bsnes v115, 650 | 147 / 161 | 176 / 177 |
+| Mesen 2.1.1 with the open IPL, 250 | 146 / 154 | 173 / 175 |
+| Mesen 2.1.1 with the open IPL, 650 | 144 / 156 | 173 / 175 |
+| All-open bsnes v115, 250 | — | 176 / 177 |
+
+The earlier black-box reference sample after 650 bsnes fields has
+179/178 updates, using tile-center checks because the retail image
+has different edge placement. The replacement still repeats fields
+at some guest/host phases. The NTSC qualification checks at least
+170 updates at both 250 and 650 settling fields, complete row
+coherence and the full default border on both boards. The PAL suite
+rebuilds byte for byte.
+
+The exact NTSC suite manifest SHA-256 is
+`674750aee393f4b63ef7276589adcdb3a5539427fb38183c1c0fc429394c3b8c`.
+The authored cartridge, open IPL, region and emulator configuration
+are recorded in the bounded reports under
+`build-sgb-portable/cooperative-promotion-v2/ntsc-viewport-v1/`.
+
+```sh
+python3 -B scripts/build_sgb_portable.py ./viewport-ntsc --region ntsc
+for model in sgb1 sgb2; do
+  for settle in 250 650; do
+    python3 -B scripts/check_sgb_portable_video_rate.py /path/to/bsnes_libretro.so \
+      ./viewport-ntsc "$model" "./cadence-$model-$settle" \
+      --all-rows --check-border --min-updates 170 --settle-frames "$settle"
+  done
+  python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+    ./viewport-ntsc "$model" "./mesen-cadence-$model" --open-ipl --zero-ram \
+    --all-rows --check-border --min-updates 170 --settle-frames 650 --timeout 420
+done
+```
+
 `video-rate.gb` writes an eight-bit guest-frame counter into two widely spaced
 tile rows during Game Boy VBlank. The bsnes runner samples 180 consecutive
 SNES frames after startup, checks that the two counters agree, and verifies
