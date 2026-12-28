@@ -112,6 +112,23 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `06fbd3e0` images include the
+[uploaded tuning product correction](#preserve-the-low-word-of-an-uploaded-tuning-product).
+The local source and regional archives are in
+`build-sgb-portable/pan-direction-v1/pitch-wrap-exports/`.
+Rebuilding from the source archive reproduces all 14 regional
+firmware files. Four ares v147 runs with the open IPL complete
+all 16 battery-write, read, erase and empty-state checks. The same
+four profiles also pass boot, all eight buttons and viewport replay.
+Mesen replays the pan boundary on each profile and all 20 stable
+screen transfers match at the fifth guest VBlank.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `19bf76c999bd2cf9ec6da73eb1c9c079fc5e61348eab1dd3042b15430a37b9d0` |
+| `sgb-firmware-pal.tar.gz` | `1c4376d3ca25eb10a66bd9c3a46a78bcf7098f5d1e68f788864d4cf9d0b31b4d` |
+| `sgb-firmware-source-06fbd3e0.tar.gz` | `a4746821f2c31c4b73da1906877fa65dac09103dfad3a1cc580508f1d3bc3adf` |
+
 The `ae552d1d` standalone images also
 [retain the reached pan at pattern boundaries](#end-a-running-pan-fade-at-a-pattern-boundary).
 The reproducible archives and checksums are in
@@ -6856,6 +6873,16 @@ and output width independently of that remaining pitch-scale gap.
 See `tuning-original-*.json`, `pitch-wrap-negative-ntsc.log` and
 `pitch-law-octaves-v1.json` in
 `build-sgb-portable/pan-direction-v1/`.
+
+The low-note control repeats the first note after a higher one,
+selects it directly or by transposition, and repeats both versions
+with an uploaded and a resident instrument. Both original programs
+agree. Fine tuning `00`, `01` and `02` writes zero for that
+note. Fine tuning `3F`, `80` and `FF` writes 268, 272 and
+280. A zero entry in the portable semitone table would make the
+interpolated low-note pitches incorrect. The raw DSP writes and
+cartridge hashes are in `pitch-low-note-v1.json` and
+`pitch-low-fine-tune-v1.json` in the same directory.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \

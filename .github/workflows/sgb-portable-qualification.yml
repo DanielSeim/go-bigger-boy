@@ -215,6 +215,9 @@ jobs:
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
               "solo-score-$region.json" \
               --reference tests/fixtures/sgb/portable/solo-start-phase.json || status=1
+            python3 -B scripts/check_sgb_portable_duet.py \
+              build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+              "score-tuning-$region" --asset-tuning || status=1
             for model in sgb1 sgb2; do
               for case in edge-velocity gain-holdout pan-holdout; do
                 python3 -B scripts/probe_sgb_score_gain_curve.py \
@@ -266,6 +269,7 @@ jobs:
             score-gain-*.json
             score-pan-*.json
             score-repeat-*.json
+            score-tuning-*/report.json
           if-no-files-found: error
           retention-days: 7
 
