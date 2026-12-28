@@ -112,6 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `4176ca4d` build adds the [paired fractional pan onset](#pan-duration-at-three-tempos).
+Its source archive reproduces both regions' 14 firmware images and
+their manifests. The exact images pass the bsnes overlap and Mesen
+timed replay checks on both board profiles. The archives and checksums
+are in `build-sgb-portable/pan-gain-shape-v1/paired-onset-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d1167e483ae3488c42600f700facd5b9c80ceec9d7428e29f05a656da5996bf7` |
+| `sgb-firmware-pal.tar.gz` | `04915d6f838ee8e7b68cf8583cee2945cbdd149be0aac5e83859ab52330119b8` |
+| `sgb-firmware-source-4176ca4dfe2cb6f7282855b86d51103e2db173b2.tar.gz` | `579f95151f65c3ac3017755065b35270de20cccb3c9c2acf57173a9939bbf0b3` |
+
 The `2ee5c0bd` images include the [exact steady mixer and fade reassignment](#exact-steady-gain-and-reassignment-during-a-voice-fade).
 Local archives are in `build-sgb-portable/pan-gain-shape-v1/steady-gain-exports/`.
 The source archive reproduces both regions' 14 firmware images and
@@ -17081,7 +17093,8 @@ pins the cartridge and reference image hashes. The 24 one- and
 two-tick note, tie and rest controls, 12 stationary fade controls
 and 80 pattern-boundary controls pass. All four bsnes overlap
 playbacks and four Mesen timed replays pass on the same images.
-A separate trial
+Four focused tuning-product cases also pass under ASan/UBSan with
+leak detection disabled. A separate trial
 also interpolated subsequent whole-tick writes. It changed an
 overlapping pan check's completion behavior and stays outside the
 firmware while the intervening timer-poll behavior is investigated.
