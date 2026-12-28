@@ -513,7 +513,8 @@ def build_payload(*, selection_wait=False, portable=False):
         wide_repeat_store, rewind_loop = wide_repeat_store.split('\n.org $14E6\n', 1)
         rewind_loop, solo_dispatch = rewind_loop.split('\n.org $05DB\n', 1)
         solo_dispatch, first_counted = solo_dispatch.split('\n.org $0715\n', 1)
-        solo_dispatch, wide_entry = solo_dispatch.split('\n.org $0E1B\n', 1)
+        solo_dispatch, crossed_target = solo_dispatch.split('\n.org $0DF1\n', 1)
+        crossed_error, crossed_target = crossed_target.split('\n.org $0E1B\n', 1)
         first_counted, check_repeat_active = first_counted.split('\n.org $0533\n', 1)
         check_repeat_active, replay_wide_counted = check_repeat_active.split('\n.org $037F\n', 1)
         source = replace(source, '.org $0388\n', '.org $037F\n' + replay_wide_counted + '\n.org $0388\n')
@@ -617,8 +618,9 @@ local_pitch_slide_tick_done:
         scan_controls, scan_lengths = scan_controls.split('; SOLO_LOOKAHEAD_LENGTHS\n', 1)
         scan_lengths, scan_call = scan_lengths.split('; SOLO_LOOKAHEAD_CALL\n', 1)
         source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
-        source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls +
-                         '\n.org $0E1B\n' + wide_entry + '\n.org $0E24\n')
+        source = replace(source, '.org $0E24\n', '.org $0DF1\n' + crossed_error +
+                         '\n.org $0DF8\n' + scan_controls +
+                         '\n.org $0E1B\n' + crossed_target + '\n.org $0E24\n')
         source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
                          '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
         source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')

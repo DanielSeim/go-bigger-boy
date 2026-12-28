@@ -14,7 +14,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_CROSS_COUNTED_CASE,
+    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE,
     build, compound_echo_score,
 )
 from check_sgb_portable_libretro import (
@@ -258,6 +258,8 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
         terminal_cycle += [1348, 1800] * 3
     elif loop == 'shared-countdown':
         terminal_cycle += [1348, 1800]
+    elif loop == 'shared-countdown-two':
+        terminal_cycle += [1348, 1800] * 2
     expected = counted_tail[-terminal:] + [
         terminal_cycle[i % len(terminal_cycle)] for i in range(len(pitches) - terminal)
     ]
@@ -293,7 +295,7 @@ def main():
     witness.add_argument('--cache-suffix-replay', action='store_true',
                          help='restore during a retained cache copy after a large sample preload')
     witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
-                         choices=('suffix', 'cross-segment', 'shared-countdown'),
+                         choices=('suffix', 'cross-segment', 'shared-countdown', 'shared-countdown-two'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
@@ -330,7 +332,8 @@ def main():
             parser.error('expected a 64-byte SPC700 IPL with reset vector $FFC0')
     counted_loop_case = {'suffix': WIDE_COUNTED_THEN_LOOP_CASE,
                          'cross-segment': WIDE_COUNTED_THEN_CROSS_LOOP_CASE,
-                         'shared-countdown': WIDE_CROSS_COUNTED_CASE}.get(args.counted_loop_replay)
+                         'shared-countdown': WIDE_CROSS_COUNTED_CASE,
+                         'shared-countdown-two': WIDE_CROSS_TWO_CASE}.get(args.counted_loop_replay)
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
                     'audio-commands.gb' if args.sound_replay else
                     f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else

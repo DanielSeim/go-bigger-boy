@@ -16,7 +16,7 @@ from build_sgb_vendor_music_fixture import (
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_SEQUENTIAL_COUNTED_CASE,
-    WIDE_CROSS_COUNTED_CASE, empty_channel_score, long_score, phrase_loop_intro,
+    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
 
@@ -129,7 +129,7 @@ def verify(report, *, check_timing=True):
     if report['case'] == WIDE_SEQUENTIAL_COUNTED_CASE:
         expected = [PITCHES[0]] * (patterns - 4) + [PITCHES[4], PITCHES[9]] * 3
         expected += [PITCHES[10], PITCHES[11]] * 2 + [PITCHES[0] * 2]
-    if case == WIDE_CROSS_COUNTED_CASE or (report['original'] and case == 'patterns-322-counted-cross-two'):
+    if case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE):
         # The second command reloads the shared countdown. Each arrival at
         # the first command consumes a count, with zero falling through.
         pair = [PITCHES[4], PITCHES[9]]
@@ -168,7 +168,7 @@ def verify(report, *, check_timing=True):
                 raise ValueError(f'loop cut a tied note short after its key-on at SPC clock {tied[0]}')
     if not report['original']:
         state = report['player_state']
-        if case == WIDE_CROSS_COUNTED_CASE and state['patterns'] < 256:
+        if case in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE) and state['patterns'] < 256:
             raise ValueError(f'expected the wide counted path to remain active, observed {state}')
         if report['case'] in LONG_SCORE_REJECTIONS:
             expected = []

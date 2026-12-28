@@ -8685,8 +8685,8 @@ to `20ca442beb32327dea88b383cd148ae183e5eb06eb8b8a794af40f7cf43f6d76`.
 Both original board programs play that same cartridge. They repeat
 `1348 1800 1348 1800 1908 2020` after the initial finite repeat,
 for 1,454 and 1,537 observed key-ons. The original reports are in
-`cross-counted-repeat-v3/count-two-original/`. This confirms the
-count-two control is a remaining playback gap.
+`cross-counted-repeat-v3/count-two-original/`. This established the
+gap in the first shared-countdown build.
 All-open bsnes v115 keeps the count-one score audible through the
 900-field observation and reproduces the count-two rejection's silence
 on all four profiles. The 36 native cases cover the positive repeat
@@ -8704,6 +8704,44 @@ The final suite manifest hashes are
 `9e1dc5df9e70c4ab94c057e4ddd7cbe85627690d58c7a7a9eca33635e2345ada`
 for NTSC and `0034554584487bd551c2b734bf66919d4cdb7ac215e63a0c5c20660b8eaff955`
 for PAL.
+
+##### Counted crossings that take the earlier jump
+
+The next build admits the count-two case from above. The active
+command keeps its cursor and target while the earlier command uses
+the same countdown. An earlier taken jump may reuse the verified
+target. The validator rejects a different target and requires the
+crossed command to precede the current owner. On return to the
+original command with the countdown exhausted, reloading the same
+immutable command closes the cycle. The wide budget renews at that
+boundary in live playback.
+
+The native observations contain 1,429, 1,455, 1,451 and 1,454
+key-ons, in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order. On
+the identical count-two cartridge those are matching prefixes of
+the two original-board observations within five DSP pitch units.
+Mesen's open-IPL snapshots replay 312, 311, 376 and 376 timed DSP
+writes exactly on the same profiles. The offset control changes the
+second target to the next phrase inside the earlier repeat. The
+validator reports `E2` at phrase 326 on all four profiles.
+Open-IPL bsnes v115 observes count-two playback through the end
+of the 900-field test and silence on the offset control on every
+profile.
+Its cartridge SHA-256 is
+`0934f0c5a05351adb645ff7b9f10a61754d5372e0c7be58510f12ebdec9fb055`.
+Reports and full inventories are in
+`build-sgb-portable/cooperative-promotion-v2/cross-counted-repeat-expanded-v1/`.
+The manifest hashes are
+`858fdbed74cfde23fbba68d4811ec00f688295642ccd45b5bea7ec3549c39c91`
+for NTSC and `02356ecb1ec31fac19a56b27bd4a5ab04b7fa951c65b37a730e2317cec5f1093`
+for PAL.
+
+```sh
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-suite cross-two.json --model sgb1 --case patterns-322-counted-cross-two --verify
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-suite sgb1 cross-two-replay --open-ipl --counted-loop-replay shared-countdown-two
+```
 
 ```sh
 python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/firmware \
@@ -14057,7 +14095,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a single-count crossing of the preceding repeat. Terminal loops can return to the preceding repeat's entry or the following suffix. Crossings with larger counts still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and crossings with a shared verified target. Terminal loops can return to the preceding repeat's entry or the following suffix. Crossings between different targets still require wider history. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Complete the expanded per-region matrix. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

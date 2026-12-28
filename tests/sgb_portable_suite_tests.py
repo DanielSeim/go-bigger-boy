@@ -71,7 +71,9 @@ class CountedLoopReplayTests(unittest.TestCase):
                     ('cross-segment', tail + suffix + finite + suffix, True),
                     ('cross-segment', tail + suffix * 5, False),
                     ('shared-countdown', tail + suffix + (1348, 1800) + suffix, True),
-                    ('shared-countdown', tail + suffix + finite + suffix, False)):
+                    ('shared-countdown', tail + suffix + finite + suffix, False),
+                    ('shared-countdown-two', tail + suffix + (1348, 1800) * 2 + suffix, True),
+                    ('shared-countdown-two', tail + suffix + finite + suffix, False)):
                 rows = ''.join(f'{tick},{register},{value}\n'
                                for tick, pitch in enumerate(pitches, start=1)
                                for register, value in ((0x22, pitch & 255), (0x23, pitch >> 8), (0x4C, 4)))

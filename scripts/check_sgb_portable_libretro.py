@@ -24,7 +24,7 @@ from build_sgb_vendor_music_fixture import (
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
     PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
-    WIDE_CROSS_COUNTED_CASE, WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
+    WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE, WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
 
 WIDTH, HEIGHT = 256, 224
 LEFT, TOP = 48, 40
@@ -3298,7 +3298,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'patterns-384': 750, 'patterns-512': 950, 'patterns-320-counted': 750,
                   WIDE_SEQUENTIAL_COUNTED_CASE: 750,
                   WIDE_COUNTED_THEN_LOOP_CASE: 1100, WIDE_COUNTED_THEN_CROSS_LOOP_CASE: 1100,
-                  WIDE_CROSS_COUNTED_CASE: 900,
+                  WIDE_CROSS_COUNTED_CASE: 900, WIDE_CROSS_TWO_CASE: 900,
                   **dict.fromkeys(PHRASE_EMPTY_STOP_CASES, 1100),
                   **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
@@ -3432,7 +3432,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     loop_span.update((case, 39000) for case in PATTERN_LEADING_CASES if '-loop-' in case)
     if variant in loop_span and active[-1] - active[0] < loop_span[variant]:
         raise ValueError('persistent phrase stopped before the explicit stop request')
-    if variant == WIDE_CROSS_COUNTED_CASE and active[-1] < len(samples) // 2 - 4096:
+    running_counted_loop = variant in (WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_TWO_CASE)
+    if running_counted_loop and active[-1] < len(samples) // 2 - 4096:
         raise ValueError(f'{variant}: the counted cycle did not remain audible')
     if variant in ('tie', 'tie-rest'):
         # Near the middle of the first note and its successor. At the
@@ -3465,7 +3466,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         if (terminal_span >= 20000) != (variant == 'final-note'):
             raise ValueError(f'wrong terminal PCM duration: {terminal_span} frames')
     # This fixture never sends a stop. Its trailing playback was checked above.
-    if variant != WIDE_CROSS_COUNTED_CASE and max(map(abs, samples[-24000:])) >= 32:
+    if not running_counted_loop and max(map(abs, samples[-24000:])) >= 32:
         raise ValueError(f'{variant}: the score did not stop or complete')
     report = {'variant': variant, 'stereo_frames': len(samples) // 2,
               'first_score_sample': first_score_sample,

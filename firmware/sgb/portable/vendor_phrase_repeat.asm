@@ -241,7 +241,7 @@ local_terminal_bad:
 .org $142D
 vendor_check_wide_repeat_cursor:
     .byte $BA,$20,$5A,$04      ; MOVW YA,$20 / CMPW YA,$04 (repeat cursor).
-    bne local_terminal_bad
+    bne local_check_crossed_repeat
     jmp vendor_branch_phrase
 
 vendor_compare_prior_repeat_target:
@@ -269,8 +269,8 @@ local_replay_wide_counted:
     jmp vendor_store_wide_repeat
 
 vendor_validate_wide_segment:
-    ; A terminal or single-count branch can revisit a proven entry.
-    ; A count of one falls through the crossed repeat on its next visit.
+    ; A terminal or counted branch can revisit the preceding repeat's
+    ; proven entry. Any taken jump there must reuse that same target.
     mov a, $B3
     beq local_wide_segment_ready
     cmp a, #$04
@@ -289,6 +289,10 @@ vendor_store_wide_repeat:
     .byte $BA,$20,$DA,$04     ; MOVW YA,$20 / MOVW $04,YA (command end).
     .byte $BA,$43,$DA,$06     ; MOVW YA,$43 / MOVW $06,YA (branch target).
     jmp vendor_branch_phrase
+
+local_check_crossed_repeat:
+    bcs local_terminal_bad
+    jmp vendor_check_crossed_target
 
 .org $14E6
 vendor_reset_loop_budget:
@@ -323,18 +327,20 @@ vendor_load_solo_track:
 vendor_compare_wide_segment:
     .byte $BA,$43,$5A,$04     ; MOVW YA,$43 / CMPW YA,$04 (next segment).
     bcs local_wide_segment_compared
-    mov a, $B4
-    jmp vendor_compare_wide_entry
+    jmp vendor_compare_prior_repeat_target
 local_wide_segment_compared:
     ret
 
+.org $0DF1
+local_crossed_target_bad:
+    jmp vendor_bad
 .org $0E1B
-vendor_compare_wide_entry:
-    and a, #$FE                ; Leave carry clear on count >= 2.
-    bne local_wide_entry_done
-    jmp vendor_compare_prior_repeat_target
-local_wide_entry_done:
-    ret
+vendor_check_crossed_target:
+    ; The preceding repeat shares the current target. Its branch neither
+    ; replaces the owner nor starts a second countdown.
+    call vendor_compare_prior_repeat_target
+    bcc local_crossed_target_bad
+    jmp vendor_branch_phrase
 
 .org $0715
 vendor_first_counted_loop:
