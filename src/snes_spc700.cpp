@@ -869,6 +869,7 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     case 0xBC: ++registers_.a; set_nz8(registers_.a); cycles = 2; break;
     case 0x9C: --registers_.a; set_nz8(registers_.a); cycles = 2; break;
     case 0xC8: compare(registers_.x, fetch()); cycles = 2; break; // CMP X,#imm
+    case 0x3E: compare(registers_.x, read_direct(fetch())); cycles = 3; break; // CMP X,dp
     case 0x68: compare(registers_.a, fetch()); cycles = 2; break; // CMP A,#imm
     case 0x65: case 0x75: { // CMP A,!abs / !abs+X
         const auto low = fetch();

@@ -518,6 +518,35 @@ void test_compare_x_immediate() {
           "CMP X immediate preserves X and sets carry above operand");
 }
 
+void test_compare_x_direct() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{
+        0xCD, 0x7F, // MOV X,#$7F
+        0x3E, 0xE0, // CMP X,$E0, equal on page zero
+        0x40,       // SETP
+        0x3E, 0xE0, // CMP X,$E0, below on page one
+        0x3E, 0xE1, // CMP X,$E1, above on page one
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x00E0, 0x7F);
+    bus.spc_write(0x01E0, 0x80);
+    bus.spc_write(0x01E1, 0x01);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported, "CMP X direct setup executes");
+    const auto equal = cpu.step();
+    check(equal.supported && equal.cycles == 3 && (cpu.registers().psw & 0x83U) == 0x03U,
+          "CMP X direct sets Z and C on equality in three cycles");
+    check(cpu.step().supported, "SETP selects page one");
+    const auto below = cpu.step();
+    check(below.supported && below.cycles == 3 && (cpu.registers().psw & 0xA3U) == 0xA0U,
+          "CMP X direct reads page one and preserves P");
+    const auto above = cpu.step();
+    check(above.supported && above.cycles == 3 && (cpu.registers().psw & 0xA3U) == 0x21U &&
+              cpu.registers().x == 0x7F && bus.spc_read(0x01E1) == 0x01,
+          "CMP X direct sets C above the operand and preserves X and memory");
+}
+
 void test_increment_x_wrap() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -2531,6 +2560,7 @@ int main() {
     test_direct_page_selection();
     test_indexed_post_increment_store();
     test_compare_x_immediate();
+    test_compare_x_direct();
     test_increment_x_wrap();
     test_increment_a_wrap();
     test_absolute_indexed_store();
