@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `9f40efac` build preserves the fractional first step of
+solo and paired pan fades. Its source archive reproduces both
+regions' 14 firmware images and their manifests. The standalone
+images match the exact inputs used for four bsnes PCM checks and four
+Mesen timed replays. The archives and checksums are in
+`build-sgb-portable/pan-gain-shape-v1/solo-onset-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `d0615d4a40db1c54de9ce02e2d1ffc1ee4fe1c85a26f245fcd96f84fb8745c1a` |
+| `sgb-firmware-pal.tar.gz` | `2b64d7f1e4b3a543749aa69306c1d50f18f96bd7bbb481ef3520dd9d53a37aba` |
+| `sgb-firmware-source-9f40efac6f5d1b64e624f9ead7e7b84ad12de348.tar.gz` | `fe5684e547ddae60e51edadb2bb5ef9fd2c9ab34fe7ebbb4b0c677b1432f53ae` |
+
 The local `4176ca4d` build adds the [paired fractional pan onset](#pan-duration-at-three-tempos).
 Its source archive reproduces both regions' 14 firmware images and
 their manifests. The exact images pass the bsnes overlap and Mesen
@@ -17116,7 +17129,9 @@ matches none of the five solo witnesses on each board. The shared
 renderer uses one gain curve for both channels and keeps the existing
 firmware memory limits. The four profiles pass the 24 short solo
 fade controls, 80 pattern-boundary controls, four bsnes PCM checks
-and four Mesen timed replays.
+and four Mesen timed replays. Eight exact steady-gain spot checks and
+four ASan/UBSan tuning-product cases pass. The sanitizer run used
+leak detection disabled.
 
 ```sh
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
