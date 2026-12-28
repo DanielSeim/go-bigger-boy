@@ -57,7 +57,14 @@ ntsc_beam_prepare:
 ntsc_beam_wait:
     lda PACKET_READY
     and #1
-    bne ntsc_beam_return
+    beq ntsc_beam_blank
+    ; A ready read can latch and dequeue the packet. Consume it before
+    ; testing the port again, as the ordinary receiver does.
+    jsr begin_packet
+    rep #$10
+.i16
+    bra ntsc_beam_return
+ntsc_beam_blank:
     lda HVBJOY
     bmi ntsc_beam_upload
     ; A 320-byte row costs 2,560 master clocks plus setup. Beyond

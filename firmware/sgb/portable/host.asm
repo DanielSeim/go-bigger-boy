@@ -1445,6 +1445,18 @@ recover_row_distance:
 recover_row_copied:
     lda capture_complete
     bne recover_row_return
+    .if REGION = 0
+    lda old_status
+    and #$F8
+    beq :+
+    cmp #((ROWS - 1) << 3)
+    bcs :+
+    ; A verified copy under an unsaturated head establishes a new
+    ; origin for a subsequent ambiguous row-17 observation.
+    lda old_status
+    sta recover_origin
+:
+    .endif
     jmp recover_viewport_next
 recover_row_return:
     rts
