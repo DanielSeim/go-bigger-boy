@@ -112,6 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `dc31e993` images include the
+[fixed-point pitch correction](#derive-the-fixed-point-pitch-rule-from-authored-notes).
+Local archives are in `build-sgb-portable/pan-direction-v1/pitch-law-exports/`.
+The enclosed source reproduces all 14 regional firmware files. Each
+image matches the full suite used by the local checks below.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `c508d147c9fbb0758a20612cab11a5b9319314c2d1e85f2d0daf4fe4a3b7bfc5` |
+| `sgb-firmware-pal.tar.gz` | `8bdaab516cc8005cae44104535ed87b665b3ea64010b2a5b2f60f1861119c43b` |
+| `sgb-firmware-source-dc31e993.tar.gz` | `dfc1441b319463ccc2505544653dde65891544098ecddc2c6d0a51b9c57622e4` |
+
 The `0632ffaf` images include the
 [portable score pitch correction](#correct-the-portable-scores-note-scale-and-its-fine-tuning-bounds).
 The local source and regional archives are in
@@ -120,6 +132,10 @@ Rebuilding from the enclosed source reproduces all 14 regional firmware
 files and their manifests. Each image matches the corresponding full
 test suite. On all four profiles, ares v147 passes cold boot, all eight
 buttons, viewport restore and clean quit using the open IPL.
+All 16 fresh-process ares battery checks pass, including the PAL SGB2
+retry after a read-stage timeout. All 19 hosted jobs pass with 998
+cases per region. Its pitch reports and three archives match the
+local copies.
 [Hosted qualification for these firmware images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52392991358).
 
 | Archive | SHA-256 |
@@ -7016,13 +7032,29 @@ fixed-point model for all 18,432 semitone and fine-tune pairs.
 The portable firmware's cold-start qualification now requires exact
 agreement with all 8,192 saved-reference writes on both boards and
 regions. The cartridge hashes and all saved expected values are the
-same as in the earlier bounded comparison.
+same as in the earlier bounded comparison. Under the exact checker
+the preceding NTSC SGB1 build passes two of eight cases. The new
+builds also pass the 40 pitch controls, 32 slides, 16 envelopes and
+four tuning-product contracts. The latter four pass with ASan and
+UBSan, using leak detection disabled. All four bsnes PCM checks and
+four Mesen 2.1.1 pan-boundary replays pass with the open IPL.
+All 64 pattern-tail pan cases pass. Both SGB1 complete effect
+sweeps also pass in bsnes, covering 75 checks in each region.
+Earlier local sweep attempts exceeded the wall-clock limit while
+several suites ran concurrently.
 
 The separate transposition probes still measure behavior outside
 the current playable bounds. In particular, the below-range control
 opens at `F4 35` and the above-range control starts at 17,216.
-The ordinary playable range can therefore be checked independently
-of the additional transposition work.
+Both supplied programs agree on the 185 observations from the
+additional authored transposition sweep
+(`pitch-transpose-range-original.json`). They continue through
+transposed index 83 and emit zero at index 84. On index 83, a fine
+tune of `FF` also emits zero. The same index -1 obtained from
+three starting notes gives the same threshold. Larger offsets can
+wrap into the audible range. The existing clamp remains until the
+wrapping calculation is qualified independently of ordinary upshift
+and downshift behavior.
 
 ```sh
 python3 scripts/check_sgb_portable_duet.py \
