@@ -2372,10 +2372,13 @@ outside the shipped firmware.
 | --- | ---: | ---: |
 | All-open bsnes v115, 250 | 178 | 178 |
 | All-open bsnes v115, 650 | 178 | 178 |
+| All-open bsnes v115, 2100 | 179 | 177 |
 | Mesen 2.1.1 with the open IPL, 250 | 175 | 176 |
 | Mesen 2.1.1 with the open IPL, 650 | 176 | 176 |
 
 All samples cover the entire 18-row viewport and default border.
+The Mesen runs at 650 settling fields give the same counter series
+with the emulator's default RAM initialization.
 The remaining held fields include the SGB2 Mesen trace at field 699.
 The guest's last row reaches the receiver near SNES line 223, and
 the first VRAM DMA starts on line 228. The safe split upload keeps
@@ -2401,6 +2404,12 @@ The PAL suite remains byte-identical with manifest SHA-256
 The `packet-latch-*` reports and `latch-trace-*` traces are alongside
 the earlier measurements.
 
+The GitHub qualification for `5c224246` passed all 980 NTSC and 980 PAL
+cases across 16 shards. Its all-open bsnes build reproduced 178/179
+updates on both NTSC boards at both checked settle points. The
+merged reports name the same two manifest hashes as the local builds.
+[GitHub qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52291752148).
+
 The focused local qualification also passes 23 suite-runner tests,
 nine native contracts and the four NTSC/PAL GBB link and live-DMA replay
 checks under ASan/UBSan with leak detection disabled. The builds with
@@ -2408,6 +2417,10 @@ checks under ASan/UBSan with leak detection disabled. The builds with
 tables pass the masked-palette witness on both boards and regions.
 Mesen also replays 847 and 857 timed DSP writes exactly on SGB1 and
 SGB2 in the NTSC counted-loop save-state witness.
+All fourteen focused bsnes checks pass across both boards for menu
+commands, multiplayer, mouse, borders, LCD lifecycle, save-state
+replay and sound transfers. The Libretro replay check establishes
+sound and picture recovery, with differences in PCM phase.
 
 ```sh
 python3 -B scripts/build_sgb_portable.py ./viewport-ntsc --region ntsc
