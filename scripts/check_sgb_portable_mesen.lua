@@ -2,7 +2,8 @@
 local frame = 0
 local witness = os.getenv("GBB_MESEN_WITNESS")
 local allRows = witness == "all-rows"
-local rowRecovery = witness == "row-recovery"
+local hiddenRowAlias = witness == "hidden-row-alias"
+local rowRecovery = witness == "row-recovery" or hiddenRowAlias
 local soundReplay = witness == "sound-replay"
 local apuTakeover = witness == "apu-takeover"
 local replay = witness == "replay" or soundReplay
@@ -407,6 +408,21 @@ if rowRecovery then
     local mem = emu.memType.snesMemory
     local wram = emu.memType.snesWorkRam
     local count = 0
+    local lastHead
+    local function recordAlias(_, value)
+        if frame < 650 or frame >= finalFrame then return end
+        local head = value & 0xFB
+        if head == lastHead then return end
+        local previous = lastHead
+        lastHead = head
+        if not previous or previous >> 3 < 15 or previous >> 3 > 17 or head >> 3 ~= 0 then return end
+        local index = emu.read(2, wram)
+        if index < 15 or index >= 18 then return end
+        count = count + 1
+        assert(count <= 1024, "row recovery trace exceeded its bound")
+        local clock = assert(emu.getState()["memoryManager.masterClock"])
+        rowOutput:write(string.format("alias,%d,%d,%d,%02X,%d\n", frame, clock, index, previous, head))
+    end
     local function recordRowDma(_, value)
         if frame < 650 or frame >= finalFrame or value ~= 1 then return end
         if emu.read(0x4305, mem) ~= 0x40 or emu.read(0x4306, mem) ~= 1 then return end
@@ -420,6 +436,10 @@ if rowRecovery then
         if bank < 0x40 or bank >= 0x80 then
             local dma = (bank << 16) | 0x420B
             emu.addMemoryCallback(recordRowDma, emu.callbackType.write, dma, dma, emu.cpuType.snes, mem)
+            if hiddenRowAlias then
+                local status = (bank << 16) | 0x6000
+                emu.addMemoryCallback(recordAlias, emu.callbackType.read, status, status, emu.cpuType.snes, mem)
+            end
         end
     end
 end

@@ -229,6 +229,20 @@ class ViewportRowRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'incomplete'):
                 verify_row_recovery(output)
 
+    def test_requires_an_unobserved_row_eighteen_and_matching_dma_bank(self):
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            trace = output / 'row-recovery.csv'
+            start = 'alias,650,232246326,17,8B,0\n'
+            dma = 'row,650,232247578,17,00,3\n'
+            for record, expected in ((start + dma, True), (dma, False),
+                                     (start + dma.replace(',00,3', ',00,0'), False),
+                                     (start.replace(',8B,0', ',8A,0') + dma, False),
+                                     (start + dma.replace(',17,00', ',0,00'), False)):
+                with self.subTest(record=record):
+                    trace.write_text(record + 'complete,698\n')
+                    self.assertEqual(verify_row_recovery(output, hidden=True)[1], expected)
+
 
 class EchoReplayTests(unittest.TestCase):
     def test_requires_mixer_order_and_identical_restore(self):

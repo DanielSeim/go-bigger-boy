@@ -100,7 +100,7 @@ def verify_counters(output, model, minimum, settle=279):
             'counters': counters}, updates >= minimum
 
 
-def verify_row_recovery(output):
+def verify_row_recovery(output, *, hidden=False):
     rows = (output / 'row-recovery.csv').read_text().splitlines()
     if not 1 <= len(rows) <= 1025 or rows.pop() != 'complete,698':
         raise ValueError('incomplete viewport recovery trace')
@@ -109,11 +109,22 @@ def verify_row_recovery(output):
         kind, field, clock, index, head, bank = row.split(',')
         field, clock, index, bank = map(int, (field, clock, index, bank))
         head = int(head, 16)
-        if (kind != 'row' or not 650 <= field < 698 or clock < 0 or not 0 <= head <= 255
-                or not 0 <= index < 18 or not 0 <= bank < 4
+        valid = (0 <= bank < 4 if kind == 'row' else
+                 hidden and kind == 'alias' and 0 <= bank < 4 and 15 <= head >> 3 <= 17)
+        if (not valid or not 650 <= field < 698 or clock < 0 or not 0 <= head <= 255
+                or not 0 <= index < 18
                 or writes and clock <= writes[-1]['clock']):
             raise ValueError('invalid viewport recovery record')
-        writes.append({'field': field, 'clock': clock, 'row': index, 'head': head, 'bank': bank})
+        writes.append({'event': kind, 'field': field, 'clock': clock, 'row': index, 'head': head, 'bank': bank})
+    if hidden:
+        for alias, dma in zip(writes, writes[1:]):
+            expected_head = (alias['head'] + 18 - (alias['head'] >> 3)) & 3
+            expected_bank = (dma['head'] - (18 - dma['row'])) & 3
+            if (alias['event'] == 'alias' and dma['event'] == 'row' and 15 <= alias['row'] <= 17
+                    and alias['field'] == dma['field'] and alias['row'] == dma['row']
+                    and dma['head'] == alias['bank'] == expected_head and dma['bank'] == expected_bank):
+                return {'hidden_row_alias': [alias, dma]}, True
+        return {'hidden_row_alias': [], 'dma_row_writes': sum(row['event'] == 'row' for row in writes)}, False
     for first, last in zip(writes, writes[1:]):
         if (first['row'] == 16 and first['head'] >> 3 == 18 and last['row'] == 17
                 and last['field'] == first['field'] and last['head'] == first['head'] & 3
@@ -291,6 +302,8 @@ def main():
     witness.add_argument('--all-rows', action='store_true', help='measure 180 complete counter frames')
     witness.add_argument('--row-recovery', action='store_true',
                          help='observe the NTSC SGB1 row 18 to zero viewport recovery')
+    witness.add_argument('--hidden-row-alias', action='store_true',
+                         help='observe NTSC SGB1 retained-row DMA when row 18 was not seen')
     witness.add_argument('--replay', action='store_true', help='restore the cold viewport before replaying input')
     witness.add_argument('--mask-replay', action='store_true',
                          help='restore a frozen color-zero fill and replay mask cancel')
@@ -328,8 +341,9 @@ def main():
     mesen, suite, output = (path.resolve() for path in (args.mesen, args.suite, args.output))
     verify_inventory(suite)
     region = json.loads((suite / 'manifest.json').read_text()).get('region', 'ntsc')
-    if args.row_recovery and (region != 'ntsc' or args.model != 'sgb1' or not args.open_ipl):
-        parser.error('--row-recovery requires NTSC SGB1 with --open-ipl')
+    row_recovery = args.row_recovery or args.hidden_row_alias
+    if row_recovery and (region != 'ntsc' or args.model != 'sgb1' or not args.open_ipl):
+        parser.error('row recovery checks require NTSC SGB1 with --open-ipl')
 
     model = int(args.model[-1])
     program = suite / f'{args.model}.program.rom'
@@ -346,7 +360,7 @@ def main():
                          'shared-countdown-two': WIDE_CROSS_TWO_CASE,
                          'shared-countdown-three': WIDE_CROSS_THREE_CASE,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
-    cart = suite / ('video-rate-all-rows.gb' if args.all_rows or args.row_recovery else
+    cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
                     'audio-commands.gb' if args.sound_replay else
                     f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else
                     'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
@@ -354,7 +368,8 @@ def main():
     if args.reset:
         (output / 'reset').mkdir()
     script = Path(__file__).with_suffix('.lua').resolve()
-    witness_mode = ('all-rows' if args.all_rows else 'row-recovery' if args.row_recovery else
+    witness_mode = ('all-rows' if args.all_rows else 'hidden-row-alias' if args.hidden_row_alias else
+                    'row-recovery' if args.row_recovery else
                     'mask-replay' if args.mask_replay else
                     'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
@@ -377,7 +392,7 @@ def main():
         env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
-                         if (args.all_rows or args.apu_takeover or args.row_recovery or args.echo_replay
+                         if (args.all_rows or args.apu_takeover or row_recovery or args.echo_replay
                              or args.promotion_replay or args.cache_suffix_replay or args.mask_replay
                              or args.counted_loop_replay)
                          and not args.keep_captures else nullcontext(output))
@@ -422,9 +437,9 @@ def main():
                                     timeout=args.timeout + 15, check=False)
         if args.all_rows:
             evidence, passed = verify_counters(Path(captures), model, args.min_updates, settle)
-        elif args.row_recovery:
+        elif row_recovery:
             try:
-                evidence, passed = verify_row_recovery(Path(captures))
+                evidence, passed = verify_row_recovery(Path(captures), hidden=args.hidden_row_alias)
             except (OSError, ValueError) as error:
                 evidence, passed = {'row_recovery_error': str(error)}, False
         elif args.replay:
@@ -485,6 +500,8 @@ def main():
         raise SystemExit(f'{args.model}: witness failed, see {output / "report.json"}')
     if args.all_rows:
         print(f'{args.model}: {evidence["new_frames"]}/179 complete display updates')
+    elif args.hidden_row_alias:
+        print(f'{args.model}: retained viewport row transferred after an unobserved row-18 status')
     elif args.row_recovery:
         print(f'{args.model}: both retained viewport rows transferred across the VBlank alias')
     elif args.replay:

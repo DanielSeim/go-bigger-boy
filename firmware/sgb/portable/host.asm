@@ -1306,13 +1306,38 @@ recover_visible_row:
     and #$F8
     bne recover_start_at_zero
     lda recover_origin
+    .if REGION = 0
+    lsr a
+    lsr a
+    lsr a
+    cmp #ROWS
+    beq recover_zero_alias_known
+    ; A viewport DMA can hide the explicit row-18 status. For the
+    ; last three rows, advancing to the VBlank head has the same bank
+    ; progression as the intervening row boundaries.
+    eor #$FF
+    clc
+    adc #ROWS + 1
+    clc
+    adc recover_origin
+    bra recover_verify_zero_alias
+recover_zero_alias_known:
+    lda recover_origin
+recover_verify_zero_alias:
+    .else
     and #$F8
     cmp #(ROWS << 3)
     bne recover_start_at_zero
     lda recover_origin
+    .endif
     eor new_status
     and #3
     bne recover_start_at_zero
+    .if REGION = 0
+    lda new_status
+    ora #(ROWS << 3)
+    sta recover_origin
+    .endif
     pla
     lda #ROWS
     bra recover_row_distance
