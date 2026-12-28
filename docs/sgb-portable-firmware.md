@@ -2028,6 +2028,20 @@ CI core. Both GitHub firmware suites reproduce the packaged inputs
 byte for byte. The merge job verifies all reports, even when a shard
 reports a case failure.
 
+The [first complete run](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52269014423)
+passes 980/980 cases in each region. It uses the firmware from
+`9584e6aa` and the portable core with SHA-256
+`5dad4748d2b6da4c3362e1beaf04e8c26ab144dccc2d6d2427db2d2c91c02e04`.
+The 16 downloaded shard reports reproduce both GitHub merge reports
+byte for byte when merged locally. The verified qualification and
+input identity are under
+`build-sgb-portable/cooperative-promotion-v2/cross-four-fit-v1/ci-4334-complete/`.
+
+| Region | Cases passed | Merged report SHA-256 |
+| --- | ---: | --- |
+| NTSC | 980/980 | `925294f3af29e08ea42963df8799b90795a4b130a878c31515a4d2af12f64596` |
+| PAL | 980/980 | `8ddc964317af1f2ce1f8e3df6b7a9b4fd24038f52c0d26b641799fe588f95fdf` |
+
 ```sh
 root=build-sgb-portable/pixel-pair-packing-v1/checked
 python3 scripts/check_sgb_portable_suite.py /path/to/bsnes_libretro.so \
@@ -14642,7 +14656,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Game audio | Broader uploaded instrument and cartridge coverage, gain quantization and next-pattern timing. Long scores support sequential late repeats and a counted loop across three preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Wider and differently ordered repeat histories remain unverified. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
-| Platform | Refresh the expanded per-region matrix on the newest archives. Verify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
+| Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
 
 ### Uploaded-note articulation
 
