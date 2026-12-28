@@ -105,6 +105,22 @@ and checksums. The program, boot and IPL bytes match a full suite built
 with the same options. Build the full suite to run the supplied cartridge
 qualification.
 
+The `9a360b63` archives include both cartridge return conventions and
+the zero NMI pointer behavior. The extracted source archive rebuilds
+both full qualification suites byte for byte. All-open bsnes passes the
+16 cartridge cases and all-open ares v147 passes cold boot, input and
+viewport replay on all four profiles.
+[Cartridge return and NMI tests](#far-jump-through-a-bank-zero-return-trampoline).
+
+The archives and `SHA256SUMS` are under
+`build-sgb-portable/cartridge-null-nmi-v1/exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a9879a284c2bf732e338fb1392052fc001d1f61a47080d5f84a04eefe7cbd1fb` |
+| `sgb-firmware-pal.tar.gz` | `e73a4d4bdbb0a262df716768b1b581a0d4752305263f56e9e4725763c048e872` |
+| `sgb-firmware-source-9a360b63.tar.gz` | `ad2cff05e99adbffcde18016ed2cfc3b7cee791bf8d6a50346d731b8ff2c971c` |
+
 The standard `ca19b98d` images include the
 [guarded NTSC viewport receiver](#viewport-update-cadence) and
 [recover the last rows across a full turn of the ICD bank ring](#ntsc-bank-wrap-follow-up).
@@ -12414,13 +12430,24 @@ and 16-bit write order through the APU ports. The same test fails with
 the preceding CPU. [W65C816S data sheet, direct indexed read-modify-write](https://www.westerndesigncenter.com/wdc/documentation/w65c816s.pdf#page=40).
 
 Both original program traces advance past `F6` with the same authored
-cartridge. The observer stops later with a write to `$6003` after
-consuming all 23 packets delivered in each run. That is
-partial reference evidence from the GBB host. The original programs'
-viewport after the return and physical cartridge behavior remain open.
+cartridge. The trace with a deliberately widened accumulator stops
+later at a read of write-only ICD register `$6003`. An isolated
+open-bus trial then reaches an unexpected opcode in the original's
+WRAM. This leaves that wider-return contract unverified on the
+originals. The replacement explicitly restores the saved width.
+
+A second authored cartridge keeps the incoming accumulator width.
+With that cartridge both original programs reach the 15.5 million
+instruction bound in the ordinary GBB trace. Each target stores
+`A7` at `$7F:2040` and the final NMI pointer reads `00 00 00`.
+This supplies direct emulator reference evidence for the two
+cartridge-visible behaviors. The original programs' viewport after
+the return and physical cartridge behavior remain open.
 The before/after logs, authored cartridge and input script are under
-`build-sgb-portable/cartridge-null-nmi-v1/`. The cartridge SHA-256 is
+`build-sgb-portable/cartridge-null-nmi-v1/`. The widened cartridge SHA-256 is
 `74812e78c98549333ab8fb34f072a0464726531d81663c68552cbc5df57ecf73`.
+The preserved-width cartridge SHA-256 is
+`5562d0833c395cd587df63b81251d4f48267039510830b4188db7f6531cbc824`.
 The nine selected native contracts pass. ASan and UBSan pass for the
 CPU implementation and focused test, with leak detection disabled
 after LeakSanitizer reported that it could not run under ptrace.
@@ -12429,10 +12456,11 @@ after LeakSanitizer reported that it could not run under ptrace.
 result=build-sgb-portable/cartridge-null-nmi-v1
 trace=build/gameboy_snes_65c816_apu_trace
 "$trace" /path/to/sgb2.program.rom /path/to/spc700.rom --sync-gb-sgb2 \
-  "$result/reference-jump-no-hook.gb" /path/to/sgb2.boot.rom \
+  "$result/reference-jump-preserved-width.gb" /path/to/sgb2.boot.rom \
   --native-gb-input --input-script "$result/reference-jump-input.txt" \
   --ppu-dma-timing --host-bus-timing --fractional-apu-sync \
-  --icd-packet-trace --instruction-limit 15500000
+  --icd-packet-trace --instruction-limit 15500000 \
+  --host-wram-output "$result/reference-jump.wram"
 ```
 
 Use the `wram-final` build and pass `--wram` to an external checker. The
