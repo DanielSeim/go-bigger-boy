@@ -18,7 +18,7 @@ from build_sgb_vendor_music_fixture import (
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_SEQUENTIAL_COUNTED_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
-    WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_VERBOSE_CASE,
     WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
     empty_channel_score, long_score, phrase_loop_intro,
 )
@@ -116,8 +116,9 @@ def verify(report, *, check_timing=True):
     if case in HISTORY_CYCLES:
         if not report['original'] and report['player_state']['status'] != 0:
             raise ValueError(f'{case}: parser rejected the crossing counted command')
-        intro = ((0,) * COMPACT_REPEAT_PRELUDE + (1, 2)
-                 if case in (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE) else INTRO)
+        compact_cases = (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
+                         WIDE_CROSS_VERBOSE_CASE)
+        intro = (0,) * COMPACT_REPEAT_PRELUDE + (1, 2) if case in compact_cases else INTRO
         verify_crossing_repeats(keyons, intro=intro, cycle=HISTORY_CYCLES[case])
         return
     if case == WIDE_HISTORY_RESET_CASE:

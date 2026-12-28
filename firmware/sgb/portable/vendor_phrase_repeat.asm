@@ -347,11 +347,23 @@ vendor_continue_crossed_repeat:
     .byte $73,$B3,$03          ; BBC $B3.3, +3: no additional traversal yet.
     jmp vendor_branch_phrase
     .byte $62,$B3              ; SET1 $B3.3: additional traversal consumed.
-    mov $28, #$00
-    mov $29, #$41
+    call vendor_add_repeat_reads
     jmp vendor_branch_phrase
 
 ; REPEAT_HISTORY_CODE
+vendor_handle_repeat_admission:
+    ; Only the first admitted wide repeat earns reads for a finite pass.
+    ; Later commands retain their predecessor and the remaining budget.
+    .byte $53,$B3,$03          ; BBC $B3.2, +3: no earlier repeat admitted.
+    jmp vendor_shift_repeat_history
+vendor_add_repeat_reads:
+    ; Add one base allowance without discarding the reads already left.
+    clrc
+    mov a, #$41
+    .byte $84,$29              ; ADC A,$29.
+    mov $29, a
+    ret
+
 ; After 255 patterns, the silent validator no longer needs its narrow
 ; phrase address planes. The live pass never consults those planes.
 ; Reuse $5B20–$5C1B for 63 four-byte records, newest first. Each record
@@ -362,20 +374,19 @@ vendor_shift_repeat_history:
     cmp x, #$FC              ; 63 records × 4 bytes.
     beq local_repeat_history_full
     mov a, x
-    clrc
-    adc a, #$04
+    adc a, #$04               ; The preceding CMP left carry clear.
     mov $EE, a
     bra local_begin_repeat_shift
 local_repeat_history_full:
     .byte $CD,$F8             ; MOV X,#248 (62 records to retain).
 local_begin_repeat_shift:
-    mov a, x
-    beq local_store_repeat_history
+    bra local_next_shift_word
 local_shift_repeat_word:
-    .byte $1D                 ; DEC X.
     mov a, $5B20+x
     .byte $D5,$24,$5B         ; MOV !$5B24+X,A.
-    mov a, x
+local_next_shift_word:
+    .byte $1D                 ; DEC X.
+    cmp x, #$FF
     bne local_shift_repeat_word
 local_store_repeat_history:
     .byte $BA,$04,$C5,$20,$5B,$DD,$C5,$21,$5B ; Store command end.
@@ -445,9 +456,7 @@ vendor_finish_wide_counted_cycle:
 
 .org $1239
 vendor_update_repeat_history:
-    .byte $53,$B3,$03         ; BBC $B3.2, +3: no earlier repeat in this traversal.
-    jmp vendor_shift_repeat_history
-    ret
+    jmp vendor_handle_repeat_admission
 
 .org $147F
 vendor_check_wide_segment:
