@@ -122,6 +122,15 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
     return observation
 
 
+def verify_stamp(rows, stamp):
+    value = stamp * 0x11
+    for index, row in rows.items():
+        half_row = min(320, 4096 - index * 320) // 2
+        if row != {0: half_row, value: half_row}:
+            return False
+    return True
+
+
 def order_error(case, lcd_off):
     destination, last, outside = 0x7F2000, 0x7F2FFF, 0x7F3000
     packets = [event for event in case['bus'] if event[0] == 'packet']
@@ -209,6 +218,8 @@ def main():
                             help='send both commands with the LCD disabled and observe capture timeout')
     parser.add_argument('--stable', action='store_true',
                         help='check all 4096 bytes of a stable transfer at the fifth subsequent guest VBlank')
+    parser.add_argument('--expect-stamp', type=int, choices=range(1, 8),
+                        help='require all rows to come from the specified authored frame')
     parser.add_argument('--capture-bus', action='store_true',
                         help='record ICD status transitions, complete packet reads and row selection')
     parser.add_argument('--verify-order', action='store_true',
@@ -227,6 +238,8 @@ def main():
         parser.error('--stable requires an active LCD and no overlapping DATA_SND')
     if args.verify_order and (args.original or not (args.follow_up or args.lcd_off)):
         parser.error('--verify-order requires replacement firmware and a follow-up scenario')
+    if args.expect_stamp is not None and (args.stable or args.follow_up or args.lcd_off):
+        parser.error('--expect-stamp requires the changing stamped screen alone')
     if args.replay and not args.verify_order:
         parser.error('--replay requires --verify-order')
     try:
@@ -237,6 +250,10 @@ def main():
             stream.write('\n')
         if args.stable and any(case['deadline']['mismatched_bytes'] for case in report['cases'].values()):
             parser.exit(1, 'stable transfer differed at the deadline, see report\n')
+        if args.expect_stamp is not None and any(
+            not verify_stamp(case['rows'], args.expect_stamp) for case in report['cases'].values()
+        ):
+            parser.exit(1, 'screen transfer used an unexpected frame or mixed rows, see report\n')
         if args.verify_order and any(case['order_error'] for case in report['cases'].values()):
             parser.exit(1, 'commands did not finish in order, see report\n')
     except (OSError, ValueError, subprocess.SubprocessError) as error:

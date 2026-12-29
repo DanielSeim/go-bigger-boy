@@ -179,11 +179,18 @@ if witness == "counted-loop-replay" then
         -- Wait for the last note before the crossing, then let the next
         -- SNES frame callback arm the instruction callback on its own CPU.
         if historyEntries and not armed and soundRegister == 0x4C and value == 4
-            and emu.read(0xEE, emu.memType.spcRam) >= historyEntries
             and emu.read(0xB4, emu.memType.spcRam) == 0
             and emu.read(0x3D, emu.memType.spcRam) ~= 0
             and pitchLow == 0xF4 and pitchHigh == 0x09 then
-            armed = true
+            local marked = 0
+            for pointer = 0x5B20, 0x5D1F do
+                local bits = emu.read(pointer, emu.memType.spcRam)
+                while bits ~= 0 do
+                    bits = bits & (bits - 1)
+                    marked = marked + 1
+                end
+            end
+            armed = marked >= historyEntries
         end
         if not events then return end
         count = count + 1

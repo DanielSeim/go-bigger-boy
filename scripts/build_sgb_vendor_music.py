@@ -269,7 +269,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $43\n    mov $20, a\n'
                          '    mov a, $44\n    mov $21, a\nvendor_phrase:\n',
                          '    .byte $BA,$43,$DA,$20,$DA,$B5  ; Start cursor and root.\n'
-                         '    mov $EE, #$00                  ; No predecessor records.\n'
+                         '    mov $EE, #$00                  ; Reserved scratch.\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
         source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
                          '    mov $B4, #$00\n    mov $B3, #$00\n    mov a, $3D\n'
@@ -665,7 +665,8 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
         source = replace(source, '.org $0720\n', '.org $0715\n' + first_counted + '\n.org $0720\n')
         # Bound each fixed-address helper by the following section.
-        repeat_gap_ends = {'1239': '1240', '2475': '247C', '147F': '1485', '1490': '1494'}
+        repeat_gap_ends = {'147F': '1485', '1490': '1494', '15ED': '15F6',
+                           '2357': '235C', '236D': '2374', '2475': '247C', '28F8': '2900'}
         for part in repeat_gaps.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${repeat_gap_ends[position]}\n'

@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [255 counted predecessor intervals](#retaining-255-counted-predecessor-intervals), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -11083,18 +11083,105 @@ python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen suite-pal \
   sgb2 large-history-replay --open-ipl --zero-ram --counted-loop-replay large-history
 ```
 
-The 64 native score observations and four sanitizer controls pass.
+The first 36-million-instruction sampling showed the repeat sequence
+and four sanitizer controls passed. A longer native observation
+subsequently exposed a real problem in this checkpoint. The
+200-interval passage mutes after 2,556 key-ons when its proven cycle
+returns to the smaller linear read budget. The PAL 255-interval samples
+also needed a longer observation to cover two complete cycles.
 Mesen 2.1.1 restores the 100-interval score and reproduces 11,908 and
 11,896 timed DSP writes in NTSC and 14,300 and 14,291 in PAL, in
 board order. The observer records 880 fields after saving so the
 comparison includes two full note cycles on each profile. The test
 allows up to 2,000 fields including boot and score preparation.
 
+The hosted run reproduced the delayed 200-interval failure on all
+four profiles. The 16 regional shards and image build passed. The
+score job and aggregate qualification failed.
+[Counted history qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52450699457).
+
 The local before-and-after traces and discarded allocation and budget
 trials are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
-More than 255 predecessors, other interval orderings and exact note
-timestamps remain outside these checks.
+The address-map implementation below expands the capacity and checks
+longer playback. Other interval orderings and exact note timestamps
+remain outside these checks.
+
+##### Address-based counted-repeat history
+
+The 255-entry checkpoint rejects the 256-interval witness on both
+NTSC boards. The 320-interval witness also fails, before its first
+crossing, when the silent traversal exhausts its reads. The 200 test
+identifies a separate problem. It passes the silent traversal and
+plays 2,556 notes, then reaches zero reads in a loop that was already
+proven. Both original NTSC board programs play the new 256- and
+320-interval witnesses and the odd-address 320-interval score.
+
+The player now records one bit per aligned command address in the
+8 KiB score window. The same 512 RAM bytes hold two 256-byte planes.
+The current phrase root determines which byte parity is valid. The
+first wide counted admission clears the planes after the last narrow
+address has been used. A later admission marks the previous validated
+command. A direct lookup checks a crossed command and a bounded
+backward scan checks target membership. The end of every earlier
+command must precede or equal the following interval's start. The
+scan reads target operands from the already admitted immutable score.
+It excludes the command itself, its operand and overlapping intervals.
+No list entry is evicted. The sample and voice allocations stay fixed.
+
+The first wide command, the first predecessor crossing and a proven
+wide cycle can each restore three times the linear read allowance.
+The cycle is recognized only when the inactive countdown returns to
+its known command end. Finite revisits to an earlier command receive
+no repeated refill. Linear scores keep their independent 16,640-read
+bound. Removing just the cycle refill reproduces the delayed failure
+at 2,556 key-ons for 200 intervals and at 3,516 key-ons for 320.
+The repaired 200 score remains active at 2,930 and 2,918 key-ons in
+NTSC and 2,810 and 2,807 in PAL. The 329-note reselection control
+rejects the second score at pattern 330 with an empty predecessor map.
+The 255-interval malformed operand is rejected at pattern 1,280 without
+any score key-ons. Twelve all-open bsnes runs cover upper-address
+playback, malformed playback rejection and the full sample area.
+
+| Authored score suffix | Cartridge SHA-256 |
+| --- | --- |
+| `counted-cross-256` | `da4197a0f838b8ec398a68e110b4d25ac111dc89fa9b63af4ef271d6739ec58f` |
+| `counted-cross-320` | `5f3462fb45dbc2c585f9a8f472b2d0bcca094aaace0bac0a46ac3f76345437cc` |
+| `counted-cross-320-upper-odd` | `cd3b358656550602e3929ebbea44fdaebee677b6320484f86e86272ae8200d63` |
+
+The upper control places its phrase root at `$3B01` and uploads the
+score in two contiguous blocks. It independently exercises the upper
+plane and odd command alignment. Both originals play complete cycles
+with 3,416 and 3,504 observed key-ons. The replacement verifies 3,647
+and 3,628 upper-score key-ons in NTSC and 3,487 and 3,489 in PAL, in
+board order. The ordinary 320-interval score verifies 3,689 and 3,672
+in NTSC and 3,531 and 3,530 in PAL. Each observation includes more
+than two cycles and ends with an active score. Ares v147 passes boot,
+all eight buttons, viewport replay and clean shutdown on all four
+exact images. The hosted score checks use one parallel job per region
+so the longer cases retain the same per-probe limits.
+
+The original, before, allocation
+and budget trial reports are in
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/` under
+`repeat-expanded-original-*`, `repeat-overflow-before-*` and
+`repeat-bitmap-*`. The reports retain hashes and key-on observations.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  for board in sgb1 sgb2; do
+    for case in patterns-658-counted-cross-200 patterns-770-counted-cross-256 \
+      patterns-898-counted-cross-320 patterns-898-counted-cross-320-upper-odd \
+      patterns-768-counted-cross-255-operand patterns-326-counted-history-reset \
+      notes-16656-read-limit; do
+      python3 -B scripts/probe_sgb_score_limits.py "$trace" "suite-$region" \
+        "$region-$board-$case.json" --model "$board" --case "$case" --verify
+    done
+  done
+done
+```
 
 ##### Counted loops across three commands
 
@@ -14349,6 +14436,25 @@ from the firmware. The `transfer-edge-bus-*.json` reports preserve the
 status and bank-select evidence. The alternative is reproducible with
 `data-trn-frame-edge-previous-status.diff`, its two manifests and the
 `transfer-previous-status-*.json` observations in the same directory.
+
+A denser NTSC sweep shows that reference frame selection depends on
+when the original host services the packet. SGB1 reads the requests at
+delays 1,750–1,825 about 2,200–12,700 master clocks after the last
+pulse and returns the zero frame. From 1,850 through 2,050 it waits
+roughly one host field and returns stamp 1. SGB2 returns stamp 1 at
+1,750. The previous-status trial fixes the zero captures at 1,850 and
+1,975 but moves the already correct 2,000 case to stamp 2 on SGB1.
+Clearing the deferred marker after the write head advances repairs
+2,000 in this trial while SGB1 still differs at 1,800. Taking row zero
+immediately from a retained ring bank captures too early at several
+later phases. These schedules remain separate from the firmware.
+
+The reports are `transfer-ntsc-sweep-*.json`,
+`transfer-ntsc-two-phases-*.json`, `transfer-ntsc-direct-*.json` and
+`transfer-ntsc-expiry-*.json` in the same directory. The observer can
+require one coherent stamp across all thirteen rows with
+`--expect-stamp 1`. Use that assertion only for a phase where the
+selected board reference produces the corresponding stamp.
 
 ## Cartridge-callable SNES routines
 

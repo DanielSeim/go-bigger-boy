@@ -49,8 +49,9 @@ def run(args):
         if args.case in WIDE_CROSS_LARGE_COUNTS:
             # At the highest count the observation must include the 256-note
             # prelude and two complete cycles of more than 1,000 key-ons.
-            instruction_limit = (38_000_000 if args.original else
-                                 26_000_000 if WIDE_CROSS_LARGE_COUNTS[args.case] <= 128 else 40_000_000)
+            intervals = WIDE_CROSS_LARGE_COUNTS[args.case]
+            instruction_limit = (38_000_000 if args.original else 26_000_000 if intervals <= 128
+                                 else 40_000_000 if intervals <= 256 else 51_000_000)
         elif args.case == WIDE_CROSS_LARGE_INVALID_CASE:
             # The silent validator must reach the oldest command after
             # all 255 preceding intervals before it can reject its operand.
@@ -115,7 +116,10 @@ def run(args):
                 def word(address):
                     return int.from_bytes(memory[address:address + 2], 'little')
 
-                report['repeat_history'] = {'root': word(0xB5), 'size': memory[0xEE]}
+                # Narrow validation reuses the map bytes before the first wide repeat.
+                # This witness reaches a new wide repeat before the invalid target.
+                report['repeat_history'] = {'root': word(0xB5),
+                                            'size': sum(byte.bit_count() for byte in memory[0x5B20:0x5D20])}
     return report
 
 

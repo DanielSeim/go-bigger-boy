@@ -326,7 +326,7 @@ local_unadmitted_wide_repeat:
 vendor_replay_wide_counted:
     ; Keep the wide traversal phase and match this command each pass.
     call vendor_reset_loop_budget
-    jmp vendor_branch_phrase
+    jmp vendor_renew_wide_reads
 
 .org $1A89
 vendor_store_wide_repeat_target:
@@ -340,53 +340,68 @@ vendor_save_repeat_start:
     jmp vendor_branch_phrase
 
 vendor_refill_repeat_reads:
-    ; A long admitted interval can need two traversals before its
-    ; cycling countdown is recognized. Add one bounded refill at the
-    ; first crossed predecessor only. Linear scores use neither refill.
+    ; A crossed predecessor can bring the traversal beyond the linear
+    ; budget. Allow one refill before the closing repeat is proven.
     .byte $73,$B3,$03          ; BBC $B3.3, +3: no crossing allowance yet.
     jmp vendor_branch_phrase
     .byte $62,$B3              ; SET1 $B3.3.
-    mov $29, #$82             ; At least 33,280 reads remain.
+vendor_renew_wide_reads:
+    ; Renew on the already proven command/cursor cycle as well. A
+    ; finite command does not replenish the budget when revisited.
+    mov $29, #$C3             ; At least 49,920 checked bytes remain.
     jmp vendor_branch_phrase
 
 ; REPEAT_HISTORY_CODE
-vendor_handle_repeat_admission:
-    ; Only the first admitted wide repeat earns reads for a finite pass.
-    ; Later commands retain their predecessor and the remaining budget.
-    .byte $53,$B3,$03          ; BBC $B3.2, +3: no earlier repeat admitted.
-    jmp vendor_record_repeat_predecessor
-vendor_add_repeat_reads:
-    ; Add one base allowance without discarding the reads already left.
-    clrc
-    mov a, #$41
-    .byte $84,$29              ; ADC A,$29.
-    mov $29, a
+vendor_update_repeat_history:
+    .byte $53,$B3,$02          ; BBC $B3.2, +2: no earlier repeat admitted.
+    bra vendor_record_repeat_predecessor
+    .byte $CD,$00             ; MOV X,#0.
+    mov a, #$00
+local_clear_repeat_history:
+    .byte $D5,$20,$5B,$D5,$20,$5C,$3D ; MOV !bitmap+X,A on each plane / INC X.
+    bne local_clear_repeat_history
+    ; The first wide command gets a bounded allowance for a finite
+    ; traversal before a crossing can be reached or a cycle proven.
+    mov $29, #$C3
     ret
 
-; Past 255 patterns the wide pass no longer uses the narrow address
-; planes. Store one admitted command end per slot, at $5B20–$5C1E
-; and $5C1F–$5D1D. $EE counts the occupied slots, oldest first.
-; Read the target from its immutable operand when checking an interval.
+; One bit per aligned command start in the 8 KiB score window. Only
+; commands admitted on this pass may be used as predecessor boundaries.
 vendor_record_repeat_predecessor:
-    mov x, $EE
-    cmp x, #$FF
-    beq local_history_full
-    inc $EE
-    bra local_store_repeat_history
-local_history_full:
-    .byte $CD,$00             ; MOV X,#0.
-local_compact_history:
-    mov a, $5B21+x
+    .byte $BA,$E4,$DA,$2C     ; Previous command start.
+    call vendor_get_repeat_bit
+    or a, $4A
+    bcs local_store_high_bitmap
     .byte $D5,$20,$5B         ; MOV !$5B20+X,A.
+    ret
+local_store_high_bitmap:
+    .byte $D5,$20,$5C         ; MOV !$5C20+X,A.
+    ret
+
+; A is the byte, X is its index and C selects the upper plane. $4A
+; holds the mask. Only callers pass checked, aligned score addresses.
+vendor_get_repeat_bit:
+    mov a, $2C
+    lsr a
+    and a, #$07
+    mov x, a
+    mov a, vendor_repeat_masks+x
+    mov $4A, a
+    mov a, $2C
+    xcn a
+    and a, #$0F
+    mov $4B, a
+    mov a, $2D
+    cmp a, #$3B               ; One plane per sixteen score pages.
+    xcn a
+    and a, #$F0
+    or a, $4B
+    mov x, a
+    bcs local_read_high_bitmap
+    mov a, $5B20+x
+    ret
+local_read_high_bitmap:
     mov a, $5C20+x
-    .byte $D5,$1F,$5C         ; MOV !$5C1F+X,A.
-    .byte $3D                 ; INC X.
-    cmp x, #$FE
-    bne local_compact_history
-local_store_repeat_history:
-    .byte $BA,$04              ; MOVW YA,$04.
-    .byte $D5,$20,$5B          ; Store the low byte.
-    .byte $DD,$D5,$1F,$5C      ; MOV A,Y / store the high byte.
     ret
 
 vendor_compare_prior_repeat_target:
@@ -396,70 +411,60 @@ vendor_compare_prior_repeat_target:
     ret
 
 local_find_repeat_interval:
-    mov x, $EE
     .byte $BA,$06,$DA,$2E     ; Entry of the following interval.
+    .byte $BA,$E4,$DA,$2C     ; Scan down from the current repeat command.
 local_check_repeat_interval:
-    cmp x, #$00
-    beq local_unknown_repeat_target
-    .byte $1D                 ; DEC X.
-    ; A predecessor must be disjoint from all later intervals.
-    call vendor_load_predecessor_end
-    .byte $BA,$2E,$5A,$2C
+    .byte $1A,$2C,$1A,$2C     ; Previous aligned word.
+    .byte $BA,$2C,$5A,$B5     ; Stop before the phrase-list root.
     bcc local_unknown_repeat_target
-    .byte $BA,$2C,$DA,$2E     ; Keep the command end for the operand read.
-    call vendor_load_predecessor_target
-    .byte $BA,$43,$5A,$2C
-    bcc local_advance_repeat_interval
-    .byte $1A,$2E,$1A,$2E     ; Move from the operand to the command.
-    .byte $BA,$43,$5A,$2E,$ED ; Target must precede the command.
+    call vendor_get_repeat_bit
+    and a, $4A
+    beq local_check_repeat_interval
+    mov a, #$FC
+    .byte $8D,$FF,$7A,$2E     ; MOV Y,#$FF / ADDW YA,$2E.
+    .byte $5A,$2C             ; Following entry minus four must cover the command start.
+    bcc local_unknown_repeat_target
+    .byte $8D,$02,$F7,$2C     ; Read the immutable checked operand.
+    mov $2E, a
+    .byte $FC,$F7,$2C
+    mov $2F, a
+    .byte $BA,$43,$5A,$2E     ; Target inside this repeat or an earlier one?
+    bcc local_check_repeat_interval
+    .byte $5A,$2C,$ED         ; Target must precede the command.
     ret
-local_advance_repeat_interval:
-    .byte $BA,$2C,$DA,$2E
-    bra local_check_repeat_interval
 local_unknown_repeat_target:
     clrc
     ret
 
-vendor_check_repeat_predecessor:
-    mov x, $EE
-local_find_repeat_cursor:
-    cmp x, #$00
-    beq local_unknown_repeat_cursor
-    .byte $1D                 ; DEC X.
-    call vendor_load_predecessor_end
-    .byte $BA,$20,$5A,$2C
-    bne local_find_repeat_cursor
-    jmp vendor_refill_repeat_reads
-local_unknown_repeat_cursor:
-    jmp vendor_bad
-
-vendor_load_predecessor_end:
-    mov a, $5B20+x
-    mov $2C, a
-    mov a, $5C1F+x
-    mov $2D, a
-    ret
-
-vendor_load_predecessor_target:
-    ; The command was read and admitted in this traversal. The upload
-    ; cannot change during playback without starting a new traversal.
-    .byte $1A,$2E,$1A,$2E     ; Point to the checked target operand.
-    .byte $8D,$00,$F7,$2E     ; MOV Y,#0 / MOV A,[$2E]+Y.
-    mov $2C, a
-    .byte $FC,$F7,$2E         ; INC Y / MOV A,[$2E]+Y.
-    mov $2D, a
-    ret
+vendor_check_repeat_end:
+    call vendor_get_repeat_bit
+    jmp vendor_finish_repeat_history_check
 
 ; REPEAT_GAPS
+.org $15ED
+vendor_repeat_masks:
+    .byte $01,$02,$04,$08,$10,$20,$40,$80
+
 .org $2475
 vendor_finish_wide_counted_cycle:
     .byte $13,$3D,$03          ; BBC $3D.0, +3: silent validation pass.
     jmp vendor_replay_wide_counted
     ret
 
-.org $1239
-vendor_update_repeat_history:
-    jmp vendor_handle_repeat_admission
+.org $236D
+vendor_finish_repeat_history_check:
+    and a, $4A
+    beq local_bad_repeat_cursor
+    jmp vendor_refill_repeat_reads
+
+.org $2357
+local_bad_repeat_cursor:
+    jmp vendor_bad
+
+.org $28F8
+vendor_check_repeat_predecessor:
+    .byte $BA,$E8,$DA,$2C     ; Checked start of the command just read.
+    jmp vendor_check_repeat_end
 
 .org $147F
 vendor_check_wide_segment:

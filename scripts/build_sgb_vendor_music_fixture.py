@@ -76,6 +76,9 @@ WIDE_CROSS_LARGE_COUNTS = {
     'patterns-514-counted-cross-128': 128,
     'patterns-658-counted-cross-200': 200,
     'patterns-768-counted-cross-255': 255,
+    'patterns-770-counted-cross-256': 256,
+    'patterns-898-counted-cross-320': 320,
+    'patterns-898-counted-cross-320-upper-odd': 320,
 }
 WIDE_CROSS_LARGE_INVALID_CASE = 'patterns-768-counted-cross-255-operand'
 COMPACT_REPEAT_PRELUDE = 256
@@ -549,7 +552,9 @@ def empty_channel_score(case):
 
 
 def cross_four_counted_score(case, *, pitch_control=False):
-    base, phrase_start = 0x2B00, 0x20
+    base = 0x2B00
+    upper = case.endswith('-upper-odd')
+    phrase_start = 0x1001 if upper else 0x20
     compact_cases = (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COMPACT_INVALID_CASE,
                      WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_EXTENDED_INVALID_CASE, WIDE_CROSS_FULL_PLANE_CASE,
                      WIDE_CROSS_VERBOSE_CASE, *WIDE_CROSS_LARGE_COUNTS, WIDE_CROSS_LARGE_INVALID_CASE)
@@ -600,6 +605,12 @@ def cross_four_counted_score(case, *, pitch_control=False):
         else:
             struct.pack_into('<H', score, cursor, 0 if word is None else tables[word])
             cursor += 2
+    if upper:
+        # Extend the admitted score extent contiguously across transfers.
+        chunks = tuple(payload(((base + offset, score[offset:offset + 0xFF8]),))
+                       for offset in range(0, len(score), 0xFF8))
+        uploads = tuple((30, b'\x49', index) for index in range(1, len(chunks)))
+        return build_cartridge(chunks, uploads + ((35, b'\x41\0\0\0\1', None),))
     return build_cartridge((payload(((base, score),)),), ((35, b'\x41\0\0\0\1', None),))
 
 
