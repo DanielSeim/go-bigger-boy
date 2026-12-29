@@ -112,11 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The locally qualified `607af69d` archives include
+The qualified `607af69d` archives include
 [buffered NTSC DATA_TRN dispatch](#separate-ntsc-packet-acceptance-from-screen-capture).
 Building the source archive reproduces all 14 images used by the
 regional comparisons. The PAL archive is byte-identical to the
-preceding hosted export. Local archives and checksums are under
+preceding hosted export. All 20 hosted jobs pass, including 1,014
+cases per region. The partial transfers, uploaded scores and
+standalone packages use the same firmware inputs. All three
+downloaded archives match the local copies byte for byte.
+[Hosted NTSC transfer qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52466637508).
+
+Local archives and checksums are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/data-dispatch-exports/`.
 
 | Archive | SHA-256 |
@@ -14729,6 +14735,22 @@ and observed originals remain beside them. The firmware retains
 its existing save format. A pending transfer and the current
 dispatch slot live in ordinary host WRAM.
 
+The pinned `tests/fixtures/sgb/portable/data-transfer-ntsc.json`
+contains the 56 original observations, with the original input hashes.
+Use it without the original firmware to check the selected frame and
+the single accepted DATA_TRN packet. For example, this checks the
+blank-to-visible boundary on SGB1 and the shifted control on SGB2.
+All 56 pass on `607af69d`. The preceding SGB2 firmware selects stamp 1
+at the shifted delay 1,725, where the pinned original selects stamp 2.
+
+```sh
+reference=tests/fixtures/sgb/portable/data-transfer-ntsc.json
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb1 ntsc pinned-boundary.json \
+  --reference "$reference" --delay 1750 --delay 1825 --delay 1850
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb2 ntsc pinned-shifted.json \
+  --reference "$reference" --lcd-start-delay 557 --delay 1725
+```
+
 #### Forced-PAL scheduling depends on host phase
 
 With the same authored cartridge and the two NTSC original programs
@@ -14765,8 +14787,42 @@ line 255 matches eight of nine SGB1 cases and zero of nine SGB2
 cases across the three seed waits. The missing SGB1 case selects
 stamp 1 where the original selects 3. SGB2 needs a distinct
 explanation, beyond swapping the parity of the request field.
+Opposite parity for SGB2 and measured late-field scanlines yield
+15 of 18 matches. The three early captures occur when the staged
+packet takes a slot in its arrival field. Extending the pending
+time by closing a narrow early window yields one of 18 matches
+and overshoots several previously correct cases. A fixed
+line-284 closing point also leaves the same three differences.
 These schedules are isolated. They do not establish native PAL
 hardware behavior.
+
+Closing the arrival field when a packet reaches the receiver after line
+255 yields 17 of 18 matches. It also reproduces all ten captures with
+the independent 557-iteration LCD start delay. A board-specific trial
+also admits the sampled late SGB1 arrival at line 282. It matches all
+18 initial controls and all ten shifted controls. The 46-, 50- and
+53-frame seed waits expose four new differences among 24 controls.
+SGB1 selects stamp 1 instead of 3 at seed 53 and delay 1. SGB2 selects
+the preceding stamp at seed 50 and delays 1,725, 1,750 and 2,400.
+On the original SGB1 seed-53 case, two low polls on lines 276 and 277
+precede packet completion by 40,232 and 39,702 master clocks. The next
+high poll is on line 262, 791,664 clocks after completion. The trial
+admits that request one opportunity early. These independent cases
+reject a fixed board-specific window as a complete model.
+
+The board-specific trial preserves 179 of 179 coherent viewport
+updates on both boards in bsnes at 250 and 650 settling fields
+and in Mesen at 279. The active-LCD transfers retain the 4 KiB
+stable payload and later-command ordering. With the LCD disabled,
+both boards wait ten host fields between packet reads, outside the
+six-to-nine-field checked timeout window. The staged delay is
+additional to the existing capture budget. Production PAL keeps
+its earlier packet receiver. Reports are
+`transfer-pal-phase-same-field-closure-*.json`,
+`transfer-pal-phase-same-field-shifted-*.json`,
+`transfer-pal-phase-distinct-board-holdout-*.json`,
+`transfer-pal-phase-holdout-*.json`, and
+`pal-holdout-*/report.json`.
 
 The longer request-neighborhood trace shows ordinary polls on
 alternating lines 252 and 253 in consecutive fields before the

@@ -139,6 +139,8 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
 
 
 def verify_stamp(rows, stamp):
+    if set(rows) != set(range(13)):
+        return False
     value = stamp * 0x11
     for index, row in rows.items():
         half_row = min(320, 4096 - index * 320) // 2
@@ -146,6 +148,29 @@ def verify_stamp(rows, stamp):
         if row != expected:
             return False
     return True
+
+
+def verify_reference(report, path):
+    reference = json.loads(path.read_bytes())
+    if not isinstance(reference, dict) or reference.get('format') != 'gbb-sgb-data-transfer-v1' \
+            or reference.get('region') != report['region']:
+        raise ValueError('incompatible DATA_TRN reference')
+    try:
+        expected_cases = reference['boards'][report['model']]['cases']
+    except (KeyError, TypeError) as error:
+        raise ValueError('DATA_TRN reference has no case table for this board') from error
+    if not isinstance(expected_cases, dict):
+        raise ValueError('invalid DATA_TRN reference case table')
+    for tag, actual in report['cases'].items():
+        expected = expected_cases.get(tag)
+        if not isinstance(expected, dict) or type(expected.get('stamp')) is not int \
+                or not 0 <= expected['stamp'] <= 7:
+            raise ValueError(f'{tag}: no valid pinned DATA_TRN observation')
+        if actual['cartridge_sha256'] != expected.get('cartridge_sha256'):
+            raise ValueError(f'{tag}: cartridge differs from the pinned observation')
+        packets = [event[4] for event in actual['bus'] if event[0] == 'packet']
+        if packets != [0x81] or not verify_stamp(actual['rows'], expected['stamp']):
+            raise ValueError(f"{tag}: expected one DATA_TRN and a coherent stamp {expected['stamp']}")
 
 
 def order_error(case, lcd_off):
@@ -251,6 +276,8 @@ def main():
                         help='guest frames before the first seed packet (default 48)')
     parser.add_argument('--expect-stamp', type=int, choices=range(8),
                         help='require the specified authored frame, with 0 for the preceding blank frame')
+    parser.add_argument('--reference', type=Path,
+                        help='check the cartridge hash and frame against pinned original observations')
     parser.add_argument('--capture-bus', action='store_true',
                         help='record ICD status transitions, complete packet reads and row selection')
     parser.add_argument('--capture-polls', action='store_true',
@@ -283,6 +310,8 @@ def main():
         parser.error('--verify-order requires replacement firmware and a follow-up scenario')
     if args.expect_stamp is not None and (args.stable or args.follow_up or args.lcd_off):
         parser.error('--expect-stamp requires the changing stamped screen alone')
+    if args.reference and (args.stable or args.follow_up or args.lcd_off or args.expect_stamp is not None):
+        parser.error('--reference requires the changing stamped screen without an explicit stamp')
     if args.replay and not args.verify_order:
         parser.error('--replay requires --verify-order')
     try:
@@ -291,6 +320,8 @@ def main():
         with args.output.open('x') as stream:
             json.dump(report, stream, indent=2)
             stream.write('\n')
+        if args.reference:
+            verify_reference(report, args.reference)
         if args.stable and any(case['deadline']['mismatched_bytes'] for case in report['cases'].values()):
             parser.exit(1, 'stable transfer differed at the deadline, see report\n')
         if args.expect_stamp is not None and any(
