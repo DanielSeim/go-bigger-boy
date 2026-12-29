@@ -577,6 +577,282 @@
         "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
         "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
       }
+    },
+    "sgb1-zero-tuning": {
+      "sha256": {
+        "zero-tuning.gb": "c7fd5db3fab0a2e793f5a2da7750696aa66e241d60218ccef5b4fbeb871bf048",
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets": [
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 2,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 2,
+          "rate_after_key": 2,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 2,
+          "rate_after_key": 2,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
+    },
+    "sgb1-zero-rate": {
+      "sha256": {
+        "zero-rate.gb": "91d70f3ca1ab30e968872e2efb196be6da12b8d24cfd82d27b4ef067349a3c91",
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets": [
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            4272
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            4800
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            5088
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
+    },
+    "sgb1-zero-rate-tuning": {
+      "sha256": {
+        "zero-rate-tuning.gb": "ea326f22abf7c312a4d6216226fc4529b47309aae9cbf804a3a4a04e5d375f21",
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets": [
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
+    },
+    "sgb2-zero-tuning": {
+      "sha256": {
+        "zero-tuning.gb": "c7fd5db3fab0a2e793f5a2da7750696aa66e241d60218ccef5b4fbeb871bf048",
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets": [
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 2,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 2,
+          "rate_after_key": 2,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 2,
+          "rate_after_key": 2,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
+    },
+    "sgb2-zero-rate": {
+      "sha256": {
+        "zero-rate.gb": "91d70f3ca1ab30e968872e2efb196be6da12b8d24cfd82d27b4ef067349a3c91",
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets": [
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            4272
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            4800
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            5088
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
+    },
+    "sgb2-zero-rate-tuning": {
+      "sha256": {
+        "zero-rate-tuning.gb": "ea326f22abf7c312a4d6216226fc4529b47309aae9cbf804a3a4a04e5d375f21",
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets": [
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        },
+        {
+          "keys": 4,
+          "noise_mask": 4,
+          "noise_rate": 0,
+          "rate_after_key": 0,
+          "pitches": [
+            0
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
     }
   }
 }

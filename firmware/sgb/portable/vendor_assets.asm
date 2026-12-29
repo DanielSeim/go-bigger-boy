@@ -38,11 +38,10 @@ local_validate_instrument:
     mov a, $52
     call vendor_read_instrument
     mov a, $59
-    bmi local_validate_tuning ; DSP noise does not read the BRR directory.
+    bmi local_next_instrument ; Noise has neither a BRR pointer nor a sample step.
     mov $51, a
     call vendor_source_available
     bcc vendor_bad
-local_validate_tuning:
     mov a, $56
     or a, $57
     beq vendor_bad

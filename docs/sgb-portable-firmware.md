@@ -18739,6 +18739,23 @@ four Mesen after-tie save and restore runs reproduce the same timed DSP
 writes. The 16 short-slide and 20 paired echo cases also pass.
 The bounded reports are in `build-sgb-portable/noise-score-v1/`.
 
+The original programs also key on noise with a zero tuning word.
+In two independent controls the original writes PITCH zero whether
+FLG selects rate two or rate zero. A third control keeps positive
+tuning and selects rate zero. These controls establish that the DSP
+pitch multiplier does not determine whether an uploaded noise
+descriptor is usable. The replacement accepts zero tuning only for
+noise and keeps the existing BRR directory and PCM tuning checks.
+All 36 regional native observations match the pinned register states.
+ASan and UBSan reproduce those reports byte for byte with leak
+detection disabled.
+The preceding firmware rejects the four zero-tuning witnesses on
+NTSC and passes the positive-tuning, zero-rate controls. The exact
+new images also produce completed, audible zero-tuning noise scores
+in all-open bsnes on both boards and regions. The four neighboring
+PCM tuning checks pass. The traces and reports are in
+`build-sgb-portable/noise-zero-v1/`.
+
 ```sh
 root=build-sgb-portable/noise-score-v1
 trace=build/gameboy_snes_65c816_apu_trace

@@ -14,6 +14,12 @@ CASES = {
     'paired-switch': ((3, 2, 4), (2, 4, 2), False),
     'paired-rates': ((3, 4, 3), (4, 3, 4), True),
 }
+NOISE_DESCRIPTORS = {
+    'zero-tuning': (2, 0),
+    'zero-rate': (0, 0x1000),
+    'zero-rate-tuning': (0, 0),
+}
+CASES.update(dict.fromkeys(NOISE_DESCRIPTORS, CASES['solo-no-sample']))
 SETUP = (0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 16, 127)
 PLAY = bytes((0x41, 0, 0, 0, 1))
 
@@ -35,7 +41,8 @@ def build(case):
         score[start:start + len(events)] = events
     catalog = []
     if any(instrument > 2 for instrument in (*lead, *peer)):
-        catalog.append((0x4c42, bytes((0x82, 0x8e, 0xaf, 0, 0x10, 0,
+        rate, tuning = NOISE_DESCRIPTORS.get(case, (2, 0x1000))
+        catalog.append((0x4c42, bytes((0x80 | rate, 0x8e, 0xaf, 0, tuning >> 8, tuning & 255,
                                       0x87, 0x8e, 0xaf, 0, 0x10, 0))))
     if not omit_sample:
         catalog.extend(assets())
