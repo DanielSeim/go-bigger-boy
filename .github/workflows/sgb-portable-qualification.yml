@@ -18,6 +18,7 @@ on:
       - scripts/probe_sgb_score_gates.py
       - scripts/probe_sgb_score_limits.py
       - scripts/probe_sgb_tremolo.py
+      - scripts/probe_sgb_tremolo_gain.py
       - tests/fixtures/sgb/portable/**
   workflow_dispatch:
 
@@ -277,6 +278,10 @@ jobs:
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "score-pan-$region-$model-$tracks-retrigger.json" --model "$model" --tracks "$tracks" \
                   --verify-retrigger || status=1
+                python3 -B scripts/probe_sgb_tremolo_gain.py \
+                  build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                  "score-tremolo-$region-$model-$tracks-rounding.json" --model "$model" \
+                  --verify --jobs 2 "${tremolo_args[@]}" || status=1
               done
               python3 -B scripts/probe_sgb_pan_clock.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -316,6 +321,7 @@ jobs:
             score-pan-*.json
             score-pitch-*.json
             score-repeat-*.json
+            score-tremolo-*.json
             score-tuning-*/report.json
           if-no-files-found: error
           retention-days: 7

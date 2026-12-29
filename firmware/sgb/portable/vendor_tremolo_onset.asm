@@ -20,19 +20,14 @@ local_solo_onset_tremolo:
     .byte $ec,$fc,$05         ; MOV Y,!$05FC.
     mov a, $05FB
 local_tremolo_key_triangle:
-    bpl local_tremolo_key_magnitude
-    .byte $48,$ff
+    asl a
+    bcc local_tremolo_key_magnitude
+    .byte $48,$ff             ; Reflect the doubled unsigned phase.
 local_tremolo_key_magnitude:
-    .byte $1c,$cf,$dd         ; ASL A / MUL YA / MOV A,Y.
+    .byte $cf,$dd             ; MUL YA / MOV A,Y.
     beq local_publish_steady_note
-    .byte $48,$ff,$bc,$fd     ; Y = 256 - nonzero attenuation.
-    mov a, $34
-    .byte $2d,$cf,$dd         ; Save base voice level, multiply and take high byte.
-    mov $34, a
-    call vendor_publish_volume
-    .byte $ae
-    mov $34, a
-    ret
+    .byte $48,$ff,$fd        ; Y = 255 - attenuation. Scale this before song gain.
+    jmp vendor_scale_song_gain
 local_publish_steady_note:
     jmp vendor_publish_volume
 local_skip_tremolo_onset:

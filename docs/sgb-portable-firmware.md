@@ -112,10 +112,27 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `e1a77120` archives include [one paired pan and tremolo mix per timer read](#paired-pan-and-tremolo-share-each-timer-update).
+The archived source reproduces all 14 region and board firmware files
+used by the tests. The archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/paired-mix-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `bed5b80d1d4b36edb1d3a5c57b6af5a85df2a8bfb7e44c0102ee45383086954a` |
+| `sgb-firmware-pal.tar.gz` | `c617858de5f26dce00b7afb7404f7ef4828fd1bf256b6e74596541fb050e9e7f` |
+| `sgb-firmware-source-e1a771203d2cdeee33faa2e7a6577f2242e10a99.tar.gz` | `00bbd8381730f4668e3ae98d423d507472cbdf750e04c897ca89ca420196b5bf` |
+
 The `43058160` archives include [zero-delay tremolo gain at key-on](#tremolo-gain-at-key-on).
 The archived source reproduces all 14 region and board firmware files
 used by the tests. The archives and checksums are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/key-on-exports/`.
+The hosted qualification passed all 19 jobs and 998 cases per region.
+Both downloadable regional archives match the local archives byte for
+byte. Rebuilding the hosted source also reproduces all 14 images. The
+timing job ran the key-on gain checks, but that run's upload glob omitted
+their JSON reports.
+[Hosted tremolo qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52427924451).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -8485,6 +8502,45 @@ solo moving-pan replays match exactly. Eight bsnes tremolo playbacks,
 four ares viewport and input replays, and GBB serial link with and
 without live viewport DMA pass on these images. All 16 mixed cases
 also pass under ASan/UBSan with leak detection disabled.
+
+#### Tremolo key-on gain rounding
+
+A 128-note sweep varies song gain, voice gain, velocity, stereo pan,
+tremolo rate and depth together. Both caller-owned original boards
+produce the same stereo gains for the solo and paired cartridges.
+The preceding firmware matches 66 of 128 measurements per board
+in each track layout. For example, at song gain 212, voice gain 244, velocity 8,
+pan 5, rate 65 and depth 23 it writes `04/1A`. Both originals
+write `04/1B`.
+
+The original observations fit an unsigned triangle that doubles
+the phase byte and complements the result after overflow. Tremolo
+scales the master mixer level of 255 by this triangle and depth
+before applying song gain, velocity and voice gain. Each product
+keeps its high byte. The previous onset scaled the voice volume,
+which could round a different way, and reflected the triangle
+before doubling its falling half.
+
+The firmware uses the measured triangle and enters the common mixer
+at the song-gain multiplication with the attenuated master level.
+The unmodulated path still starts with 255, and the note's original
+voice gain remains available. This change concerns the DSP gain at
+key-on. The running oscillator, score phase and absolute timer reads
+still need separate evidence.
+
+The pinned fixture stores both board programs' image hashes, the
+eight authored cartridge hashes per board, and the observed stereo
+gains. Both NTSC and PAL replacements match all 128 gains in each
+track layout on both boards, for 1,024 exact comparisons. The
+32-note blocks can be checked in either order. The native trace
+reports and preceding mismatches are preserved under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_tremolo_gain.py "$trace" /path/to/portable-pal \
+  tremolo-rounding-pal-sgb2.json --model sgb2 --paired --verify
+```
 
 An `F9` directly after a single-track pitched note starts a slide after its
 specified delay. The two counts use the score clock. The voice keeps playing

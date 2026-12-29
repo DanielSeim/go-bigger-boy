@@ -409,11 +409,10 @@ def build_payload(*, selection_wait=False, portable=False):
                        'vendor_gate_off:\n    call vendor_score_gate_off\n')
         initial = body.index('    mov a, $35\n', body.index('vendor_voice_volume:\n'))
         publish = body.index('    mov a, #$20\n    call vendor_select_voice\n', initial)
-        body = body[:initial] + '''    mov a, $35
-    beq local_song_gain_scaled
-    .byte $9c                    ; DEC A: high byte of song gain × 255
-local_song_gain_scaled:
-    .byte $fd                    ; MOV Y,A
+        body = body[:initial] + '''    .byte $8d,$ff                ; MOV Y,#255: unattenuated master gain.
+vendor_scale_song_gain:
+    mov a, $35
+    .byte $cf                    ; MUL YA: Y is the scaled song gain.
     mov a, $31
     and a, #$0f
     .byte $5d                    ; MOV X,A
