@@ -9448,6 +9448,36 @@ The two experiment patches and `check_pair_phase_model.py` reproduce
 the diagnostic code and arithmetic model. The isolated trial images
 have been removed.
 
+#### Final one-tick solo gate
+
+Both local originals keep the final one-tick event sounding until
+score completion. In a short authored sequence ending in a one-tick
+tie, both first write KOF at 6,762 clocks after the last note starts.
+The originals also hold through trailing `EC`/`F3` controls and a
+finite call return. Extending the final tie to two, three or six ticks
+allows an earlier articulated release. A following note, rest or
+nonempty phrase is a separate boundary.
+
+The solo lookahead now checks the next phrase-list word when it
+reaches track end for a one-tick event. A checked zero word keeps the
+gate open for the final score release. The cursor and reads remain
+private, including when returning from a finite call. One operand
+table now skips `F9` in the same way as other validated controls.
+Both SPC boot blocks remain 10,496 and 2,847 bytes.
+
+The 4,095-event check keeps all 4,027 note starts and moves the first
+release from 6,627 to 7,130 SPC clocks in all four portable profiles.
+The local originals release this witness at 7,180 and 6,764 clocks in
+SGB1/SGB2 order. The existing 6,900–9,100 portable assertion passes
+without changing its expectation and is included in hosted
+qualification. The earlier mismatch trace and the passing reports
+are in `build-sgb-portable/slide-overlap-v1/`. The matching short
+controls and diagnostic cartridge builder are in
+`terminal-tie-controls-reference.json`, `terminal-gate-v1-controls.json`
+and `terminal-tie-controls.py` in that directory. The phrase transition
+still has a visible timestamp difference, independent of the final
+gate fix.
+
 #### A zero-duration note slide preserves its pitch envelope
 
 An authored note sets an upward `F1` envelope and optionally follows

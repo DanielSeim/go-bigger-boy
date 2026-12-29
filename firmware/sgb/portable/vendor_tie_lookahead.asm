@@ -8,19 +8,8 @@ vendor_peek_solo_tie:
     .byte $ba,$91,$da,$76     ; Call target.
     .byte $ba,$93,$da,$2e     ; Return address.
     .byte $ba,$28,$da,$2c     ; Local copy of the remaining checked reads.
-    call vendor_peek_solo_byte ; First byte may be this note's slide.
-    beq local_solo_tie_end
-    cmp a, #$F9
-    bne local_solo_tie_opcode
-    .byte $cd,$03             ; Skip the F9 parameters.
-local_solo_tie_skip_start:
-    call vendor_peek_solo_byte
-    .byte $1D                 ; DEC X
-    bne local_solo_tie_skip_start
-    mov x, $90
 local_solo_tie_next:
     call vendor_peek_solo_byte
-local_solo_tie_opcode:
     beq local_solo_tie_end
     cmp a, #$80
     bcs local_solo_tie_event
@@ -41,7 +30,7 @@ local_solo_tie_hold:
     ret
 local_solo_tie_end:
     cmp x, #$00
-    beq local_solo_tie_no
+    beq local_solo_tie_track_end
     .byte $1D                 ; Zero ends a call iteration before track end.
     beq local_solo_tie_return
     .byte $ba,$76,$da,$74
@@ -51,6 +40,19 @@ local_solo_tie_return:
     bra local_solo_tie_next
 local_solo_tie_control:
     jmp vendor_peek_solo_control
+
+local_solo_tie_track_end:
+    ; A one-tick final event holds until the score terminator releases
+    ; it. Keep the articulated gate for longer events and later phrases.
+    mov a, $30
+    cmp a, #$01
+    bne local_solo_tie_no
+    .byte $ba,$22,$da,$74     ; Next phrase-list word, not the live cursor.
+    call vendor_peek_solo_byte
+    bne local_solo_tie_no
+    call vendor_peek_solo_byte
+    beq local_solo_tie_hold
+    bra local_solo_tie_no
 
 vendor_peek_solo_byte:
     .byte $ba,$2c             ; MOVW YA,$2C
@@ -75,6 +77,8 @@ vendor_peek_solo_control:
     beq vendor_peek_solo_call
     cmp a, #$FB
     bcs vendor_bad
+    ; This includes F9. Its operands have the same size whether it
+    ; attaches to the sounding event or follows another control.
     .byte $4D,$80,$A8,$E0,$5D ; Save the active call count and index the operand table.
     mov a, vendor_solo_control_lengths+x
     mov x, a
@@ -102,4 +106,4 @@ vendor_peek_solo_call:
     call vendor_peek_solo_byte
     mov x, a
     .byte $ba,$74,$da,$2e,$ba,$76,$da,$74
-    bra local_solo_tie_next
+    jmp local_solo_tie_next
