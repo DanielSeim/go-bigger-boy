@@ -17431,6 +17431,10 @@ ASan/UBSan runs use the complete 24-tick fade with leak detection
 disabled. The traces and pre-change failures are in
 `build-sgb-portable/pan-gain-shape-v1/solo-timer-observations/` and
 the neighboring `solo-timer-qualified-*` reports.
+The hosted solo timer run passed all 19 jobs and 998 cases per region.
+All 44 timer observations and the three archives match the local
+copies byte for byte.
+[Hosted solo timer qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52424041515).
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
