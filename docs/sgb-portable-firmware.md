@@ -112,6 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `847e41cf` archives include [ordered RAM screen transfers](#ordering-accepted-ram-transfers-and-direct-writes).
+The exported source rebuilds all fourteen firmware files byte for byte.
+The regional images match the full validation suites. The archives and
+checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/ram-transfer-order-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `f352c8cb0935cdf944517a85b3e0d82a1bc9fe2be7493c5ebc4bb590f496296e` |
+| `sgb-firmware-pal.tar.gz` | `5ae48431ae01dc5506861ddc670524130039e52e3dd189b046f032482e06b6c3` |
+| `sgb-firmware-source-847e41cff5eee33a20c8f876987af0dae2ce51e0.tar.gz` | `87f1bbf82836f049d015ada9fc72ca06a9a6e3facf819fccbd2688a0440f5775` |
+
 The `3cd4369d` archives include [running tremolo phase projection](#running-tremolo-phase).
 The archived source reproduces all 14 region and board firmware files
 used by the tests. The archives and checksums are under
@@ -8652,6 +8664,21 @@ portable player. Patches and traces are recorded as
 `prefetch-before-keyon-trial.diff`, `prefetch-before-first-keyon-trial.diff`
 and `prefetch-first-only-*-timer-v2.json` in the same evidence directory.
 
+A separate trial arms Timer 0 before preparing the first paired voices
+and prefetches their successors before key-on. For the authored tempo-96
+and tempo-192 passages on both boards the first read now returns three
+counts after 191 clocks. The measured original SGB1 read returns three
+after 279 clocks. The first gain write moves from +3,257 to +780 clocks,
+compared with +715 on the original. The extra accumulated counts advance
+the playing oscillator and note gates together. At tempo 192 the first
+falling midpoint moves from +14,344 to +8,650 clocks, compared with
++14,915 on the original. This breaks the note timing window in all
+sixteen mixed controls and one of ten catalog cases in each region.
+Matching the first read count does not establish how the original
+assigns that count to a newly keyed voice. The trial stays outside the
+portable player. Its patch and before/after reports are
+`prefetch-and-timer-before-voice-trial.diff` and `prefetch-early-*.json`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
@@ -14158,6 +14185,16 @@ The order assertions pass in 16 of 16 profiles and follow-ups, compared
 with four of 16 before the change. Restoring Mesen states taken after
 the first packet read reproduces the subsequent packet reads, destination
 writes and their clocks in all sixteen cases.
+The committed images repeat the sixteen ordering and replay checks and
+all twenty stable deadlines. GBB and all-open bsnes also pass the WRAM
+takeover fixture on both boards and regions. The bounded GBB host used
+to stop at opcode `$0F` while checking the cartridge's NMI pointer.
+That happens with the preceding firmware too. Host commit `58eea3d4`
+adds 65C816 `ORA long` and tests both operand widths, the bank crossing,
+carry preservation, negative and zero flags, and bus cycles. The native
+contract passes normally and with ASan and UBSan, with leak detection
+disabled. The earlier and ordered firmware both reach the same WRAM
+markers with this host. [W65C816 instruction and bus timing](https://downloads.reactivemicro.com/Apple%20II%20Items/Hardware/65816_16bit_Card_for_IIe/65816%2016bit%20Card%20-%20Software%20Developer%27s%20Guide.pdf#page=22).
 
 ```sh
 probe=scripts/probe_sgb_transfer_window.py
@@ -14172,8 +14209,23 @@ python3 -B "$probe" /path/to/Mesen /path/to/local/reference-images sgb2 ntsc ref
 The register and memory snapshots are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/` as
 `transfer-bus-*.json`, `transfer-check-before-*.json`,
-`transfer-replay-serial-*.json` and `transfer-serial-*.json`.
+`transfer-replay-serial-*.json`, `transfer-serial-*.json` and
+`transfer-exact-*.json`.
 They include the executable, firmware and authored cartridge hashes.
+The ordered images also run the 22-step Space Invaders Arcade input
+plan on each board and region in all-open bsnes. All four reach the
+native Arcade sequence and show two distinct pictures in the last
+four samples. The existing older reference captures match 21/22 and
+22/22 NTSC checkpoints and 20/22 on each PAL board. These are bounded
+takeover smoke checks. They leave the late quiet interval and a fully
+phase-aligned comparison open. The reports retain hashes and scalar
+measurements only, under `data-trn-exact-arcade-*.json`.
+With the same committed images, ares v147 passes four open boot, input
+and viewport replays. Mesen 2.1.1 passes the same four configurations
+and produces 179/178 complete NTSC viewport updates and 179/179 PAL
+updates across 179 intervals. The four GBB serial cases complete with
+and without viewport DMA in each region. Both regions also build with
+the authored decimal palette options.
 
 The extended frame-phase comparisons also tested using the ICD bank bits
 to qualify the frame following row zero. That rule missed nearly all of
