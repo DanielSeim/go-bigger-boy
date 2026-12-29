@@ -1,0 +1,52 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; The following note slide is separate from the current ramp and the
+; next event's lookahead. Compute its destination with the onset tuning.
+; $270D–$270F+voice*16 hold duration, delay and target low. $4B9F+voice*16
+; holds the target high byte. Zero duration means there is no queued slide.
+vendor_clear_queued_slide:
+    mov x, $9A
+    mov a, #$00
+    .byte $D5,$0D,$27         ; Clear pending duration.
+    ret
+vendor_store_queued_target:
+    mov a, $19
+    .byte $D5,$0F,$27
+    mov a, $1A
+    .byte $D5,$9F,$4B
+    mov $15, #$00
+    jmp vendor_prepare_pitch_envelope
+; QUEUED_SLIDE_EXTENSION
+vendor_queue_slide_after_envelope:
+    mov a, $15
+    beq local_queue_envelope
+    mov a, $0489+x
+    beq local_queue_plain
+    mov a, $048B+x
+    beq local_queue_plain
+    mov a, $15
+    .byte $D5,$0D,$27
+    mov a, $14
+    .byte $D5,$0E,$27
+    call vendor_find_slide_target
+    mov x, $9A
+    jmp vendor_store_queued_target
+local_queue_envelope:
+    jmp vendor_prepare_pitch_envelope
+local_queue_plain:
+    jmp vendor_play_pitch_slide
+
+vendor_start_queued_slide:
+    mov x, $9A
+    mov a, $270D+x
+    beq local_queue_idle
+    mov $15, a
+    call vendor_clear_queued_slide
+    mov a, $270E+x
+    mov $14, a
+    mov a, $270F+x
+    mov $19, a
+    mov a, $4B9F+x
+    mov $1A, a
+    jmp vendor_calculate_slide_step
+local_queue_idle:
+    ret

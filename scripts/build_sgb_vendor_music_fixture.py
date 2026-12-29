@@ -823,7 +823,9 @@ PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady'
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
 ENVELOPE_SLIDE_CASES = tuple(f'pitch-envelope-slide-{tracks}-{mode}'
-                             for tracks in ('solo', 'paired') for mode in ('absent', 'zero', 'active'))
+                             for tracks in ('solo', 'paired')
+                             for mode in ('absent', 'zero', 'active', 'immediate', 'past-note',
+                                          'from', 'retrigger', 'tie'))
 PAIRED_TREMOLO_CASES = ('tremolo-paired', 'tremolo-paired-steady')
 SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
@@ -1258,10 +1260,19 @@ def build(case='complete', fault=None):
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
     if case in ENVELOPE_SLIDE_CASES:
         owned = bytearray(bank(echo=False))
+        mode = case.split('-', 4)[-1]
+        from_pitch = mode == 'from'
+        duration = 12 if mode in ('tie', 'retrigger') else 48
         track = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
-                       0xF1, 1, 16, 12, 48, 127, 0x98))
-        if not case.endswith('-absent'):
-            track += bytes((0xF9, 6, 6 if case.endswith('-active') else 0, 0x9F))
+                       0xF2 if from_pitch else 0xF1, 1, 16, 0xF4 if from_pitch else 12,
+                       duration, 127, 0x98))
+        if mode != 'absent':
+            delay = {'immediate': 0, 'past-note': 31}.get(mode, 6)
+            track += bytes((0xF9, delay, 0 if mode == 'zero' else 6, 0x9F))
+        if mode == 'tie':
+            track += bytes((36, 127, 0xC8))
+        if mode == 'retrigger':
+            track += bytes((0xF3,))
         track += bytes((16, 127, 0x9A, 0))
         owned[0x60:0x90] = track.ljust(48, b'\0')
         if '-paired-' in case:

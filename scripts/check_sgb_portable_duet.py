@@ -1448,11 +1448,15 @@ def verify_paired_slide(events, trace, case):
 
 def observe_envelope_slide(events, trace, case):
     paired = '-paired-' in case
-    first = {2: 1068, 3: 1700} if paired else {2: 1068}
-    if [(mask, pitches) for _, mask, pitches in events] != [(12 if paired else 4, first), (4, {2: 1200})]:
+    mode = case.split('-', 4)[-1]
+    first = {2: 2140 if mode == 'from' else 1068}
+    if paired:
+        first[3] = 1700
+    expected = ((12 if paired else 4, first), (4, {2: 2404 if mode == 'from' else 1200}))
+    if tuple((mask, pitches) for _, mask, pitches in events) != expected:
         raise ValueError(f'{case}: incorrect key-ons: {events}')
     onset, after = [item[0] for item in events]
-    pitches, low = [], {}
+    pitches, second, low = [], [], {}
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
@@ -1461,26 +1465,47 @@ def observe_envelope_slide(events, trace, case):
             voice, register = divmod(address, 16)
             if register == 2:
                 low[voice] = value
+            if register == 3 and voice == 2 and after < time:
+                second.append((time - after, low[voice] | value << 8))
             if register == 3 and onset < time < after - 3000:
                 pitch = low[voice] | value << 8
                 if voice == 2 and (not pitches or pitches[-1][1] != pitch):
                     pitches.append((time - onset, pitch))
                 if voice == 3 and pitch != 1700:
                     raise ValueError(f'{case}: the held peer changed pitch to {pitch}')
+    if mode == 'retrigger' and second:
+        raise ValueError(f'{case}: queued pitch from the first note leaked into the next note: {second}')
     return pitches
 
 
 def verify_envelope_slide(events, trace, case):
     pitches = observe_envelope_slide(events, trace, case)
-    active = case.endswith('-active')
-    endpoint = 1604 if active else 2140
-    minimum = 6 if active else 16
-    if (len(pitches) < minimum or abs(pitches[-1][1] - endpoint) > 5
-            or any(a >= b for (_, a), (_, b) in zip(pitches, pitches[1:]))):
-        raise ValueError(f'{case}: incorrect envelope or slide endpoint: {pitches}')
-    if not active and not 88000 <= pitches[-1][0] <= 98000:
-        raise ValueError(f'{case}: envelope ended at the wrong note phase: {pitches[-1]}')
-    return {'envelope_pitch_writes': pitches}
+    mode = case.split('-', 4)[-1]
+    downward = mode == 'from'
+    envelope_target = 1068 if downward else 2140
+    turning_point = next((index + 1 for index, (_, pitch) in enumerate(pitches)
+                          if abs(pitch - envelope_target) <= 5), len(pitches))
+    envelope, slide = pitches[:turning_point], pitches[turning_point:]
+    minimum = 8 if mode == 'retrigger' else 16
+    envelope_wrong = any((a <= b) if downward else (a >= b)
+                         for (_, a), (_, b) in zip(envelope, envelope[1:]))
+    if len(envelope) < minimum or envelope_wrong:
+        raise ValueError(f'{case}: incorrect first pitch envelope: {pitches}')
+    if mode == 'retrigger':
+        if slide or envelope[-1][1] >= 2140 or envelope[-1][0] >= 67000:
+            raise ValueError(f'{case}: first pitch envelope survived retrigger: {pitches}')
+    elif abs(envelope[-1][1] - envelope_target) > 5 or not 88000 <= envelope[-1][0] <= 98000:
+        raise ValueError(f'{case}: envelope has the wrong endpoint or note phase: {envelope[-1]}')
+    if mode in ('active', 'immediate', 'from', 'tie'):
+        start, end = (0, 9000) if mode == 'immediate' else (29000, 43000)
+        if (len(slide) < 6 or abs(slide[-1][1] - 1604) > 5
+                or not start <= slide[0][0] - envelope[-1][0] <= end
+                or any((a >= b) if downward else (a <= b)
+                       for (_, a), (_, b) in zip(slide, slide[1:]))):
+            raise ValueError(f'{case}: incorrect queued slide after envelope endpoint: {pitches}')
+    elif slide:
+        raise ValueError(f'{case}: unexpected slide after envelope endpoint: {pitches}')
+    return {'envelope_pitch_writes': envelope, 'queued_slide_pitch_writes': slide}
 
 
 def verify_inherit(events, trace, *, paired):
@@ -2306,13 +2331,14 @@ def main():
         for model in ('sgb1', 'sgb2'):
             for tracks in ('solo', 'paired'):
                 stem = f'{model}-pitch-envelope-slide-{tracks}-'
-                reference, zero = (report.get(stem + mode, {}).get('envelope_pitch_writes')
-                                   for mode in ('absent', 'zero'))
-                if reference is None or zero is None:
-                    continue  # The individual witness already reports its failure.
-                if len(reference) != len(zero) or any(
-                        abs(a[0] - b[0]) > 2048 or a[1] != b[1] for a, b in zip(reference, zero)):
-                    failures.append(f'{stem}zero: zero-length slide altered the inherited pitch envelope')
+                reference = report.get(stem + 'absent', {}).get('envelope_pitch_writes')
+                for mode in ('zero', 'active', 'immediate', 'past-note', 'tie'):
+                    envelope = report.get(stem + mode, {}).get('envelope_pitch_writes')
+                    if reference is None or envelope is None:
+                        continue  # The individual witness already reports its failure.
+                    if len(reference) != len(envelope) or any(
+                            abs(a[0] - b[0]) > 2048 or a[1] != b[1] for a, b in zip(reference, envelope)):
+                        failures.append(f'{stem}{mode}: note slide altered the inherited pitch envelope')
     result = {'runs': report, 'failures': failures}
     if args.voice_fades:
         for model in ('sgb1', 'sgb2'):

@@ -1,41 +1,62 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; F9 immediately following a solo note schedules an in-note pitch slide.
-; The base pitch follows the selected instrument and tuning. The score
-; clock accumulator is independent of the integer pitch step.
+; Parse and interpolate a pitched note's persistent envelope and optional
+; following F9. Pitch values include the current instrument's tuning.
 .org $0E64
 vendor_prepare_pitch_slide:
+    call vendor_read_note_slide
+    mov a, $3d
+    beq local_validate_slide_done
+    call vendor_clear_queued_slide
+    jmp vendor_queue_slide_after_envelope
+local_validate_slide_done:
     mov $15, #$00
-    mov a, $21
-    cmp a, $27
-    bcc local_slide_peek
-    bne vendor_prepare_pitch_envelope
-    mov a, $20
-    cmp a, $26
-    bcs vendor_prepare_pitch_envelope
-local_slide_peek:
-    .byte $8d,$00,$f7,$20      ; MOV Y,#0 / MOV A,[$20]+Y
+local_note_slide_done:
+    ret
+
+; Shared by silent validation and both playback schedulers. A zero
+; duration and an absent command both leave the envelope as the only ramp.
+vendor_read_note_slide:
+    mov $15, #$00
+    .byte $BA,$20,$5A,$26     ; MOVW YA,$20 / CMPW YA,$26
+    bcs local_note_slide_done
+    .byte $8d,$00,$f7,$20     ; MOV Y,#0 / MOV A,[$20]+Y
     cmp a, #$F9
-    bne vendor_prepare_pitch_envelope
-    call vendor_read           ; Consume the F9 seen by the peek.
+    bne local_note_slide_done
     call vendor_read
-    mov $14, a                 ; Delay in score ticks.
     call vendor_read
-    mov $15, a                 ; Duration in score ticks.
+    mov $14, a
+    call vendor_read
+    mov $15, a
     call vendor_read
     cmp a, #$80
     bcc vendor_bad
     cmp a, #$C8
     bcs vendor_bad
-    mov $16, a                 ; Destination note.
+    mov $16, a
     mov $5E, #$01
-    mov a, $3d
-    bne vendor_play_pitch_slide
-    mov $15, #$00
     ret
+
 vendor_play_pitch_slide:
-    ; Zero-length F9 preserves the ordinary envelope.
-    mov a, $15
-    beq vendor_prepare_pitch_envelope
+    call vendor_find_slide_target
+    call vendor_begin_vibrato
+    mov $1E, #$00
+vendor_calculate_slide_step:
+    .byte $BA,$19,$9A,$17     ; MOVW YA,$19 / SUBW YA,$17
+    mov $1D, #$00
+    bcs local_positive_slide
+    inc $1D
+    .byte $DA,$1B,$E8,$00,$8D,$00,$9A,$1B ; Negate the signed distance.
+local_positive_slide:
+    mov $1B, a
+    mov x, $15
+    .byte $DD,$8D,$00,$9E    ; MOV A,Y / MOV Y,#0 / DIV YA,X.
+    mov $13, a
+    mov a, $1B
+    .byte $9E
+    mov $1C, a
+    ret
+
+vendor_find_slide_target:
     .byte $BA,$60,$DA,$17     ; MOVW YA,$60 / MOVW $17,YA.
     mov a, $42
     .byte $2d                 ; PUSH A
@@ -45,32 +66,8 @@ vendor_play_pitch_slide:
     .byte $BA,$60,$DA,$19     ; MOVW YA,$60 / MOVW $19,YA.
     .byte $ae                 ; POP A
     mov $42, a
-    .byte $BA,$17,$DA,$60     ; Restore the note's pitch before vibrato is latched.
-    call vendor_begin_vibrato  ; Uploaded pitch multiplication uses its scratch.
-    mov $1E, #$00             ; Fractional progress through a score tick.
-    mov a, $19
-    .byte $80,$a4,$17
-    mov $1B, a
-    mov a, $1A
-    .byte $a4,$18
-    .byte $fd
-    mov $1D, #$00
-    bcs vendor_slide_distance
-    inc $1D
-    mov a, #$00
-    .byte $80,$a4,$1B
-    mov $1B, a
-    .byte $dd,$48,$FF
-    adc a, #$00
-    .byte $fd
-vendor_slide_distance:
-    mov x, $15
-    .byte $dd                 ; Divide the high byte first.
-    .byte $8d,$00,$9e         ; MOV Y,#0 / DIV YA,X
-    mov $13, a
-    mov a, $1B
-    .byte $9e                 ; Divide the distance by its duration.
-    mov $1C, a
+    .byte $BA,$17,$DA,$60     ; Keep the original note as the vibrato base.
+    ret
 vendor_slide_done:
     ret
 
@@ -107,7 +104,8 @@ vendor_slide_high:
     mov $18, a
     bra vendor_slide_publish
 vendor_slide_final:
-    .byte $fa,$19,$17,$fa,$1A,$18
+    .byte $BA,$19,$DA,$17     ; Publish the envelope endpoint before the next ramp.
+    call vendor_start_queued_slide
 vendor_slide_publish:
     mov a, $96
     bne vendor_publish_poly_envelope

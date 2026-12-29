@@ -717,6 +717,9 @@ local_pitch_slide_tick_done:
         poly_mix, gain_fields = poly_mix.split('\nvendor_load_poly_mix:\n', 1)
         source = replace(source, '.org $1FAE\n', 'vendor_load_poly_mix:\n' + gain_fields +
                          'vendor_tremolo_solo_note:\n' + tremolo_rest + '\n.org $1FAE\n')
+        queued = (effects / 'vendor_queued_pitch_slide.asm').read_text()
+        queued_main, queued_extension = queued.split('; QUEUED_SLIDE_EXTENSION\n', 1)
+        source = replace(source, '.org $0FB8\n', queued_main + '\n.org $0FB8\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'
@@ -728,7 +731,7 @@ local_pitch_slide_tick_done:
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
-                                          + '\n' + onset_tremolo),
+                                          + '\n' + onset_tremolo + queued_extension),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

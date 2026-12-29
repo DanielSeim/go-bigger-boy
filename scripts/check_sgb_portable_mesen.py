@@ -337,17 +337,7 @@ def verify_promotion_replay(output, *, cache_suffix=False):
                                  'identical_timed_writes': identical}}, passed
 
 
-def verify_counted_loop_replay(output, *, loop='suffix'):
-    remaining = int((output / 'counted-loop-phase.txt').read_text())
-    call_loop = loop == 'call-budget'
-    history_cycle = HISTORY_CYCLES.get(REPEAT_REPLAY_CASES.get(loop))
-    oldest_target = history_cycle is not None
-    before_lookup = oldest_target and loop != 'shared-countdown-four'
-    expected_counts = (0, 3) if before_lookup else (3,) if oldest_target else (1, 2)
-    if call_loop:
-        expected_counts = (63,)
-    if remaining not in expected_counts:
-        raise ValueError(f'wrong saved repeat phase: {remaining}')
+def read_score_replay(output):
     traces = []
     for label in ('original', 'restored'):
         rows = (output / f'counted-loop-{label}.csv').read_text().splitlines()
@@ -360,16 +350,52 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
                 raise ValueError(f'{label}: invalid counted-loop replay write {row}')
             writes.append((cycle, register, value))
         traces.append(writes)
+    return traces
+
+
+def verify_pitch_slide_replay(output):
+    remaining = int((output / 'counted-loop-phase.txt').read_text())
+    if remaining != 6:
+        raise ValueError(f'queued slide duration at save was {remaining}')
+    original, restored = read_score_replay(output)
+    trajectory = []
+    low = None
+    for _, register, value in original:
+        if register == 0x22:
+            low = value
+        if register == 0x23 and low is not None:
+            trajectory.append(low | value << 8)
+    peak = next((index for index, value in enumerate(trajectory) if abs(value - 2140) <= 5),
+                len(trajectory))
+    ordered = peak < len(trajectory) and any(abs(value - 1604) <= 5 for value in trajectory[peak + 1:])
+    identical = original == restored
+    return {'pitch_slide_replay': {'queued_duration_at_save': remaining, 'writes': len(original),
+                                   'trajectory': trajectory, 'ordered': ordered,
+                                   'identical_timed_writes': identical}}, ordered and identical
+
+
+def verify_counted_loop_replay(output, *, loop='suffix'):
+    remaining = int((output / 'counted-loop-phase.txt').read_text())
+    call_loop = loop == 'call-budget'
+    history_cycle = HISTORY_CYCLES.get(REPEAT_REPLAY_CASES.get(loop))
+    oldest_target = history_cycle is not None
+    before_lookup = oldest_target and loop != 'shared-countdown-four'
+    expected_counts = (0, 3) if before_lookup else (3,) if oldest_target else (1, 2)
+    if call_loop:
+        expected_counts = (63,)
+    if remaining not in expected_counts:
+        raise ValueError(f'wrong saved repeat phase: {remaining}')
+    original, restored = read_score_replay(output)
+    identical = original == restored
     pitches = []
     regs = {}
-    for _, register, value in traces[0]:
+    for _, register, value in original:
         if register in (0x22, 0x23):
             regs[register] = value
         if register == 0x4C and value & 4:
             if value != 4 or len(regs) != 2:
                 raise ValueError('missing voice 2 pitch or an unexpected voice retrigger')
             pitches.append(regs[0x22] | regs[0x23] << 8)
-    identical = traces[0] == traces[1]
     if call_loop:
         # A SNES instruction checkpoint can land just after the new call
         # iteration begins. Require two complete passes after the saved tail.
@@ -379,7 +405,7 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
                 abs(pitch - cycle[(start + index) % len(cycle)]) <= 5
                 for index, pitch in enumerate(pitches))
             for start in range(2, 5))
-        return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
+        return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(original),
                                         'voice_2_pitches': pitches, 'complete_transition': complete_transition,
                                         'identical_timed_writes': identical}}, complete_transition and identical
     terminal = next((index for index, pitch in enumerate(pitches) if abs(pitch - 1908) <= 5), len(pitches))
@@ -417,7 +443,7 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
             all(abs(pitch - cycle[(start + index) % len(cycle)]) <= 5
                 for index, pitch in enumerate(pitches))
             for start in starts)
-    return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
+    return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(original),
                                     'voice_2_pitches': pitches,
                                     'complete_transition': complete_transition,
                                     'identical_timed_writes': identical}}, complete_transition and identical
@@ -440,6 +466,8 @@ def main():
                          help='restore a frozen color-zero fill and replay mask cancel')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
+    witness.add_argument('--pitch-slide-replay', action='store_true',
+                         help='restore a queued note slide before the pitch envelope completes')
     witness.add_argument('--pan-replay', action='store_true',
                          help='restore a zero-slope pan fade after an E1 assignment')
     witness.add_argument('--pan-boundary-replay', action='store_true',
@@ -511,6 +539,7 @@ def main():
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
                     'audio-commands.gb' if args.sound_replay else
+                    'uploaded-music-pitch-envelope-slide-paired-active.gb' if args.pitch_slide_replay else
                     f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else
                     'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
@@ -522,6 +551,7 @@ def main():
                     'mask-replay' if args.mask_replay else
                     'replay' if args.replay else
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
+                    'pitch-slide-replay' if args.pitch_slide_replay else
                     'pan-replay' if args.pan_replay else
                     'pan-boundary-replay' if args.pan_boundary_replay else
                     'solo-pan-replay' if args.solo_pan_replay else
@@ -558,7 +588,7 @@ def main():
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if (args.all_rows or args.apu_takeover or row_recovery or args.echo_replay
                              or args.promotion_replay or args.cache_suffix_replay or args.mask_replay
-                             or args.counted_loop_replay or pan_replay)
+                             or args.counted_loop_replay or args.pitch_slide_replay or pan_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -648,6 +678,11 @@ def main():
                 evidence, passed = verify_promotion_replay(Path(captures), cache_suffix=args.cache_suffix_replay)
             except (OSError, ValueError, KeyError) as error:
                 evidence, passed = {'promotion_replay_error': str(error)}, False
+        elif args.pitch_slide_replay:
+            try:
+                evidence, passed = verify_pitch_slide_replay(Path(captures))
+            except (OSError, ValueError) as error:
+                evidence, passed = {'pitch_slide_replay_error': str(error)}, False
         elif args.counted_loop_replay:
             try:
                 evidence, passed = verify_counted_loop_replay(Path(captures), loop=args.counted_loop_replay)
@@ -703,6 +738,8 @@ def main():
         print(f'{args.model}: all viewport checkpoints passed before and after reset')
     elif args.sound_replay:
         print(f'{args.model}: identical viewport and timed DSP writes after state restore')
+    elif args.pitch_slide_replay:
+        print(f'{args.model}: identical envelope and queued-slide DSP writes after restore')
     elif pan_replay:
         print(f'{args.model}: identical timed gain writes after restoring the pan fade')
     elif args.echo_replay:

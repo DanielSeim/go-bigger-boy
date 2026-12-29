@@ -112,13 +112,15 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The local `17895ddb` archives preserve playback through [finite-call loop
+The qualified `17895ddb` archives preserve playback through [finite-call loop
 renewals](#renew-the-finite-call-allowance-on-a-timed-loop). The rebuilt
 source matches all fourteen images. The 16,656-note finite score, the
 over-budget rejection and the loop replay pass on all four profiles.
 The four sanitized loop reports match their native traces. The same
 images pass ares v147 and v148 cold boot, eight buttons, viewport
-restore and clean quit. Packages are in
+restore and clean quit. All 20 hosted jobs pass, including 1,024 all-open
+bsnes cases in each region. The three hosted archives match the local
+ones byte for byte. Packages are in
 `build-sgb-portable/call-loop-v1/exports/`.
 [Hosted qualification for this milestone](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52522609095).
 
@@ -9221,6 +9223,66 @@ The two zero-duration cartridge hashes are
 (solo) and `43be721c589d2e3d6d4de91571ad716bdfca9e16aee4f58b2fa85b34eb54c032`
 (paired). Before/after results and the caller-owned reference
 observations are in `build-sgb-portable/pitch-slide-zero-v1/`.
+
+#### A note slide starts after the persistent pitch envelope
+
+The same authored two-note witness with a nonzero `F9` exposes two
+separate transitions in both caller-owned programs. A rising `F1`
+reaches 2140. The pitch stays there until the slide delay runs out,
+then falls to 1604. A falling `F2` starts the note at 2140, reaches
+1068 and then rises to 1604. The delay-zero control begins the slide
+after the envelope endpoint. At delay 31 the note ends before any
+slide movement. The previous firmware discards the envelope when
+it prepares the nonzero slide.
+
+The replacement shares the checked `F9` operand reader across the two
+schedulers. It computes the destination using the owning note's
+tuning and stores its duration, delay and pitch in the voice's RAM
+record. The active envelope reaches its endpoint before it consumes
+that record. This leaves the following event's lookahead independent.
+A pitched retrigger clears the pending slide. A tie keeps it with
+the sounding note. The SPC code fits below `$5B20` with the same
+sample and score boundaries.
+
+The four board and region profiles pass all 64 envelope-and-slide
+observations and 48 other pitch slide and envelope cases in GBB.
+The preceding firmware passes 16 of the 64 combined observations
+with identical authored cartridges. The new cases check the first
+ramp, delay, direction and final pitch, a held peer, delayed expiry,
+`F2`, retriggers and ties. All 64 combined runs also cold boot,
+produce score PCM and finish in all-open bsnes v115. Sixteen focused
+ASan/UBSan runs reproduce the native pitch traces with leak detection
+disabled. In the six-tick `F1` slide case, the
+replacement reaches the envelope endpoint at 91,861–92,490 SPC
+clocks after key-on and the slide endpoint at 157,219–157,857.
+The local originals reach them at 90,810–92,444 and
+155,896–157,991 clocks, respectively. They publish additional pitch
+steps between integer score ticks. Interpolation cadence still
+differs, especially for single-tick slides.
+
+With the open IPL, Mesen 2.1.1 restores a save taken with the slide
+still queued. It reproduces 85 timed DSP writes on NTSC SGB1, NTSC
+SGB2 and PAL SGB2, and 94 on PAL SGB1. Each trace crosses both pitch
+endpoints in order. The timestamps are in the emulator's SNES master
+clock domain.
+
+```sh
+for region in ntsc pal; do
+  suite="build-sgb-portable/envelope-slide-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+    "$suite" "$suite-traces" --pitch-slide
+  for model in sgb1 sgb2; do
+    python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+      "$suite" "$model" "$suite-$model-replay" --open-ipl --zero-ram --pitch-slide-replay
+  done
+done
+```
+
+The paired active cartridge SHA-256 is
+`96ed0f5e7ad4d2febccc0a9e84a350284ba327c43d7546e7228e818cb8baf946`.
+The original-board observations, pre-change failures and new reports
+are in `build-sgb-portable/pitch-slide-order-v1/`.
 
 Uploaded scores accept the stereo echo-return fade `F8`. A duration of zero
 leaves the return levels alone. The driver advances both return bytes with

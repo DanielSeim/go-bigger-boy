@@ -4,7 +4,7 @@
 ; $4F87 holds the active mask. Sixteen-byte slots beginning at $4B90
 ; hold the fields from $13 through $1D used by the solo interpolator.
 ; Offsets 11–13 hold a prefetched F9 delay, duration and destination.
-; Offset 14 distinguishes a zero-duration F9 from an absent event.
+; Offset 15 holds the queued target high byte after note setup.
 vendor_prepare_poly_envelope:
     mov a, $5E
     beq local_poly_envelope_idle
@@ -12,21 +12,14 @@ vendor_prepare_poly_envelope:
     .byte $48,$ff
     .byte $25,$87,$4f         ; AND A,!$4F87
     .byte $c5,$87,$4f
-    mov $15, #$00
-    mov x, $9A
-    mov a, $4B9E+x
-    beq local_poly_use_envelope
+    call vendor_clear_queued_slide
     mov a, $4B9B+x
     mov $14, a
     mov a, $4B9C+x
     mov $15, a
     mov a, $4B9D+x
     mov $16, a
-    call vendor_play_pitch_slide
-    bra local_poly_envelope_prepared
-local_poly_use_envelope:
-    call vendor_prepare_pitch_envelope
-local_poly_envelope_prepared:
+    call vendor_queue_slide_after_envelope
     mov a, $15
     beq local_poly_envelope_idle
     mov a, $4F87
@@ -107,35 +100,13 @@ local_poly_envelope_publish:
 local_slide_idle:
     ret
 vendor_prefetch_poly_slide:
+    call vendor_read_note_slide
     mov x, $9A
-    mov a, #$00
-    .byte $d5,$9e,$4b
-    mov a, $21
-    cmp a, $27
-    bcc local_poly_slide_peek
-    bne local_slide_idle
-    mov a, $20
-    cmp a, $26
-    bcs local_slide_idle
-local_poly_slide_peek:
-    .byte $8d,$00,$f7,$20      ; MOV Y,#0 / MOV A,[$20]+Y
-    cmp a, #$F9
-    bne local_slide_idle
-    call vendor_read
-    call vendor_read
-    mov x, $9A
-    .byte $d5,$9b,$4b
-    call vendor_read
-    mov x, $9A
-    .byte $d5,$9c,$4b
-    call vendor_read
-    cmp a, #$80
-    bcc vendor_bad
-    cmp a, #$C8
-    bcs vendor_bad
-    mov x, $9A
-    .byte $d5,$9d,$4b
-    mov a, #$01
-    .byte $d5,$9e,$4b
-    mov $5E, #$01
+    mov a, $15
+    .byte $D5,$9C,$4B
+    beq local_slide_idle
+    mov a, $14
+    .byte $D5,$9B,$4B
+    mov a, $16
+    .byte $D5,$9D,$4B
     ret

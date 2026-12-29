@@ -134,12 +134,14 @@ if witness == "mask-replay" then
     return
 end
 
-if witness == "counted-loop-replay" then
+if witness == "counted-loop-replay" or witness == "pitch-slide-replay" then
     local armed, savedFrame, events, count = false, nil, nil, 0
+    local pitchSlide = witness == "pitch-slide-replay"
     local oldestTarget = os.getenv("GBB_MESEN_REPEAT_FIELDS") ~= nil
     local reloadCount = oldestTarget and 3 or 2
     local callLoop = os.getenv("GBB_MESEN_CALL_BUDGET") == "1"
-    local replayFields = callLoop and 1000 or tonumber(os.getenv("GBB_MESEN_REPEAT_FIELDS")) or 24
+    local replayFields = callLoop and 1000 or pitchSlide and 40 or
+        tonumber(os.getenv("GBB_MESEN_REPEAT_FIELDS")) or 24
     local historyEntries = tonumber(os.getenv("GBB_MESEN_REPEAT_HISTORY_ENTRIES"))
     local pitchLow, pitchHigh
     local function startTrace(label)
@@ -148,34 +150,42 @@ if witness == "counted-loop-replay" then
         events = assert(io.open(outputDirectory .. "/counted-loop-" .. label .. ".csv", "w"))
         count = 0
     end
-    local function saveRepeat()
+    local function saveScoreCheckpoint()
         armed = true
         onNextInstruction(function()
-            local repeatCount = emu.read(callLoop and 0x90 or 0xB4, emu.memType.spcRam)
-            if callLoop then
-                assert(repeatCount == 63, "wrong finite call phase")
+            local phaseAddress = pitchSlide and 0x272D or callLoop and 0x90 or 0xB4
+            local savedPhase = emu.read(phaseAddress, emu.memType.spcRam)
+            if pitchSlide then
+                assert(savedPhase == 6, "queued slide was consumed before the checkpoint")
+            elseif callLoop then
+                assert(savedPhase == 63, "wrong finite call phase")
             else
-                assert((historyEntries and (repeatCount == 0 or repeatCount == 3)) or
-                    (not historyEntries and oldestTarget and repeatCount == 3) or
-                    (not oldestTarget and (repeatCount == 1 or repeatCount == 2)), "wrong repeat phase")
+                assert((historyEntries and (savedPhase == 0 or savedPhase == 3)) or
+                    (not historyEntries and oldestTarget and savedPhase == 3) or
+                    (not oldestTarget and (savedPhase == 1 or savedPhase == 2)), "wrong repeat phase")
             end
             local phase = assert(io.open(outputDirectory .. "/counted-loop-phase.txt", "w"))
-            phase:write(string.format("%d\n", repeatCount))
+            phase:write(string.format("%d\n", savedPhase))
             phase:close()
             savedFrame = frame
             snapshot = assert(emu.createSavestate())
             startTrace("original")
         end)
     end
-    if callLoop then
+    if pitchSlide then
+        emu.addMemoryCallback(function(_, value)
+            if armed or value ~= 6 or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
+            saveScoreCheckpoint()
+        end, emu.callbackType.write, 0x272D, 0x272D, emu.cpuType.spc, emu.memType.spcMemory)
+    elseif callLoop then
         emu.addMemoryCallback(function(_, value)
             if armed or value ~= 1 or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
-            saveRepeat()
+            saveScoreCheckpoint()
         end, emu.callbackType.write, 0xEE, 0xEE, emu.cpuType.spc, emu.memType.spcMemory)
     elseif not historyEntries then
         emu.addMemoryCallback(function(_, value)
             if armed or value ~= reloadCount or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
-            saveRepeat()
+            saveScoreCheckpoint()
         end, emu.callbackType.write, 0xB4, 0xB4, emu.cpuType.spc, emu.memType.spcMemory)
     end
     emu.addMemoryCallback(function(address, value)
@@ -213,7 +223,7 @@ if witness == "counted-loop-replay" then
         frame = frame + 1
         local lastFrame = replayFields > 260 and 2000 or historyEntries and 1600 or 1200
         assert(frame < lastFrame, "counted loop checkpoint was not reached")
-        if historyEntries and armed and not savedFrame then saveRepeat() end
+        if historyEntries and armed and not savedFrame then saveScoreCheckpoint() end
         if not savedFrame then return end
         if frame == savedFrame + replayFields - 8 then timingStart = assert(emu.getState()["memoryManager.masterClock"]) end
         if frame ~= savedFrame + replayFields then return end
