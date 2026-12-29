@@ -383,14 +383,15 @@ restore_pixel_planes:
     .a8
 
 pixel_undo_low_offsets:
+    ; ADC adds the slot offset modulo 16 bits before the bank-$7E copy.
     .word .loword(PAINT_PIXEL_UNDO_LOW)
     .word .loword(PAINT_PIXEL_UNDO_LOW_MIDDLE) - PAINT_PIXEL_UNDO_HEAD
-    .word .loword(PAINT_PIXEL_UNDO_LOW_TAIL) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE
+    .word .loword(PAINT_PIXEL_UNDO_LOW_TAIL - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE)
     .word .loword(PAINT_PIXEL_UNDO_LOW_END) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE - PAINT_PIXEL_UNDO_TAIL
 pixel_undo_high_offsets:
     .word .loword(PAINT_PIXEL_UNDO_HIGH)
     .word .loword(PAINT_PIXEL_UNDO_HIGH_MIDDLE) - PAINT_PIXEL_UNDO_HEAD
-    .word .loword(PAINT_PIXEL_UNDO_HIGH_TAIL) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE
+    .word .loword(PAINT_PIXEL_UNDO_HIGH_TAIL - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE)
     .word .loword(PAINT_PIXEL_UNDO_HIGH_END) - PAINT_PIXEL_UNDO_HEAD - PAINT_PIXEL_UNDO_MIDDLE - PAINT_PIXEL_UNDO_TAIL
 
 draw_pixel_cell_cursor:

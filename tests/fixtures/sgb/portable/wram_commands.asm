@@ -41,6 +41,8 @@ send_near_code:
     call send_and_wait
     ld hl, send_nmi_handler
     call send_and_wait
+    ld hl, send_wram_across_pages
+    call send_and_wait
     ld hl, near_code_1
     call send_and_wait
     ld hl, near_code_2
@@ -48,6 +50,8 @@ send_near_code:
     ld hl, near_code_3
     call send_and_wait
     ld hl, near_code_4
+    call send_and_wait
+    ld hl, reject_before_wram
     call send_and_wait
     ld hl, install_hook
     jp send_packet
@@ -95,16 +99,16 @@ ENDM
 
 near_code_1:
     db $79
-    command_address $001850
+    command_address $001700    ; Documented cartridge setup page.
     db 11
     db $AD, $20, $18             ; LDA $1820: updated by the command hook
-    db $C9, $12, $D0, $20       ; CMP #$12 / BNE return at $1877.
+    db $C9, $12, $D0, $20       ; CMP #$12 / BNE return at $1727.
     db $9C, $22, $18             ; Clear the next NMI's marker.
     db $A9                      ; LDA immediate, split across packets.
     ASSERT @ - near_code_1 == 16
 near_code_2:
     db $79
-    command_address $00185B
+    command_address $7E170B    ; Same page through the full WRAM bank.
     db 11
     db $81, $8D, $00, $42       ; Retain autojoy and enable NMI.
     db $CB                      ; WAI until the next VBlank.
@@ -113,7 +117,7 @@ near_code_2:
     ASSERT @ - near_code_2 == 16
 near_code_3:
     db $79
-    command_address $001866
+    command_address $801716
     db 11
     db $22, $18
     db $C9, $C7, $D0, $0B       ; Only paint red if the NMI handler ran.
@@ -122,7 +126,7 @@ near_code_3:
     ASSERT @ - near_code_3 == 16
 near_code_4:
     db $79
-    command_address $001871
+    command_address $001721
     db 7
     db $8D, $22, $21            ; Low byte of red RGB555.
     db $9C, $22, $21            ; High byte.
@@ -158,6 +162,16 @@ send_nmi_handler:
     db $40                      ; RTI
     ds 3, 0
     ASSERT @ - send_nmi_handler == 16
+send_wram_across_pages:
+    db $79
+    command_address $0017FF
+    db 2, $76, $5A
+    ds 9, 0
+reject_before_wram:
+    db $79
+    command_address $0016FF    ; Both bytes must be rejected as one span.
+    db 2, $00, $60
+    ds 9, 0
 send_hook_boundary:
     db $79
     command_address $3F0AFF    ; Last mirror before the non-WRAM bank $40.
@@ -180,7 +194,7 @@ install_hook:
     ds 7, 0
 near_jump:
     db $91
-    command_address $001850
+    command_address $001700
     command_address $001840
     ds 9, 0
 green_backdrop:

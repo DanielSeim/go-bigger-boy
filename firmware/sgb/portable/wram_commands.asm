@@ -76,7 +76,7 @@ validate_data_target:
     beq wram_command_done
     cpx #$B000
     bcs span_border_wram
-    cpx #$1800
+    cpx #CARTRIDGE_WRAM
     bcs span_high_mirror
     ldx #CARTRIDGE_HOOK
     bra check_span_start
@@ -84,7 +84,7 @@ span_border_wram:
     ldx #$B000
     bra check_span_start
 span_high_mirror:
-    ldx #$1800
+    ldx #CARTRIDGE_WRAM
     bra check_span_start
 check_span_start:
     rep #$20
@@ -118,9 +118,9 @@ check_low_address:
     bcc invalid_wram_region
     cpx #CARTRIDGE_HOOK_END
     bcc valid_wram_region
-    cpx #$1800
+    cpx #CARTRIDGE_WRAM
     bcc invalid_wram_region
-    cpx #$2000
+    cpx #CARTRIDGE_WRAM_END
     bcs invalid_wram_region
 valid_wram_region:
     sec
