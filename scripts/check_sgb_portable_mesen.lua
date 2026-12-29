@@ -194,7 +194,7 @@ if witness == "counted-loop-replay" then
     emu.addEventCallback(function(cpu)
         if cpu ~= emu.cpuType.snes then return end
         frame = frame + 1
-        local lastFrame = historyEntries and 1600 or 1200
+        local lastFrame = replayFields > 260 and 2000 or historyEntries and 1600 or 1200
         assert(frame < lastFrame, "counted loop checkpoint was not reached")
         if historyEntries and armed and not savedFrame then saveRepeat() end
         if not savedFrame then return end

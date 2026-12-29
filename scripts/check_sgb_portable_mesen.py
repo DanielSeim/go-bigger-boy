@@ -45,7 +45,7 @@ REPEAT_REPLAY_WINDOWS = {'shared-countdown-four': (64, 0), 'full-history': (168,
                          'compact-history': (230, COMPACT_REPEAT_COUNT - 1),
                          'cross-read-budget': (230, 27 - 1),
                          'extended-history': (260, EXTENDED_REPEAT_COUNT - 1),
-                         'large-history': (800, 100 - 1)}
+                         'large-history': (880, 100 - 1)}
 MAX_REPEAT_REPLAY_WRITES = 16_384
 MASK_STEPS = (
     ('initial', 'right', 'yrgb', None),
