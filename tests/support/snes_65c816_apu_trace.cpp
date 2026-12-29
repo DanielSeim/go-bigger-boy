@@ -685,9 +685,11 @@ int main(int argc, char** argv) {
                     (kind == 'H' || (kind == 'W' && address >= 0xf4 && address <= 0xf7));
                 if (!upload_port && !configuration && !phase_write && !history &&
                     icd->audible_sound_packets_delivered() == 0) return;
-                if (!upload_port && first_keyon_sample && pcm_samples >= *first_keyon_sample + 27200) return;
+                // A bounded diagnostic window can request late-score events.
+                if (!upload_port && !history && first_keyon_sample &&
+                    pcm_samples >= *first_keyon_sample + 27200) return;
                 const bool driver = timer_trace && (kind == 'R' || kind == 'W') && address < 0xf0;
-                if (driver && first_keyon_sample && pcm_samples >= *first_keyon_sample + 250) return;
+                if (driver && !history && first_keyon_sample && pcm_samples >= *first_keyon_sample + 250) return;
                 if (driver) kind = kind == 'R' ? 'r' : 'w';
                 if (kind == 'R' && (address < 0xf4 || address > 0xf7) &&
                     !(timer_trace && address >= 0xfd && address <= 0xff)) return;

@@ -122,7 +122,10 @@ All four profiles pass ares v147 cold boot, eight forwarded buttons,
 viewport restore and clean quit. The standalone archives and
 checksums are in `build-sgb-portable/slide-overlap-v1/solo-phase-official-exports/`.
 The [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52594669751)
-runs the new pinned checks with both regional suites.
+passed all 20 jobs and 1,088 Libretro cases in each region. All three
+downloads match the local archives byte for byte. The downloads and
+regional reports are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52594669751/`.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -9419,7 +9422,14 @@ The unchanged 4,095-event late-tie check detects a separate existing
 mismatch on the same input hash
 `1c0fefe885d80241a6ce7876e2c8b70f401ba9f5d2d2836cf9fd2834197d6330`.
 The original SGB1 and all three replacement trials play the same
-4,027 key-ons. The original observation collected note-on events.
+4,027 key-ons. The late diagnostic window also records the original
+SGB1 and SGB2 releases at 7,180 and 6,764 SPC clocks after the last
+key-on. The portable SGB1's final timer poll comes at 6,366 clocks,
+20 clocks after the corresponding original poll. It decrements the
+gate to zero and issues a release at 6,627 clocks, then issues another
+at score completion at 7,174 clocks. These reads and writes are in
+`notes-4095-tie-release-polls-bounded.json` and the DSP release summary
+is in `notes-4095-tie-original-release.json`.
 The semitone image releases the final portable tie after 6,623 SPC
 clocks, and both the solo phase milestone and extended-layout trial
 release it after 6,627. The existing assertion requires at least
