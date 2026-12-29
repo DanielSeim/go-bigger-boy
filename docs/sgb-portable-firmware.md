@@ -112,6 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `4d72ffd9` archives include [paired pan between score ticks](#paired-pan-between-score-ticks).
+The seven emulator images for each region match the full test suites
+and a rebuild from the enclosed source. Local archives and checksums
+are under `build-sgb-portable/pan-gain-shape-v1/paired-timer-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `ceefebfed6979a614183f538340e37b6cf93f84ef65aa3f55e4f2bf5b4efe67d` |
+| `sgb-firmware-pal.tar.gz` | `1a6593cf92fb47736b5763c8d5516d71d4a52cf3ec7dd8add78ff294396e46d4` |
+| `sgb-firmware-source-4d72ffd9095f82a64911e22568346f3c2db76de1.tar.gz` | `6e12c7ac8fc4efe35db2731257b1edca9258e72d668d6c96b32261a7547cd2fb` |
+
 The `9f40efac` build preserves the fractional first step of
 solo and paired pan fades. Its source archive reproduces both
 regions' 14 firmware images and their manifests. The standalone
@@ -17186,10 +17197,7 @@ DSP gain writes. The original boot images remain local. The fast
 case still has the largest gain error. The first nonzero read after
 key-on still occurs at +2,604 to +2,636 clocks in the portable runs
 and at +279 in the reference runs. That difference leaves the exact
-publication phase open. Separate tie and rest controls can reach the
-reference balance `48 / 40` during the fade, then publish `44 / 44`
-when a later note uses the committed integer. The references retain
-`48 / 40` at that note. These findings do not establish PCM equivalence.
+publication phase open. These findings do not establish PCM equivalence.
 
 The exact regional images also pass the 36 fractional onsets, eight
 paired stationary fades and 80 pattern-boundary controls. All four
@@ -17205,6 +17213,42 @@ experiments are kept under `build-sgb-portable/pan-gain-shape-v1/`.
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-pal paired-pan-timer-sgb2.json --model sgb2 --tracks paired \
   --verify-timer-updates
+```
+
+#### Retriggering a note during a paired fade
+
+With `4d72ffd9`, a tie or rest can start a 24-tick fade from pan 2 to 14
+at tempo 96. The mixer reaches `48 / 40`, then writes `44 / 44` at the
+next note. Both reference programs keep `48 / 40`. A descending fade
+from 17 to 3 exposes the same loss of the fraction. Its returning note
+writes `36 / 52` on the earlier portable build and `41 / 47` on both
+references. These are DSP register observations on identical authored
+cartridges.
+
+The paired note preparation now requests the live fractional position
+when its voice has a running fade. The change applies after this event's
+pan controls are committed. After the fade ends, note setup uses the
+integer position. A tempo-77 control reaches the endpoint before the
+returning note and keeps `63 / 16`. The fast inset control keeps
+`57 / 28`. The solo scheduler has its own phase and still needs separate
+qualification for this behavior.
+
+The [pinned retrigger observations](../tests/fixtures/sgb/portable/pan-retrigger.json)
+cover both tie and rest paths at all four settings. Both previous NTSC
+images match four of eight cases. The new images on SGB1 and SGB2 in
+NTSC and PAL each match all eight. The earlier timer-read witness and
+all 80 pattern-termination observations also pass on the identical
+builds. All four bsnes overlap playbacks pass. Mesen 2.1.1 with the
+replacement IPL reproduces the 111–128 timed writes in the existing
+stationary-fade replay on the four profiles. The four selected paced
+tie traces also pass under ASan/UBSan with leak detection disabled.
+These save-state runs cover the existing in-fade observation and do
+not exercise a restore immediately before the new retrigger case.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal paired-pan-retrigger-sgb2.json --model sgb2 --tracks paired \
+  --verify-retrigger
 ```
 
 The probe's `--timers` option records each selected read as its

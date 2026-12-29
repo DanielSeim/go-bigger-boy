@@ -15,7 +15,7 @@ vendor_duet_begin:
     mov $AB, #$00             ; Tracks with a note available to tie
     call vendor_rewind_voices
     .byte $d8,$C2             ; First active slot offset for timed ticks.
-vendor_load_first_events:
+local_load_first_events:
     call vendor_prepare_voice
     mov a, $A0
     and a, $9E
@@ -26,10 +26,10 @@ vendor_load_first_events:
     mov a, #$00
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
     call vendor_next_pattern_voice
-    bcs vendor_load_first_events
+    bcs local_load_first_events
     .byte $fa,$A7,$95
     mov a, $3d
-    bne vendor_duet_play
+    bne local_duet_play
 
     ; Parse each complete track before playback, even tails which will be
     ; clipped when another track ends the pattern.
@@ -51,7 +51,7 @@ poly_valid_voice:
     bcs poly_validate_voice
     jmp vendor_finish_poly_pattern
 
-vendor_duet_play:
+local_duet_play:
     mov a, $96
     mov $A9, a
     call vendor_prepare_poly_startup
@@ -192,6 +192,9 @@ local_voice_gain_idle:
     beq poly_due_rest
     cmp a, #$C8
     beq poly_due_tie
+    mov a, $5C
+    and a, $9E
+    mov $BB, a                ; Read the live fraction when this voice is fading.
     call vendor_play
     bra poly_prepare_due_next
 poly_due_tie:

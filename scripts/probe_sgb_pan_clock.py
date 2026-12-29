@@ -21,6 +21,7 @@ FADE_COMMANDS = {'pan': 0xE2, 'song': 0xE6, 'voice': 0xEE}
 ONSET_REFERENCE = (Path(__file__).resolve().parents[1] /
                    'tests/fixtures/sgb/portable/pan-fractional-onset.json')
 POLL_REFERENCE = ONSET_REFERENCE.with_name('pan-timer-updates.json')
+RETRIGGER_REFERENCE = ONSET_REFERENCE.with_name('pan-retrigger.json')
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
@@ -287,6 +288,26 @@ def observe_timer_updates(trace, images, model):
     return reports
 
 
+def observe_retriggers(trace, images, model):
+    observations = json.loads(RETRIGGER_REFERENCE.read_text())
+    if observations['format'] != 'gbb-sgb-pan-retrigger-v1':
+        raise ValueError('incompatible pan retrigger observations')
+    expected_cases = observations['boards'][model]['cases']
+    if len(expected_cases) != 8:
+        raise ValueError('missing pan retrigger reference cases')
+    reports = []
+    for expected in expected_cases:
+        tempo, duration, origin, target = expected['input']
+        report = run(trace, images, model, tempo, True, duration, original=False,
+                     event=expected['event'], origin=origin, target=target)
+        if report['cartridge_sha256'] != expected['cartridge_sha256']:
+            raise ValueError('pan retrigger verifier generated a different cartridge')
+        report['expected_gains'] = expected['gains']
+        report['matches_gains'] = [report['prefix_gain'], report['initial_gain']] == expected['gains']
+        reports.append(report)
+    return reports
+
+
 def verify_stationary_assignment(report):
     """E2 keeps a deadline even when its initial slope is zero."""
     center = report['prefix_gain']
@@ -386,6 +407,8 @@ def main():
                             help='compare authored pan fade onsets and endpoints with saved observations')
     assertions.add_argument('--verify-timer-updates', action='store_true',
                             help='compare paired pan gains and timer reads with saved observations')
+    assertions.add_argument('--verify-retrigger', action='store_true',
+                            help='compare note retriggers that follow a tie or rest in a paired fade')
     assertions.add_argument('--verify-stationary-assignment', action='store_true',
                             help='require a zero-slope fade to restore its target after an E1 assignment')
     assertions.add_argument('--verify-short-gain-onset', action='store_true',
@@ -426,15 +449,17 @@ def main():
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
         parser.error('--verify-fractional-onset uses its own note fade cartridges')
-    if args.verify_timer_updates and (
+    if (args.verify_timer_updates or args.verify_retrigger) and (
             args.original or args.fade != 'pan' or args.event != 'note' or args.tracks != 'paired'
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
-        parser.error('--verify-timer-updates uses its own paired fade cartridges')
+        parser.error('the timer and retrigger verifiers use their own paired fade cartridges')
     try:
         trace, images = args.trace.resolve(), args.images.resolve()
         if args.verify_fractional_onset:
             reports = observe_fractional_onset(trace, images, args.model, args.tracks)
+        elif args.verify_retrigger:
+            reports = observe_retriggers(trace, images, args.model)
         elif args.verify_timer_updates:
             comparisons = observe_timer_updates(trace, images, args.model)
             failures = []
@@ -472,6 +497,11 @@ def main():
             print(f'{len(reports) - len(failures)}/{len(reports)} paired pan timer cases matched')
             if failures:
                 raise ValueError('\n'.join(failures))
+        if args.verify_retrigger:
+            matched = sum(report['matches_gains'] for report in reports)
+            print(f'{matched}/{len(reports)} paired pan retriggers matched')
+            if matched != len(reports):
+                raise ValueError('a retrigger gain differs from the saved observation')
         if args.verify_stationary_assignment:
             for report in reports:
                 verify_stationary_assignment(report)

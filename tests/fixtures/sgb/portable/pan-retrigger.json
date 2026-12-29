@@ -1,0 +1,32 @@
+{
+  "format": "gbb-sgb-pan-retrigger-v1",
+  "source": "DSP gain pairs at the two audible key-ons of authored scores on each caller-supplied original program. The intervening tie or rest starts the fade.",
+  "boards": {
+    "sgb1": {
+      "images_sha256": {"sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376", "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360", "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"},
+      "cases": [
+        {"id": "continuation-tie", "input": [96, 24, 2, 14], "event": "tie", "cartridge_sha256": "0590695793abc863226b17297b0414b60a47c56d36dce17b6ddc8aa66fd378f2", "gains": [[1, 69], [48, 40]]},
+        {"id": "continuation-rest", "input": [96, 24, 2, 14], "event": "rest", "cartridge_sha256": "ce4b3036ad7dde8f2f8cd365f2c96ff58248de7d2413037b5f0e7fd51e2d2910", "gains": [[1, 69], [48, 40]]},
+        {"id": "slow-tie", "input": [77, 16, 6, 14], "event": "tie", "cartridge_sha256": "b1f6a4a2b92cb8b5ab2d93992c4efeb24d3301fb164515fd5640f3ca0d9e5a42", "gains": [[16, 63], [63, 16]]},
+        {"id": "slow-rest", "input": [77, 16, 6, 14], "event": "rest", "cartridge_sha256": "b77ba5afe6ef67bc9cbf7e2d6fb51db21e0489a3666d27d8aa606e48f1acfb34", "gains": [[16, 63], [63, 16]]},
+        {"id": "descending-tie", "input": [96, 32, 17, 3], "event": "tie", "cartridge_sha256": "e7216727f970e893143ccdfe202ed605fa38807e31a6a7e037396eed4ba5e98d", "gains": [[68, 3], [41, 47]]},
+        {"id": "descending-rest", "input": [96, 32, 17, 3], "event": "rest", "cartridge_sha256": "84fc291e6949665bb89837e9c5926ebfa06cb3e83c928f5edbd1a6d198030ef9", "gains": [[68, 3], [41, 47]]},
+        {"id": "fast-tie", "input": [192, 24, 5, 15], "event": "tie", "cartridge_sha256": "40c6a4ea195bd854576153dbd71ba6bec6a3a796efece97a12a130066b43144c", "gains": [[11, 66], [57, 28]]},
+        {"id": "fast-rest", "input": [192, 24, 5, 15], "event": "rest", "cartridge_sha256": "7600f80e4841f13a3cb7998cab0d2106d9e29716c387f8ee105a275d858abee8", "gains": [[11, 66], [57, 28]]}
+      ]
+    },
+    "sgb2": {
+      "images_sha256": {"sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6", "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988", "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"},
+      "cases": [
+        {"id": "continuation-tie", "input": [96, 24, 2, 14], "event": "tie", "cartridge_sha256": "0590695793abc863226b17297b0414b60a47c56d36dce17b6ddc8aa66fd378f2", "gains": [[1, 69], [48, 40]]},
+        {"id": "continuation-rest", "input": [96, 24, 2, 14], "event": "rest", "cartridge_sha256": "ce4b3036ad7dde8f2f8cd365f2c96ff58248de7d2413037b5f0e7fd51e2d2910", "gains": [[1, 69], [48, 40]]},
+        {"id": "slow-tie", "input": [77, 16, 6, 14], "event": "tie", "cartridge_sha256": "b1f6a4a2b92cb8b5ab2d93992c4efeb24d3301fb164515fd5640f3ca0d9e5a42", "gains": [[16, 63], [63, 16]]},
+        {"id": "slow-rest", "input": [77, 16, 6, 14], "event": "rest", "cartridge_sha256": "b77ba5afe6ef67bc9cbf7e2d6fb51db21e0489a3666d27d8aa606e48f1acfb34", "gains": [[16, 63], [63, 16]]},
+        {"id": "descending-tie", "input": [96, 32, 17, 3], "event": "tie", "cartridge_sha256": "e7216727f970e893143ccdfe202ed605fa38807e31a6a7e037396eed4ba5e98d", "gains": [[68, 3], [41, 47]]},
+        {"id": "descending-rest", "input": [96, 32, 17, 3], "event": "rest", "cartridge_sha256": "84fc291e6949665bb89837e9c5926ebfa06cb3e83c928f5edbd1a6d198030ef9", "gains": [[68, 3], [41, 47]]},
+        {"id": "fast-tie", "input": [192, 24, 5, 15], "event": "tie", "cartridge_sha256": "40c6a4ea195bd854576153dbd71ba6bec6a3a796efece97a12a130066b43144c", "gains": [[11, 66], [57, 28]]},
+        {"id": "fast-rest", "input": [192, 24, 5, 15], "event": "rest", "cartridge_sha256": "7600f80e4841f13a3cb7998cab0d2106d9e29716c387f8ee105a275d858abee8", "gains": [[11, 66], [57, 28]]}
+      ]
+    }
+  }
+}
