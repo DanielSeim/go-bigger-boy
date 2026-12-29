@@ -37,6 +37,12 @@ local maxPollEvents = 8192
 local lastStatus = {}
 local registerEvents = 0
 local pollFields = tonumber(os.getenv("GBB_TRANSFER_POLL_FIELDS")) or 0
+local pollHistoryFields = tonumber(os.getenv("GBB_TRANSFER_POLL_HISTORY")) or 0
+local historySlots = pollHistoryFields + 1
+local historyPollLimit = 256
+local historyTimingLimit = 32
+local pollHistory = {}
+local hostTimerChanges = 0
 local replay = os.getenv("GBB_TRANSFER_REPLAY") == "1"
 local snapshot, savedField, savedPhase, savedPackets
 local restoring = false
@@ -51,6 +57,34 @@ local function observePhase(kind, value)
     output:write(string.format("%s,%d,%d,%d,%d\n", kind, field,
         assert(state["memoryManager.masterClock"]), assert(state["ppu.scanline"]), value))
 end
+local function historyEntry()
+    local slot = (field % historySlots) + 1
+    local entry = pollHistory[slot]
+    if entry == nil or entry.field ~= field then
+        entry = {field = field, count = 0, polls = {}, timing = {}}
+        pollHistory[slot] = entry
+    end
+    return entry
+end
+local function observeHostTiming(address, value)
+    if restoring or finished ~= nil then return end
+    address = address & 0xFFFF
+    if address ~= 0x4211 then
+        hostTimerChanges = hostTimerChanges + 1
+        assert(hostTimerChanges <= 128, "host IRQ timer configuration exceeded its bound")
+        local state = emu.getState()
+        output:write(string.format("host_irq_config,%d,%d,%d,%d,%d\n", field,
+            assert(state["memoryManager.masterClock"]), assert(state["ppu.scanline"]), address, value))
+        return
+    end
+    local entry = historyEntry()
+    if #entry.timing < historyTimingLimit then
+        local state = emu.getState()
+        entry.timing[#entry.timing + 1] = {
+            assert(state["memoryManager.masterClock"]), assert(state["ppu.scanline"]), address, value
+        }
+    end
+end
 local function onNextInstruction(action)
     local event, cpu, memory = emu.callbackType.exec, emu.cpuType.snes, emu.memType.snesMemory
     local reference
@@ -60,8 +94,21 @@ local function onNextInstruction(action)
     end, event, 0, 0xFFFFFF, cpu, memory)
 end
 local function registerAccess(operation, address, value)
-    if phase == nil or finished ~= nil or restoring then return end
     local port = address & 0xFFFF
+    if phase == nil then
+        if pollHistoryFields > 0 and operation == "read" and port == 0x6002 then
+            local entry = historyEntry()
+            entry.count = entry.count + 1
+            if entry.count <= historyPollLimit then
+                local state = emu.getState()
+                entry.polls[entry.count] = {
+                    assert(state["memoryManager.masterClock"]), assert(state["ppu.scanline"]), value
+                }
+            end
+        end
+        return
+    end
+    if finished ~= nil or restoring then return end
     if port == 0x6002 and capturePolls and field < firstPollField + pollFields and pollEvents < maxPollEvents then
         -- Keep a separate bounded sample before suppressing repeated values.
         local state = emu.getState()
@@ -106,6 +153,14 @@ for bank = 0, 0xBF do
             end, emu.callbackType.write, port, port,
                 emu.cpuType.snes, emu.memType.snesMemory)
         end
+        if pollHistoryFields > 0 then
+            local base = bank << 16
+            local cpu, memory = emu.cpuType.snes, emu.memType.snesMemory
+            local read, write = emu.callbackType.read, emu.callbackType.write
+            emu.addMemoryCallback(observeHostTiming, write, base | 0x4200, base | 0x4200, cpu, memory)
+            emu.addMemoryCallback(observeHostTiming, write, base | 0x4207, base | 0x420A, cpu, memory)
+            emu.addMemoryCallback(observeHostTiming, read, base | 0x4211, base | 0x4211, cpu, memory)
+        end
     end
 end
 if capturePhase then
@@ -117,6 +172,13 @@ local function observe_write(address, value)
     if phase == nil then return end
     output:write(string.format("%swrite,%d,%d,%d,%d,%d\n",
         restoring and "restored_" or "", field, phase, clock(), address, value))
+end
+local function writeHostTiming(field)
+    local entry = pollHistory[(field % historySlots) + 1]
+    if entry == nil or entry.field ~= field then return end
+    for _, timing in ipairs(entry.timing) do
+        output:write(string.format("host_timing,%d,%d,%d,%d,%d\n", field, table.unpack(timing)))
+    end
 end
 for _, address in ipairs({0x7F2000, 0x7F2FFF, 0x7F3000}) do
     emu.addMemoryCallback(observe_write, emu.callbackType.write, address, address,
@@ -132,6 +194,20 @@ emu.addMemoryCallback(function(_, value)
     if value == 0x57 then
         joyp_writes = 0
         firstPollField = field
+        if pollHistoryFields > 0 then
+            for previous = math.max(0, field - pollHistoryFields), field do
+                local entry = pollHistory[(previous % historySlots) + 1]
+                if entry and entry.field == previous and entry.count > 0 then
+                    output:write(string.format("poll_history_count,%d,%d\n", previous, entry.count))
+                    for _, poll in ipairs(entry.polls) do
+                        output:write(string.format("poll_history,%d,%d,%d,%d\n", previous, table.unpack(poll)))
+                    end
+                end
+                if previous < field then
+                    writeHostTiming(previous)
+                end
+            end
+        end
     end
     if value == 0xA5 then
         finished = field
@@ -160,6 +236,10 @@ emu.addMemoryCallback(function(_, value)
 end, emu.callbackType.write, 0xFF00, 0xFF00, emu.cpuType.gameboy, emu.memType.gameboyMemory)
 emu.addEventCallback(function(cpu)
     if cpu ~= emu.cpuType.snes then return end
+    if pollHistoryFields > 0 and firstPollField ~= nil and not restoring
+        and field < firstPollField + pollFields then
+        writeHostTiming(field)
+    end
     field = field + 1
     assert(field <= 1000, "guest did not complete")
     if replay and snapshot == nil and joyp_writes == nil and packets == 1 and finished == nil then

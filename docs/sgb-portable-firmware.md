@@ -14709,7 +14709,11 @@ pending flag inside the tight viewport loop had one additional
 SGB2 hold in Mesen. It keeps all 56 reference frame comparisons,
 but is superseded by the guard before entering the fast viewport
 path. Ares v147 and Mesen 2.1.1 pass cold boot, eight buttons and
-viewport replay on the guarded images.
+viewport replay on the guarded images. Both PAL programs in the
+same export also pass cold boot, all eight button press/release
+pairs and pixel-exact restore in ares v147 with either its stock
+IPL or the open IPL. All four PAL ares runs exit through the quit
+hotkey. Reports are `data-dispatch-qualified-pal*-ares-*/report.json`.
 Native GBB and a rebuilt ASan/UBSan GBB host pass both link-clock
 directions during live DMA. The sanitizer runs use
 `detect_leaks=0:halt_on_error=1` and `UBSAN_OPTIONS=halt_on_error=1`.
@@ -14849,10 +14853,52 @@ and `transfer-pal-phase-dma-seed-*.json`, with the no-seed result
 under `transfer-pal-phase-no-seed-original-*.json` and the LCD control
 under `transfer-pal-phase-uninterrupted-lcd-original-*.json`.
 
+The bounded pre-request history records the last 22 fields on the
+46-, 50- and 53-frame setup cases. Each field retains a poll count
+and up to 256 timestamped samples. It preserves the exact cartridge
+hashes, request boundaries, packet reads, WRAM writes and rows from
+all twelve corresponding runs without the history enabled. Before
+the first seed, the two reads on each field alternate between lines
+252 and 253 on both boards. By the 53-frame request, the two most
+recent service fields contain line-269 and line-276–279 polls,
+with a field without any packet-ready reads between them. The
+following high poll occurs on line 262 on both boards. In the
+50-frame delay-1 case the high poll on line 277 or 280 still falls
+in the preceding opportunity. At delay 1,725 the same opportunity
+has two low reads and the following one serves the request.
+The history captures the moving opportunity directly. The details
+are in `transfer-pal-phase-history-original-*.json`.
+
+The host timing trace observes both original programs setting the
+H/V timer to line 223, dot 64 and writing `31` to `$4200`, in NTSC
+and PAL. The portable PAL image writes `01` for joypad autoread.
+On the original PAL seed-53 controls, one field acknowledges
+`$4211` on line 228 and then polls packets late in its blanking
+interval. The intervening field acknowledges on line 260 with no
+packet-ready read. Both low polls and the next high poll in the
+seed-53 witness remain identical when recording these IRQ accesses.
+The timer configuration is constant across the measured fields.
+The acknowledgment line alone does not determine the packet-read
+line. The portable programs retain their software VBlank service
+while the role of the original's IRQ and row DMA is isolated.
+The reports are `transfer-host-config-*.json` and
+`transfer-pal-phase-irq-history-*.json`.
+[SNES H/V timer registers](https://snes.nesdev.org/wiki/MMIO_registers#CPU_registers).
+
+The SGB1 original's recorded hash is also catalogued as the
+revision 2 World image used for Europe. Running it with Mesen's PAL
+setting gives a regional emulator reference for those ROM bytes.
+The SGB2 PAL comparison uses the Japanese image on the forced
+PAL configuration. Physical clock and service behavior remain
+unmeasured here. [SGB1 revision catalogue](https://superfamicom.org/info/super-game-boy).
+
 ```sh
 python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen /path/to/local/reference-images \
   sgb2 pal pal-seed-47.json --original --capture-phase --capture-bus --capture-polls \
   --poll-fields 6 --seed-wait 47 --delay 1 --delay 1750 --delay 2400
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen /path/to/local/reference-images \
+  sgb2 pal pal-seed-53-history.json --original --capture-phase --capture-bus --capture-polls \
+  --poll-history 22 --poll-fields 5 --seed-wait 53 --delay 1 --delay 1725
 ```
 
 The default seed wait retains the existing test cartridge hash.

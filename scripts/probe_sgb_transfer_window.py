@@ -59,6 +59,10 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
     registers = []
     restored_events = []
     phase_events = []
+    poll_history = []
+    poll_history_counts = {}
+    host_timing = []
+    host_irq_config = []
     saved = restored_edges = None
     markers = {}
     rows = {index: {} for index in range(13)}
@@ -97,6 +101,18 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
             if len(values) != 4:
                 raise ValueError('incomplete guest phase observation')
             phase_events.append((kind, *values))
+        elif kind == 'poll_history':
+            field, clock, line, ready = values
+            poll_history.append((field, clock, line, ready))
+        elif kind == 'poll_history_count':
+            field, count = values
+            poll_history_counts[field] = count
+        elif kind == 'host_timing':
+            field, clock, line, address, value = values
+            host_timing.append((field, clock, line, address, value))
+        elif kind == 'host_irq_config':
+            field, clock, line, address, value = values
+            host_irq_config.append((field, clock, line, address, value))
         elif kind == 'saved':
             saved = values
         elif kind == 'restored_edges':
@@ -119,6 +135,13 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
         observation['registers'] = registers
     if phase_events:
         observation['guest_phase'] = phase_events
+    if poll_history_counts:
+        observation['poll_history'] = poll_history
+        observation['poll_history_counts'] = poll_history_counts
+    if host_timing:
+        observation['host_timing'] = host_timing
+    if host_irq_config:
+        observation['host_irq_config'] = host_irq_config
     if replay:
         if saved is None or restored_edges is None:
             raise ValueError('missing transfer replay checkpoint or readback')
@@ -214,6 +237,7 @@ def run(args, work):
                GBB_TRANSFER_STABLE=str(int(args.stable)), GBB_TRANSFER_BUS=str(int(args.capture_bus)),
                GBB_TRANSFER_POLLS=str(int(args.capture_polls)),
                GBB_TRANSFER_POLL_FIELDS=str(args.poll_fields),
+               GBB_TRANSFER_POLL_HISTORY=str(args.poll_history),
                GBB_TRANSFER_PHASE=str(int(args.capture_phase)),
                GBB_TRANSFER_REPLAY=str(int(args.replay)))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
@@ -284,6 +308,9 @@ def main():
                         help='also retain packet-ready polls and SNES scanlines around the request')
     parser.add_argument('--poll-fields', type=int, choices=range(2, 9), default=2,
                         help='fields to observe from the request marker, with a fixed 8192-sample limit')
+    parser.add_argument('--poll-history', type=int, choices=range(1, 25), default=0,
+                        metavar='1..24',
+                        help='retain preceding fields before the request, at most 256 polls and 32 IRQ timer accesses per field')
     parser.add_argument('--capture-phase', action='store_true',
                         help='record guest LCD writes and ICD control writes with SNES scanlines')
     parser.add_argument('--verify-order', action='store_true',
@@ -304,6 +331,8 @@ def main():
         parser.error('--capture-polls requires --capture-bus')
     if args.poll_fields != 2 and not args.capture_polls:
         parser.error('--poll-fields requires --capture-polls')
+    if args.poll_history and not args.capture_polls:
+        parser.error('--poll-history requires --capture-polls')
     if args.stable and (args.follow_up or args.lcd_off):
         parser.error('--stable requires an active LCD and no overlapping DATA_SND')
     if args.verify_order and (args.original or not (args.follow_up or args.lcd_off)):
