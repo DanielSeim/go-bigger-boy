@@ -17227,7 +17227,7 @@ python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   --verify-timer-updates
 ```
 
-#### Retriggering a note during a paired fade
+#### Retriggering a note during a pan fade
 
 With `4d72ffd9`, a tie or rest can start a 24-tick fade from pan 2 to 14
 at tempo 96. The mixer reaches `48 / 40`, then writes `44 / 44` at the
@@ -17242,8 +17242,7 @@ when its voice has a running fade. The change applies after this event's
 pan controls are committed. After the fade ends, note setup uses the
 integer position. A tempo-77 control reaches the endpoint before the
 returning note and keeps `63 / 16`. The fast inset control keeps
-`57 / 28`. The solo scheduler has its own phase and still needs separate
-qualification for this behavior.
+`57 / 28`.
 
 The [pinned retrigger observations](../tests/fixtures/sgb/portable/pan-retrigger.json)
 cover both tie and rest paths at all four settings. Both previous NTSC
@@ -17257,9 +17256,30 @@ tie traces also pass under ASan/UBSan with leak detection disabled.
 These save-state runs cover the existing in-fade observation and do
 not exercise a restore immediately before the new retrigger case.
 
+The solo scheduler now also recomputes the signed fraction from its
+existing remainder at the next timed event. It uses the same conversion
+as the first fade step and keeps the existing integer position and
+countdown. The first rising and descending continuations match those
+of the paired references. An ended fade always renders the integer
+position. The four solo profiles match all eight retriggers each. Both
+preceding NTSC solo builds match four of eight. This change corrects
+note retriggers. Solo stereo ramps between notes still advance and
+publish on whole score ticks.
+
+The paired retrigger and timer checks still pass on these images. All
+22 regional solo startup and gate checks and 20 solo fade onsets pass.
+The same images pass four solo fade PCM checks in all-open bsnes and
+four stationary fade replays in Mesen. The bsnes viewport captures
+show 179 and 178 new fields in NTSC and 179 on both PAL boards, with
+all viewport and border pixels checked. All four selected ASan/UBSan
+retrigger traces reach `48 / 40`, with leak detection disabled.
+
 ```sh
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-pal paired-pan-retrigger-sgb2.json --model sgb2 --tracks paired \
+  --verify-retrigger
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal solo-pan-retrigger-sgb2.json --model sgb2 --tracks solo \
   --verify-retrigger
 ```
 

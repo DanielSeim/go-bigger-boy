@@ -102,6 +102,8 @@ vendor_service_after_pan:
 .org $0FD8
 vendor_set_solo_pan_fraction:
     call vendor_mix_step_record
+vendor_restore_solo_fraction:
+    ; Later timed events keep the existing remainder until the fade ends.
     mov a, $2621
     beq local_solo_pan_fraction_complete
     jmp vendor_scale_solo_pan_fraction

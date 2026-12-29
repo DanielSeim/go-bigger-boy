@@ -25,9 +25,7 @@ local_solo_pan_valid_target:
 
 vendor_setup_solo_modulation:
     call vendor_clear_solo_pan_onset
-    mov $BE, #$00
-    mov $BC, #$00
-    .byte $cd,$00
+    .byte $cd,$00,$d8,$be,$d8,$bc ; MOV X,#0 / MOV $BE,X / MOV $BC,X.
 local_solo_mix_onset:
     mov a, $4FE0+x
     beq local_solo_next_mixer
@@ -35,7 +33,7 @@ local_solo_mix_onset:
     .byte $d5,$e0,$4f
     ; A timed pan can publish an E1 assignment even if its first step
     ; has no integer movement. Ties and rests have no note gain write.
-    cmp x, #$00
+    mov a, x
     bne local_solo_apply_mixer
     mov $BE, #$02
     call vendor_set_solo_pan_fraction
@@ -64,6 +62,7 @@ local_solo_continuation_pan:
     bne local_solo_onset_done  ; A resident effect owns this DSP voice.
     call vendor_publish_volume
 local_solo_onset_done:
+    call vendor_restore_solo_fraction
     jmp vendor_begin_tremolo_note
 
 vendor_mark_mix_change:

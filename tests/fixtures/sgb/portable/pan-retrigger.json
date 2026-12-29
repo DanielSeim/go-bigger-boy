@@ -13,6 +13,16 @@
         {"id": "descending-rest", "input": [96, 32, 17, 3], "event": "rest", "cartridge_sha256": "84fc291e6949665bb89837e9c5926ebfa06cb3e83c928f5edbd1a6d198030ef9", "gains": [[68, 3], [41, 47]]},
         {"id": "fast-tie", "input": [192, 24, 5, 15], "event": "tie", "cartridge_sha256": "40c6a4ea195bd854576153dbd71ba6bec6a3a796efece97a12a130066b43144c", "gains": [[11, 66], [57, 28]]},
         {"id": "fast-rest", "input": [192, 24, 5, 15], "event": "rest", "cartridge_sha256": "7600f80e4841f13a3cb7998cab0d2106d9e29716c387f8ee105a275d858abee8", "gains": [[11, 66], [57, 28]]}
+      ],
+      "solo_cases": [
+        {"id": "continuation-tie", "input": [96, 24, 2, 14], "event": "tie", "cartridge_sha256": "2a40a89bbc9b5fde27335410036a3d7ba63bbddf2bab30fc38fa15a7b00242d6", "gains": [[1, 69], [48, 40]]},
+        {"id": "continuation-rest", "input": [96, 24, 2, 14], "event": "rest", "cartridge_sha256": "1d288536cce9f8b2e56f06e2a694cefbee5f247ea44cedb303ab08fcb9995e7f", "gains": [[1, 69], [48, 40]]},
+        {"id": "slow-tie", "input": [77, 16, 6, 14], "event": "tie", "cartridge_sha256": "110b932aa3ceb660f60d6d69e461ae9749488053a57b9b4b55a4f5edf7cc5def", "gains": [[16, 63], [63, 16]]},
+        {"id": "slow-rest", "input": [77, 16, 6, 14], "event": "rest", "cartridge_sha256": "badf3f00a63c179112810af40ec002c3478053c423fbc7863653e446460837e3", "gains": [[16, 63], [63, 16]]},
+        {"id": "descending-tie", "input": [96, 32, 17, 3], "event": "tie", "cartridge_sha256": "bd88c9f1c7a77be93ef62cf2ff376caaaca998c0a9c5880a1c6d0b84ac1e3685", "gains": [[68, 3], [41, 47]]},
+        {"id": "descending-rest", "input": [96, 32, 17, 3], "event": "rest", "cartridge_sha256": "d69c34ad18053510e13e87939301317f3ed0261a5b17e42dd024bf6db999c916", "gains": [[68, 3], [41, 47]]},
+        {"id": "fast-tie", "input": [192, 24, 5, 15], "event": "tie", "cartridge_sha256": "57d221894ad38f21aff55d6196eab2613ab2d0b9895ad7e48c72465b412afa45", "gains": [[11, 66], [57, 28]]},
+        {"id": "fast-rest", "input": [192, 24, 5, 15], "event": "rest", "cartridge_sha256": "94806aa6ac0ba2026e64412f5f839ebb7b9669e0f627c1d3f80585b0f0529ddd", "gains": [[11, 66], [57, 28]]}
       ]
     },
     "sgb2": {
@@ -26,6 +36,16 @@
         {"id": "descending-rest", "input": [96, 32, 17, 3], "event": "rest", "cartridge_sha256": "84fc291e6949665bb89837e9c5926ebfa06cb3e83c928f5edbd1a6d198030ef9", "gains": [[68, 3], [41, 47]]},
         {"id": "fast-tie", "input": [192, 24, 5, 15], "event": "tie", "cartridge_sha256": "40c6a4ea195bd854576153dbd71ba6bec6a3a796efece97a12a130066b43144c", "gains": [[11, 66], [57, 28]]},
         {"id": "fast-rest", "input": [192, 24, 5, 15], "event": "rest", "cartridge_sha256": "7600f80e4841f13a3cb7998cab0d2106d9e29716c387f8ee105a275d858abee8", "gains": [[11, 66], [57, 28]]}
+      ],
+      "solo_cases": [
+        {"id": "continuation-tie", "input": [96, 24, 2, 14], "event": "tie", "cartridge_sha256": "2a40a89bbc9b5fde27335410036a3d7ba63bbddf2bab30fc38fa15a7b00242d6", "gains": [[1, 69], [48, 40]]},
+        {"id": "continuation-rest", "input": [96, 24, 2, 14], "event": "rest", "cartridge_sha256": "1d288536cce9f8b2e56f06e2a694cefbee5f247ea44cedb303ab08fcb9995e7f", "gains": [[1, 69], [48, 40]]},
+        {"id": "slow-tie", "input": [77, 16, 6, 14], "event": "tie", "cartridge_sha256": "110b932aa3ceb660f60d6d69e461ae9749488053a57b9b4b55a4f5edf7cc5def", "gains": [[16, 63], [63, 16]]},
+        {"id": "slow-rest", "input": [77, 16, 6, 14], "event": "rest", "cartridge_sha256": "badf3f00a63c179112810af40ec002c3478053c423fbc7863653e446460837e3", "gains": [[16, 63], [63, 16]]},
+        {"id": "descending-tie", "input": [96, 32, 17, 3], "event": "tie", "cartridge_sha256": "bd88c9f1c7a77be93ef62cf2ff376caaaca998c0a9c5880a1c6d0b84ac1e3685", "gains": [[68, 3], [41, 47]]},
+        {"id": "descending-rest", "input": [96, 32, 17, 3], "event": "rest", "cartridge_sha256": "d69c34ad18053510e13e87939301317f3ed0261a5b17e42dd024bf6db999c916", "gains": [[68, 3], [41, 47]]},
+        {"id": "fast-tie", "input": [192, 24, 5, 15], "event": "tie", "cartridge_sha256": "57d221894ad38f21aff55d6196eab2613ab2d0b9895ad7e48c72465b412afa45", "gains": [[11, 66], [57, 28]]},
+        {"id": "fast-rest", "input": [192, 24, 5, 15], "event": "rest", "cartridge_sha256": "94806aa6ac0ba2026e64412f5f839ebb7b9669e0f627c1d3f80585b0f0529ddd", "gains": [[11, 66], [57, 28]]}
       ]
     }
   }
