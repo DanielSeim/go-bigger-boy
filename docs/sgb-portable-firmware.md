@@ -9571,6 +9571,24 @@ per board in the five-tempo comparison. These diagnostics are in
 `paired-onset-sgb2-phase-128-trigger.json` and
 `paired-onset-later-portable-inferred-timer-position.json`.
 
+A separate first-publication model accounts for the simultaneous
+tempo-128 retrigger and matches the 160 development observations.
+It also matches 14 of 14 independent SGB1 and 9 of 14 independent
+SGB2 holdouts. The remaining SGB2 controls vary direction, delay,
+catalog state and the peer's retrigger. Their results are in
+`paired-onset-independent-batch-holdout-verification.json`.
+
+A scoped firmware trial preserves six complete SGB1 opening pitch
+sequences in both video regions. The first changed value moves to
+1,394 clocks when the initial projection runs directly after KON.
+The originals publish those SGB1 values after 1,030 clocks.
+The tempo-224 resident example still has greater mean deviation
+over elapsed time, and the later-onset and SGB2 gaps remain. Both
+variants are outside the packaged firmware. The isolated patch,
+before/after register and clock comparisons, and the shorter
+page-copier replay evidence are linked by `paired-onset-scope-findings.md`
+in the local evidence directory.
+
 #### A zero-duration note slide preserves its pitch envelope
 
 An authored note sets an upward `F1` envelope and optionally follows
