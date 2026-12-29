@@ -138,7 +138,8 @@ def verify_stamp(rows, stamp):
     value = stamp * 0x11
     for index, row in rows.items():
         half_row = min(320, 4096 - index * 320) // 2
-        if row != {0: half_row, value: half_row}:
+        expected = {0: half_row, value: half_row} if stamp else {0: 2 * half_row}
+        if row != expected:
             return False
     return True
 
@@ -241,8 +242,8 @@ def main():
                         help='check all 4096 bytes of a stable transfer at the fifth subsequent guest VBlank')
     parser.add_argument('--lcd-start-delay', type=int,
                         help='shift guest LCD startup by 1–2400 iterations of 28 guest clocks')
-    parser.add_argument('--expect-stamp', type=int, choices=range(1, 8),
-                        help='require all rows to come from the specified authored frame')
+    parser.add_argument('--expect-stamp', type=int, choices=range(8),
+                        help='require the specified authored frame, with 0 for the preceding blank frame')
     parser.add_argument('--capture-bus', action='store_true',
                         help='record ICD status transitions, complete packet reads and row selection')
     parser.add_argument('--capture-polls', action='store_true',
