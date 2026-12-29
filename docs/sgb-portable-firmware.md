@@ -8629,6 +8629,24 @@ The saved gain, endpoint and timed DSP writes must still agree
 on replay. GBB serial replay passes with and without live viewport
 DMA in both regions.
 
+Moving successor preparation from after key-on to before it tests
+the paired first-write delay independently of the gain law. In the
+tempo-96 witness this advances the first write from 3,257 to 779
+SPC clocks after key-on. Both original boards write at 715.
+Moving preparation for every note fails eight mixed cadence cases
+and three of ten paired catalog-clock cases. Moving it only for the
+first note passes those controls and gives a 774-clock first write.
+On the latter trial the running gain improves at tempo 77, but
+the fast paired passage's mean error increases from 2.908 to 3.266.
+The first timer read occurs after 191 clocks and returns one count,
+compared with 279 clocks and three counts in the matched original
+SGB1 tempo-192 witness. This supports investigating how elapsed
+timer counts reach a newly keyed voice, separately from how soon
+the next gain is written. Both experiments remain outside the
+portable player. Patches and traces are recorded as
+`prefetch-before-keyon-trial.diff`, `prefetch-before-first-keyon-trial.diff`
+and `prefetch-first-only-*-timer-v2.json` in the same evidence directory.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
@@ -14071,6 +14089,27 @@ the report when bytes differ at the checkpoint.
 The final PAL viewport images from `6fcb3f0f` also pass all five
 stable-payload phases on each board. The exact-input rerun is in
 `build-sgb-portable/pal-viewport-followup-v1/final-stable/`.
+
+The `3cd4369d` images reproduce all twenty stable checkpoints.
+The changing-payload rerun again captures the zero frame at delay
+1,850 on both boards and regions. Waiting for the ICD row-zero
+status to leave before admitting the next row-zero frame recovers
+stamp 1 in those four cases and keeps all twenty stable checkpoints.
+The PAL SGB2 trial also reads the packet after the first stamp at
+delay 1,280 and advances that capture from stamp 1 to stamp 2.
+This changes a neighboring frame-selection result and does not
+reproduce the full forced-PAL schedule. The trial remains separate.
+Both NTSC original programs also preserve the overlapping write at
+one field, while the replacement copies the screen over it. In
+those original runs both packets are accepted. This distinguishes
+one-field ordering from the immediate-follow-up case where the
+original reads only the newer packet.
+
+The `transfer-current-*.json` and `transfer-frame-edge-v2-*.json`
+reports and the `data-trn-frame-edge-trial.diff` patch are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+The original PAL comparisons use the locally supplied NTSC
+programs at forced PAL timing.
 
 ## Cartridge-callable SNES routines
 
