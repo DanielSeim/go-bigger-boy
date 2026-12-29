@@ -15019,6 +15019,27 @@ production firmware nor the caller's reference files. See
 `pal-original-dma-{detail,mask}-observer.diff` and
 `transfer-pal-dma-{detail,mask}-*.json`.
 
+A bounded history from the final guest release shows an eight-field
+startup pause, followed by two polls on consecutive fields. In the
+58- and 79-frame controls, SGB1 first omits a steady-state poll at
+release-relative field 62 and SGB2 at 63. Polls then skip alternating
+fields until field 78 on SGB1 and 79 on SGB2. The longest control resumes
+consecutive-field polls after that interval. Both patterns survive
+removing the seed packets. As a result, a permanent every-other-field
+rule fails even with a correctly timed initial release. The reports
+are `transfer-pal-full-startup-*.json`, with separate startup and
+no-seed observer diffs in the same directory.
+
+Changing only the active timer target after startup keeps the seed-53
+packet in the same host field on both models. Lines 205, 243 and 255
+move the high poll into the ranges 241–244, 279–281 and 293–294,
+respectively. All twelve cases preserve the request clock and the
+thirteen captured rows. This checks scanline choice independently of the
+startup paths affected by changing `$4200`. The longer history and the
+late timer intervention leave the start and end conditions for the
+temporary skipped-field interval unresolved. See
+`pal-original-live-irq-observer.diff` and `transfer-pal-live-irq-*.json`.
+
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL
 setting gives a regional emulator reference for those ROM bytes.
