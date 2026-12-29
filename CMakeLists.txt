@@ -2943,7 +2943,7 @@ if(GAMEBOY_BUILD_TESTS)
                                 --ca65 ${GBB_CA65} --ld65 ${GBB_LD65}
                                 --rgbasm ${GBB_RGBASM} --rgblink ${GBB_RGBLINK})
                     set_tests_properties(${wide_phrase_branch_test} PROPERTIES TIMEOUT 960 LABELS "sgb")
-                    foreach(branch_group IN ITEMS finite cross terminal selection)
+                    foreach(branch_group IN ITEMS finite cross terminal selection large-history)
                         set(wide_counted_branch_test gameboy_sgb_portable_wide_counted_branches_${region}_${model}_${branch_group})
                         add_test(NAME ${wide_counted_branch_test}
                             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py

@@ -339,15 +339,14 @@ vendor_save_repeat_start:
     .byte $BA,$E8,$DA,$E4     ; MOVW YA,$E8 / MOVW $E4,YA (command start).
     jmp vendor_branch_phrase
 
-vendor_continue_crossed_repeat:
-    ; A taken branch through an admitted predecessor can spend a second
-    ; traversal before the outer command's countdown returns to zero.
-    ; Replenish the read budget once per pass so malformed cycles still
-    ; hit a finite bound. Leave all cursor and timed-event state intact.
-    .byte $73,$B3,$03          ; BBC $B3.3, +3: no additional traversal yet.
+vendor_refill_repeat_reads:
+    ; A long admitted interval can need two traversals before its
+    ; cycling countdown is recognized. Add one bounded refill at the
+    ; first crossed predecessor only. Linear scores use neither refill.
+    .byte $73,$B3,$03          ; BBC $B3.3, +3: no crossing allowance yet.
     jmp vendor_branch_phrase
-    .byte $62,$B3              ; SET1 $B3.3: additional traversal consumed.
-    call vendor_add_repeat_reads
+    .byte $62,$B3              ; SET1 $B3.3.
+    mov $29, #$82             ; At least 33,280 reads remain.
     jmp vendor_branch_phrase
 
 ; REPEAT_HISTORY_CODE
@@ -355,7 +354,7 @@ vendor_handle_repeat_admission:
     ; Only the first admitted wide repeat earns reads for a finite pass.
     ; Later commands retain their predecessor and the remaining budget.
     .byte $53,$B3,$03          ; BBC $B3.2, +3: no earlier repeat admitted.
-    jmp vendor_shift_repeat_history
+    jmp vendor_record_repeat_predecessor
 vendor_add_repeat_reads:
     ; Add one base allowance without discarding the reads already left.
     clrc
@@ -364,33 +363,30 @@ vendor_add_repeat_reads:
     mov $29, a
     ret
 
-; After 255 patterns, the silent validator no longer needs its narrow
-; phrase address planes. The live pass never consults those planes.
-; Reuse $5B20–$5C1B for 63 four-byte records, newest first. Each record
-; holds the command end and target. The command starts four bytes
-; before its end. $EE is the valid byte count in the current pass.
-vendor_shift_repeat_history:
+; Past 255 patterns the wide pass no longer uses the narrow address
+; planes. Store one admitted command end per slot, at $5B20–$5C1E
+; and $5C1F–$5D1D. $EE counts the occupied slots, oldest first.
+; Read the target from its immutable operand when checking an interval.
+vendor_record_repeat_predecessor:
     mov x, $EE
-    cmp x, #$FC              ; 63 records × 4 bytes.
-    beq local_repeat_history_full
-    mov a, x
-    adc a, #$04               ; The preceding CMP left carry clear.
-    mov $EE, a
-    bra local_begin_repeat_shift
-local_repeat_history_full:
-    .byte $CD,$F8             ; MOV X,#248 (62 records to retain).
-local_begin_repeat_shift:
-    bra local_next_shift_word
-local_shift_repeat_word:
-    mov a, $5B20+x
-    .byte $D5,$24,$5B         ; MOV !$5B24+X,A.
-local_next_shift_word:
-    .byte $1D                 ; DEC X.
     cmp x, #$FF
-    bne local_shift_repeat_word
+    beq local_history_full
+    inc $EE
+    bra local_store_repeat_history
+local_history_full:
+    .byte $CD,$00             ; MOV X,#0.
+local_compact_history:
+    mov a, $5B21+x
+    .byte $D5,$20,$5B         ; MOV !$5B20+X,A.
+    mov a, $5C20+x
+    .byte $D5,$1F,$5C         ; MOV !$5C1F+X,A.
+    .byte $3D                 ; INC X.
+    cmp x, #$FE
+    bne local_compact_history
 local_store_repeat_history:
-    .byte $BA,$04,$C5,$20,$5B,$DD,$C5,$21,$5B ; Store command end.
-    .byte $BA,$06,$C5,$22,$5B,$DD,$C5,$23,$5B ; Store branch target.
+    .byte $BA,$04              ; MOVW YA,$04.
+    .byte $D5,$20,$5B          ; Store the low byte.
+    .byte $DD,$D5,$1F,$5C      ; MOV A,Y / store the high byte.
     ret
 
 vendor_compare_prior_repeat_target:
@@ -400,20 +396,21 @@ vendor_compare_prior_repeat_target:
     ret
 
 local_find_repeat_interval:
-    .byte $CD,$00             ; MOV X,#0.
+    mov x, $EE
     .byte $BA,$06,$DA,$2E     ; Entry of the following interval.
 local_check_repeat_interval:
-    .byte $3E,$EE             ; CMP X,$EE.
+    cmp x, #$00
     beq local_unknown_repeat_target
+    .byte $1D                 ; DEC X.
     ; A predecessor must be disjoint from all later intervals.
-    call vendor_load_predecessor_word
+    call vendor_load_predecessor_end
     .byte $BA,$2E,$5A,$2C
     bcc local_unknown_repeat_target
-    .byte $BA,$2C,$DA,$2E     ; Keep the command end while loading its target.
-    call vendor_load_predecessor_word
+    .byte $BA,$2C,$DA,$2E     ; Keep the command end for the operand read.
+    call vendor_load_predecessor_target
     .byte $BA,$43,$5A,$2C
     bcc local_advance_repeat_interval
-    .byte $1A,$2E,$1A,$2E,$1A,$2E,$1A,$2E ; DECW $2E four times.
+    .byte $1A,$2E,$1A,$2E     ; Move from the operand to the command.
     .byte $BA,$43,$5A,$2E,$ED ; Target must precede the command.
     ret
 local_advance_repeat_interval:
@@ -424,27 +421,33 @@ local_unknown_repeat_target:
     ret
 
 vendor_check_repeat_predecessor:
-    .byte $CD,$00             ; MOV X,#0.
+    mov x, $EE
 local_find_repeat_cursor:
-    .byte $3E,$EE             ; CMP X,$EE.
+    cmp x, #$00
     beq local_unknown_repeat_cursor
-    call vendor_load_predecessor_word
+    .byte $1D                 ; DEC X.
+    call vendor_load_predecessor_end
     .byte $BA,$20,$5A,$2C
-    beq local_known_repeat_cursor
-    .byte $3D,$3D             ; Skip the branch target.
-    bra local_find_repeat_cursor
+    bne local_find_repeat_cursor
+    jmp vendor_refill_repeat_reads
 local_unknown_repeat_cursor:
     jmp vendor_bad
-local_known_repeat_cursor:
-    jmp vendor_continue_crossed_repeat
 
-vendor_load_predecessor_word:
+vendor_load_predecessor_end:
     mov a, $5B20+x
     mov $2C, a
-    .byte $3D                 ; INC X.
-    mov a, $5B20+x
+    mov a, $5C1F+x
     mov $2D, a
-    .byte $3D                 ; INC X.
+    ret
+
+vendor_load_predecessor_target:
+    ; The command was read and admitted in this traversal. The upload
+    ; cannot change during playback without starting a new traversal.
+    .byte $1A,$2E,$1A,$2E     ; Point to the checked target operand.
+    .byte $8D,$00,$F7,$2E     ; MOV Y,#0 / MOV A,[$2E]+Y.
+    mov $2C, a
+    .byte $FC,$F7,$2E         ; INC Y / MOV A,[$2E]+Y.
+    mov $2D, a
     ret
 
 ; REPEAT_GAPS

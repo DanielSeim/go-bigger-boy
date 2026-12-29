@@ -26,7 +26,8 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
     WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE,
-    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_PLANE_CASE, WIDE_CROSS_OFFSET_CASE,
+    WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_PLANE_CASE, WIDE_CROSS_LARGE_COUNTS,
+    WIDE_CROSS_LARGE_INVALID_CASE, WIDE_CROSS_OFFSET_CASE,
     WIDE_CROSS_READ_BUDGET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_CROSS_VERBOSE_CASE,
     WIDE_HISTORY_RESET_CASE,
     WIDE_PHRASE_LOOP_CASES, WIDE_SEQUENTIAL_COUNTED_CASE)
@@ -3311,6 +3312,10 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   WIDE_CROSS_FULL_CASE: 1100, WIDE_CROSS_COMPACT_CASE: 1200, WIDE_CROSS_READ_BUDGET_CASE: 1200,
                   WIDE_CROSS_EXTENDED_CASE: 1200, WIDE_CROSS_FULL_PLANE_CASE: 1200,
                   WIDE_CROSS_VERBOSE_CASE: 1200,
+                  # Include enough fields to cross the oldest predecessor
+                  # twice, at the shorter field duration of the NTSC build.
+                  **{case: 400 + count * 8 for case, count in WIDE_CROSS_LARGE_COUNTS.items()},
+                  WIDE_CROSS_LARGE_INVALID_CASE: 680,
                   **dict.fromkeys(PHRASE_EMPTY_STOP_CASES, 1100),
                   **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
@@ -3456,7 +3461,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                                        WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_PLANE_CASE,
                                        WIDE_CROSS_OFFSET_CASE,
                                        WIDE_CROSS_READ_BUDGET_CASE, WIDE_CROSS_THREE_CASE,
-                                       WIDE_CROSS_TWO_CASE, WIDE_CROSS_VERBOSE_CASE)
+                                       WIDE_CROSS_TWO_CASE, WIDE_CROSS_VERBOSE_CASE, *WIDE_CROSS_LARGE_COUNTS)
     if running_counted_loop and active[-1] < len(samples) // 2 - 4096:
         raise ValueError(f'{variant}: the counted cycle did not remain audible')
     if variant in ('tie', 'tie-rest'):

@@ -39,11 +39,14 @@ EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
 REPEAT_REPLAY_CASES = {'shared-countdown-four': WIDE_CROSS_FOUR_CASE,
                        'full-history': WIDE_CROSS_FULL_CASE, 'compact-history': WIDE_CROSS_COMPACT_CASE,
                        'cross-read-budget': WIDE_CROSS_READ_BUDGET_CASE,
-                       'extended-history': WIDE_CROSS_EXTENDED_CASE}
-REPEAT_REPLAY_WINDOWS = {'shared-countdown-four': (64, 0), 'full-history': (168, (18 - 1) * 4),
-                         'compact-history': (230, (COMPACT_REPEAT_COUNT - 1) * 4),
-                         'cross-read-budget': (230, (27 - 1) * 4),
-                         'extended-history': (260, (EXTENDED_REPEAT_COUNT - 1) * 4)}
+                       'extended-history': WIDE_CROSS_EXTENDED_CASE,
+                       'large-history': 'patterns-458-counted-cross-100'}
+REPEAT_REPLAY_WINDOWS = {'shared-countdown-four': (64, 0), 'full-history': (168, 18 - 1),
+                         'compact-history': (230, COMPACT_REPEAT_COUNT - 1),
+                         'cross-read-budget': (230, 27 - 1),
+                         'extended-history': (260, EXTENDED_REPEAT_COUNT - 1),
+                         'large-history': (800, 100 - 1)}
+MAX_REPEAT_REPLAY_WRITES = 16_384
 MASK_STEPS = (
     ('initial', 'right', 'yrgb', None),
     ('freeze', 'left', 'yrgb', None),
@@ -343,7 +346,7 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
     traces = []
     for label in ('original', 'restored'):
         rows = (output / f'counted-loop-{label}.csv').read_text().splitlines()
-        if not 1 <= len(rows) <= 4096:
+        if not 1 <= len(rows) <= MAX_REPEAT_REPLAY_WRITES:
             raise ValueError(f'{label}: invalid counted-loop replay write count')
         writes = []
         for row in rows:
@@ -438,7 +441,7 @@ def main():
                          choices=('suffix', 'cross-segment', 'cross-segment-offset', 'shared-countdown',
                                   'shared-countdown-two', 'shared-countdown-offset', 'shared-countdown-three',
                                   'shared-countdown-four', 'full-history', 'compact-history', 'cross-read-budget',
-                                  'extended-history'),
+                                  'extended-history', 'large-history'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
@@ -512,12 +515,12 @@ def main():
                     'apu-takeover' if args.apu_takeover else 'viewport')
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     env.pop('GBB_MESEN_REPEAT_FIELDS', None)
-    env.pop('GBB_MESEN_REPEAT_HISTORY_BYTES', None)
+    env.pop('GBB_MESEN_REPEAT_HISTORY_ENTRIES', None)
     if args.counted_loop_replay in REPEAT_REPLAY_CASES:
-        fields, history_bytes = REPEAT_REPLAY_WINDOWS[args.counted_loop_replay]
+        fields, history_entries = REPEAT_REPLAY_WINDOWS[args.counted_loop_replay]
         env['GBB_MESEN_REPEAT_FIELDS'] = str(fields)
-        if history_bytes:
-            env['GBB_MESEN_REPEAT_HISTORY_BYTES'] = str(history_bytes)
+        if history_entries:
+            env['GBB_MESEN_REPEAT_HISTORY_ENTRIES'] = str(history_entries)
     if args.mask_replay:
         env['GBB_MESEN_MASK_STEPS'] = ','.join(f'{label}:{button}' for label, button, _, _ in MASK_STEPS)
         env['GBB_MESEN_MASK_SNAPSHOT'] = MASK_SNAPSHOT_STEP

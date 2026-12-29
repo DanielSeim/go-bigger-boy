@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from build_sgb_vendor_music_fixture import (
-    COMPACT_REPEAT_COUNT,
+    COMPACT_REPEAT_COUNT, WIDE_CROSS_LARGE_COUNTS,
     EXTENDED_REPEAT_COUNT, FULL_PLANE_REPEAT_COUNT,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_READ_BUDGET_CASE,
     WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE, WIDE_CROSS_VERBOSE_CASE,
@@ -34,7 +34,8 @@ HISTORY_CYCLES = {WIDE_CROSS_FOUR_CASE: CYCLE, WIDE_CROSS_FULL_CASE: FULL_HISTOR
                   WIDE_CROSS_COMPACT_CASE: COMPACT_HISTORY_CYCLE, WIDE_CROSS_READ_BUDGET_CASE: crossing_cycle(27),
                   WIDE_CROSS_EXTENDED_CASE: crossing_cycle(EXTENDED_REPEAT_COUNT),
                   WIDE_CROSS_FULL_PLANE_CASE: crossing_cycle(FULL_PLANE_REPEAT_COUNT),
-                  WIDE_CROSS_VERBOSE_CASE: crossing_cycle(FULL_PLANE_REPEAT_COUNT)}
+                  WIDE_CROSS_VERBOSE_CASE: crossing_cycle(FULL_PLANE_REPEAT_COUNT),
+                  **{case: crossing_cycle(count) for case, count in WIDE_CROSS_LARGE_COUNTS.items()}}
 
 
 def build(*, pitch_control=False, full_history=False):

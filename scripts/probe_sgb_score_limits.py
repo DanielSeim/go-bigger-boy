@@ -18,7 +18,7 @@ from build_sgb_vendor_music_fixture import (
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_SEQUENTIAL_COUNTED_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
-    WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_VERBOSE_CASE,
+    WIDE_CROSS_LARGE_COUNTS, WIDE_CROSS_LARGE_INVALID_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_VERBOSE_CASE,
     WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
     empty_channel_score, long_score, phrase_loop_intro,
 )
@@ -46,7 +46,16 @@ def run(args):
         game.write_bytes(empty_channel_score(args.case) if args.case in EMPTY_CHANNEL_CASES else long_score(args.case))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         instruction_limit = (12_500_000 if args.original else 7_100_000)
-        if args.case in ('notes-1024', 'notes-1025'):
+        if args.case in WIDE_CROSS_LARGE_COUNTS:
+            # At the highest count the observation must include the 256-note
+            # prelude and two complete cycles of more than 1,000 key-ons.
+            instruction_limit = (38_000_000 if args.original else
+                                 26_000_000 if WIDE_CROSS_LARGE_COUNTS[args.case] <= 128 else 40_000_000)
+        elif args.case == WIDE_CROSS_LARGE_INVALID_CASE:
+            # The silent validator must reach the oldest command after
+            # all 255 preceding intervals before it can reject its operand.
+            instruction_limit = 10_000_000
+        elif args.case in ('notes-1024', 'notes-1025'):
             instruction_limit = 104_000_000 if args.original else 26_000_000
         elif not args.original and args.case == 'notes-16656-read-limit':
             instruction_limit = 7_000_000
@@ -117,7 +126,7 @@ def verify(report, *, check_timing=True):
         if not report['original'] and report['player_state']['status'] != 0:
             raise ValueError(f'{case}: parser rejected the crossing counted command')
         compact_cases = (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
-                         WIDE_CROSS_VERBOSE_CASE)
+                         WIDE_CROSS_VERBOSE_CASE, *WIDE_CROSS_LARGE_COUNTS)
         intro = (0,) * COMPACT_REPEAT_PRELUDE + (1, 2) if case in compact_cases else INTRO
         verify_crossing_repeats(keyons, intro=intro, cycle=HISTORY_CYCLES[case])
         return

@@ -21,7 +21,8 @@ from build_sgb_vendor_music_fixture import (
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES,
     ECHO_PRELOAD_CASES, ECHO_PRELOAD_MARKER, RAPID_FALLBACK_ECHO_CASES, SCORE_ASSET_ORDERS,
     EMPTY_CHANNEL_CASES, MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_REJECTIONS,
-    WIDE_COUNTED_CASES, WIDE_HISTORY_RESET_CASE, WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES,
+    WIDE_COUNTED_CASES, WIDE_CROSS_LARGE_COUNTS, WIDE_CROSS_LARGE_INVALID_CASE,
+    WIDE_HISTORY_RESET_CASE, WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES,
     build, compound_echo_score, modulation_peer_score,
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
@@ -217,7 +218,7 @@ def main():
     witness.add_argument('--wide-phrase-branches', action='store_true',
                          help='check terminal branches beyond the compact phrase history')
     witness.add_argument('--wide-counted-branches', nargs='?', const='all',
-                         choices=('all', 'finite', 'cross', 'terminal', 'selection'),
+                         choices=('all', 'finite', 'cross', 'terminal', 'selection', 'large-history'),
                          help='check finite repeats and their continuation beyond the compact phrase history')
     witness.add_argument('--empty-channels', action='store_true',
                          help='check termination at an empty channel table and playback of the next song')
@@ -311,10 +312,13 @@ def main():
                             cases = (*WIDE_PHRASE_LOOP_CASES, *PHRASE_LOOP_REJECTIONS, *PHRASE_EMPTY_STOP_CASES)
                         elif args.wide_counted_branches:
                             group = args.wide_counted_branches
-                            groups = {'finite': [], 'cross': [], 'terminal': [], 'selection': []}
+                            groups = {'finite': [], 'cross': [], 'terminal': [], 'selection': [],
+                                      'large-history': []}
                             for case in WIDE_COUNTED_CASES:
                                 if case == WIDE_HISTORY_RESET_CASE:
                                     groups['selection'].append(case)
+                                elif case in WIDE_CROSS_LARGE_COUNTS or case == WIDE_CROSS_LARGE_INVALID_CASE:
+                                    groups['large-history'].append(case)
                                 elif case.endswith('-loop'):
                                     groups['terminal'].append(case)
                                 elif '-cross-' in case:
