@@ -14577,6 +14577,53 @@ before changing packet pacing. Reports include
 `transfer-ntsc-cold-release-*`, `transfer-ntsc-frame-paced-visible-*`
 and `transfer-ntsc-frame-staged-*`.
 
+#### Guest launch phase and packet service
+
+The observer now records writes to ICD run control and the guest LCD
+control, with the SNES field, scanline and master clock. In Mesen 2.1.1
+the original NTSC programs release the guest on line 239. The portable
+programs release it on line 65. The cartridge's later LCD restart lands
+on lines 47 and 36 on the originals, compared with 135 and 124 on the
+replacements, in board order. The original programs also reset and
+relaunch the guest before it reaches this witness. The timing trial
+uses the measured launch phase and keeps the replacement's single
+launch. It polls once in the board's observed early-field window
+and clears the gate at either VBlank entry path, including the fast
+viewport path. Clearing it only from the ordinary polling loop can
+miss the reset during DMA and delay reception by several fields.
+
+The VBlank-gated trial matches all 46 unshifted reference cases and
+all ten shifted controls across the two boards, comparing all
+thirteen row histograms on identical cartridge hashes. All twelve
+stable payloads also match before the five-guest-VBlank deadline.
+The trial and both originals lose the first unread transfer in the
+immediate follow-up control. In the SGB1 one-frame control the
+original copies the screen and the trial misses it, even though
+both observers see two reads of DATA_SND. The current replacement
+consumes both commands in all six follow-up cases. The ICD exposes
+one unread packet, so later consumption increases the opportunities
+for overwrite. The strict replay check
+cannot exercise an in-flight DATA_TRN in the immediate case on either
+board. A diagnostic readback finds identical restored WRAM and no
+transfer events after the supposed in-flight checkpoint. The NTSC
+SGB2 viewport count falls from 178 to 177 at the 279-field settle,
+with coherent frames. The trial stays outside the shipped images.
+On forced PAL the original programs in this same
+observer read stamp 2 at delays 1,750 and 1,850. Both portable PAL
+boards read stamp 0. Forced PAL is an emulator observation.
+
+```sh
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen suite-ntsc sgb1 ntsc phase.json \
+  --capture-phase --capture-bus --capture-polls --delay 1750 --delay 1850
+```
+
+The archived observations are `transfer-guest-phase-*.json`,
+`transfer-release-and-poll-reset-*.json` and
+`transfer-release-poll-reset-mesen-cadence-*/report.json`. The diff
+is `ntsc-release-and-poll-reset-phase-trial.diff`. All four released
+board and region profiles retain the complete 4 KiB stable transfer
+when the phase observer is enabled.
+
 ## Cartridge-callable SNES routines
 
 The cartridge can install the command hook at `$00:0800` and place its
