@@ -1,6 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Calls retain duration/articulation and replace the voice's stored return
-; record. The existing read and event budgets also bound recursive scores.
+; Calls retain duration/articulation and replace the voice's return record.
+; A zero count enters the target without retaining a return. Its terminator
+; ends the track. Reads remain bounded even when the target calls itself.
 .org $1a40
 vendor_call_enter:
     mov a, $49
@@ -8,7 +9,6 @@ vendor_call_enter:
     call vendor_read
     mov $92, a
     call vendor_read
-    beq vendor_bad
     mov $90, a
     mov a, $20
     mov $93, a

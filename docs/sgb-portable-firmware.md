@@ -6961,8 +6961,8 @@ successive SOUND packet timestamps from the same run.
 
 The portable SPC parser follows finite `EF` calls and returns to the
 stored continuation after the requested number of executions. Duration
-and articulation stay live across repeats and return. The parser rejects
-zero counts and uses the same bounded reads in validation and playback.
+and articulation stay live across repeats and return. The parser uses
+the same bounded reads in validation and playback.
 The three established one/two/three-repeat fixtures produced 4/6/8 key-ons
 respectively on both GBB profiles, with the expected repeated notes and
 distinct continuation. Intervals were 85,513–88,564 SPC cycles, inside
@@ -6993,6 +6993,58 @@ NTSC archive's corresponding full suite passes all 16 cases of shard 2
 of 32, with 502 cases in the full inventory. The three selected native
 SPC700, IPL and 65C816 contracts also pass under ASan/UBSan with leak
 detection disabled.
+
+#### Zero-count calls end at the callee terminator
+
+The three authored cartridges hold the target and caller continuation
+constant so the DSP notes reveal which path ran. Both locally supplied
+original boards key on pitches 1068 and 1132 on voice 2. They never
+reach the caller's pitch 2140. The paired control also keys on the
+longer voice 3 at 1700 alongside the first note. Its peer does not
+keep the pattern running after the callee's track ends. The tied control
+uses the callee's leading tie to hold the caller's 1068 note without
+retriggering it. Mesen 2.1.1 and the independent GBB bus trace agree on
+these observations. A count of 255 in the separate fast control executes
+255 callee repetitions and both continuation notes in Mesen.
+
+The former portable player rejects each zero-count case with status
+`E2` before any score key-on. It now stores the count and enters the
+target. The existing active-call check interprets count zero as no
+return record at the next terminator. The same representation supports
+the solo lookahead, paired per-voice save and restore, and replacement
+of an outer call. Cursor validation and the recursive read bound still
+apply. The same three cartridges play the observed note sequences and
+finish with status `00` on all four portable profiles.
+
+| Authored cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-call-zero.gb` | `6422b3df9aa70be7cb4c1949bc69c8ff43523a7fb0d6ef50fa40a8cb6b1e79cc` |
+| `uploaded-music-call-zero-paired.gb` | `6c04347bb7c906d5bf60616bc0afdecca36097d94f509844caca82697979a63f` |
+| `uploaded-music-call-zero-tie.gb` | `1f7bf9032a91d2b7b47eb88fcf67feb0ef0fefdb6a37e50547c1e73be3a1663a` |
+
+Both regional GBB suites pass all ten call checks, including the
+previous replaced-return and recursive controls. All-open bsnes
+passes twelve playback-duration and silent-tail checks. Mesen 2.1.1
+with the open IPL reproduces all timed gain writes after restoring the
+separate paired modulation witness on all four profiles. The same
+four images pass ares v147 cold boot, all eight forwarded inputs,
+pixel-exact viewport replay and clean quit with the open boot and IPL.
+The first 180 all-row bsnes samples contain 179 and 178 complete
+updates in NTSC and 179 each in PAL. All 20 call checks also pass
+under ASan and UBSan with `halt_on_error=1` and leak detection disabled.
+The reduced reference and exact-image results are in
+`build-sgb-portable/zero-call-v1/`. The prior failures and early
+reference observations remain under `call-count-observation/` beside
+the `one-pulse-start-trial` reports.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/reference-images \
+  ./original-zero-call --zero-call
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal ./portable-zero-call --call-replacement
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  /path/to/portable-pal sgb2 ./portable-zero-call-pcm --uploaded-music call-zero-tie
+```
 
 ```sh
 suite=build-sgb-portable/call-replaces-return-v1

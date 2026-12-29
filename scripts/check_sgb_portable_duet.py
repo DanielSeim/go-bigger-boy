@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS
 from build_sgb_vendor_music_fixture import (
@@ -71,6 +72,31 @@ def verify_call_replacement(events):
         raise ValueError(f'wrong single-record subroutine sequence: {events}')
     if any(not 84000 <= after[0] - before[0] <= 94000 for before, after in zip(events, events[1:])):
         raise ValueError(f'wrong elapsed time between repeated subroutine notes: {events}')
+
+
+def verify_zero_call_notes(events, case):
+    paired = case == 'call-zero-paired'
+    first = (12, {2: 1068, 3: 1700}) if paired else (4, {2: 1068})
+    expected = [first, (4, {2: 1132})]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'zero-count call must play the callee and end its track: {events}')
+
+
+def verify_zero_call(events, trace, case):
+    verify_zero_call_notes(events, case)
+    tied = case == 'call-zero-tie'
+    onset, after = (event[0] for event in events)
+    span = after - onset
+    low, high = (168_000, 184_000) if tied else (84_000, 94_000)
+    if not low <= span <= high:
+        raise ValueError(f'wrong zero-count call note spacing: {span}')
+    with trace.open() as stream:
+        releases = [int(row['spc_cycle']) - onset for row in csv.DictReader(stream)
+                    if row['kind'] == 'D' and int(row['address']) == 0x5C
+                    and int(row['value']) & 4 and onset < int(row['spc_cycle']) < after]
+    if tied and any(0 < release <= span // 2 for release in releases):
+        raise ValueError(f'the leading callee tie released the caller note early: {releases}')
+    return {'interval': span, 'voice2_keyoffs_between_notes': releases}
 
 
 def verify_multi(events, asynchronous=False):
@@ -1818,7 +1844,7 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--solo', action='store_true', help='check both solo channel fixtures')
     selection.add_argument('--call-replacement', action='store_true',
-                           help='check a call that replaces the current return record')
+                           help='check replacement of the return record and zero-count calls')
     selection.add_argument('--multi', action='store_true', help='check paired multi-event playback')
     selection.add_argument('--tie', action='store_true', help='check solo note ties and rest controls')
     selection.add_argument('--poly-tie', action='store_true', help='check independent paired note ties')
@@ -2019,6 +2045,7 @@ def main():
     elif args.call_replacement:
         witnesses = [('uploaded-music-call-replaces-return.gb', verify_call_replacement),
                      ('uploaded-music-call-recursive-invalid.gb', verify_invalid)]
+        witnesses.extend((f'uploaded-music-{case}.gb', verify_invalid) for case in ZERO_CALL_CASES)
     elif args.solo:
         witnesses = [(f'uploaded-music-solo-{voice}.gb',
                       lambda events, voice=voice: verify_solo(events, voice)) for voice in (2, 3)]
@@ -2037,7 +2064,8 @@ def main():
         program = firmware / f'{model}.program.rom'
         for cartridge, verify in witnesses:
             rom = args.suite / cartridge
-            name = f'{model}-{rom.stem.removeprefix("uploaded-music-")}'
+            case = rom.stem.removeprefix('uploaded-music-')
+            name = f'{model}-{case}'
             output = args.output / f'{name}.csv'
             full = cartridge in ('uploaded-music-asset-stream-capacity-full.gb',
                                  'uploaded-music-asset-stream-capacity-full-rapid.gb')
@@ -2072,20 +2100,18 @@ def main():
             report[name] = {'keyons': events, 'sha256': {
                 path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (rom, program)}}
             try:
-                if args.pattern_boundary:
+                if args.call_replacement and case in ZERO_CALL_CASES:
+                    report[name].update(verify_zero_call(events, output, case))
+                elif args.pattern_boundary:
                     case = rom.stem.removeprefix('uploaded-music-pattern-')
                     report[name].update(verify_pattern_boundary(events, output, case))
                 elif args.pattern_tail_pan:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_tail_pan(events, output, case))
                 elif args.pattern_tail_gain:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_tail_gain(events, output, case))
                 elif args.solo_tail_gain:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_solo_tail_gain(events, output, case))
                 elif args.pattern_handoff:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     report[name].update(verify_pattern_handoff(events, output, case))
                 elif args.pattern_final:
                     report[name].update(verify_pattern_final(events, output, note=cartridge.endswith('-note.gb')))
@@ -2097,7 +2123,6 @@ def main():
                 elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.tremolo:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     if case in PAIRED_TREMOLO_CASES:
                         report[name].update(verify_paired_tremolo(
                             events, output, active=case == PAIRED_TREMOLO_CASES[0]))
@@ -2139,7 +2164,6 @@ def main():
                 elif args.pattern_carry:
                     report[name].update(verify_pattern_carry(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pitch_slide:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     if case in PAIRED_SLIDE_CASES:
                         result = verify_paired_slide(events, output, case)
                     else:
@@ -2161,7 +2185,6 @@ def main():
                     if result:
                         report[name].update(result)
                 elif args.pitch_envelope:
-                    case = rom.stem.removeprefix('uploaded-music-')
                     if case in PAIRED_ENVELOPE_CASES:
                         report[name].update(verify_paired_envelope(
                             events, output, active=case == PAIRED_ENVELOPE_CASES[0]))

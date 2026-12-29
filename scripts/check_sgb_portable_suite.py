@@ -21,6 +21,7 @@ else:
 
 from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 from check_sgb_portable_libretro import HEADER_CASES, witness_cartridge
+from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
     SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES, PATTERN_LEADING_CASES, PATTERN_CARRY_CASES, VOICE_FADE_CASES,
@@ -50,7 +51,7 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--attribu
              ('--retail-commands',))
 CAPTURE_MARKER = '.sgb-qualification-capture'
 MUSIC = ('split-assets', 'stop', 'invalid', 'effects', 'effects-allocation', 'calls',
-         'call-replaces-return', 'call-recursive-invalid', 'duet',
+         'call-replaces-return', 'call-recursive-invalid', *ZERO_CALL_CASES, 'duet',
          'duet-rest-0', 'duet-rest-4', 'duet-rest-8', 'solo-2', 'solo-3',
          'multi', 'multi-async', 'multi-invalid', 'fade', 'tie', 'tie-rest', 'tie-invalid',
          'directory', 'poly-outer', 'poly-middle', 'poly-all', 'poly-invalid',

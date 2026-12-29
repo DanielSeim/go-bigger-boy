@@ -11,11 +11,13 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from build_sgb_subroutine_fixture import ZERO_CALL_CASES, build_zero_call
 from build_sgb_vendor_music_fixture import (
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CASES, LATE_VOICE_OPCODES, MAX_COUNT_SCORE_CASES,
     WIDE_COUNTED_CASES, WIDE_HISTORY_RESET_CASE, WIDE_PHRASE_LOOP_CASES,
     empty_channel_score, late_voice_opcode_probe, long_score,
 )
+from check_sgb_portable_duet import verify_zero_call_notes
 from probe_sgb_score_limits import verify as verify_score_limits
 
 FIRST_PAIR = (0x0C, {2: 1068, 3: 2140})
@@ -47,6 +49,8 @@ def main():
                                      case for case in LONG_SCORE_CASES
                                      if case.startswith('patterns-') and case != WIDE_HISTORY_RESET_CASE),
                                  help='check an authored long score in pitch order')
+    long_score_case.add_argument('--zero-call', action='store_true',
+                                 help='check zero-count calls in solo, paired and tied passages')
     parser.add_argument('--model', choices=(1, 2), type=int,
                         help='check one original board instead of both')
     parser.add_argument('--timeout', type=int, help='set a wall-clock limit in seconds')
@@ -70,10 +74,12 @@ def main():
             shutil.copyfile(images / program, firmware / f'SGB{model}.sfc')
             boot = 'sgb.boot.rom' if model == 1 else 'sgb2.boot.rom'
             shutil.copyfile(images / boot, firmware / ('sgb_boot.bin' if model == 1 else 'sgb2_boot.bin'))
-        cases = (args.long_score,) if args.long_score else LATE_VOICE_OPCODES
+        cases = ZERO_CALL_CASES if args.zero_call else (args.long_score,) if args.long_score else LATE_VOICE_OPCODES
         for case in cases:
             rom = root / f'{case}.gb'
-            if case in EMPTY_CHANNEL_CASES:
+            if args.zero_call:
+                rom.write_bytes(build_zero_call(case))
+            elif case in EMPTY_CHANNEL_CASES:
                 rom.write_bytes(empty_channel_score(case))
             else:
                 rom.write_bytes(long_score(case) if args.long_score else late_voice_opcode_probe(case))
@@ -85,6 +91,8 @@ def main():
                     env.pop(setting, None)
                 if args.long_score:
                     env.update(GBB_SGB_MAX_KEYONS='2048', GBB_SGB_LAST_FIELD='950')
+                if args.zero_call:
+                    env.update(GBB_SGB_MAX_KEYONS='12', GBB_SGB_LAST_FIELD='750')
                 if args.long_score in ('patterns-384', 'patterns-512', *WIDE_PHRASE_LOOP_CASES, *WIDE_COUNTED_CASES):
                     env['GBB_SGB_LAST_FIELD'] = '1900'
                 if args.long_score in MAX_COUNT_SCORE_CASES:
@@ -103,13 +111,16 @@ def main():
                     raise ValueError(f'{label}: Mesen exited {run.returncode}')
                 keyons = observe(keys)
                 entry = {'cartridge_sha256': hashlib.sha256(rom.read_bytes()).hexdigest(), 'keyons': keyons}
-                if args.long_score:
+                if args.long_score or args.zero_call:
                     # Several DSP writes share a field observation. Use the independent
                     # run for pitch and event order, and GBB for fine-grained timing.
                     entry.update(clock_domain='NTSC fields', sha256={name: hashlib.sha256(
                         (images / name).read_bytes()).hexdigest() for name in (
                             f'sgb{model}.program.rom', 'sgb.boot.rom' if model == 1 else 'sgb2.boot.rom')})
-                    verify_score_limits({'case': case, 'original': True, 'keyons': keyons}, check_timing=False)
+                    if args.zero_call:
+                        verify_zero_call_notes(keyons, case)
+                    else:
+                        verify_score_limits({'case': case, 'original': True, 'keyons': keyons}, check_timing=False)
                 else:
                     expected = CONTROL if case == 'control' else (FIRST_PAIR,)
                     if tuple((mask, pitches) for _, mask, pitches in keyons) != expected:

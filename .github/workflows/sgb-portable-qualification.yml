@@ -229,6 +229,9 @@ jobs:
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-paired-$region" --multi || status=1
+          python3 -B scripts/check_sgb_portable_duet.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-calls-$region" --call-replacement || status=1
           for model in sgb1 sgb2; do
             for case in edge-velocity gain-holdout pan-holdout; do
               python3 -B scripts/probe_sgb_score_gain_curve.py \
@@ -338,6 +341,7 @@ jobs:
             score-tremolo-*.json
             score-tuning-*/report.json
             score-paired-*/report.json
+            score-calls-*/report.json
           if-no-files-found: error
           retention-days: 7
 
