@@ -112,6 +112,25 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `93faafac` archives include [zero-count calls](#zero-count-calls-end-at-the-callee-terminator)
+and [long finite calls](#read-budget-reference). Rebuilding the extracted
+source reproduces all fourteen images. Both boards and regions play all
+16,656 ordered notes in the long fixture. The separate over-budget
+control rejects before any key-on on all four profiles under native
+execution and ASan/UBSan with leak detection disabled. All-open
+bsnes verifies the complete audible span and trailing silence. Mesen
+repeats timed DSP writes after restore, and ares v147 and v148 each
+verify cold boot, all eight forwarded inputs, viewport restore and
+clean quit. Reports and packages are under
+`build-sgb-portable/finite-call-v1/`.
+[Hosted qualification for these images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52518043501).
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `94e4dca94904d70d5cc222162626f7fc5d4b1f138cf42ad6ac8ecc10c003668d` |
+| `sgb-firmware-pal.tar.gz` | `effd1b26d0b9b121b130b38b1e0bd0a3cb940761184e13902758c9c1c6187209` |
+| `sgb-firmware-source-93faafac181da08c61eabb13a387c202cf1398e4.tar.gz` | `dbbfc89ad82b5f6bc46f0472b7829d81fbbc04417c11ce32096a4986a1de403c` |
+
 The local `7ff2caee` archives include [paired mixer scheduling](#service-a-paired-mixer-batch-before-successor-preparation)
 and [resident score startup](#paired-score-startup). The extracted
 source reproduces all 14 images. Both boards pass the 96 and 192
@@ -15621,6 +15640,34 @@ firmware service timing. The earlier acceptance preserves more
 commands in the current portable profiles. The raw register witness
 does not determine the original firmware's exact polling schedule.
 [ares v148 SGB register fixes](https://github.com/ares-emulator/ares/releases/tag/v148).
+
+The `93faafac` portable images also run the normal firmware poller in
+ares v148 with an authored readback program. The guest sends the
+same transfer and follow-up packets as the earlier measurement. Only
+after its completion marker does it upload the readback code, which
+checks the three destination bytes and displays the result. The
+immediate transfer keeps its packet timestamps in Mesen. The delayed
+cartridges shift the DATA_TRN stop bit by 100–122 SNES master ticks
+in Mesen and retain the same accepted commands, order and memory.
+
+| Board and region | Immediate follow-up in ares v148 | Follow-up after one or four guest fields |
+| --- | --- | --- |
+| SGB1 NTSC | Copy and follow-up | Copy and follow-up |
+| SGB2 NTSC | Copy and follow-up | Copy and follow-up |
+| SGB1 PAL | Follow-up only | Copy and follow-up |
+| SGB2 PAL | Copy and follow-up | Copy and follow-up |
+
+The readback program displays green for `00/A6/3C` and red for
+`76/A6/3C`, ordered by `$7F:2000`, `$7F:2FFF` and `$7F:3000`.
+All twelve ares launches reach their result and quit through the
+hotkey. Mesen copies the transfer in all twelve cases on the same
+firmware and cartridges. The earlier GBB overlap probes differ on
+which board receives the immediate packet. This establishes
+emulator-dependent acceptance during normal service. Physical
+firmware polling at this boundary remains unverified. The portable
+receiver keeps its existing behavior. Source, cartridge hashes,
+before and after Mesen observations, and ares captures are in
+`build-sgb-portable/finite-call-v1/transfer-overlap/`.
 
 The two cartridge hashes are
 `7725bc8b40c74014244e39a85f284d309a1e758d4777cc0fad90328a2e7b9511`
