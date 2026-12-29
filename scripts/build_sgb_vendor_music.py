@@ -489,10 +489,9 @@ vendor_scale_song_gain:
                       r'    mov a, $9A\n    or a, #$0\1\n    mov $f2, a\n', body)
         body = replace(body, '    call vendor_gate_length\n    jmp vendor_duet_keyon\n',
                        '    call vendor_gate_length\n    mov a, $96\n'
-                       '    bne local_poly_pitch_slide\n    mov a, $5E\n'
-                       '    beq local_pitch_slide_ready\n'
+                       '    bne local_poly_pitch_slide\n'
                        '    call vendor_prepare_pitch_slide\n'
-                       'local_pitch_slide_ready:\n    jmp vendor_duet_keyon\n'
+                       '    jmp vendor_duet_keyon\n'
                        'local_poly_pitch_slide:\n    call vendor_prepare_poly_envelope\n'
                        '    jmp vendor_duet_keyon\n')
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
@@ -773,35 +772,41 @@ local_pitch_slide_tick_done:
         # Insert the new parser and runtime into the bounded code gaps.
         slide_slots = {
             'AFTER_PAN_TABLE': '0D89', 'BEFORE_TRACK': '05DB',
+            'AFTER_SOLO_TRACK': '0600', 'BEFORE_WIDE_TEMPO': '1440',
+            'BEFORE_VOICE_HANDOFF': '0FB8',
             'BEFORE_ECHO_TARGETS': '2979', 'BEFORE_TEMPO_KEY': '229B',
             'BEFORE_SONG_FADE': '2AF1', 'BEFORE_WIDE_COUNT': '226B',
             'BEFORE_PAIR_START': '1339', 'BEFORE_ECHO_ACTION': '28E8',
         }
         continuation = (effects / 'vendor_continuation_slide.asm').read_text()
         slide_extension = []
+        slide_slots_code = {}
         for section in re.split(r'^; CONTINUATION_', continuation, flags=re.M)[1:]:
             name, code = section.split('\n', 1)
             if name == 'EXTENSION':
                 slide_extension.append(code)
                 continue
             end = slide_slots[name.removeprefix('SLOT_')]
+            slide_slots_code[end] = slide_slots_code.get(end, '') + code
+        for end, code in slide_slots_code.items():
+            if end == '0600':
+                continue
             marker = f'.org ${end}\n'
             if end == '2AF1':
                 code = save_envelope + '\n' + code
             if end == '28E8':
                 code = queue_resume + code
-            if end == '05DB':
-                source = replace(source, marker, code + '\n.org $05EC\n')
-            else:
-                source = replace(source, marker, code + '\n' + marker)
+            next_origin = '.org $05E5\n' if end == '05DB' else marker
+            source = replace(source, marker, code + '\n' + next_origin)
         source_head, source_tail = source.split('vendor_compare_wide_segment:\n', 1)
         wide_compare, source_tail = source_tail.split('.org $0600\n', 1)
-        source = source_head + '.org $0600\n' + source_tail
+        source = source_head + slide_slots_code['0600'] + '.org $0600\n' + source_tail
         source = replace(source, '.org $0350\n',
                          'vendor_compare_wide_segment:\n' + wide_compare + '\n.org $0350\n')
-        source = replace(source, '    mov $24, a\n    mov a, $2681+x\n    mov $25, a\n'
+        source = replace(source, '    mov a, $2680+x\n    mov $24, a\n'
+                         '    mov a, $2681+x\n    mov $25, a\n'
                          '    jmp vendor_select_solo_renderer\n',
-                         '    mov $24, a\n    jmp vendor_store_solo_track_high\n')
+                         '    jmp vendor_store_solo_track\n')
         source = replace(source, '.org $2475\n', """
 vendor_validate_continuation_slide:
     call vendor_read_note_slide
@@ -809,7 +814,9 @@ vendor_validate_continuation_slide:
 .org $2475
 """)
         source = replace(source, '.org $0D89\n', """
-vendor_store_solo_track_high:
+vendor_store_solo_track:
+    mov a, $2680+x
+    mov $24, a
     mov a, $2681+x
     mov $25, a
     jmp vendor_select_solo_renderer

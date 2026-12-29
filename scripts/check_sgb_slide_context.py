@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_slide_context_fixture import CASES, RELEASE_CASES, build
+from build_sgb_slide_context_fixture import CASES, OVERLAP_CASES, RELEASE_CASES, build
 from check_sgb_portable_duet import observe
 
 REFERENCE = (Path(__file__).resolve().parents[1] /
@@ -82,6 +82,19 @@ def verify(row, reference):
         raise ValueError(f'key-on state differs: {row["keyons"]}')
     observed = row['pitch_writes']
     first, last = reference['first_pitch'], reference['last_pitch']
+    if row['case'] in OVERLAP_CASES:
+        index = 0
+        for expected_tick, target in reference['overlap_targets']:
+            for index in range(index, len(observed)):
+                tick, value = observed[index]
+                if value == target and abs(tick - expected_tick) <= 2 * SCORE_TICK_WINDOW:
+                    index += 1
+                    break
+            else:
+                raise ValueError(f'ordered target {target} near {expected_tick} missing: {observed}')
+        if not observed or observed[-1][1] != last[1]:
+            raise ValueError(f'wrong final pitch: {observed}')
+        return
     if row['case'] in RELEASE_CASES:
         keyoffs = row['keyoffs']
         # A release still has to occur early enough for the subsequent
@@ -123,12 +136,14 @@ def main():
     parser.add_argument('images', type=Path)
     parser.add_argument('report', type=Path)
     parser.add_argument('--jobs', type=int, default=2)
-    parser.add_argument('--release', action='store_true', help='observe active ramps after key-off')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--release', action='store_true', help='observe active ramps after key-off')
+    selection.add_argument('--overlap', action='store_true', help='observe new attachments during an active ramp')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--original', action='store_true')
     modes.add_argument('--verify', action='store_true')
     args = parser.parse_args()
-    cases = RELEASE_CASES if args.release else CASES
+    cases = OVERLAP_CASES if args.overlap else RELEASE_CASES if args.release else CASES
     tasks = [(model, case, paired) for model in ('sgb1', 'sgb2')
              for paired in (False, True) for case in cases]
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:

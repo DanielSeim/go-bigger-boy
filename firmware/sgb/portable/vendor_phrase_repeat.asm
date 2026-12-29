@@ -48,7 +48,7 @@ vendor_check_counted_target:
     mov a, $43
     .byte $44,$B5             ; EOR A, original phrase-list start.
     and a, #$01
-    bne vendor_bad
+    bne local_bad_counted_target
     mov a, $3D
     bne local_record_phrase_done
     mov x, $45
@@ -71,7 +71,7 @@ local_check_channel_overlap:
     bne local_check_previous_channel
     .byte $AE                 ; POP A
     cmp a, #$10
-    bcc vendor_bad
+    bcc local_bad_counted_target
     bra vendor_next_channel_check
 local_check_previous_channel:
     .byte $AE                 ; POP A
@@ -79,6 +79,8 @@ vendor_next_channel_check:
     .byte $1D                 ; DEC X
     bne local_check_channel_overlap
     ret
+local_bad_counted_target:
+    jmp vendor_bad
 
 ; There are 255 entries in each address plane. X is the one-based index.
 ; The countdown plane reuses the finished IPL copier and unused RAM below
@@ -129,10 +131,10 @@ local_repeat_not_cyclic:
 
 vendor_terminal_loop:
     mov a, $B4
-    bne vendor_bad
+    bne local_bad_terminal_loop
     mov a, $46                ; Each traversal must reach a timed event.
     or a, $71
-    beq vendor_bad
+    beq local_bad_terminal_loop
     mov a, $3D
     bne local_replay_terminal_loop
     .byte $BA,$43,$5A,$B5      ; MOVW YA,$43 / CMPW YA,$B5 (root).
@@ -140,6 +142,8 @@ vendor_terminal_loop:
     ret                       ; The root can begin with a branch command.
 local_lookup_loop_target:
     jmp vendor_check_terminal_target
+local_bad_terminal_loop:
+    jmp vendor_bad
 
 vendor_find_phrase_state:
     mov x, $45

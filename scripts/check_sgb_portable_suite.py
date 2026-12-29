@@ -22,6 +22,7 @@ else:
 from build_sgb_portable import REGION_CODES, ROM_SIZES, validate_program
 from check_sgb_portable_libretro import HEADER_CASES, witness_cartridge
 from build_sgb_subroutine_fixture import ZERO_CALL_CASES
+from build_sgb_slide_context_fixture import OVERLAP_CASES as SLIDE_OVERLAP_CASES
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
     SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES, PATTERN_LEADING_CASES, PATTERN_CARRY_CASES, VOICE_FADE_CASES,
@@ -83,6 +84,8 @@ MUSIC += (SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
           + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES) + tuple(BOUND_SAMPLE_UPDATES)
           + tuple(BRR_SPLIT_CASES) + tuple(BRR_ALTERNATE_LOOP_CASES) + tuple(APPENDED_SAMPLE_CASES)
           + SCORE_RANGE_CASES + PHRASE_BRANCH_CASES + (ASSET_TUNING_CASE,))
+MUSIC += tuple(f'slide-context-{tracks}-{case}' for tracks in ('solo', 'paired')
+               for case in SLIDE_OVERLAP_CASES)
 MUSIC += tuple(f'voice-{voice}' for voice in range(8))
 MUSIC += tuple(f'pattern-{case}' for case in BOUNDARY_CASES)
 MUSIC += tuple(f'boundary-{case}' for case in BOUNDARY_CONTROL_CASES

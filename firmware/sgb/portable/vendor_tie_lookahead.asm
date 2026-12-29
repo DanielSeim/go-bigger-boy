@@ -102,4 +102,4 @@ vendor_peek_solo_call:
     call vendor_peek_solo_byte
     mov x, a
     .byte $ba,$74,$da,$2e,$ba,$76,$da,$74
-    jmp local_solo_tie_next
+    bra local_solo_tie_next

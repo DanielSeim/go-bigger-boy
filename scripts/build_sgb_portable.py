@@ -15,7 +15,8 @@ import tempfile
 from gb_hardware_rom import LOGO, checksums
 from build_sgb_noise_fixture import CASES as NOISE_CASES, build as build_noise_fixture
 from build_sgb_slide_context_fixture import (
-    CASES as SLIDE_CONTEXT_CASES, RELEASE_CASES as SLIDE_RELEASE_CASES, build as build_slide_context,
+    CASES as SLIDE_CONTEXT_CASES, OVERLAP_CASES as SLIDE_OVERLAP_CASES,
+    RELEASE_CASES as SLIDE_RELEASE_CASES, build as build_slide_context,
 )
 from build_sgb_prototype import assemble, build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
@@ -405,7 +406,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         for case in NOISE_CASES:
             files[f'uploaded-music-noise-{case}.gb'] = build_noise_fixture(case)
         for tracks in ('solo', 'paired'):
-            for case in (*SLIDE_CONTEXT_CASES, *SLIDE_RELEASE_CASES):
+            for case in (*SLIDE_CONTEXT_CASES, *SLIDE_RELEASE_CASES, *SLIDE_OVERLAP_CASES):
                 files[f'uploaded-music-slide-context-{tracks}-{case}.gb'] = build_slide_context(
                     case, paired=tracks == 'paired')
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')

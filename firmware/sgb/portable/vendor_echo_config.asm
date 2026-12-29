@@ -118,7 +118,7 @@ vendor_dispatch_echo_setup:
     beq local_echo_setup_initial
     mov a, $49
     cmp a, #$10
-    bcs vendor_bad
+    bcs local_bad_echo_setup
     call vendor_limit_echo_delay
     mov x, $9A
     .byte $d5,$17,$4e         ; Delay, feedback and filter ID.
@@ -127,7 +127,7 @@ vendor_dispatch_echo_setup:
     .byte $d5,$18,$4e
     call vendor_read
     cmp a, #$04
-    bcs vendor_bad
+    bcs local_bad_echo_setup
     mov x, $9A
     .byte $d5,$19,$4e
     mov a, $9E
@@ -135,6 +135,8 @@ vendor_dispatch_echo_setup:
     jmp vendor_track
 local_echo_setup_initial:
     jmp vendor_echo_setup_initial
+local_bad_echo_setup:
+    jmp vendor_bad
 
 ; The host grants only echo pages above the relocated sample bytes.
 ; Use the permitted delay for EDL and the address calculation together.

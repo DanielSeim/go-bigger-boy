@@ -12,7 +12,9 @@ import sys
 import wave
 from gb_hardware_rom import checksums
 from build_sgb_noise_fixture import CASES as NOISE_CASES
-from build_sgb_slide_context_fixture import CASES as SLIDE_CONTEXT_CASES
+from build_sgb_slide_context_fixture import (
+    CASES as SLIDE_CONTEXT_CASES, OVERLAP_CASES as SLIDE_OVERLAP_CASES,
+)
 from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_vendor_music_fixture import (
     LIVE_TEMPO_CASES, TEMPO_ORDER_CASES, SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES,
@@ -661,7 +663,7 @@ def add_witness_options(parser, *, libretro=False):
                                + VOICE_FADE_CASES
                                + tuple(f'noise-{case}' for case in NOISE_CASES)
                                + tuple(f'slide-context-{tracks}-{case}' for tracks in ('solo', 'paired')
-                                       for case in SLIDE_CONTEXT_CASES)
+                                       for case in (*SLIDE_CONTEXT_CASES, *SLIDE_OVERLAP_CASES))
                                + PAIRED_ENVELOPE_CASES + PAIRED_SLIDE_CASES + PAIRED_TREMOLO_CASES + ENVELOPE_SLIDE_CASES
                                + SOUND_UPLOAD_ORDER_CASES + ASSET_RELOCATION_CASES + ASSET_STREAM_CASES
                                + tuple(ACTIVE_CATALOG_ORDERS) + tuple(BOUND_CATALOG_UPDATES) + tuple(BOUND_SAMPLE_UPDATES)

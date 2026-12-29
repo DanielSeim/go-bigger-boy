@@ -1924,6 +1924,1430 @@
         1348
       ],
       "first_keyoff": 34767
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-slide-tie",
+      "first_pitch": [
+        4491,
+        1076
+      ],
+      "last_pitch": [
+        133474,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          94563,
+          1348
+        ],
+        [
+          133474,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559851,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9016103,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "77c5611420a36893c478206e0735b8f244c5205decd9ab2050e119d21251178c",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-slide-rest",
+      "first_pitch": [
+        4491,
+        1076
+      ],
+      "last_pitch": [
+        133474,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          94563,
+          1348
+        ],
+        [
+          133474,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559851,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9016103,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "92084dbcc3f60e1fb51d5ebc0e8fa46c230b5e08760f905b9e61b3aed5dd8e98",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-envelope-tie",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        133367,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          94437,
+          2140
+        ],
+        [
+          133367,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9016247,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "a758d205e3461230d6df2f0fccae40c84b76af8040e4458cee1a32a48e111f60",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-combined-tie",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        150212,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          110839,
+          1348
+        ],
+        [
+          150212,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9016246,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "2c9a9df90cdbfb6d485fcd51945123e2a17792dd687585aab850c54148f80051",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-combined-rest",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        150212,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          110839,
+          1348
+        ],
+        [
+          150212,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9016246,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "f9defc79dae81390ac46472cbf8cb4b160fc8a5444dc2885f0546151ffa4d105",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-slide-early-tie",
+      "first_pitch": [
+        4491,
+        1076
+      ],
+      "last_pitch": [
+        78642,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          78642,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559851,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9038635,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "84d88d5d383f5b3326f19880dbd1a95e737c26f1946ed297b13e9d0294667ac0",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-combined-early-tie",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        78532,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          78532,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9038776,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "b192d8764b4ef9f8511e732033c39d4e6ed32787f68f3db774d6e29c88cff77b",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "case": "overlap-slide-third",
+      "first_pitch": [
+        4491,
+        1076
+      ],
+      "last_pitch": [
+        117075,
+        2140
+      ],
+      "overlap_targets": [
+        [
+          78642,
+          1700
+        ],
+        [
+          117075,
+          2140
+        ]
+      ],
+      "keyons": [
+        [
+          8559851,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          9038635,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "d9da607701cd9470d3d115c5bb5f4e2b6e61cb7a0970b92469573a1fcd9b8b45",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-slide-tie",
+      "first_pitch": [
+        8345,
+        1080
+      ],
+      "last_pitch": [
+        137791,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          98415,
+          1348
+        ],
+        [
+          137791,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562140,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9022912,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "00e699a6e9d9b26d3c1d7558c6007989acd582e042d2139f25521c133cf836c0",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-slide-rest",
+      "first_pitch": [
+        8337,
+        1080
+      ],
+      "last_pitch": [
+        137791,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          98415,
+          1348
+        ],
+        [
+          137791,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562144,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9022908,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "c3ff3d45fc81fd8ea2022016894dace46e462adca45cb67bef58f11647a4598e",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-envelope-tie",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        137676,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          98289,
+          2140
+        ],
+        [
+          137676,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9023052,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "71aecf5cc51c4a90d8346b55998b71f3d18308f753a735dd83048556845f5642",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-combined-tie",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        153599,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          114693,
+          1348
+        ],
+        [
+          153599,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9023057,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "963339ff0f869fe8ececd2abee6d6bed92b8fce292e181f4833aa1dc2b4ae47d",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-combined-rest",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        153599,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          114693,
+          1348
+        ],
+        [
+          153599,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9023057,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "0616601e1480ff1b748bee74e49d91ae92b16aaee219f68af54109692cfb6b14",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-slide-early-tie",
+      "first_pitch": [
+        8337,
+        1080
+      ],
+      "last_pitch": [
+        82026,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          82026,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562144,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9045439,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "6065b81a9e0734440789a1717c1be3fcf103b610daf2227df4debd45da0eb940",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-combined-early-tie",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        81922,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          81922,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9045586,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "f51c1a89b8bf7d7e96d6846158f0b0ca1088cda68aaf7ac9256dcc9eb799d306",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "case": "overlap-slide-third",
+      "first_pitch": [
+        8337,
+        1080
+      ],
+      "last_pitch": [
+        120926,
+        2140
+      ],
+      "overlap_targets": [
+        [
+          82026,
+          1700
+        ],
+        [
+          120926,
+          2140
+        ]
+      ],
+      "keyons": [
+        [
+          8562144,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          9045439,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "a0e3d0f823044dff6248a1f76d7e50ddaed116045128fedc795297c383b7d67c",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-slide-tie",
+      "first_pitch": [
+        4531,
+        1080
+      ],
+      "last_pitch": [
+        133517,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          94611,
+          1348
+        ],
+        [
+          133517,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216061,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7672358,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "77c5611420a36893c478206e0735b8f244c5205decd9ab2050e119d21251178c",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-slide-rest",
+      "first_pitch": [
+        4539,
+        1080
+      ],
+      "last_pitch": [
+        133525,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          94611,
+          1348
+        ],
+        [
+          133525,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216059,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7672356,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "92084dbcc3f60e1fb51d5ebc0e8fa46c230b5e08760f905b9e61b3aed5dd8e98",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-envelope-tie",
+      "first_pitch": [
+        4427,
+        1096
+      ],
+      "last_pitch": [
+        133410,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          94485,
+          2140
+        ],
+        [
+          133410,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216169,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7672502,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "a758d205e3461230d6df2f0fccae40c84b76af8040e4458cee1a32a48e111f60",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-combined-tie",
+      "first_pitch": [
+        4435,
+        1096
+      ],
+      "last_pitch": [
+        150217,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          110888,
+          1348
+        ],
+        [
+          150217,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216163,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7672503,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "2c9a9df90cdbfb6d485fcd51945123e2a17792dd687585aab850c54148f80051",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-combined-rest",
+      "first_pitch": [
+        4435,
+        1096
+      ],
+      "last_pitch": [
+        150217,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          110888,
+          1348
+        ],
+        [
+          150217,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216163,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7672503,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "f9defc79dae81390ac46472cbf8cb4b160fc8a5444dc2885f0546151ffa4d105",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-slide-early-tie",
+      "first_pitch": [
+        4531,
+        1080
+      ],
+      "last_pitch": [
+        78641,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          78641,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216061,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7694890,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "84d88d5d383f5b3326f19880dbd1a95e737c26f1946ed297b13e9d0294667ac0",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-combined-early-tie",
+      "first_pitch": [
+        4435,
+        1096
+      ],
+      "last_pitch": [
+        78539,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          78539,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7216163,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7695033,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "b192d8764b4ef9f8511e732033c39d4e6ed32787f68f3db774d6e29c88cff77b",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "case": "overlap-slide-third",
+      "first_pitch": [
+        4539,
+        1080
+      ],
+      "last_pitch": [
+        117125,
+        2140
+      ],
+      "overlap_targets": [
+        [
+          78641,
+          1700
+        ],
+        [
+          117125,
+          2140
+        ]
+      ],
+      "keyons": [
+        [
+          7216059,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7694888,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "d9da607701cd9470d3d115c5bb5f4e2b6e61cb7a0970b92469573a1fcd9b8b45",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-slide-tie",
+      "first_pitch": [
+        8386,
+        1080
+      ],
+      "last_pitch": [
+        137371,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          98463,
+          1348
+        ],
+        [
+          137371,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218352,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7678753,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "00e699a6e9d9b26d3c1d7558c6007989acd582e042d2139f25521c133cf836c0",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-slide-rest",
+      "first_pitch": [
+        8386,
+        1080
+      ],
+      "last_pitch": [
+        137371,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          98463,
+          1348
+        ],
+        [
+          137371,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218354,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7678755,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "c3ff3d45fc81fd8ea2022016894dace46e462adca45cb67bef58f11647a4598e",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-envelope-tie",
+      "first_pitch": [
+        8274,
+        1104
+      ],
+      "last_pitch": [
+        137264,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          98337,
+          2140
+        ],
+        [
+          137264,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218462,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7678899,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "71aecf5cc51c4a90d8346b55998b71f3d18308f753a735dd83048556845f5642",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-combined-tie",
+      "first_pitch": [
+        8274,
+        1104
+      ],
+      "last_pitch": [
+        153644,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          114735,
+          1348
+        ],
+        [
+          153644,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218462,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7678896,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "963339ff0f869fe8ececd2abee6d6bed92b8fce292e181f4833aa1dc2b4ae47d",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-combined-rest",
+      "first_pitch": [
+        8274,
+        1104
+      ],
+      "last_pitch": [
+        153644,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          114735,
+          1348
+        ],
+        [
+          153644,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218462,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7678896,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "0616601e1480ff1b748bee74e49d91ae92b16aaee219f68af54109692cfb6b14",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-slide-early-tie",
+      "first_pitch": [
+        8386,
+        1080
+      ],
+      "last_pitch": [
+        82081,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          82081,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218352,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7701692,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "6065b81a9e0734440789a1717c1be3fcf103b610daf2227df4debd45da0eb940",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-combined-early-tie",
+      "first_pitch": [
+        8282,
+        1104
+      ],
+      "last_pitch": [
+        81969,
+        1700
+      ],
+      "overlap_targets": [
+        [
+          81969,
+          1700
+        ]
+      ],
+      "keyons": [
+        [
+          7218460,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7701839,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "f51c1a89b8bf7d7e96d6846158f0b0ca1088cda68aaf7ac9256dcc9eb799d306",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "case": "overlap-slide-third",
+      "first_pitch": [
+        8386,
+        1080
+      ],
+      "last_pitch": [
+        120976,
+        2140
+      ],
+      "overlap_targets": [
+        [
+          82073,
+          1700
+        ],
+        [
+          120976,
+          2140
+        ]
+      ],
+      "keyons": [
+        [
+          7218354,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7701694,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "a0e3d0f823044dff6248a1f76d7e50ddaed116045128fedc795297c383b7d67c",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      }
     }
   ]
 }

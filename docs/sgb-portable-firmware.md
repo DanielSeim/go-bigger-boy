@@ -119,6 +119,12 @@ were verified locally. The downloaded archives, `SHA256SUMS` and both
 regional reports are in
 `build-sgb-portable/noise-score-v1/hosted-qualification-52551555721/`.
 
+The [key-off qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52566499282)
+for `337d5294` passed all 20 jobs and 1,056 of 1,056 Libretro cases
+per region. All three archives match the local reproducible exports
+byte for byte. The regional reports and downloads are under
+`build-sgb-portable/pitch-release-v1/hosted-qualification-52566499282/`.
+
 The local `7f664cbf` archives include [fractional note slides and a
 fixed startup upload length](#fractional-steps-during-a-standalone-note-slide).
 The extracted source reproduces all fourteen tested images. The
@@ -9126,7 +9132,8 @@ An `F9` directly after a single-track pitched note starts a slide after its
 specified delay. The two counts use the score clock. The voice keeps playing
 while each tick moves its pitch toward the destination, which uses the same
 instrument tuning as a normal note. Invalid destination bytes reject the
-score before any key-on. A subsequent pitched note or rest ends the slide.
+score before any key-on. A subsequent pitched note replaces the slide. A rest can continue it
+after key-off.
 [N-SPC pitch slide command](https://sneslab.net/wiki/N-SPC_Engine#Pitch_Slide_To_Note_(VCMD_$F9)).
 
 Owned upward and downward fixtures delay six ticks, slide for sixteen ticks,
@@ -9495,8 +9502,8 @@ releases. It still stops score pitch writes when a resident effect
 owns the same DSP voice. A timed rest now uses the existing tie
 handoff for a queued slide, while a rest without that queue retains
 the current ramp. The SPC extension and bootstrap upload lengths
-are unchanged. The separate ordering of a new slide attached to an
-already moving voice is still under investigation.
+are unchanged. The [overlapping continuation checks](#attaching-another-slide-to-a-moving-voice)
+cover a new slide attached to an already moving voice.
 
 The original-reference fixture adds 24 observations with KOFF
 and final DSP pitch timestamps. The preceding NTSC firmware passes
@@ -9519,6 +9526,76 @@ for region in ntsc pal; do
     "$root/repro-$region" "$root/repro-$region.json" --release --verify
 done
 python3 -B scripts/check_sgb_slide_context.py "$trace" roms "$root/original.json" --release --original
+```
+
+#### Attaching another slide to a moving voice
+
+A tie or rest can carry an active pitch ramp and have an additional
+`F9` attachment. The original programs can reach the older target
+first, then move toward the new target. For instance, a short note
+with a slide toward 1,348 followed by a long tie with a slide toward
+1,700 reaches both targets. A plain envelope can instead finish at
+2,140 and then descend to 1,700. A further tie can start a pending
+slide before the current ramp finishes.
+
+The portable score player reuses the per-voice pitch queue. At the
+continuation boundary it starts any existing queued segment and gives
+a new attachment the remaining queue slot while a ramp is active.
+It calculates the pending target with the current instrument and
+transposition, preserving the active pitch trajectory and vibrato.
+A new pitched note clears stale queued work. The queue stays in SPC
+RAM and needs no host save-state format change. Sharing nearby
+rejection branches and moving small helpers into existing code gaps
+keeps the fixed 2,847-byte extension upload and the sample storage.
+
+The overlap checker compares ordered target hits and the terminal
+pitch against scalar observations from independently authored scores.
+It allows two score ticks of timing difference. It checks key-on
+states and the cartridge SHA-256 as well. A separate Mesen witness
+saves while the second slide is pending and requires both targets
+and a byte-for-byte match of the timed DSP writes after restore.
+
+The previous NTSC images pass 0 of 32 overlapping-slide checks. The
+new NTSC images pass all 32 with the same cartridge hashes. The 32
+adjacent NTSC envelope and slide checks pass, including the original
+early-tie endpoint and a fresh note that interrupts an inherited ramp.
+The shared queue preserves the note's base pitch, which the first
+trial lost during target calculation. The eight Mesen restores on
+SGB1 and SGB2 in NTSC and PAL each replay identical writes. The four
+pending-slide checkpoints reproduce 83, 81, 81 and 77 writes in NTSC
+SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order. The earlier tie
+checkpoint reproduces 57 writes on each profile. All four ares v147
+profiles cold-boot, forward all eight buttons and restore the viewport.
+The exact image hashes are in the reports under
+`build-sgb-portable/slide-overlap-v1/`.
+
+The one-tick follow-up can expose more detailed differences. Some
+original runs briefly reach the previous destination inside the
+handoff before the next descent or ascent. These pitch writes also
+depend on the board and the number of active voices. The longer
+controls establish the ordering, and exact intermediate pitches and
+cycle boundaries remain open. The raw `ordering-ntsc.jsonl` includes
+all 48 extended tie probes for each of the original, previous and
+experimental builds, including the early one-tick variants and
+paired writes immediately ahead of the next KON. The exact overlap
+fixture inputs and original observations are in
+`original-exact-fixture.json` in the same directory.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
+  python3 -B scripts/check_sgb_slide_context.py "$trace" \
+    "$root/repro-$region" "$root/repro-$region.json" --overlap --verify
+  for model in sgb1 sgb2; do
+    python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+      "$root/repro-$region" "$model" "$root/replay-$region-$model" \
+      --open-ipl --zero-ram --pitch-slide-replay overlap
+  done
+done
+# Optional observation with caller-supplied local reference images.
+python3 -B scripts/check_sgb_slide_context.py "$trace" roms "$root/original.json" --overlap --original
 ```
 
 ```sh

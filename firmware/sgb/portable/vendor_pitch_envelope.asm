@@ -28,7 +28,7 @@ vendor_reset_pitch_envelopes:
     .byte $cd,$00             ; MOV X,#0
 local_clear_envelope:
     mov a, #$00
-    .byte $d5,$89,$04
+    call vendor_reset_voice_pitch
     .byte $d5,$8d,$04         ; Clear each voice's inherited vibrato fade.
     mov a, x
     clrc

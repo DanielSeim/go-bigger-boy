@@ -353,7 +353,7 @@ def read_score_replay(output):
     return traces
 
 
-def verify_pitch_slide_replay(output, *, after_tie=False):
+def verify_pitch_slide_replay(output, *, after_tie=False, overlap=False):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
     if remaining != 6:
         raise ValueError(f'queued slide duration at save was {remaining}')
@@ -365,7 +365,10 @@ def verify_pitch_slide_replay(output, *, after_tie=False):
             low = value
         if register == 0x23 and low is not None:
             trajectory.append(low | value << 8)
-    if after_tie:
+    if overlap:
+        peak = next((index for index, value in enumerate(trajectory) if value == 1348), len(trajectory))
+        ordered = 0 < peak < len(trajectory) and 1700 in trajectory[peak + 1:]
+    elif after_tie:
         # The checkpoint is already in the slide delay. Inspect the
         # ensuing descent before the next trigger reaches its envelope.
         pitch_window = next((index for index, value in enumerate(trajectory) if abs(value - 1604) <= 5),
@@ -475,8 +478,8 @@ def main():
                          help='restore a frozen color-zero fill and replay mask cancel')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
-    witness.add_argument('--pitch-slide-replay', nargs='?', const='queued', choices=('queued', 'after-tie'),
-                         help='restore a queued slide or an early-tie handoff')
+    witness.add_argument('--pitch-slide-replay', nargs='?', const='queued', choices=('queued', 'after-tie', 'overlap'),
+                         help='restore a queued slide, an early-tie handoff or overlapping slides')
     witness.add_argument('--pan-replay', action='store_true',
                          help='restore a zero-slope pan fade after an E1 assignment')
     witness.add_argument('--pan-boundary-replay', action='store_true',
@@ -547,10 +550,13 @@ def main():
                          **REPEAT_REPLAY_CASES,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
     tie_slide = args.pitch_slide_replay == 'after-tie'
+    overlap_slide = args.pitch_slide_replay == 'overlap'
     pitch_card = 'tie' if tie_slide else 'active'
+    pitch_fixture = ('uploaded-music-slide-context-paired-overlap-slide-tie.gb' if overlap_slide
+                     else f'uploaded-music-pitch-envelope-slide-paired-{pitch_card}.gb')
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
                     'audio-commands.gb' if args.sound_replay else
-                    f'uploaded-music-pitch-envelope-slide-paired-{pitch_card}.gb' if args.pitch_slide_replay else
+                    pitch_fixture if args.pitch_slide_replay else
                     f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else
                     'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
@@ -694,7 +700,7 @@ def main():
                 evidence, passed = {'promotion_replay_error': str(error)}, False
         elif args.pitch_slide_replay:
             try:
-                evidence, passed = verify_pitch_slide_replay(Path(captures), after_tie=tie_slide)
+                evidence, passed = verify_pitch_slide_replay(Path(captures), after_tie=tie_slide, overlap=overlap_slide)
             except (OSError, ValueError) as error:
                 evidence, passed = {'pitch_slide_replay_error': str(error)}, False
         elif args.counted_loop_replay:
@@ -753,7 +759,7 @@ def main():
     elif args.sound_replay:
         print(f'{args.model}: identical viewport and timed DSP writes after state restore')
     elif args.pitch_slide_replay:
-        print(f'{args.model}: identical envelope and queued-slide DSP writes after restore')
+        print(f'{args.model}: identical timed pitch-slide DSP writes after restore')
     elif pan_replay:
         print(f'{args.model}: identical timed gain writes after restoring the pan fade')
     elif args.echo_replay:

@@ -136,14 +136,16 @@ local_legacy_sample:
     mov a, $0523
     mov $6B, a
     .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
-    bcc vendor_bad
+    bcc local_invalid_sample
     mov a, $0513
     mov $6A, a
     mov a, $0514
     mov $6B, a
     .byte $ba,$60,$5a,$6a
-    bcs vendor_bad
+    bcs local_invalid_sample
     ret
+local_invalid_sample:
+    jmp vendor_bad
 
 vendor_is_uploaded_instrument:
     mov a, $36

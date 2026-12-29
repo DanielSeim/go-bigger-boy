@@ -10,6 +10,8 @@ vendor_prepare_pitch_slide:
     beq local_validate_slide_done
     mov x, $9A
     call vendor_clear_queued_slide
+    mov a, $5E
+    beq local_note_slide_done
     jmp vendor_queue_slide_after_envelope
 local_validate_slide_done:
     mov $15, #$00
@@ -61,15 +63,20 @@ local_positive_slide:
 
 vendor_find_slide_target:
     .byte $BA,$60,$DA,$17     ; MOVW YA,$60 / MOVW $17,YA.
+    call vendor_compute_slide_target
+    .byte $DA,$19             ; MOVW $19,YA.
+    .byte $BA,$17,$DA,$60     ; Keep the original note as the vibrato base.
+    ret
+
+vendor_compute_slide_target:
     mov a, $42
     .byte $2d                 ; PUSH A
     mov a, $16
     mov $42, a
     call vendor_slide_pitch_value
-    .byte $BA,$60,$DA,$19     ; MOVW YA,$60 / MOVW $19,YA.
     .byte $ae                 ; POP A
     mov $42, a
-    .byte $BA,$17,$DA,$60     ; Keep the original note as the vibrato base.
+    .byte $BA,$60             ; Return the target without changing the ramp.
     ret
 local_slide_done:
     ret

@@ -6,12 +6,12 @@
 ; Offsets 11–13 hold a prefetched F9 delay, duration and destination.
 ; Offset 15 holds the queued target high byte after note setup.
 vendor_prepare_poly_envelope:
-    mov a, $5E
-    beq local_poly_envelope_idle
     mov a, $9E
     .byte $4e,$87,$4f         ; TCLR1 !$4F87: clear this voice's bit.
     mov x, $9A
     call vendor_clear_queued_slide
+    mov a, $5E
+    beq local_poly_envelope_idle
     mov a, $4B9B+x
     mov $14, a
     mov a, $4B9C+x
