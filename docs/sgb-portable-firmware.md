@@ -8746,6 +8746,29 @@ assigns that count to a newly keyed voice. The trial stays outside the
 portable player. Its patch and before/after reports are
 `prefetch-and-timer-before-voice-trial.diff` and `prefetch-early-*.json`.
 
+The buffered NTSC DATA_TRN build repeats the inward pan witness
+at tempos 77, 96 and 192. The score starts a 24-tick fade from 2
+to 14 on the second paired note. It has matching cartridge hashes
+on both originals and both replacement region builds. The first
+post-key-on gain writes are 850, 1,374 and 850 SPC clocks on the
+originals, compared with about 4,167, 4,160 and 4,938 on both
+portable boards. The first Timer 0 read after that key-on returns
+three elapsed counts on the portable NTSC cases. The originals
+service the first read at +279 clocks, returning one or two for
+these pan witnesses. The measured gain endpoints agree. The
+final write at tempo 192 is about 3,000 clocks early.
+
+Publishing one extra mixer update immediately after every paired
+key-on advances the first write to about 773 clocks at tempo 192.
+It also advances the active pan clock. Sampling both held channel
+gains every 512 SPC clocks raises error from 1.806 to 4.074 on
+SGB1 and from 1.951 to 4.201 on SGB2 in that case. The slower
+cases improve by less than 0.02 gain units. This trial stays
+outside the firmware. Logs and inputs are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`
+as `pan-current-*.json`, `pan-onset-modulation-all-notes-*.json`
+and `paired-onset-modulation-all-notes-trial.diff`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
@@ -14737,8 +14760,38 @@ miss these controls. The latter can postpone a request until the
 seventh stamp or leave the destination untouched. The initial
 PAL trial aligns guest launch and uses one late slot per field.
 It matches four of six phases on SGB1 and zero of six on SGB2.
+Combining the aligned launch with alternate-field dispatch after
+line 255 matches eight of nine SGB1 cases and zero of nine SGB2
+cases across the three seed waits. The missing SGB1 case selects
+stamp 1 where the original selects 3. SGB2 needs a distinct
+explanation, beyond swapping the parity of the request field.
 These schedules are isolated. They do not establish native PAL
 hardware behavior.
+
+The longer request-neighborhood trace shows ordinary polls on
+alternating lines 252 and 253 in consecutive fields before the
+first seed. Between the second seed and the transfer request,
+both boards instead poll on line 245, about two fields later on
+line 256, and about two more fields later on line 277 or 280.
+The host still issues row DMA requests in the intervening fields.
+Thus missing polls are observable even when the host continues
+reading the guest viewport. The trace does not establish which
+step of the original display loop owns that scheduling transition.
+Removing both seed packets while retaining their guest-frame waits
+preserves the captured rows in all six sampled cases. Packet reads
+move by at most 192 master clocks. The change to alternate-field
+polls therefore occurs without the preceding DATA_SND handlers.
+In a second control the cartridge leaves its LCD running and
+continues after the same scale of guest-frame setup waits. Both
+programs read in the same late host field and keep the stamp-3
+or stamp-2 selection in all six controls. The uninterrupted
+cartridge fills both pixel planes with the stamp because its
+initial tile contents differ. Compare the selected stamp and
+poll window across those controls.
+The additional reports are `transfer-pal-phase-request-neighborhood-*.json`
+and `transfer-pal-phase-dma-seed-*.json`, with the no-seed result
+under `transfer-pal-phase-no-seed-original-*.json` and the LCD control
+under `transfer-pal-phase-uninterrupted-lcd-original-*.json`.
 
 ```sh
 python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen /path/to/local/reference-images \
