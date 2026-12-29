@@ -200,7 +200,7 @@ def verify_sound_replay(output, model):
     return evidence, passed and key_off is not None and traces['original'] == traces['restored']
 
 
-def verify_pan_replay(output, *, boundary=False, moving_solo=False):
+def verify_pan_replay(output, *, boundary=False, moving_solo=False, mixed=False):
     traces = []
     for label in ('original', 'restored'):
         lines = (output / f'pan-{label}.csv').read_text().splitlines()
@@ -251,6 +251,17 @@ def verify_pan_replay(output, *, boundary=False, moving_solo=False):
             gain = (left, right)
             transitions.append((time, left, right))
     identical = traces[0] == traces[1]
+    if mixed:
+        # A fade shifts the balance while tremolo changes gain in both
+        # directions. Both effects must survive the restored checkpoint.
+        gains = [sum(saved), *(left + right for _, left, right in transitions)]
+        complete = (saved[0] == 1 and 0 < saved[1] <= 37
+                    and len(transitions) >= 24 and gain == (63, 16)
+                    and any(a > b for a, b in zip(gains, gains[1:]))
+                    and any(a < b for a, b in zip(gains, gains[1:])))
+        return {'pan_replay': {'clock_domain': 'SNES master clocks', 'gain_at_save': saved,
+                               'final_gain': gain, 'gain_changes': len(transitions),
+                               'writes': len(writes), 'identical_timed_writes': identical}}, complete and identical
     if moving_solo:
         # A batch can advance the first step before its KON write.
         # The checkpoint must still be early in the pan and reach its endpoint.
@@ -413,6 +424,8 @@ def main():
                          help='restore a running fade before its pattern ends')
     witness.add_argument('--solo-pan-replay', action='store_true',
                          help='restore a moving solo pan fade after the owning key-on')
+    witness.add_argument('--mixed-pan-replay', action='store_true',
+                         help='restore a paired note with active pan and tremolo')
     witness.add_argument('--echo-replay', choices=('guard', 'mixer'),
                          help='restore the old-buffer guard or the new-buffer mixer wait')
     witness.add_argument('--promotion-replay', action='store_true',
@@ -489,6 +502,7 @@ def main():
                     'pan-replay' if args.pan_replay else
                     'pan-boundary-replay' if args.pan_boundary_replay else
                     'solo-pan-replay' if args.solo_pan_replay else
+                    'mixed-pan-replay' if args.mixed_pan_replay else
                     'echo-replay' if args.echo_replay else
                     'promotion-replay' if args.promotion_replay else
                     'cache-suffix-replay' if args.cache_suffix_replay else
@@ -514,11 +528,11 @@ def main():
     else:
         env.pop('GBB_MESEN_OPEN_IPL', None)
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
+    pan_replay = args.pan_replay or args.pan_boundary_replay or args.solo_pan_replay or args.mixed_pan_replay
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if (args.all_rows or args.apu_takeover or row_recovery or args.echo_replay
                              or args.promotion_replay or args.cache_suffix_replay or args.mask_replay
-                             or args.counted_loop_replay or args.pan_replay or args.pan_boundary_replay
-                             or args.solo_pan_replay)
+                             or args.counted_loop_replay or pan_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -550,12 +564,14 @@ def main():
             image_data = compound_echo_score('resize-send', new_delay=4, replay_after=40, preload_size=0x7900)
             cart.write_bytes(image_data)
             cartridge_hash = hashlib.sha256(image_data).hexdigest()
-        elif args.pan_replay or args.pan_boundary_replay or args.solo_pan_replay:
+        elif pan_replay:
             cart = portable / 'pan-score.gb'
             if args.pan_boundary_replay:
                 image_data = pan_boundary_cartridge(True, True, 'hold')
             elif args.solo_pan_replay:
                 image_data = pan_cartridge(96, False, 24, origin=2, target=14)
+            elif args.mixed_pan_replay:
+                image_data = pan_cartridge(96, True, 24, origin=2, target=14, tremolo_delay=0)
             else:
                 image_data = pan_cartridge(96, True, 24, origin=10, target=10, assign_after=4)
             cart.write_bytes(image_data)
@@ -590,10 +606,10 @@ def main():
             evidence, passed = verify_reset(Path(captures), model)
         elif args.sound_replay:
             evidence, passed = verify_sound_replay(Path(captures), model)
-        elif args.pan_replay or args.pan_boundary_replay or args.solo_pan_replay:
+        elif pan_replay:
             try:
                 evidence, passed = verify_pan_replay(Path(captures), boundary=args.pan_boundary_replay,
-                                                     moving_solo=args.solo_pan_replay)
+                                                     moving_solo=args.solo_pan_replay, mixed=args.mixed_pan_replay)
             except (OSError, ValueError) as error:
                 evidence, passed = {'pan_replay_error': str(error)}, False
         elif args.echo_replay:
@@ -661,6 +677,8 @@ def main():
         print(f'{args.model}: all viewport checkpoints passed before and after reset')
     elif args.sound_replay:
         print(f'{args.model}: identical viewport and timed DSP writes after state restore')
+    elif pan_replay:
+        print(f'{args.model}: identical timed gain writes after restoring the pan fade')
     elif args.echo_replay:
         print(f'{args.model}: identical DSP writes after restoring the echo {args.echo_replay} wait')
     elif args.promotion_replay or args.cache_suffix_replay:

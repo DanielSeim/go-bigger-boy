@@ -297,7 +297,8 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     return
 end
 
-if witness == "pan-replay" or witness == "pan-boundary-replay" or witness == "solo-pan-replay" then
+if witness == "pan-replay" or witness == "pan-boundary-replay"
+        or witness == "solo-pan-replay" or witness == "mixed-pan-replay" then
     local boundary = witness == "pan-boundary-replay"
     local solo = witness == "solo-pan-replay"
     local pitch = boundary and 760 or 1132

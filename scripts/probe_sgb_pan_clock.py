@@ -22,11 +22,12 @@ ONSET_REFERENCE = (Path(__file__).resolve().parents[1] /
                    'tests/fixtures/sgb/portable/pan-fractional-onset.json')
 POLL_REFERENCE = ONSET_REFERENCE.with_name('pan-timer-updates.json')
 SOLO_POLL_REFERENCE = ONSET_REFERENCE.with_name('solo-pan-timer-updates.json')
+MIXED_POLL_REFERENCE = ONSET_REFERENCE.with_name('paired-pan-tremolo-timer-updates.json')
 RETRIGGER_REFERENCE = ONSET_REFERENCE.with_name('pan-retrigger.json')
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
-          fade='pan', held_peer=False, tremolo=False):
+          fade='pan', held_peer=False, tremolo_delay=None):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
@@ -34,11 +35,14 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
         controls = (FADE_COMMANDS[fade], duration, target) if i == 0 else ()
         if i == 0 and assign_after is not None:
             controls += (0xE1, assign_after)
-        if tremolo:
-            controls += (0xEB, 4, 0x30, 0xB0)
-        note_length = 40 if tremolo else 64
-        after_note = (0xEC,) if tremolo else ()
-        if event == 'note':
+        if tremolo_delay is not None and i == 0:
+            controls += (0xEB, tremolo_delay, 0x30, 0xB0)
+        note_length = 40 if tremolo_delay is not None else 64
+        after_note = (0xEC,) if tremolo_delay is not None and i == 0 else ()
+        if event == 'note' and i != 0 and tremolo_delay is not None:
+            events = (0xE0, 2, 0xE1, 10, 0xED, 224, 16, 127, 0xA0,
+                      note_length, 127, 0xA1, 16, 127, 0xA2, 0)
+        elif event == 'note':
             events = (0xE0, 2, 0xE1, origin if i == 0 else 10, 0xE5, 224,
                       0xED, 224, 0xE7, tempo, 16, 127, 0x98 + i,
                       *controls, note_length, 127, 0x99 + i,
@@ -138,9 +142,10 @@ def timer_polls(path, onset, final):
 
 
 def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
-        origin=0, target=20, fade='pan', held_peer=False, timers=False, tremolo=False):
+        origin=0, target=20, fade='pan', held_peer=False, timers=False, tremolo_delay=None):
     image = build(tempo, paired, duration, assign_after=assign_after, event=event,
-                  origin=origin, target=target, fade=fade, held_peer=held_peer, tremolo=tremolo)
+                  origin=origin, target=target, fade=fade, held_peer=held_peer,
+                  tremolo_delay=tremolo_delay)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -262,11 +267,14 @@ def verify_timer_cadence(report):
     writes = report['gain_writes_after_onset']
     if not writes:
         raise ValueError('the ramp must write at least one stereo gain pair')
-    polls = [row[0] for row in report['timer_polls_after_onset_half_clocks'] if row[1] == 0xFD]
+    timer_reads = [(time, count) for time, register, count, _ in
+                   report['timer_polls_after_onset_half_clocks'] if register == 0xFD]
+    polls = [time for time, _ in timer_reads]
     owning_polls = [bisect_right(polls, tick * 2) - 1 for tick, *_ in writes]
     if (owning_polls[0] < 0 or polls[owning_polls[0]] < 0 or
             owning_polls != list(range(owning_polls[0], owning_polls[0] + len(writes)))):
         raise ValueError('the ramp must emit one stereo gain pair per serviced timer read')
+    return sum(timer_reads[index][1] > 1 for index in owning_polls)
 
 
 def verify_timer_updates(report, reference):
@@ -303,10 +311,44 @@ def observe_timer_updates(trace, images, model, tracks):
     for expected in expected_cases:
         tempo, duration, origin, target = expected['input']
         report = run(trace, images, model, tempo, paired, duration, original=False,
-                     origin=origin, target=target, timers=True, tremolo=expected['id'] == 'tremolo')
+                     origin=origin, target=target, timers=True,
+                     tremolo_delay=4 if expected['id'] == 'tremolo' else None)
         report['comparison'] = expected['id']
         reports.append((report, expected))
     return reports
+
+
+def observe_mixed_updates(trace, images, model):
+    observations = json.loads(MIXED_POLL_REFERENCE.read_text())
+    if observations['format'] != 'gbb-sgb-paired-pan-tremolo-v1':
+        raise ValueError('incompatible paired pan and tremolo observations')
+    expected_cases = observations['boards'][model]['cases']
+    if {(case['tempo'], case['delay']) for case in expected_cases} != {
+            (96, 0), (96, 4), (192, 0), (192, 4)} or len(expected_cases) != 4:
+        raise ValueError('missing paired pan and tremolo reference cases')
+    reports, failures = [], []
+    for expected in expected_cases:
+        tempo, delay = expected['tempo'], expected['delay']
+        report = run(trace, images, model, tempo, True, 24, original=False,
+                     origin=2, target=14, timers=True, tremolo_delay=delay)
+        report['tremolo_delay'] = delay
+        report['reference_write_count'] = expected['write_count']
+        try:
+            if report['cartridge_sha256'] != expected['cartridge_sha256']:
+                raise ValueError('the verifier generated a different cartridge')
+            report['batched_reads_with_writes'] = verify_timer_cadence(report)
+            if not (expected['batched_reads_with_writes'] and report['batched_reads_with_writes']):
+                raise ValueError('the witness did not service a multi-count timer read')
+            if [report['prefix_gain'], report['initial_gain']] != expected['onset_gains']:
+                raise ValueError('the prefix or modulation onset gain changed')
+            if any(abs(actual - reference) > 4096 for actual, reference in
+                   zip(report['note_intervals_spc_clocks'], expected['note_intervals_spc_clocks'],
+                       strict=True)):
+                raise ValueError('a note boundary differs by more than two timer pulses')
+        except ValueError as error:
+            failures.append(f'tempo {tempo}, delay {delay}: {error}')
+        reports.append(report)
+    return reports, failures
 
 
 def observe_retriggers(trace, images, model, tracks):
@@ -417,6 +459,8 @@ def main():
     parser.add_argument('--held-peer', action='store_true',
                         help='keep the second voice on one note across the first voice’s tie or rest')
     parser.add_argument('--timers', action='store_true', help='record nonzero timer polls during the fade')
+    parser.add_argument('--tremolo-delay', type=int, choices=range(256), metavar='0..255',
+                        help='apply tremolo to the pan voice with the given onset delay')
     assertions = parser.add_mutually_exclusive_group()
     assertions.add_argument('--verify-one-tick', action='store_true',
                             help='require that the one-tick endpoint is visible at its timed event')
@@ -428,6 +472,8 @@ def main():
                             help='compare authored pan fade onsets and endpoints with saved observations')
     assertions.add_argument('--verify-timer-updates', action='store_true',
                             help='compare pan gains and timer reads with saved observations')
+    assertions.add_argument('--verify-mixed-updates', action='store_true',
+                            help='verify one paired pan and tremolo mix per timer read')
     assertions.add_argument('--verify-retrigger', action='store_true',
                             help='compare note retriggers that follow a tie or rest during a fade')
     assertions.add_argument('--verify-stationary-assignment', action='store_true',
@@ -465,22 +511,30 @@ def main():
         parser.error('--verify-short-gain-onset requires a song or voice fade of one or two ticks to 16')
     if args.held_peer and (args.tracks != 'paired' or args.event == 'note'):
         parser.error('--held-peer requires paired tracks and a tie or rest')
+    if args.tremolo_delay is not None and (
+            args.fade != 'pan' or args.event != 'note' or args.assign_after is not None
+            or any(value and name.startswith('verify_') for name, value in vars(args).items())):
+        parser.error('--tremolo-delay requires a note pan fade without a separate assertion')
     if args.verify_fractional_onset and (
             args.original or args.fade != 'pan' or args.event != 'note'
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
         parser.error('--verify-fractional-onset uses its own note fade cartridges')
-    if (args.verify_timer_updates or args.verify_retrigger) and (
+    if (args.verify_timer_updates or args.verify_mixed_updates or args.verify_retrigger) and (
             args.original or args.fade != 'pan' or args.event != 'note'
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
         parser.error('the timer and retrigger verifiers use their own fade cartridges')
+    if args.verify_mixed_updates and args.tracks != 'paired':
+        parser.error('--verify-mixed-updates requires paired tracks')
     try:
         trace, images = args.trace.resolve(), args.images.resolve()
         if args.verify_fractional_onset:
             reports = observe_fractional_onset(trace, images, args.model, args.tracks)
         elif args.verify_retrigger:
             reports = observe_retriggers(trace, images, args.model, args.tracks)
+        elif args.verify_mixed_updates:
+            reports, failures = observe_mixed_updates(trace, images, args.model)
         elif args.verify_timer_updates:
             comparisons = observe_timer_updates(trace, images, args.model, args.tracks)
             failures = []
@@ -495,7 +549,7 @@ def main():
                            args.tracks == 'paired', duration, original=args.original,
                            assign_after=args.assign_after, event=args.event,
                            origin=args.origin, target=args.target, fade=args.fade, held_peer=args.held_peer,
-                           timers=args.timers)
+                           timers=args.timers, tremolo_delay=args.tremolo_delay)
                        for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},
@@ -516,6 +570,10 @@ def main():
                 raise ValueError('fractional pan onset or endpoint differs from the saved observation')
         if args.verify_timer_updates:
             print(f'{len(reports) - len(failures)}/{len(reports)} {args.tracks} pan timer cases matched')
+            if failures:
+                raise ValueError('\n'.join(failures))
+        if args.verify_mixed_updates:
+            print(f'{len(reports) - len(failures)}/{len(reports)} paired pan and tremolo cases matched')
             if failures:
                 raise ValueError('\n'.join(failures))
         if args.verify_retrigger:

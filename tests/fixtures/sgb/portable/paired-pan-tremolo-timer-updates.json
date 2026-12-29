@@ -1,0 +1,200 @@
+{
+  "format": "gbb-sgb-paired-pan-tremolo-v1",
+  "source": "Authored scores measured with caller-owned original NTSC board programs in the GBB native timer and DSP trace.",
+  "boards": {
+    "sgb1": {
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "cases": [
+        {
+          "tempo": 96,
+          "delay": 0,
+          "cartridge_sha256": "cede63efec7f1c9463453594a59c6c769e22d3c495ed74e613817a0ffb2b822a",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              1,
+              37
+            ]
+          ],
+          "write_count": 104,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 212008,
+          "note_intervals_spc_clocks": [
+            92134,
+            216179
+          ]
+        },
+        {
+          "tempo": 96,
+          "delay": 4,
+          "cartridge_sha256": "3fee0bac81ef350c40f164b6f5accb5e743df0ed05893a576648da644f20e98f",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              2,
+              68
+            ]
+          ],
+          "write_count": 104,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 212058,
+          "note_intervals_spc_clocks": [
+            92088,
+            216221
+          ]
+        },
+        {
+          "tempo": 192,
+          "delay": 0,
+          "cartridge_sha256": "55f57aaa36eab3c0f252ffaf0cb803a9b6bc5a1fed6c34f0604d2eb3dc25f854",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              1,
+              37
+            ]
+          ],
+          "write_count": 53,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 107997,
+          "note_intervals_spc_clocks": [
+            46866,
+            112056
+          ]
+        },
+        {
+          "tempo": 192,
+          "delay": 4,
+          "cartridge_sha256": "b262e57964f09d2ded6d02639a6e01d540fe17f0ce0db00eaa42503b2dd48065",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              2,
+              68
+            ]
+          ],
+          "write_count": 53,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 108045,
+          "note_intervals_spc_clocks": [
+            46820,
+            112104
+          ]
+        }
+      ]
+    },
+    "sgb2": {
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "cases": [
+        {
+          "tempo": 96,
+          "delay": 0,
+          "cartridge_sha256": "cede63efec7f1c9463453594a59c6c769e22d3c495ed74e613817a0ffb2b822a",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              1,
+              37
+            ]
+          ],
+          "write_count": 104,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 212010,
+          "note_intervals_spc_clocks": [
+            92134,
+            216221
+          ]
+        },
+        {
+          "tempo": 96,
+          "delay": 4,
+          "cartridge_sha256": "3fee0bac81ef350c40f164b6f5accb5e743df0ed05893a576648da644f20e98f",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              2,
+              68
+            ]
+          ],
+          "write_count": 104,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 212060,
+          "note_intervals_spc_clocks": [
+            92088,
+            216263
+          ]
+        },
+        {
+          "tempo": 192,
+          "delay": 0,
+          "cartridge_sha256": "55f57aaa36eab3c0f252ffaf0cb803a9b6bc5a1fed6c34f0604d2eb3dc25f854",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              1,
+              37
+            ]
+          ],
+          "write_count": 53,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 108038,
+          "note_intervals_spc_clocks": [
+            46862,
+            112097
+          ]
+        },
+        {
+          "tempo": 192,
+          "delay": 4,
+          "cartridge_sha256": "b262e57964f09d2ded6d02639a6e01d540fe17f0ce0db00eaa42503b2dd48065",
+          "onset_gains": [
+            [
+              1,
+              69
+            ],
+            [
+              2,
+              68
+            ]
+          ],
+          "write_count": 53,
+          "batched_reads_with_writes": 1,
+          "last_write_spc_clocks": 108094,
+          "note_intervals_spc_clocks": [
+            46816,
+            112153
+          ]
+        }
+      ]
+    }
+  }
+}

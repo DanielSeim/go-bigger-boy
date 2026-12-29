@@ -126,14 +126,7 @@ vendor_publish_sounding_gain:
     mov a, $2707+x
     mov $33, a
 vendor_publish_pan_at_position:
-    mov a, $2706+x
-    mov $31, a
-    mov a, $2708+x
-    mov $34, a
-    mov a, $2709+x
-    mov $36, a
-    mov a, $270C+x
-    mov $B7, a
+    call vendor_load_poly_mix
     jmp vendor_publish_volume
 
 vendor_publish_held_peers:

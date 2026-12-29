@@ -8422,6 +8422,70 @@ python3 -B scripts/probe_sgb_tremolo.py "$trace" \
   tremolo-key-on-pal-sgb2.json --model sgb2 --tempo 96 --paired --verify --key-gain
 ```
 
+#### Paired pan and tremolo share each timer update
+
+The authored two-voice witness applies a 24-tick pan and tremolo to
+one voice while the other voice plays without either effect. Both
+caller-owned original programs write one stereo gain pair per serviced
+Timer 0 read, even when the read returns two counts. This holds with
+a tremolo onset delay of zero and four at tempos 96 and 192. The
+preceding portable player first wrote the pan with the unmodulated
+gain, then wrote tremolo at an integer pan position. It could also
+publish individual tremolo steps from the same timer read.
+
+The paired mixer now walks the active voice slots once for each
+elapsed count. It separately advances the committed pan and tremolo
+state, then combines the projected pan and current attenuation in
+one publication after the last count. The pan endpoint stays pending
+until that publication. Notes without a live pan keep their existing
+tremolo write cadence. Pattern ownership and the key-off mask still
+control which voices can publish their gains. The change does not add
+a save-state field or reduce the score or sample address range.
+
+| Authored case | Original stereo pairs | Previous portable stereo pairs | Corrected stereo pairs |
+| --- | ---: | ---: | ---: |
+| Tempo 96, delay 0 | 104 | 158 | 99 |
+| Tempo 96, delay 4 | 104 | 152 | 99 |
+| Tempo 192, delay 0 | 53 | 67 | 47 |
+| Tempo 192, delay 4 | 53 | 66–67 | 47 |
+
+The portable player services fewer reads in the sampled intervals.
+The new check measures cadence against actual reads, verifies the
+exact onset gains, requires a read with multiple counts, and checks
+both key-on intervals within two timer pulses. It fails on each of
+16 runs with the prior firmware and passes all 16 with the correction,
+covering both models and regions. The intermediate mixer combined the
+effects but still wrote multiple pairs from one read when tremolo had
+no onset delay. A trial that also deferred standalone tremolo exceeded
+the established positive-delay onset bound and was dropped.
+
+Exact waveform and absolute write timing remain open. At tempo 96 with
+delay four, sampled mean error per channel falls from 6.878–7.232 to
+2.846–3.277 across the four profiles. At tempo 192 with delay four,
+the same measure rises from 12.255–12.822 to 13.336–13.562. These
+measurements sample held gains every 512 SPC clocks from note onset.
+They are separate from the cadence check. Both original boards,
+the preceding portable traces and the scoped and intermediate
+build traces are recorded under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_pan_clock.py "$trace" /path/to/portable-pal \
+  paired-mix-pal-sgb2.json --model sgb2 --tracks paired --verify-mixed-updates
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen /path/to/portable-pal \
+  sgb2 paired-mix-mesen-pal-sgb2 --open-ipl --zero-ram --mixed-pan-replay
+```
+
+The mixed Mesen witness saves immediately after the second note
+starts. It compares 200–208 timed DSP writes after restoring the
+snapshot and checks that the pan reaches its endpoint while gain
+varies with tremolo. All four mixed replays and all four existing
+solo moving-pan replays match exactly. Eight bsnes tremolo playbacks,
+four ares viewport and input replays, and GBB serial link with and
+without live viewport DMA pass on these images. All 16 mixed cases
+also pass under ASan/UBSan with leak detection disabled.
+
 An `F9` directly after a single-track pitched note starts a slide after its
 specified delay. The two counts use the score clock. The voice keeps playing
 while each tick moves its pitch toward the destination, which uses the same

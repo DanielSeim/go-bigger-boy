@@ -70,33 +70,66 @@ local_tick_tremolo_next:
     ret
 
 vendor_poly_volume_pulse:
-    mov a, $5C
-    beq local_poly_tremolo_pulse
-    call vendor_poly_pan_pulse
-local_poly_tremolo_pulse:
+    ; Pan and tremolo share one publication per voice and timer read.
     mov a, $4FF6
+    or a, $5C
     beq local_poly_tremolo_latched
     call vendor_rewind_voices
 local_poly_tremolo_voice:
+    mov a, $5C
+    and a, $9E
+    beq local_poly_tremolo_steady_pan
+    call vendor_advance_poly_pan
+    mov a, $3e
+    bne local_poly_tremolo_steady_pan
+    mov a, $9F
+    .byte $48,$ff
+    and a, $8F
+    and a, $9E
+    beq local_poly_tremolo_steady_pan
+    call vendor_project_poly_pan
+    bra local_poly_tremolo_apply
+local_poly_tremolo_steady_pan:
+    mov a, $2707+x
+    mov $33, a
+local_poly_tremolo_apply:
     mov a, $4FF6
     and a, $9E
     and a, $8F
-    beq local_poly_tremolo_next
+    beq local_poly_tremolo_plain
     mov a, $9F
     or a, $A8
     and a, $9E
-    bne local_poly_tremolo_next
+    bne local_poly_tremolo_plain
     mov a, $5D23+x
     cmp a, #$02               ; Same onset step as the solo delay.
-    bcs local_poly_tremolo_next
+    bcs local_poly_tremolo_plain
+    ; Advance each elapsed count. Defer a shared mix to the last count.
     mov a, $5D24+x
-    .byte $c5,$fb,$05
-    mov a, $5D25+x
-    .byte $c5,$fc,$05
-    mov a, $5D26+x
-    .byte $c5,$fe,$05
-    mov a, $2707+x
-    mov $33, a
+    .byte $eb,$32,$cf,$dd     ; MOV Y,$32 / MUL YA / MOV A,Y.
+    clrc
+    .byte $95,$26,$5d         ; ADC A,!$5D26+X.
+    .byte $d5,$26,$5d
+    mov a, $3e
+    beq local_poly_tremolo_publish
+    mov a, $5C
+    and a, $9E
+    bne local_poly_tremolo_next
+local_poly_tremolo_publish:
+    call vendor_render_poly_tremolo
+    mov x, $9A
+    bra local_poly_tremolo_next
+local_poly_tremolo_plain:
+    mov a, $4D
+    bpl local_poly_tremolo_next
+    call vendor_publish_pan_at_position
+local_poly_tremolo_next:
+    mov $4D, #$00
+    call vendor_next_pattern_voice
+    bcs local_poly_tremolo_voice
+    ret
+
+vendor_load_poly_mix:
     mov a, $2706+x
     mov $31, a
     mov a, $2708+x
@@ -105,11 +138,11 @@ local_poly_tremolo_voice:
     mov $36, a
     mov a, $270C+x
     mov $B7, a
-    call vendor_tremolo_oscillate
-    mov x, $9A
-    mov a, $05FE
-    .byte $d5,$26,$5d
-local_poly_tremolo_next:
-    call vendor_next_pattern_voice
-    bcs local_poly_tremolo_voice
     ret
+
+vendor_render_poly_tremolo:
+    mov a, $5D25+x
+    .byte $c5,$fc,$05
+    call vendor_load_poly_mix
+    mov a, $5D26+x
+    jmp vendor_tremolo_render

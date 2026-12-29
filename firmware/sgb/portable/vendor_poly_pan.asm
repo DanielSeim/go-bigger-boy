@@ -5,59 +5,31 @@
 ; integer pan remains in the per-voice settings. Offsets 9–15 hold
 ; pitch envelope and vibrato fade settings.
 
-vendor_poly_pan_pulse:
-    .byte $cd,$00
-    mov $BC, #$01             ; DSP voice bit
-vendor_poly_pan_voice:
-    mov a, $BC
-    and a, $5C
-    beq local_skip_poly_pan
+vendor_advance_poly_pan:
+    ; A completed fade stays pending until the last count can publish it.
     mov a, $0483+x
     beq local_finish_poly_pan
-    .byte $fd                 ; MOV Y,A.
+    .byte $fd
     mov a, $41
     clrc
     adc a, $32
-    bcc local_pan_poll_ready
-    .byte $dd,$9c,$d5,$83,$04 ; MOV A,Y / DEC A / MOV !$0483+X,A.
+    bcc local_pan_advance_done
+    .byte $dd,$9c,$d5,$83,$04
     bne local_step_poly_pan
 local_finish_poly_pan:
-    ; Leave a finished fade pending until its last timer count is serviced.
     mov a, $3e
-    bne local_skip_poly_pan
-    mov a, $BC
+    bne local_pan_advance_done
+    mov a, $9E
     .byte $48,$FF
     and a, $5C
     mov $5C, a
     mov a, $0484+x
-    bra vendor_poly_pan_store
+    bra local_store_poly_pan
 local_step_poly_pan:
     call vendor_step_poly_pan
-vendor_poly_pan_store:
+local_store_poly_pan:
     .byte $d5,$07,$27
-local_pan_poll_ready:
-    ; Service every elapsed count for timing. Write the gain once after
-    ; the last count from this hardware timer read, even during a rest.
-    mov a, $3e
-    bne local_skip_poly_pan
-    mov a, $9F
-    .byte $48,$FF             ; Exclude voices owned by a resident effect.
-    and a, $8F
-    and a, $BC
-    beq local_skip_poly_pan
-    .byte $d8,$9a             ; MOV $9A,X. The mixer preserves the saved index.
-    call vendor_publish_pan_poll
-    mov x, $9A
-    mov $4D, #$00
-local_skip_poly_pan:
-    .byte $0b,$bc             ; ASL $BC: advance to the next DSP voice.
-    beq local_poly_pan_done
-    .byte $7d
-    clrc
-    adc a, #$10
-    .byte $5d
-    bra vendor_poly_pan_voice
-local_poly_pan_done:
+local_pan_advance_done:
     ret
 
 vendor_apply_poly_pan:
@@ -68,7 +40,7 @@ vendor_apply_poly_pan:
     .byte $d5,$80,$04,$dd     ; Clear the pending kind and restore A from Y.
     mov $BE, a
     cmp a, #$01
-    beq local_poly_pan_done   ; E1 changes position while the ramp keeps running.
+    beq local_pan_done   ; E1 changes position while the ramp keeps running.
     mov a, $9E
     .byte $48,$FF
     and a, $5C
@@ -128,12 +100,13 @@ local_poly_pan_write_delta:
 local_poly_pan_applied:
     ret
 
-vendor_publish_pan_poll:
+vendor_project_poly_pan:
+    ; Project the render position without changing the saved integer step.
     mov a, $2707+x
     mov $33, a
     ; The shared mixer always clears $BB. A finished fade has zero fraction.
     mov a, $5C
-    and a, $BC
+    and a, $9E
     beq local_pan_poll_publish
     mov a, $41
     clrc
@@ -158,4 +131,4 @@ local_pan_poll_bound:
 local_pan_poll_publish:
     ; Echo filtering uses this scratch byte between mixer calls.
     mov $4D, #$80
-    jmp vendor_publish_pan_at_position
+    ret

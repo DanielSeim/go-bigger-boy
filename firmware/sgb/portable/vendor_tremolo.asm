@@ -58,6 +58,7 @@ vendor_tremolo_oscillate:
     clrc
     .byte $85,$fe,$05         ; ADC A,!$05FE
     .byte $c5,$fe,$05         ; Phase advances on each SPC timer pulse.
+vendor_tremolo_render:
     bpl local_tremolo_triangle
     .byte $48,$ff
 local_tremolo_triangle:

@@ -278,6 +278,10 @@ jobs:
                   "score-pan-$region-$model-$tracks-retrigger.json" --model "$model" --tracks "$tracks" \
                   --verify-retrigger || status=1
               done
+              python3 -B scripts/probe_sgb_pan_clock.py \
+                build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                "score-pan-$region-$model-tremolo-mix.json" --model "$model" --tracks paired \
+                --verify-mixed-updates || status=1
               python3 -B scripts/probe_sgb_pitch_steps.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                 "score-pitch-$region-$model.json" --model "$model" --verify || status=1

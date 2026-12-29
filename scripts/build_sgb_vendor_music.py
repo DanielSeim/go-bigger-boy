@@ -708,9 +708,13 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $2230\n', '.org $2228\n' + pan_finish + '\n.org $2230\n')
         source = replace(source, '.org $22B0\n', '.org $22A8\n' + pan_clip + '\n.org $22B0\n')
         onset_tremolo = (effects / 'vendor_tremolo_onset.asm').read_text()
+        poly_mix = (effects / 'vendor_poly_tremolo.asm').read_text()
+        poly_mix, gain_fields = poly_mix.split('\nvendor_load_poly_mix:\n', 1)
+        source = replace(source, '.org $1FAE\n', 'vendor_load_poly_mix:\n' + gain_fields +
+                         '\n.org $1FAE\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
-                                          + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
+                                          + poly_mix + '\n'
                                           + (effects / 'vendor_amplifier.asm').read_text()
                                           + '\nvendor_locate_sample:\n' + asset_lookup
                                           + '\nvendor_check_counted_target:\n' + counted_target
