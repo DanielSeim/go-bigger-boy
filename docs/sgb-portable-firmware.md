@@ -112,6 +112,21 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `be73ce6f` archives include the
+[PAL DATA_TRN correction](#pal-data_trn-service-and-guest-row-admission).
+The extracted source reproduces all fourteen regional images. The NTSC
+archive is byte-identical to the preceding qualified archive. Both
+final PAL images pass all-row viewport checks in all-open bsnes after
+60 and 279 settling fields, with 179 of 179 updates in each run.
+Find the packages under `pal-data-trn-exports/` in
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `88b7ae455fa708517261d88c8353b616db7751a6d27e8b1d6d4679cf998f4237` |
+| `sgb-firmware-pal.tar.gz` | `726f96316d8e8990f790716fa85f98282dd96eb703ea596de323126a2ed84475` |
+| `sgb-firmware-source-be73ce6fde72dd1c869f1b6e51611291e579ca12.tar.gz` | `560b8e60ddc714070da4b650cb35e0f5ebc9b4b1d0c4ae6d2c8fb697a1f8126f` |
+
 The qualified `36648847` archives add [cartridge setup at `$00:1700`](#cartridge-setup-at-001700).
 All 20 hosted jobs pass, including 1,014 cases in each region. The three
 downloaded archives match the local copies byte for byte. Building the
@@ -15190,7 +15205,7 @@ each board and restores the eight-field LCD-off timeout on SGB1.
 SGB2 still needs ten fields. Using the 65C816 block move reduces the
 missing bytes at the two SGB2 startup deadlines from 3,101 to 2,209
 and preserves all three packet-order replay checks. Both deadlines
-still fail. The earlier capture schedule remains in production.
+still fail. That trial stayed outside the firmware.
 
 With the same capture budget starting at packet acceptance on both
 boards, the next trial restores the eight-field timeout and replay
