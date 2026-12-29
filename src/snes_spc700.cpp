@@ -24,7 +24,7 @@ unsigned SnesSpc700::write_cycle_offset() const noexcept {
     case 0x18: case 0x38: case 0x98: case 0x8F: case 0xD4: case 0xFA:
     case 0x7B: case 0x9B: case 0xBB: case 0xC5: case 0xC9: case 0xCC:
     case 0x2C: case 0x4C: case 0x8C: return 5;
-    case 0x09: case 0x29: case 0x0E: case 0x4E: case 0xD5: case 0xD6: return 6;
+    case 0x09: case 0x29: case 0x49: case 0x0E: case 0x4E: case 0xD5: case 0xD6: return 6;
     case 0x99: case 0xB9: return 5;
     case 0xC7: case 0xD7: return 7;
     case 0x2D: case 0x4D: case 0x6D: return 3;
@@ -589,13 +589,15 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         break;
     }
     case 0x09: // OR dp,dp
-    case 0x29: { // AND dp,dp: source offset precedes destination
+    case 0x29: // AND dp,dp
+    case 0x49: { // EOR dp,dp: source offset precedes destination
         const auto source = fetch();
         const auto source_value = cycle_bus_ ? read_direct(source) : 0;
         const auto destination = fetch();
         const auto lhs = read_direct(destination);
         const auto rhs = cycle_bus_ ? source_value : read_direct(source);
-        const auto value = static_cast<std::uint8_t>(opcode == 0x09 ? lhs | rhs : lhs & rhs);
+        const auto value = static_cast<std::uint8_t>(
+            opcode == 0x09 ? lhs | rhs : opcode == 0x29 ? lhs & rhs : lhs ^ rhs);
         write_direct(destination, value);
         set_nz8(value);
         cycles = 6;
