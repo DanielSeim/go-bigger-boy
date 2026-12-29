@@ -15083,6 +15083,36 @@ done
 Use the corresponding PAL suite directory and omit `--original` for the
 replacement. The matched reports are `transfer-pal-after-intro-*.json`.
 
+An isolated late-slot trial aligns guest release, stages DATA_TRN and
+permits one service opportunity at line 286 in each host field. It
+matches all six SGB1 captures after startup. SGB2 matches two. Removing
+the previous arrival-field deferral allows SGB2 delay 1,280 to take its
+original capture, for nine matches in twelve. Delays 1,725, 1,750 and
+2,400 still capture one guest frame early on SGB2. Their original
+packet is read in the next field and the first destination write occurs
+about 687,000 master clocks after the latch read. The earlier three
+SGB2 requests finish about 401,000 clocks after that read. A single
+late slot alone is insufficient to explain both paths. These trials
+remain isolated in `pal-steady-field-{data-trn,no-closure}-trial.diff`
+and the corresponding `transfer-pal-after-intro-steady-*.json` reports.
+
+Tracing the DMA destinations shows the first wrong row before the final
+4 KiB copy. On PAL SGB2 at delay 1,280, the steady-slot trial starts the
+transfer's row zero after the first guest stamp, matching the original
+capture. At delays 1,725 and 1,750 the original first drains an 18-row
+viewport into one work RAM bank and then begins the selected frame in
+the other viewport bank. The trial begins its transfer row zero one
+guest frame earlier, even though its release-to-request interval agrees
+within 50 master clocks. The original starts the selected row on SNES
+line 245. The trial starts it on line 297 of the preceding field.
+The row itself determines the later discrepancy. The reference reports
+are `transfer-pal-late-destination-*.json`, with their observer in
+`pal-steady-dma-destination-observer.diff`.
+Moving only the trial's SGB2 slot from line 286 to 289 preserves all
+three passing and all three failing SGB2 results. The mismatch is
+therefore still present on both sides of that timing change. See
+`pal-steady-field-sgb2-slot-measurement.diff` and its matching report.
+
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL
 setting gives a regional emulator reference for those ROM bytes.
