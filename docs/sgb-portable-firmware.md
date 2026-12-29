@@ -14236,6 +14236,13 @@ four profiles, where the preceding replacement and the two NTSC
 originals produce stamp 1. Both trials remain outside the replacement.
 The patches and reports are `data-trn-frame-edge-*-transition.diff`
 and `transfer-frame-edge-v[34]-*.json` in the same directory.
+Suppressing only the first row-zero admission after a request that
+already reads row zero produces the same tradeoff. All twenty stable
+controls pass and stamp 1 replaces the zero captures, but it also
+selects stamp 2 at delay 1,725 on all four profiles. The PAL profiles
+select stamp 2 at delay 1,600 and PAL SGB2 does so at 1,280. The
+current reader stays in place. The patch and binary manifests are
+preserved alongside `transfer-zero-guard-*.json`. [ICD2 row and bank fields](https://gbdev.gg8.se/wiki/articles/ICD2#Registers).
 
 ## Cartridge-callable SNES routines
 
@@ -14609,6 +14616,17 @@ the separate extended runs remain in `cartridge-startup-extended/`
 under `cooperative-promotion-v2/fallback-retained-cache-trial/`.
 Reports contain hashes, input intervals and audio peaks. These runs
 cover startup and limited input sequences.
+
+The ordered RAM-transfer images from `847e41cf` repeat that twenty-run
+commercial check in the same bsnes core with the same cartridge hashes.
+All twenty produce changing pictures. The original seven-stage check
+still reports a quiet final interval in both NTSC Killer Instinct runs.
+With the previously measured extra inputs, those two runs finish with
+PCM peaks of 11,043 and 10,837. The four Battle Arena Toshinden pulse
+runs show 19, 19, 17 and 17 distinct post-settle pictures in NTSC/PAL
+board order. All four have audible output. The reports are
+`data-trn-exact-startup-*.json` and `data-trn-exact-pulse-*.json`
+under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
 
 ```sh
 python3 -B scripts/check_sgb_portable_title_smoke.py /path/to/bsnes_libretro.so \
