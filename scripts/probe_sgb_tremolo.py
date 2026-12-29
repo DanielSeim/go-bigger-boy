@@ -86,11 +86,13 @@ def gain_events(path):
     return result
 
 
-def compare_timing(expected, actual):
+def compare_timing(expected, actual, *, check_key_gain=False):
     measurements, errors = [], []
     for index, (effect, ref, test) in enumerate(zip(MODULATIONS, expected, actual, strict=True)):
         if abs(ref['pitch'] - test['pitch']) * 100 > ref['pitch']:
             raise ValueError('the reference and candidate runs contain different authored pitches')
+        if check_key_gain and ref['key_gain'] != test['key_gain']:
+            errors.append(f'note {index + 1} key-on gain {test["key_gain"]} differs from {ref["key_gain"]}')
         if effect is None:
             if any(note['write_count'] for note in (ref, test)):
                 errors.append('gain writes continued after EC')
@@ -147,6 +149,8 @@ def main():
     parser.add_argument('--tempo', type=int, default=96, choices=(77, 96, 192))
     parser.add_argument('--paired', action='store_true')
     parser.add_argument('--verify', action='store_true', help='require agreement within one timer pulse for nonzero delays')
+    parser.add_argument('--key-gain', action='store_true',
+                        help='also require exact observed key-on gains with --verify')
     args = parser.parse_args()
     try:
         if args.output.exists() or args.output.is_symlink():
@@ -165,7 +169,7 @@ def main():
             else:
                 expected = observe(trace, args.reference.resolve(), args.model, True, game, schedule, work / 'ref.csv')
             actual = observe(trace, args.candidate.resolve(), args.model, False, game, schedule, work / 'test.csv')
-        timings, errors = compare_timing(expected['notes'], actual['notes'])
+        timings, errors = compare_timing(expected['notes'], actual['notes'], check_key_gain=args.key_gain)
         with args.output.open('x') as stream:
             json.dump({'format': 'gbb-sgb-tremolo-v1', **identity, 'modulations': MODULATIONS,
                        'reference': expected, 'candidate': actual, 'timings': timings,

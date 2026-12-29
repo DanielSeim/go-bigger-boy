@@ -166,6 +166,256 @@
       }
     },
     {
+      "model": "sgb1",
+      "tempo": 96,
+      "paired": true,
+      "cartridge_sha256": "18dc044b628803119f59d6e9109872513faee0ff0655b8584b9a5610d7586b7c",
+      "reference": {
+        "images_sha256": {
+          "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+          "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "notes": [
+          {
+            "pitch": 1068,
+            "key_gain": 14,
+            "first_write": 715,
+            "first_change": 715,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 95,
+            "falling_midpoints": [
+              27205
+            ]
+          },
+          {
+            "pitch": 1132,
+            "key_gain": 26,
+            "first_write": 715,
+            "first_change": 715,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 94,
+            "falling_midpoints": [
+              4339
+            ]
+          },
+          {
+            "pitch": 1200,
+            "key_gain": 26,
+            "first_write": 6321,
+            "first_change": 6321,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 91,
+            "falling_midpoints": [
+              8899
+            ]
+          },
+          {
+            "pitch": 1272,
+            "key_gain": 26,
+            "first_write": 16153,
+            "first_change": 16153,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 86,
+            "falling_midpoints": [
+              21192
+            ]
+          },
+          {
+            "pitch": 1348,
+            "key_gain": 26,
+            "first_write": 39501,
+            "first_change": 39501,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 75,
+            "falling_midpoints": [
+              41671
+            ]
+          },
+          {
+            "pitch": 1428,
+            "key_gain": 26,
+            "first_write": 16145,
+            "first_change": 16145,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 86,
+            "falling_midpoints": [
+              24872
+            ]
+          },
+          {
+            "pitch": 1512,
+            "key_gain": 26,
+            "first_write": 16568,
+            "first_change": 16568,
+            "range": [
+              8,
+              26
+            ],
+            "write_count": 86,
+            "falling_midpoints": [
+              16568
+            ]
+          },
+          {
+            "pitch": 1604,
+            "key_gain": 26,
+            "first_write": null,
+            "first_change": null,
+            "range": [
+              26,
+              26
+            ],
+            "write_count": 0,
+            "falling_midpoints": []
+          }
+        ]
+      }
+    },
+    {
+      "model": "sgb2",
+      "tempo": 96,
+      "paired": false,
+      "cartridge_sha256": "f07a21da4c076ef68ffc7820e2577ddfe9c2ab8a021a858f6f3a8b0b7655ff4c",
+      "reference": {
+        "images_sha256": {
+          "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+          "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+          "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+        },
+        "notes": [
+          {
+            "pitch": 1068,
+            "key_gain": 14,
+            "first_write": 715,
+            "first_change": 715,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 93,
+            "falling_midpoints": [
+              25091
+            ]
+          },
+          {
+            "pitch": 1132,
+            "key_gain": 26,
+            "first_write": 715,
+            "first_change": 715,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 94,
+            "falling_midpoints": [
+              4922
+            ]
+          },
+          {
+            "pitch": 1200,
+            "key_gain": 26,
+            "first_write": 6156,
+            "first_change": 6156,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 91,
+            "falling_midpoints": [
+              10651
+            ]
+          },
+          {
+            "pitch": 1272,
+            "key_gain": 26,
+            "first_write": 16810,
+            "first_change": 16810,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 86,
+            "falling_midpoints": [
+              21306
+            ]
+          },
+          {
+            "pitch": 1348,
+            "key_gain": 26,
+            "first_write": 38931,
+            "first_change": 38931,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 75,
+            "falling_midpoints": [
+              43427
+            ]
+          },
+          {
+            "pitch": 1428,
+            "key_gain": 26,
+            "first_write": 16818,
+            "first_change": 16818,
+            "range": [
+              2,
+              26
+            ],
+            "write_count": 86,
+            "falling_midpoints": [
+              27872
+            ]
+          },
+          {
+            "pitch": 1512,
+            "key_gain": 26,
+            "first_write": 16395,
+            "first_change": 16395,
+            "range": [
+              8,
+              26
+            ],
+            "write_count": 86,
+            "falling_midpoints": [
+              16395
+            ]
+          },
+          {
+            "pitch": 1604,
+            "key_gain": 26,
+            "first_write": null,
+            "first_change": null,
+            "range": [
+              26,
+              26
+            ],
+            "write_count": 0,
+            "falling_midpoints": []
+          }
+        ]
+      }
+    },
+    {
       "model": "sgb2",
       "tempo": 96,
       "paired": true,

@@ -7,7 +7,7 @@
 ; Offset 14 distinguishes a zero-duration F9 from an absent event.
 vendor_prepare_poly_envelope:
     mov a, $5E
-    beq vendor_poly_envelope_idle
+    beq local_poly_envelope_idle
     mov a, $9E
     .byte $48,$ff
     .byte $25,$87,$4f         ; AND A,!$4F87
@@ -34,8 +34,14 @@ local_poly_envelope_prepared:
     .byte $c5,$87,$4f
 vendor_save_poly_envelope:
     mov x, $9A
-    ; STORE_FIELDS
-vendor_poly_envelope_idle:
+    ; Copy the contiguous working bytes into this voice's unchanged slot.
+    .byte $8d,$13             ; MOV Y,#$13.
+local_save_envelope_byte:
+    .byte $f6,$00,$00          ; MOV A,!$0000+Y.
+    .byte $d5,$90,$4b,$3d,$fc ; MOV !$4B90+X,A / INC X / INC Y.
+    .byte $ad,$1e              ; CMP Y,#$1E.
+    bne local_save_envelope_byte
+    mov x, $9A
 local_poly_envelope_idle:
     ret
 
@@ -60,7 +66,13 @@ local_poly_envelope_voice:
     or a, $9F
     and a, $9E
     bne local_poly_envelope_stop
-    ; LOAD_FIELDS
+    .byte $8d,$13             ; MOV Y,#$13.
+local_load_envelope_byte:
+    mov a, $4B90+x
+    .byte $d6,$00,$00,$3d,$fc ; MOV !$0000+Y,A / INC X / INC Y.
+    .byte $ad,$1e              ; CMP Y,#$1E.
+    bne local_load_envelope_byte
+    mov x, $9A
     mov a, $14
     beq local_poly_envelope_step
     dec $14

@@ -447,8 +447,7 @@ local_song_gain_scaled:
         volume_start = body.index('vendor_voice_volume:\n') + len('vendor_voice_volume:\n')
         volume_end = body.index('    call vendor_gate_length\n', volume_start)
         volume = 'vendor_publish_volume:\n' + body[volume_start:volume_end] + '    ret\n'
-        body = (body[:volume_start] + '    mov a, $C1\n    bne local_boundary_mix_preserved\n'
-                '    call vendor_publish_volume\nlocal_boundary_mix_preserved:\n'
+        body = (body[:volume_start] + '    call vendor_publish_pitched_volume\n'
                 + body[volume_end:] + volume)
         body = replace(body, '    bcc vendor_profile_boundary\n    mov a, $74\n'
                        '    bne vendor_duration_tick\n',
@@ -631,13 +630,6 @@ local_pitch_slide_tick_done:
         # mutable voice data outside the resident executable's upload.
         echo_address = 0x5000
         poly_envelope = (effects / 'vendor_poly_envelope.asm').read_text()
-        envelope_fields = tuple(range(0x13, 0x1e))
-        store_envelope = ''.join(f'    mov a, ${dp:02x}\n    .byte $d5,${0x90 + index:02x},$4b\n'
-                                 for index, dp in enumerate(envelope_fields))
-        load_envelope = ''.join(f'    mov a, ${0x4b90 + index:04x}+x\n    mov ${dp:02x}, a\n'
-                                for index, dp in enumerate(envelope_fields))
-        poly_envelope = poly_envelope.replace('    ; STORE_FIELDS\n', store_envelope)
-        poly_envelope = poly_envelope.replace('    ; LOAD_FIELDS\n', load_envelope)
         source = replace(source, 'vendor_phrase:\n    call vendor_word\n    mov a, $20\n'
                          '    mov $22, a\n    mov a, $21\n    mov $23, a\n',
                          'vendor_phrase:\n    .byte $BA,$20,$DA,$E8\n    call vendor_word\n'
@@ -715,6 +707,7 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $1A28\n', solo_pan_poll + '\n.org $1A28\n')
         source = replace(source, '.org $2230\n', '.org $2228\n' + pan_finish + '\n.org $2230\n')
         source = replace(source, '.org $22B0\n', '.org $22A8\n' + pan_clip + '\n.org $22B0\n')
+        onset_tremolo = (effects / 'vendor_tremolo_onset.asm').read_text()
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'
@@ -725,7 +718,8 @@ local_pitch_slide_tick_done:
                                           + gain_extension + '\n'
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
-                                          + '\n' + score_state + scan + scan_call + '\n' + repeat_extension),
+                                          + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
+                                          + '\n' + onset_tremolo),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

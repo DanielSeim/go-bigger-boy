@@ -17,6 +17,7 @@ on:
       - scripts/probe_sgb_score_gain_curve.py
       - scripts/probe_sgb_score_gates.py
       - scripts/probe_sgb_score_limits.py
+      - scripts/probe_sgb_tremolo.py
       - tests/fixtures/sgb/portable/**
   workflow_dispatch:
 
@@ -257,6 +258,13 @@ jobs:
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                 "score-pan-$region-$model-boundaries.json" --model "$model" --verify || status=1
               for tracks in solo paired; do
+                tremolo_args=()
+                if [[ "$tracks" == paired ]]; then tremolo_args+=(--paired); fi
+                python3 -B scripts/probe_sgb_tremolo.py \
+                  build-score-clock/gameboy_snes_65c816_apu_trace \
+                  tests/fixtures/sgb/portable/tremolo-delay.json "qualification-inputs/$region" \
+                  "score-tremolo-$region-$model-$tracks.json" --model "$model" --tempo 96 \
+                  --verify --key-gain "${tremolo_args[@]}" || status=1
                 python3 -B scripts/probe_sgb_pan_clock.py \
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "score-pan-$region-$model-$tracks-fractional-onset.json" --model "$model" --tracks "$tracks" \

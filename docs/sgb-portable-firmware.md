@@ -112,6 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `4a3c027c` archives include [solo pan between score ticks](#solo-pan-between-score-ticks)
+and the combined pan and tremolo cadence check. Building from the
+enclosed source reproduces all 14 regional firmware files. The locally
+verified archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/solo-timer-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a78c2c1c835519013937eb189bbc66e36d83a0cdd12faf6c03b5ab53301a3b56` |
+| `sgb-firmware-pal.tar.gz` | `6f3f560cc1f51263968b9440405416dd3075815a017ff3f79ebeea67b4d6fc8c` |
+| `sgb-firmware-source-4a3c027cc38c2c905a2a6c87e14cad3861c20e29.tar.gz` | `febf797c070f153a3a7501c5d5bc03987c45bf941a2d23b16f227bd776353f20` |
+
 The `84c675ea` archives cover [solo and paired note retriggers during a fade](#retriggering-a-note-during-a-pan-fade).
 The enclosed source reproduces all 14 regional firmware files, which
 match the exact images used by the local checks. The archives and
@@ -8326,6 +8338,57 @@ python3 -B scripts/probe_sgb_tremolo.py "$trace" "$ref" "$root/final/ntsc" \
   tremolo-sgb1.json --model sgb1 --tempo 96 --verify
 python3 -B scripts/probe_sgb_tremolo.py "$trace" "$ref" "$root/final/pal" \
   tremolo-sgb2-pal.json --model sgb2 --tempo 96 --paired --verify
+```
+
+#### Tremolo gain at key-on
+
+The zero-delay note in the eight-note sweep keys on at gain `14` on
+both caller-owned original boards. The preceding portable images key
+on at `26` and attenuate the gain only after the note begins. With a
+programmed delay of one, the corresponding hardware-reference gain
+at key-on is `26`. Solo and paired playback agree on this distinction.
+
+An additional centered control at song and voice gain `224` establishes
+the behavior over several rates and depths. At depth `176`, zero-delay
+rates `0`, `24`, `48` and `96` give `44`, `33`, `24` and `10`.
+Rate `48`, depth `112` gives `31`. Changing tempo from `77` to
+`192` keeps the same opening gain. Starting the effect on a later
+note gives the same attenuation as starting it on the first note.
+These are DSP observations of authored controls. The numeric phase
+inside either original program was never read.
+
+The portable player now evaluates a zero-delay onset using the
+unscaled rate as the first triangle position. It applies the
+unsigned gain factor before the existing squared stereo gain and
+restores the original voice level afterward. The running oscillator
+keeps its existing timing. The helper uses the same pan, DSP voice
+and ownership path that publishes ordinary note gains. The paired
+pitch-envelope copy loops keep the existing RAM addresses and record
+size, making room in the resident executable while preserving the
+score and sample capacities.
+
+All eight board, region and track-layout runs reproduce the eight
+saved key-on gains exactly. Their nonzero-delay first writes stay
+within 1,820 SPC clocks of the original observations. The same
+four NTSC cases fail on the preceding `4a3c027c` program at the first
+key-on. The precise running tremolo waveform and absolute timer
+phase still differ. The measurements and old failing outputs are
+under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+The first trial moved the fastest SGB2 pan fade just outside its
+existing error bound. An envelope-copy-only build retained the pan
+result. The final hook keeps the same gain formula and uses a shorter
+path for notes without tremolo. All 44 pan timer checks pass with
+their original bounds. Eight bsnes tremolo playbacks and four ares
+boot, input and viewport replays pass. Four open-IPL Mesen replays
+repeat 117–133 timed DSP writes during a moving solo fade. Four
+ASan/UBSan solo pan traces replay the 24-tick fade with leak
+detection disabled.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_tremolo.py "$trace" \
+  tests/fixtures/sgb/portable/tremolo-delay.json /path/to/portable-pal \
+  tremolo-key-on-pal-sgb2.json --model sgb2 --tempo 96 --paired --verify --key-gain
 ```
 
 An `F9` directly after a single-track pitched note starts a slide after its
