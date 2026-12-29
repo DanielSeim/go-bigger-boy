@@ -368,7 +368,6 @@ class SgbHostStateCodec {
         }
         template<class T, std::size_t N> void value(std::array<T,N>& x) { for (auto& v:x) value(v); }
         template<class T> void value(std::vector<T>& x) { out.u64(x.size()); for(auto& v:x) value(v); }
-        template<class T> void value(std::deque<T>& x) { out.u64(x.size()); for(auto& v:x) value(v); }
         void value(SnesHostCpu::ApuWrite& x) { (*this)(x.step,x.port,x.value); }
         void value(SgbIcdGbSource::InputEvent& x) { (*this)(x.frame,x.mask); }
         void value(SgbIcdGbSource::LcdEvent& x) { (*this)(x.clock,x.x,x.y,x.pixel); }
@@ -396,10 +395,6 @@ class SgbHostStateCodec {
             const auto n = in.u64();
             const auto bound = std::is_same_v<T,std::uint8_t> ? limit : 16384;
             if(n > bound || n > in.remaining()) throw SaveStateError("SGB vector overflow");
-            x.resize(static_cast<std::size_t>(n)); for(auto& v:x) value(v);
-        }
-        template<class T> void value(std::deque<T>& x) {
-            const auto n=in.u64(); if(n>32) throw SaveStateError("SGB packet queue overflow");
             x.resize(static_cast<std::size_t>(n)); for(auto& v:x) value(v);
         }
         void value(SnesHostCpu::ApuWrite& x) { (*this)(x.step,x.port,x.value); }
@@ -446,7 +441,26 @@ class SgbHostStateCodec {
         c(s.native_gb_input_,s.transfer_commands_,s.missing_address_,s.control_writes_,s.last_control_,
           s.divider_,s.model_,s.released_,s.boot_reported_,s.pulse_armed_,s.receiving_,s.packet_pending_,
           s.audible_sound_substitution_,s.bit_count_,s.continuation_packets_,s.last_ly_,s.selected_row_,
-          s.row_stream_offset_,s.rows_,s.row_valid_,s.row_complete_,s.building_,s.latched_,s.queued_,
+          s.row_stream_offset_,s.rows_,s.row_valid_,s.row_complete_,s.building_,s.packet_registers_);
+        // Keep the previous serialized fields. A zero count holds the
+        // readable register file, and a count of one marks it unread.
+        // Older hosts could queue several packets. Take the newest entry.
+        if constexpr (std::is_same_v<C,Reader>) {
+            std::uint64_t pending{};
+            c(pending);
+            if (pending > 32 || s.packets_delivered_ > s.packets_completed_ ||
+                pending > s.packets_completed_ - s.packets_delivered_)
+                throw SaveStateError("invalid legacy SGB packet count");
+            for (std::uint64_t n = 0; n < pending; ++n) c(s.packet_registers_);
+            s.packet_ready_ = pending != 0 && !s.receiving_;
+            const auto bytes = std::min(s.bit_count_ / 8, 16U);
+            if (s.receiving_) std::copy_n(s.building_.begin(), bytes, s.packet_registers_.begin());
+        } else {
+            std::uint64_t pending = s.packet_ready_ ? 1 : 0;
+            c(pending);
+            if (s.packet_ready_) c(s.packet_registers_);
+        }
+        c(
           s.audio_samples_,s.audio_captured_,s.audio_gap_cycles_,
           s.pending_lcd_,s.pending_lcd_head_,s.pending_lcd_count_);
         if constexpr (std::is_same_v<C,Reader>) {

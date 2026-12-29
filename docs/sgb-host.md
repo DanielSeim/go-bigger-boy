@@ -58,6 +58,16 @@ and writes; ICD accesses and completed host instructions synchronize the GB.
 The default APU oscillator stays 1,024,000 Hz. The explicit reference oscillator
 is a diagnostic choice, not a runtime correction.
 
+The ICD2 command port provides one 16-byte register file. A new transmission
+replaces each register as its eight bits arrive. An incomplete byte leaves
+that register intact. Reading `$6002` leaves the ready flag set.
+Reading `$7000` acknowledges the packet, and the next transmission also
+clears the flag. Reads of `$7001–700F` leave the flag alone. A later unread
+packet can replace an earlier one.
+[Packet acknowledgement and replacement on physical boards](https://github.com/ares-emulator/ares/issues/2493).
+[Byte publication on physical SGB1](https://github.com/gbdev/pandocs/issues/509).
+[Nintendo register summary](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=176).
+
 PAL uses 425,568 master clocks in every non-interlaced field. The model
 feeds the selected SNES oscillator to the ICD time conversion and the
 audio mixer. SGB2's GB oscillator and both boards' configured SPC
@@ -446,11 +456,11 @@ binds the images, model, clock profile, initial save, input script, audio mode,
 output rate and gains. An FNV
 payload checksum catches accidental corruption; neither is a security boundary.
 
-Snapshots include host CPU registers, WRAM, DMA, interrupt/math/PPU timing;
-the complete APU state; GB emulator state; ICD packet assembly, queued and
-latched packets, indexed LCD/row buffers, initialized/completed bank flags,
-pending clocked LCD events, release clock and input cursor; and
-unread host PCM. Combined snapshots additionally retain both timestamped source
+Snapshots include host CPU registers, WRAM, DMA and interrupt, math and
+PPU timing. They retain the APU and GB states, ICD packet assembly, the
+register file with its ready flag, the indexed LCD and row buffers, bank
+validity, pending LCD events, the release clock, the input cursor and unread
+host PCM. Combined snapshots additionally retain both timestamped source
 queues, held DAC values, partial output-interval areas, rational time, clipping
 and output counters, and GB sample/reset epochs. Version 5 stores the current
 divider epoch, its fractional phase and the pending unclocked GB sample.
@@ -465,6 +475,11 @@ Version 7 has the same payload as version 6. Its version byte records
 that the SNES CPU is waiting for an interrupt at the saved successor PC.
 Versions 3–6 resume ordinary execution. Older builds cannot load version 7
 and still accept states written outside a wait in the unchanged v6 encoding.
+The ICD register file uses the previous packet fields. On restore, a
+legacy queue supplies its newest packet, and already collected whole bytes
+replace the corresponding registers during an in-flight upload. Older
+hosts resume such states under their FIFO semantics. The new reader
+reproduces execution from snapshots recorded with the register file.
 Derived fast-path caches and
 sample callbacks are rebuilt on the new owner, not serialized. The retained
 indexed LCD image is included separately because

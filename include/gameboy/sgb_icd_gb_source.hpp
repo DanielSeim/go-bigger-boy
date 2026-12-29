@@ -7,7 +7,6 @@
 
 #include <array>
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -265,8 +264,8 @@ private:
     std::array<bool, 4> row_valid_{};
     std::array<bool, 4> row_complete_{};
     std::array<std::uint8_t, 16> building_{};
-    std::array<std::uint8_t, 16> latched_{};
-    std::deque<std::array<std::uint8_t, 16>> queued_;
+    std::array<std::uint8_t, 16> packet_registers_{};
+    bool packet_ready_{};
 };
 
 } // namespace gameboy

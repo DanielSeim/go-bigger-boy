@@ -218,10 +218,6 @@ void SgbIcdGbSource::set_input_buttons(const std::uint8_t next) noexcept {
 }
 
 void SgbIcdGbSource::complete_packet() noexcept {
-    if (queued_.size() >= 32) {
-        missing_address_ = 0x7000;
-        return;
-    }
     if (continuation_packets_ == 0) {
         const auto command = static_cast<std::uint8_t>(building_[0] >> 3);
         const auto encoded = static_cast<unsigned>(building_[0] & 7U);
@@ -251,7 +247,8 @@ void SgbIcdGbSource::complete_packet() noexcept {
     } else {
         --continuation_packets_;
     }
-    queued_.push_back(building_);
+    packet_registers_ = building_;
+    packet_ready_ = true;
     ++packets_completed_;
     building_.fill(0);
     bit_count_ = 0;
@@ -265,6 +262,11 @@ void SgbIcdGbSource::joyp_write(const std::uint8_t value) noexcept {
     case 0:
         if (pulse_armed_) {
             if (packet_pending_) complete_packet();
+            // The register file holds only one packet. Starting an upload
+            // clears ready and each complete byte replaces one register.
+            packet_ready_ = false;
+            bit_count_ = 0;
+            building_.fill(0);
             receiving_ = true;
             pulse_armed_ = false;
         }
@@ -280,6 +282,10 @@ void SgbIcdGbSource::joyp_write(const std::uint8_t value) noexcept {
                 building_[bit_count_ / 8] |= static_cast<std::uint8_t>(
                     1U << (bit_count_ & 7U));
             ++bit_count_;
+            if (bit_count_ % 8 == 0) {
+                const auto byte = bit_count_ / 8 - 1;
+                packet_registers_[byte] = building_[byte];
+            }
             packet_pending_ = bit_count_ == 128;
             pulse_armed_ = false;
         }
@@ -353,7 +359,7 @@ bool SgbIcdGbSource::read(const std::uint16_t address,
         return true;
     }
     case 0x6002:
-        value = queued_.empty() ? 0 : 1;
+        value = packet_ready_ ? 1 : 0;
         return true;
     default:
         if (address >= 0x7800 && address <= 0x780F) {
@@ -364,30 +370,30 @@ bool SgbIcdGbSource::read(const std::uint16_t address,
             return true;
         }
         if (address >= 0x7000 && address <= 0x700F) {
-            if (address == 0x7000) {
-                if (queued_.empty()) break;
-                latched_ = queued_.front();
-                queued_.pop_front();
+            if (address == 0x7000 && packet_ready_) {
+                packet_ready_ = false;
                 ++packets_delivered_;
                 if (packet_observer_)
-                    packet_observer_(packet_observer_context_, master_clocks, latched_);
-                if ((latched_[0] >> 3) == 0x08) {
+                    packet_observer_(packet_observer_context_, master_clocks, packet_registers_);
+                if ((packet_registers_[0] >> 3) == 0x08) {
                     ++sound_packets_delivered_;
-                    last_delivered_sound_packet_ = latched_;
+                    last_delivered_sound_packet_ = packet_registers_;
                     if (boot_observer_) {
-                        const auto parameters = std::uint32_t(latched_[1]) | (std::uint32_t(latched_[2]) << 8) |
-                            (std::uint32_t(latched_[3]) << 16) | (std::uint32_t(latched_[4]) << 24);
+                        const auto parameters = std::uint32_t(packet_registers_[1]) |
+                            (std::uint32_t(packet_registers_[2]) << 8) |
+                            (std::uint32_t(packet_registers_[3]) << 16) |
+                            (std::uint32_t(packet_registers_[4]) << 24);
                         boot_observer_(boot_observer_context_, 'S', master_clocks, parameters, sound_packets_delivered_ - 1);
                     }
-                    const auto a = latched_[1];
-                    const auto b = latched_[2];
-                    if ((latched_[3] & 0x0CU) != 0x0CU &&
+                    const auto a = packet_registers_[1];
+                    const auto b = packet_registers_[2];
+                    if ((packet_registers_[3] & 0x0CU) != 0x0CU &&
                         ((a != 0 && a < 0x80) || (b != 0 && b < 0x80) ||
-                         latched_[4] != 0))
+                         packet_registers_[4] != 0))
                         ++audible_sound_packets_delivered_;
                 }
             }
-            value = latched_[address & 0xF];
+            value = packet_registers_[address & 0xF];
             return true;
         }
         break;
@@ -451,7 +457,7 @@ bool SgbIcdGbSource::write(const std::uint16_t address,
             row_complete_.fill(false);
             for (auto& row : rows_) row.fill(0);
             row_stream_offset_ = 0;
-            queued_.clear();
+            packet_ready_ = false;
             bit_count_ = 0;
             building_.fill(0);
             packet_pending_ = false;

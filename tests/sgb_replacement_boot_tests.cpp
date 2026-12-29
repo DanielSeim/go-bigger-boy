@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ROM-free bootstrap contracts. No Nintendo artwork or instructions.
 #include "gameboy/emulator.hpp"
+#include "gameboy/sgb_host.hpp"
 #include "gameboy/sgb_icd_gb_source.hpp"
 #include <algorithm>
 #include <array>
@@ -134,6 +135,133 @@ void verify_icd_scanline(gameboy::HardwareModel model) {
     check(source.read(0x6000,host_clock(270848+154*456-4+24),status) && status==0,
           "ICD visible row zero starts only at the physical frame boundary");
 }
+void verify_icd_packet_registers(gameboy::HardwareModel model, gameboy::SnesVideoRegion region) {
+    using namespace gameboy;
+    std::vector<std::uint8_t> program;
+    const auto write_joyp = [&](std::uint8_t value) {
+        program.insert(program.end(), {0x3e, value, 0xe0, 0x00});
+    };
+    const auto pulse = [&](std::uint8_t value) {
+        write_joyp(value);
+        write_joyp(0x30);
+    };
+    const auto write_byte = [&](std::uint8_t value) {
+        for (unsigned bit = 0; bit < 8; ++bit)
+            pulse(value & (1U << bit) ? 0x10 : 0x20);
+    };
+    const auto send = [&](const std::array<std::uint8_t, 16>& packet) {
+        pulse(0);
+        for (auto byte : packet) write_byte(byte);
+        pulse(0x20);
+    };
+    // Both packets are transmitted before the host reads RF0.
+    const std::array<std::uint8_t, 16> first{0x79, 0x12, 0x34};
+    const std::array<std::uint8_t, 16> second{0x81, 0x56, 0x78};
+    write_joyp(0x30);
+    send(first);
+    send(second);
+    pulse(0);
+    pulse(0x10);
+    const auto partial_byte = 0x150 + program.size();
+    program.push_back(0x00);
+    for (unsigned bit = 1; bit < 8; ++bit) pulse(0x20);
+    const auto complete_byte = 0x150 + program.size();
+    program.push_back(0x76);
+
+    auto cart = rom(0);
+    std::copy(program.begin(), program.end(), cart.begin() + 0x150);
+    DiagnosticBootRom boot{};
+    const std::array<std::uint8_t, 3> entry{0xc3, 0x50, 0x01};
+    std::copy(entry.begin(), entry.end(), boot.begin());
+    SgbIcdGbSource source(std::move(cart), boot, model, region);
+    check(source.write(0x6003, 0, 0x81), "release guest for the ICD register witness");
+    std::uint64_t clock = 0;
+    const auto until = [&](auto condition) {
+        while (!condition() && clock < 100'000) {
+            clock += 16;
+            source.advance_to(clock);
+        }
+        check(condition(), "guest did not reach the packet checkpoint");
+    };
+    const auto read = [&](std::uint16_t address) {
+        std::uint8_t value{};
+        check(source.read(address, clock, value), "ICD register read failed");
+        return value;
+    };
+    until([&] { return source.packets_completed() == 1; });
+    check(read(0x6002) == 1 && read(0x6002) == 1 && read(0x7001) == first[1] &&
+              read(0x6002) == 1 && source.packets_delivered() == 0,
+          "only RF0 acknowledges the latest complete packet");
+    until([&] { return source.packets_completed() == 2; });
+    check(read(0x6002) == 1 && read(0x7000) == second[0] && read(0x6002) == 0,
+          "RF0 acknowledges only the newest packet after replacement");
+    for (unsigned byte = 0; byte < second.size(); ++byte)
+        check(read(static_cast<std::uint16_t>(0x7000 + byte)) == second[byte],
+              "the register file stays readable after acknowledgement");
+    check(source.packets_delivered() == 1, "an already acknowledged RF0 read delivers no packet");
+
+    until([&] { return source.emulator().cpu().registers().pc == partial_byte; });
+    check(read(0x6002) == 0 && read(0x7000) == second[0],
+          "an incomplete byte leaves the register file intact");
+    until([&] { return source.emulator().cpu().registers().pc >= complete_byte; });
+    check(read(0x6002) == 0 && read(0x7000) == 1 && read(0x7001) == second[1] &&
+              source.packets_delivered() == 1,
+          "each complete byte replaces its register before the packet stop pulse");
+    check(source.write(0x6003, clock, 1) && read(0x6002) == 0,
+          "reset clears the ICD register-file ready bit");
+
+    // Let the same guest run while the host delays its first RF0 read.
+    // Check snapshots with an unread packet and with a byte in progress.
+    SgbHostConfig config;
+    config.model = model;
+    config.region = region;
+    config.game_rom = rom(0);
+    std::copy(program.begin(), program.end(), config.game_rom.begin() + 0x150);
+    config.gb_boot_rom = boot;
+    config.spc_ipl[0] = 0x2f;
+    config.spc_ipl[1] = 0xfe;
+    config.program_rom.resize(model == HardwareModel::sgb2 ? 0x80000 : 0x40000);
+    config.program_rom[0x7fd5] = 0x20;
+    config.program_rom[0x7ffc] = 0x00;
+    config.program_rom[0x7ffd] = 0x81;
+    constexpr std::array<std::uint8_t, 25> host_program{
+        0x78, 0xa9, 0x81, 0x8d, 0x03, 0x60, // Release guest.
+        0xa2, 0x00, 0xa0, 0x50,             // Wait for all guest pulses.
+        0xca, 0xd0, 0xfd, 0x88, 0xd0, 0xfa,
+        0xad, 0x00, 0x70, 0x85, 0x20,       // Save RF0 to WRAM.
+        0xe6, 0x21, 0x80, 0xfe
+    };
+    std::copy(host_program.begin(), host_program.end(), config.program_rom.begin() + 0x100);
+    const auto step = [](SgbHost& host) {
+        check(host.step(), "host must run the packet-register replay");
+        SgbHost::StereoSample sample;
+        while (host.pop_sample(sample)) {}
+    };
+    SgbHost live(config);
+    std::vector<std::uint8_t> unread, ongoing;
+    for (unsigned count = 0; count < 10'000 && ongoing.empty(); ++count) {
+        step(live);
+        const auto& guest = live.icd();
+        if (unread.empty() && guest.packets_completed() == 2) unread = live.save_state();
+        if (guest.emulator().cpu().registers().pc == partial_byte) ongoing = live.save_state();
+    }
+    check(!unread.empty() && !ongoing.empty(), "capture unread and mid-byte SGB host states");
+    const auto finish = [&](SgbHost& host) {
+        for (unsigned count = 0; count < 80'000 && host.cpu().debug_wram_byte(0x21) == 0; ++count)
+            step(host);
+        check(host.cpu().debug_wram_byte(0x21) == 1 && host.cpu().debug_wram_byte(0x20) == 1,
+              "host observes the completed third byte and never consumes a replaced packet");
+        check(host.icd().packets_delivered() == 0, "partial register writes deliver no packet");
+        return host.save_state();
+    };
+    const auto final = finish(live);
+    for (const auto* saved : {&unread, &ongoing}) {
+        SgbHost restored(config);
+        check(restored.load_state(*saved) && restored.save_state() == *saved,
+              "packet register file round trips across a fresh host");
+        check(finish(restored) == final, "restored packet collection reproduces host and guest state");
+    }
+}
 void verify(gameboy::Emulator& gb, const std::vector<std::uint8_t>& bytes, unsigned first_packet=0) {
     using namespace gameboy;
     const auto& r=gb.cpu().registers();
@@ -171,6 +299,9 @@ int main() {
         using namespace gameboy;
         check(sgb_boot_rom().size()==256 && sgb2_boot_rom().size()==256,"256-byte images");
         verify_icd_scanline(HardwareModel::sgb); verify_icd_scanline(HardwareModel::sgb2);
+        for (auto model : {HardwareModel::sgb, HardwareModel::sgb2})
+            for (auto region : {SnesVideoRegion::ntsc, SnesVideoRegion::pal})
+                verify_icd_packet_registers(model, region);
         for(auto model:{HardwareModel::sgb,HardwareModel::sgb2})
         for(auto mode:{BootRomMode::replacement,BootRomMode::animated})
         for(unsigned pattern:{0U,1U,255U,256U,257U,258U,259U,260U,261U,262U,263U,
