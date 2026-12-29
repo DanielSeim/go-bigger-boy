@@ -8401,6 +8401,20 @@ Donkey Kong v1.1, Kirby's Dream Land 2 and Tetris Attack v1.0 show
 viewport progression and audible output through the final input
 release on all four profiles.
 
+The running-phase experiment compared 624 gain writes from 26 authored
+passages. An offline fit with a per-passage starting phase reduced total
+absolute error from 736 for truncation each pulse and 717 for continuous
+projection to 85 for a whole step on score carry and fractional
+projection on other polls. The fitted phases are analytical values.
+The portable trial used its existing live score phase. It improved all
+four tempo-96 NTSC comparisons and both tempo-77 comparisons. At
+tempo 192, the paired case regressed from 3.225 to 3.352 average
+gain error sampled every 512 SPC clocks. That result leaves phase
+initialization and advancement across the owning note unresolved.
+The verified build keeps the earlier live oscillator. The trial patch,
+image hashes and bounded before/after evidence are in
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
