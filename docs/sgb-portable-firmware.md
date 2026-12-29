@@ -112,6 +112,16 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `36648847` archives add [cartridge setup at `$00:1700`](#cartridge-setup-at-001700).
+Building the extracted source reproduces all fourteen images. They are
+under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/wram-1700-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `88b7ae455fa708517261d88c8353b616db7751a6d27e8b1d6d4679cf998f4237` |
+| `sgb-firmware-pal.tar.gz` | `758fb38d9af091719e4b9f1326e1e78b0f6c0b40eef655fe2b346c05b0d9799e` |
+| `sgb-firmware-source-366488470249a1e393936ef3cd7246400490f643.tar.gz` | `a7360da2f194674b768c18c094872370afb5f3235e1646334f309a5d8ed12354` |
+
 The qualified `607af69d` archives include
 [buffered NTSC DATA_TRN dispatch](#separate-ntsc-packet-acceptance-from-screen-capture).
 Building the source archive reproduces all 14 images used by the
@@ -14092,6 +14102,12 @@ six stable PAL deadlines in Mesen. The all-open Mesen viewport witness
 retains 179 and 178 complete NTSC updates and 179 on both PAL boards.
 The 23 suite-runner and 14 palette build checks pass. The local reports
 are `wram-1700-*` in the same evidence directory.
+The ASan/UBSan host reaches all eleven WRAM markers on all four profiles
+with `detect_leaks=0:halt_on_error=1` and `UBSAN_OPTIONS=halt_on_error=1`.
+The initial 60-second run under concurrent load timed out. A sequential
+run uses the same instruction bound, cartridge, input schedule and
+marker check with a 240-second process deadline. All four finish without
+sanitizer findings. See `wram-1700-*-sanitized-retry.json`.
 
 The lower WRAM windows also accept their bus mirrors in `$00–3F` and
 `$80–BF`. The previous bank mask rejected mirrors such as `$3F`,
@@ -14986,6 +15002,22 @@ original completes the seed-53 guest witness within the 45-second bound.
 This changes startup as well as late-field service. It gives no isolated
 answer about the missing poll. The callback diff and failure logs are
 `pal-original-irq-mode-observer.diff` and `transfer-pal-irq-mode-*.log`.
+
+The DMA register observer distinguishes 320-byte row reads through
+`$2180`, 5,760-byte viewport writes through `$2118`, and separate
+4,096-byte graphics writes through `$2118` on both original programs.
+The measured skipped-poll fields continue reading rows and lack the
+5,760-byte viewport burst. A disposable callback then suppresses just
+the 5,760-byte bursts or just the 4,096-byte graphics writes in the
+twelve-field window. All eight perturbations retain the exact authored
+cartridge hash, request clock, packet field, line-262 high poll and
+all thirteen row histograms. The packet clock shifts by at most
+408 master clocks. The bus cost of either tested burst is insufficient
+to explain the missing poll. This leaves the original program's
+selection of a service field open. The callback changes neither
+production firmware nor the caller's reference files. See
+`pal-original-dma-{detail,mask}-observer.diff` and
+`transfer-pal-dma-{detail,mask}-*.json`.
 
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL
