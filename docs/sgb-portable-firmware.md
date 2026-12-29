@@ -112,9 +112,13 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The local `36648847` archives add [cartridge setup at `$00:1700`](#cartridge-setup-at-001700).
-Building the extracted source reproduces all fourteen images. They are
-under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/wram-1700-exports/`.
+The qualified `36648847` archives add [cartridge setup at `$00:1700`](#cartridge-setup-at-001700).
+All 20 hosted jobs pass, including 1,014 cases in each region. The three
+downloaded archives match the local copies byte for byte. Building the
+extracted source reproduces all fourteen regional images. Local packages
+and reports are under `wram-1700-exports/` and `wram-1700-hosted/` in
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+[Hosted WRAM qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52477832401).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -15039,6 +15043,45 @@ startup paths affected by changing `$4200`. The longer history and the
 late timer intervention leave the start and end conditions for the
 temporary skipped-field interval unresolved. See
 `pal-original-live-irq-observer.diff` and `transfer-pal-live-irq-*.json`.
+
+The first missing steady-state poll coincides with the first line-223
+write of `$80` to `$2100` in the startup transition. Subsequent fields
+end forced blank on line 228 or 260, with the late termination on the
+skipped-poll fields. The display's first changed sampled frame appears
+four fields after the first missing poll on each board. Pressing A or
+Start for three fields before the transition leaves the observed packet
+clock and all thirteen captured rows unchanged. These controls narrow
+the mismatch to the startup presentation's service interval. They do
+not establish what selects the early or late end of forced blank.
+See `transfer-pal-display-change-*.json`, `transfer-pal-intro-summary-*.json`
+and `transfer-pal-intro-input-*.json`.
+
+A separate sweep at seed wait 100 checks six requests after the
+introductory transition on each board. The originals poll every field
+in the preceding 22-field history. Their successful polls are on
+lines 286 and 287. The `36648847` PAL replacement matches seven of
+twelve frame selections. The first unmatched SGB1 request, at delay
+640, is accepted 128 clocks after the last pulse and captures stamp 1.
+The original has already passed its polling opportunity and accepts
+it 405,446 clocks after the last pulse. It captures stamp 2. At delay
+1,725 on SGB2 the replacement accepts at +404 and captures stamp 1.
+The original accepts at +390,226 and captures stamp 3. These two
+failures occur during consecutive-field service and need a fix beyond
+the temporary startup interval.
+
+```sh
+probe=scripts/probe_sgb_transfer_window.py
+for board in sgb1 sgb2; do
+  python3 -B "$probe" /path/to/Mesen /path/to/local/reference-images \
+    "$board" pal "late-original-$board.json" --original --capture-bus \
+    --capture-polls --poll-history 22 --poll-fields 5 --capture-phase \
+    --seed-wait 100 --delay 1 --delay 640 --delay 1280 --delay 1725 \
+    --delay 1750 --delay 2400
+done
+```
+
+Use the corresponding PAL suite directory and omit `--original` for the
+replacement. The matched reports are `transfer-pal-after-intro-*.json`.
 
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL
