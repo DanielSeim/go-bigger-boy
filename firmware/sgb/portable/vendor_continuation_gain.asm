@@ -4,6 +4,7 @@ vendor_publish_gain_then_gate:
     call vendor_publish_continuation_gain
     jmp vendor_gate_length
 vendor_publish_gain_then_carried:
+    call vendor_continue_poly_slide
     call vendor_publish_continuation_gain
     mov a, $C0
     ret

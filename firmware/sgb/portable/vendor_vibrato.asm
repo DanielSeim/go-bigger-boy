@@ -21,15 +21,12 @@ vendor_vibrato_off:
     mov $7D, #$00
     jmp vendor_track
 vendor_begin_vibrato:
+    .byte $BA,$60,$DA,$62     ; Keep the unmodulated pitch for ties and rests.
     mov a, $7D
     bne vendor_vibrato_start
     mov $69, #$00
     bra vendor_vibrato_latch
 vendor_vibrato_start:
-    mov a, $60
-    mov $62, a               ; Base pitch
-    mov a, $61
-    mov $63, a
     mov a, $7F
     mov $69, a
     call vendor_begin_vibrato_fade

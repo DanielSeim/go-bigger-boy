@@ -27,8 +27,8 @@ vendor_queue_voice_fade:
     mov a, $4F85
     and a, $9E
     beq local_mark_voice_fade
-    mov a, $4F85
-    .byte $44,$9e,$c5,$85,$4f ; ED has moved to the earlier side of EE.
+    mov a, $9E
+    .byte $4E,$85,$4F         ; TCLR1 !$4F85. ED moved to the earlier side of EE.
     mov a, $34
     .byte $d5,$91,$4e
     mov a, $9E
@@ -47,12 +47,8 @@ vendor_set_pending_voice_gain:
     jmp vendor_store_track_gain
 
 vendor_clear_pending_voice_gain:
-    mov a, $4F85
-    and a, $9E
-    beq local_pending_voice_gain_clear
-    mov a, $4F85
-    .byte $44,$9e,$c5,$85,$4f
-local_pending_voice_gain_clear:
+    mov a, $9E
+    .byte $4E,$85,$4F         ; TCLR1 !$4F85.
     jmp vendor_track
 
 vendor_commit_boundary_voice_gain:

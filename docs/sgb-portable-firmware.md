@@ -112,6 +112,13 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The [noise-instrument qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52551555721)
+for `e487b035` passed all 20 jobs and 1,056 of 1,056 Libretro cases
+per region. Both regional manifests and the three archive checksums
+were verified locally. The downloaded archives, `SHA256SUMS` and both
+regional reports are in
+`build-sgb-portable/noise-score-v1/hosted-qualification-52551555721/`.
+
 The local `7f664cbf` archives include [fractional note slides and a
 fixed startup upload length](#fractional-steps-during-a-standalone-note-slide).
 The extracted source reproduces all fourteen tested images. The
@@ -9405,6 +9412,83 @@ at about +32,500. Starting the projection from the existing delayed
 score phase is insufficient for this handoff. The trial is outside the
 firmware. `tie-phase-holdouts.json` and `queued-fraction-holdouts.json`
 retain the original, committed and experimental observations.
+
+#### Note slides attached to ties and rests
+
+The original SGB1 and SGB2 programs both accept an `F9` immediately
+after a tie or rest. They keep the two authored note key-ons and
+interpolate the lead voice's pitch during the continuation. A rest
+still releases the note. With a pan or voice-gain command interposed,
+the original consumes the three `F9` operands and advances without
+starting a slide. A zero-duration attachment also leaves the pitch
+alone in these fixtures.
+
+The replacement uses the same bounded parser for the three event
+types. The paired scheduler retains the prefetched parameters with
+the owning voice and a continuation trajectory can write pitch even
+after its rest has keyed the voice off. The solo scheduler preserves
+an active trajectory when no new ramp starts. Neither path retriggers
+the note. The installed SPC code and the voice records stay inside
+their previous memory areas. Both initial program uploads retain
+their established lengths.
+
+The [pinned observations](../tests/fixtures/sgb/portable/pitch-slide-context.json)
+contain 32 original results. The preceding image rejects all 48
+regional board-and-cartridge cases in the basic attachment matrix.
+The new image passes those 48 and 16 uploaded-instrument vibrato
+checks. The basic matrix includes zero-duration and detached
+controls. The first moving write is +72,767 to +75,780 SPC clocks
+after the opening note. The final pitch is 2,140 at +99,380 to
++102,379. The original values are +70,269 to +74,167 and
++100,935 to +104,837 respectively. The pitch envelope uses the
+replacement's existing integer interpolation between those endpoints.
+
+The uploaded-sample follow-up exposed a scratch collision in the
+first trial. Target multiplication overwrote the solo vibrato base
+and phase. Both NTSC boards wrote the saturated pitch 16,383 before
+the delay expired. The multiplication now uses scratch bytes reserved
+for pitch calculations and leaves the active vibrato state intact.
+All four board and region profiles retain the starting band around
+4,272, reach the band around 8,560 on the attached slide and preserve
+the 4,272 band on the control. Exact vibrato and intermediate pitch
+timing remains approximate.
+
+The shorter echo-send handler uses the six-cycle SPC700 direct-page
+memory XOR. The old GBB core stops at opcode `49` in the paired send
+fixture on all four profiles. The core now performs the source
+read before the destination operand fetch and stores the result on
+the sixth cycle. A dedicated bus contract fails before the
+implementation and passes afterward. All 20 paired echo cases and
+20 percussion cases pass with the final images.
+[SPC700 bus timing, addressing form 7a](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=2).
+
+Mesen 2.1.1 restores and reproduces all 53 timed DSP writes in the
+earlier envelope-to-slide handoff on each final profile. The same
+four images pass ares v147 cold boot, all eight button checks and
+pixel-exact viewport replay. These reports are kept with the regional
+traces in `build-sgb-portable/slide-context-v1/`.
+
+Additional original-program holdouts with a four-tick opening note
+find a separate ordering gap. A previously active envelope or slide
+can continue across a rest. A new attached slide can follow the
+previous trajectory, with the old target reached first. The current
+replacement can replace that trajectory immediately. In the solo
+envelope-plus-queued-slide case it can run the older destination
+after the new one. These holdouts are outside the simple attachment
+qualification. The measured writes and image hashes are in
+`build-sgb-portable/slide-context-v1/holdout-probe.jsonl` and
+`continuation-order-probe.jsonl` in the same directory.
+
+```sh
+root=build-sgb-portable/slide-context-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
+  python3 -B scripts/check_sgb_slide_context.py "$trace" \
+    "$root/repro-$region" "$root/repro-$region.json" --verify
+done
+python3 -B scripts/check_sgb_slide_context.py "$trace" roms "$root/original.json" --original
+```
 
 ```sh
 for region in ntsc pal; do

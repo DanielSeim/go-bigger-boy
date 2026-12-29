@@ -59,8 +59,8 @@ vendor_apply_due_echo_assignment:
     mov a, $4F8B
     and a, $9E
     beq local_echo_only_send
-    mov a, $4F8B
-    .byte $44,$9E,$c5,$8b,$4f ; Consume this voice's inhibit.
+    mov a, $9E
+    .byte $4E,$8B,$4F         ; TCLR1 !$4F8B: consume this voice's inhibit.
     mov a, $B1
     and a, $9E
     bne local_echo_send_and_off
@@ -91,9 +91,7 @@ local_echo_publish_send:
     jmp vendor_publish_or_defer_echo
 
 vendor_apply_echo_send:
-    mov a, $B1
-    .byte $44,$9E             ; EOR A,$9E. This bit was just tested above.
-    mov $B1, a
+    .byte $49,$9E,$B1         ; EOR $B1,$9E. This bit was tested above.
     mov a, $4E14+x
     call vendor_echo_mask
     mov $37, a
@@ -132,9 +130,8 @@ vendor_dispatch_echo_setup:
     bcs vendor_bad
     mov x, $9A
     .byte $d5,$19,$4e
-    mov a, $4F81
-    or a, $9E
-    .byte $c5,$81,$4f         ; MOV !$4F81,A
+    mov a, $9E
+    .byte $0E,$81,$4F         ; TSET1 !$4F81.
     jmp vendor_track
 local_echo_setup_initial:
     jmp vendor_echo_setup_initial
@@ -158,8 +155,8 @@ local_echo_setup_voice:
     and a, $A9
     and a, $9E
     beq local_echo_setup_next
-    mov a, $4F81
-    .byte $44,$9E,$c5,$81,$4f
+    mov a, $9E
+    .byte $4E,$81,$4F         ; TCLR1 !$4F81.
     mov a, $4E17+x
     mov $3A, a
     mov a, $4E18+x

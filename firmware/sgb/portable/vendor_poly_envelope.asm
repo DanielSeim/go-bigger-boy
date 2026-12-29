@@ -21,6 +21,7 @@ vendor_prepare_poly_envelope:
     call vendor_queue_slide_after_envelope
     mov a, $15
     beq local_poly_envelope_idle
+vendor_save_active_slide:
     mov a, $9E
     .byte $0e,$87,$4f         ; TSET1 !$4F87: activate this voice's ramp.
     jmp vendor_save_poly_envelope
@@ -42,11 +43,11 @@ local_poly_envelope_voice:
     mov a, $4F87
     and a, $9E
     beq local_poly_envelope_next
-    mov a, $A8
-    or a, $9F
+    mov a, $9F
     and a, $9E
     bne local_poly_envelope_stop
-    call vendor_load_poly_envelope
+    call vendor_load_advancing_slide
+    bcc local_poly_envelope_stop
     mov a, $5A
     beq local_poly_project_envelope
     mov a, $14

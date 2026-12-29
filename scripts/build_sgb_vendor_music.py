@@ -312,7 +312,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    beq vendor_pitch_envelope\n    cmp a, #$F2\n'
                          '    beq vendor_pitch_envelope\n    cmp a, #$F0\n'
                          '    beq vendor_vibrato_fade\n    cmp a, #$EB\n'
-                         '    beq vendor_tremolo_on\n    jmp vendor_bad\n')
+                         '    beq vendor_tremolo_on\n    cmp a, #$F9\n'
+                         '    beq vendor_skip_detached_slide\n    jmp vendor_bad\n')
         source = replace(source, '    beq vendor_instrument\n    cmp a, #$e1\n',
                          '    beq vendor_instrument\n    cmp a, #$E3\n    beq vendor_vibrato_on\n    cmp a, #$e1\n')
         source = replace(source, 'vendor_pan:\n    mov a, $49\n',
@@ -495,7 +496,8 @@ vendor_scale_song_gain:
                        'local_poly_pitch_slide:\n    call vendor_prepare_poly_envelope\n'
                        '    jmp vendor_duet_keyon\n')
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
-                       'vendor_rest:\n    mov $15, #$00\n    mov $40, #$00\n')
+                       'vendor_rest:\n    mov $15, #$00\n    call vendor_continue_solo_slide\n'
+                       '    mov $40, #$00\n')
         body = replace(body, '    call vendor_gate_lookup\n', '')
         body = replace(body, '    mov $74, #$00\n    mov $75, #$00\n    mov $76, #$00\n', '')
         source = source[:score_body_start] + body + source[score_body_end:]
@@ -565,7 +567,7 @@ local_pitch_slide_tick_done:
         solo_voice_main, solo_voice_extension = solo_voice.split('; SOLO_VOICE_GAIN_EXTENSION\n', 1)
         drop_solo_pan, solo_voice_origin, solo_voice_target, solo_voice_command, solo_voice_end = (
             '.org $' + part for part in solo_voice_main.split('.org $')[1:])
-        source += '\n' + solo_voice_target + '\n.org $1FBD\n' + continuation + '\n'
+        source += '\n' + solo_voice_target.replace('.org $1FAE', '.org $1FB0') + '\n.org $1FBE\n' + continuation + '\n'
         source += '\n' + (effects / 'vendor_echo_slide.asm').read_text()
         source += '\n.org $207D\n' + tail_pan
         source += '\n.org $208F\n' + envelope_runtime
@@ -664,7 +666,7 @@ local_pitch_slide_tick_done:
             source = replace(source, marker, f'.org ${position}\n{body.rstrip()}\n' + marker)
         echo_order = (effects / 'vendor_echo_order.asm').read_text()
         echo_helpers, echo_extension = echo_order.split('; ECHO_ORDER_EXTENSION\n', 1)
-        echo_order_gaps = {'1485': '1494', '2979': '2984', '1FB4': '1FBD', '0E5C': '0E64'}
+        echo_order_gaps = {'1485': '1494', '2979': '2984', '1FB6': '1FBE', '0E5C': '0E64'}
         for part in echo_helpers.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${echo_order_gaps[position]}\n'
@@ -726,8 +728,8 @@ local_pitch_slide_tick_done:
         onset_tremolo = (effects / 'vendor_tremolo_onset.asm').read_text()
         poly_mix = (effects / 'vendor_poly_tremolo.asm').read_text()
         poly_mix, gain_fields = poly_mix.split('\nvendor_load_poly_mix:\n', 1)
-        source = replace(source, '.org $1FAE\n', 'vendor_load_poly_mix:\n' + gain_fields +
-                         'vendor_tremolo_solo_note:\n' + tremolo_rest + '\n.org $1FAE\n')
+        source = replace(source, '.org $1FB0\n', 'vendor_load_poly_mix:\n' + gain_fields +
+                         'vendor_tremolo_solo_note:\n' + tremolo_rest + '\n.org $1FB0\n')
         queued = (effects / 'vendor_queued_pitch_slide.asm').read_text()
         queued_main, queued_extension = queued.split('; QUEUED_SLIDE_EXTENSION\n', 1)
         source = replace(source, '.org $0FB8\n', queued_main + '\n.org $0FB8\n')
@@ -747,11 +749,17 @@ local_pitch_slide_tick_done:
                        'effect_gain_voice', 'arm', 'stage', 'stage_stop', 'boundary_tail',
                        'boundary_commit_end', 'boundary_find_end', 'pan_phase_done',
                        'reset_voice_slot', 'save_active_vibrato', 'restore_active_vibrato',
-                       'resume_call', 'pattern_done', 'event', 'control'):
+                       'resume_call', 'pattern_done', 'event', 'control', 'empty_voice',
+                       'score_gate_busy', 'use_uploaded', 'instrument_ok', 'static_pan',
+                       'poly_vibrato_next', 'poly_vibrato_phase', 'poly_vibrato_voice',
+                       'tempo_decreasing', 'tempo_fade_done', 'tempo_fade_end',
+                       'vibrato_start', 'vibrato_begin_done', 'vibrato_install',
+                       'vibrato_done', 'vibrato_pitch', 'release_hold', 'gate_hold',
+                       'queue_static_done', 'queue_pan_done', 'poly_pan_sample_origin',
+                       'service_done', 'loader', 'stop'):
             source = re.sub(rf'\bvendor_{target}\b', f'local_vendor_{target}', source)
-        source = source.replace('    bne vendor_wait\n    mov a, $fd\n',
-                                '    bne local_vendor_wait\n    mov a, $fd\n')
-        source = source.replace('vendor_wait:\n', 'vendor_wait:\nlocal_vendor_wait:\n')
+        source = source.replace('    beq vendor_wait\n', '    beq local_vendor_wait\n')
+        source = replace(source, 'vendor_wait:\n', 'vendor_wait:\nlocal_vendor_wait:\n')
         source = source.replace('    beq vendor_ack\n', '    beq local_vendor_ack\n')
         source = source.replace('vendor_ack:\n', 'vendor_ack:\nlocal_vendor_ack:\n')
         noise_slots = ('2228', '1240', '16EC', '2680', '1A89', '0350')
@@ -759,7 +767,50 @@ local_pitch_slide_tick_done:
         for end, block in zip(noise_slots, noise_blocks, strict=True):
             marker = f'.org ${end}\n'
             source = replace(source, marker, block + '\n' + marker)
-        source = source.replace('.org $0D89\n', save_envelope + '\n.org $0D89\n')
+        # Insert the new parser and runtime into the bounded code gaps.
+        slide_slots = {
+            'AFTER_PAN_TABLE': '0D89', 'BEFORE_TRACK': '05DB',
+            'BEFORE_ECHO_TARGETS': '2979', 'BEFORE_TEMPO_KEY': '229B',
+            'BEFORE_SONG_FADE': '2AF1', 'BEFORE_WIDE_COUNT': '226B',
+            'BEFORE_ECHO_ACTION': '28E8', 'BEFORE_PAIR_START': '1339',
+            'BEFORE_REPEAT_TRAP': '2357',
+        }
+        continuation = (effects / 'vendor_continuation_slide.asm').read_text()
+        slide_extension = []
+        for section in re.split(r'^; CONTINUATION_', continuation, flags=re.M)[1:]:
+            name, code = section.split('\n', 1)
+            if name == 'EXTENSION':
+                slide_extension.append(code)
+                continue
+            end = slide_slots[name.removeprefix('SLOT_')]
+            marker = f'.org ${end}\n'
+            if end == '2AF1':
+                code = save_envelope + '\n' + code
+            if end == '05DB':
+                source = replace(source, marker, code + '\n.org $05EC\n')
+            else:
+                source = replace(source, marker, code + '\n' + marker)
+        source_head, source_tail = source.split('vendor_compare_wide_segment:\n', 1)
+        wide_compare, source_tail = source_tail.split('.org $0600\n', 1)
+        source = source_head + '.org $0600\n' + source_tail
+        source = replace(source, '.org $0350\n',
+                         'vendor_compare_wide_segment:\n' + wide_compare + '\n.org $0350\n')
+        source = replace(source, '    mov $24, a\n    mov a, $2681+x\n    mov $25, a\n'
+                         '    jmp vendor_select_solo_renderer\n',
+                         '    mov $24, a\n    jmp vendor_store_solo_track_high\n')
+        source = replace(source, '.org $2475\n', """
+vendor_validate_continuation_slide:
+    call vendor_read_note_slide
+    jmp vendor_track
+.org $2475
+""")
+        source = replace(source, '.org $0D89\n', """
+vendor_store_solo_track_high:
+    mov a, $2681+x
+    mov $25, a
+    jmp vendor_select_solo_renderer
+.org $0D89
+""")
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'
@@ -771,7 +822,8 @@ local_pitch_slide_tick_done:
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
-                                          + '\n' + onset_tremolo + queued_extension + projection_pitch),
+                                          + '\n' + onset_tremolo + queued_extension + projection_pitch
+                                          + '\n' + '\n'.join(slide_extension)),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

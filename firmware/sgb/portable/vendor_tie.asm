@@ -15,11 +15,11 @@ vendor_single_note_event:
     jmp vendor_track
 local_single_rest:
     mov $AF, #$00
-    jmp vendor_track
+    jmp vendor_validate_continuation_slide
 local_single_tie:
     mov a, $AF
     beq vendor_bad
-    jmp vendor_track
+    jmp vendor_validate_continuation_slide
 local_single_play_event:
     call vendor_peek_solo_tie
     mov $AD, a

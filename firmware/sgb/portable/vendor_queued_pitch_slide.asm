@@ -17,6 +17,7 @@ vendor_store_queued_target:
 vendor_play_tie:
     mov x, $9A
     call vendor_start_queued_slide
+    call vendor_continue_solo_slide
     call vendor_gate_length
     jmp vendor_wait
 vendor_prepare_poly_tie:
@@ -26,7 +27,7 @@ vendor_prepare_poly_tie:
     beq local_poly_tie_gate
     call vendor_restore_tied_pitch
 local_poly_tie_gate:
-    jmp vendor_publish_gain_then_gate
+    jmp vendor_poly_tie_slide
 
 vendor_restore_tied_pitch:
     call vendor_load_poly_envelope

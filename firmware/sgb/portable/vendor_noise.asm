@@ -47,7 +47,7 @@ vendor_set_noise_voice:
     or a, $DA
     jmp vendor_write_non
 
-.org $033A
+.org $0331
 vendor_reset_dsp:
     mov $DB, #$00
     mov $DC, #$00

@@ -27,9 +27,8 @@ local_drum_base_pending:
     mov x, $9A
     mov a, $49
     .byte $d5,$1a,$4e         ; Unscaled shared base for the due event.
-    mov a, $4F83
-    or a, $9E
-    .byte $c5,$83,$4f         ; Voices with a pending FA.
+    mov a, $9E
+    .byte $0E,$83,$4F         ; TSET1 !$4F83: voices with a pending FA.
     mov a, $A5
     and a, $9E
     bne local_drum_command_read
@@ -42,8 +41,8 @@ vendor_prepare_due_percussion:
     mov a, $4F83
     and a, $9E
     beq local_drum_event_ready
-    mov a, $4F83
-    .byte $44,$9e,$c5,$83,$4f
+    mov a, $9E
+    .byte $4E,$83,$4F         ; TCLR1 !$4F83.
     mov a, $4E1A+x
     mov $1F, a
 local_drum_event_ready:

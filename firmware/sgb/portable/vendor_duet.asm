@@ -135,7 +135,7 @@ vendor_duet_note:
     mov a, $AB
     and a, $9E
     beq vendor_poly_leading_tie
-    ret
+    jmp vendor_prefetch_poly_slide
 poly_note_non_tie:
     mov a, $9E
     or a, $A5
@@ -152,7 +152,7 @@ poly_forget_note:
     .byte $48,$FF             ; EOR A,#$FF
     and a, $AB
     mov $AB, a
-    ret
+    jmp vendor_prefetch_poly_slide
 poly_note_single:
     jmp vendor_single_event
 

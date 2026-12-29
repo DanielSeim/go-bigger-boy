@@ -11,7 +11,7 @@ vendor_load_echo_send_returns:
     mov $39, a
     ret
 
-.org $1FB4
+.org $1FB6
 vendor_queue_echo_send_order:
     mov a, #$00
     .byte $d5,$1b,$4e
