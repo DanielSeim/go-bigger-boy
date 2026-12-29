@@ -33,8 +33,7 @@ receive_data_transfer:
     jsr validate_data_target
     bcc data_command_done
     jsr load_data_target
-    ldx #WRAM_TRANSFER
-    jmp start_screen_transfer
+    jmp arm_data_capture
 data_command_done:
     rts
 
@@ -214,4 +213,29 @@ call_far_cartridge:
     pla                        ; A bank-zero RTS leaves the inner bank byte.
 far_return_complete:
     rtl                        ; Return to the original caller's bank.
+
+arm_data_capture:
+    ; A disabled LCD may never produce a complete transfer. Bound the
+    ; packet wait as for SOU_TRN so the cartridge can still send commands.
+    lda #CAPTURE_BUDGET
+    sta data_capture_budget
+    ldx #WRAM_TRANSFER
+    jmp start_screen_transfer
+
+check_capture_budgets:
+    lda data_capture_budget
+    beq check_sound_capture_budget
+    dec data_capture_budget
+    bne capture_still_waiting
+    bra expire_capture
+check_sound_capture_budget:
+    lda sound_capture_budget
+    beq capture_still_waiting
+    dec sound_capture_budget
+    bne capture_still_waiting
+expire_capture:
+    jsr clear_screen_transfer
+    jmp restart_capture
+capture_still_waiting:
+    rts
 .popseg

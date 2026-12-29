@@ -442,6 +442,8 @@ masked_game_palette_pending = $EF
 data_target = $F0             ; Three-byte SNES address
 jump_target = $F3
 cartridge_mode = $F6           ; 0 awaiting header, 1 DMG, 2 enhanced, $80 invalid
+data_capture_budget = $F7      ; Host VBlanks left to complete a DATA_TRN.
+CAPTURE_BUDGET = 8             ; Abandon incomplete RAM or sound capture.
 header_bytes = $F8             ; Word, count of stored payload bytes
 nmi_target = $BB              ; Cartridge program ABI NMI pointer
 
@@ -586,6 +588,7 @@ reset:
     stz attribute_pending
     stz transfer_dest
     stz transfer_dest+1
+    stz data_capture_budget
     stz system_palettes_valid
     stz attribute_files_valid
     lda #SECOND_BASE
@@ -750,13 +753,7 @@ vblank:
     bra poll_active
 begin_vblank:
     inc in_vblank
-    lda sound_capture_budget
-    beq check_driver_start
-    dec sound_capture_budget
-    bne check_driver_start
-    jsr clear_screen_transfer
-    jsr restart_capture
-check_driver_start:
+    jsr check_capture_budgets
     lda vendor_promoting
     beq check_driver_signature
     dec vendor_promoting

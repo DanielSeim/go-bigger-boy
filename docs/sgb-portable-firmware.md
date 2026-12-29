@@ -52,7 +52,7 @@ coverage still limit the compatibility claim.
 | `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
 | `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
 | `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
-| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint on both boards and regions. Rapidly changing payloads and overlapping packets expose timing differences. |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint on both boards and regions. [Accepted transfers complete in packet order](#ordering-accepted-ram-transfers-and-direct-writes). Rapid changes and unread packet replacement still expose timing differences. |
 | `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
 | `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
 | `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
@@ -127,6 +127,11 @@ The `7042acb7` archives include [the verified tremolo key-on gain rounding](#tre
 The archived source reproduces all 14 region and board firmware files
 used by the tests. The archives and checksums are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/precise-key-on-exports/`.
+The hosted qualification passed all 19 jobs and 998 cases per region.
+Both regional archives and all sixteen gain reports match their local
+counterparts byte for byte. The `9604a203` source archive includes the
+validation notes and rebuilds all fourteen original firmware files.
+[Hosted gain rounding qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52435780297).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -14100,16 +14105,85 @@ delay 1,280 and advances that capture from stamp 1 to stamp 2.
 This changes a neighboring frame-selection result and does not
 reproduce the full forced-PAL schedule. The trial remains separate.
 Both NTSC original programs also preserve the overlapping write at
-one field, while the replacement copies the screen over it. In
-those original runs both packets are accepted. This distinguishes
-one-field ordering from the immediate-follow-up case where the
-original reads only the newer packet.
+one field. The first-byte callbacks in those original runs show two
+requests. Reading all sixteen bytes establishes different behavior
+on each board, as described below.
 
 The `transfer-current-*.json` and `transfer-frame-edge-v2-*.json`
 reports and the `data-trn-frame-edge-trial.diff` patch are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
 The original PAL comparisons use the locally supplied NTSC
 programs at forced PAL timing.
+
+#### Ordering accepted RAM transfers and direct writes
+
+The full ICD trace distinguishes reading a `$7000` byte from receiving
+all sixteen bytes of an intact packet. In the one-field NTSC SGB2
+comparison, the original reads the intact `$81` transfer, finishes the
+4 KiB copy and then reads the intact `$79` direct write. The original
+SGB1 instead reads `$79` followed by the destination and zero length
+from the transfer request. Its first destination write occurs only
+4,324 master clocks after the first packet byte. The surrounding WRAM
+contains nonzero bytes absent from the authored screen. This SGB1 case
+does not establish successful processing of an intact transfer. In the
+immediate-follow-up trials both originals read only the direct write.
+In forced PAL the one-field follow-up also replaces the unread transfer.
+
+The replacement holds later packet reads while an accepted `DATA_TRN`
+is active. The copy commits before the receiver reads the next command.
+It resumes after a bounded eight host VBlanks if the Game Boy stops
+providing rows. This uses the same timeout budget as sound capture and
+leaves the destination intact on timeout. It preserves the packet the
+replacement already accepted. Changing the original's unread-packet
+loss or recreating a mixed packet would require changing the ICD or
+host polling contract.
+
+| Authored follow-up | Earlier replacement, first/last/outside | Ordered replacement, first/last/outside |
+| --- | --- | --- |
+| Immediate | `00 00 3C` | `00 A6 3C` |
+| One guest field | `00 00 3C` | `00 A6 3C` |
+| Four guest fields | `00 A6 3C` | `00 A6 3C` |
+| LCD disabled | `76 A6 3C`, next command reads immediately | `76 A6 3C`, next command reads after timeout |
+
+Each row covers both portable boards in both regions. The checked
+timeline spans actual ICD reads and writes at both ends of the transfer.
+For example, one-field NTSC SGB2 previously wrote `A6` at +364,432
+master clocks from the initial packet's final JOYP release, and then
+overwrote it with `00` at +892,074. The ordered build finishes the copy
+at +891,878 and reads the direct packet at +892,982. In the disabled-LCD
+control it leaves the first seed in place and still processes the next
+direct write. All twenty stable deadline cases and all thirty-six
+changing-payload phase results agree with the preceding replacement.
+The order assertions pass in 16 of 16 profiles and follow-ups, compared
+with four of 16 before the change. Restoring Mesen states taken after
+the first packet read reproduces the subsequent packet reads, destination
+writes and their clocks in all sixteen cases.
+
+```sh
+probe=scripts/probe_sgb_transfer_window.py
+python3 -B "$probe" /path/to/Mesen /path/to/portable-pal sgb2 pal ordered-pal-sgb2.json \
+  --capture-bus --verify-order --replay --follow-up 0 --follow-up 1 --follow-up 4
+python3 -B "$probe" /path/to/Mesen /path/to/portable-pal sgb2 pal timeout-pal-sgb2.json \
+  --capture-bus --verify-order --replay --lcd-off
+python3 -B "$probe" /path/to/Mesen /path/to/local/reference-images sgb2 ntsc reference-order.json \
+  --capture-bus --original --follow-up 0 --follow-up 1 --follow-up 4
+```
+
+The register and memory snapshots are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/` as
+`transfer-bus-*.json`, `transfer-check-before-*.json`,
+`transfer-replay-serial-*.json` and `transfer-serial-*.json`.
+They include the executable, firmware and authored cartridge hashes.
+
+The extended frame-phase comparisons also tested using the ICD bank bits
+to qualify the frame following row zero. That rule missed nearly all of
+the stable block at delay 1,850 on every profile. Comparing the complete
+row and bank status recovered those four stable blocks and both early
+zero stamps on each profile. It also chose stamp 2 at delay 1,725 on all
+four profiles, where the preceding replacement and the two NTSC
+originals produce stamp 1. Both trials remain outside the replacement.
+The patches and reports are `data-trn-frame-edge-*-transition.diff`
+and `transfer-frame-edge-v[34]-*.json` in the same directory.
 
 ## Cartridge-callable SNES routines
 

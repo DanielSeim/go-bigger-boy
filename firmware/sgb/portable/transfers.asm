@@ -43,6 +43,7 @@ mark_attribute_transfer:
 clear_screen_transfer:
     stz transfer_dest
     stz transfer_dest+1
+    stz data_capture_budget
     rts
 
 receive_palette_set:

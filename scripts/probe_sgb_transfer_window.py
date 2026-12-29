@@ -17,12 +17,15 @@ from gb_hardware_rom import LOGO, checksums
 FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable/transfer_window.asm'
 
 
-def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, stable=False):
+def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, stable=False, lcd_off=False):
     tag = 'stamp' if follow_up is None else f'follow-up-{follow_up}'
     defines = [] if follow_up is None else ['-D', f'FOLLOW_UP={follow_up}']
     if stable:
         tag = 'stable'
         defines += ['-D', 'STABLE_PAYLOAD=1']
+    if lcd_off:
+        tag = 'lcd-off'
+        defines += ['-D', 'LCD_OFF=1']
     if delay is not None:
         tag = f'{tag}-delay-{delay}'
         defines += ['-D', f'REQUEST_DELAY={delay}']
@@ -44,8 +47,11 @@ def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, stable=False):
     return tag, path
 
 
-def read_observation(lines, ipl, *, stable=False):
+def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
     events = []
+    registers = []
+    restored_events = []
+    saved = restored_edges = None
     markers = {}
     rows = {index: {} for index in range(13)}
     edges = None
@@ -75,11 +81,19 @@ def read_observation(lines, ipl, *, stable=False):
             request_end = values
         elif kind in ('packet', 'write'):
             events.append((kind, *values))
+        elif kind in ('register_read', 'register_write'):
+            registers.append((kind.removeprefix('register_'), *values))
+        elif kind == 'saved':
+            saved = values
+        elif kind == 'restored_edges':
+            restored_edges = values
+        elif kind in ('restored_packet', 'restored_write'):
+            restored_events.append((kind.removeprefix('restored_'), *values))
     if ipl is not None:
         reset = int.from_bytes(ipl.read_bytes()[-2:], 'little')
         if f'ipl,{reset}' not in lines:
             raise ValueError('replacement IPL reset vector did not execute')
-    expected_markers = {0x57, 0xA5} if stable else {0x57, 0xA5, *range(1, 8)}
+    expected_markers = {0x57, 0xA5} if stable or lcd_off else {0x57, 0xA5, *range(1, 8)}
     if set(markers) != expected_markers or edges is None or request_end is None:
         raise ValueError('incomplete guest execution or WRAM readback')
     if not markers[0x57][1] < request_end[1] < markers[0xA5][1]:
@@ -87,6 +101,15 @@ def read_observation(lines, ipl, *, stable=False):
     if any(sum(row.values()) != min(320, 4096 - index * 320) for index, row in rows.items()):
         raise ValueError('incomplete per-row WRAM records')
     observation = {'markers': markers, 'request_end': request_end, 'bus': events, 'rows': rows, 'edges': edges}
+    if registers:
+        observation['registers'] = registers
+    if replay:
+        if saved is None or restored_edges is None:
+            raise ValueError('missing transfer replay checkpoint or readback')
+        continuation = [event for event in events if event[3] >= saved[1]]
+        if not continuation or restored_events != continuation or restored_edges != edges:
+            raise ValueError('replayed transfer timing or work RAM differs')
+        observation['replay'] = {'saved': saved, 'edges': restored_edges, 'bus': restored_events}
     if stable:
         if deadline is None:
             raise ValueError('missing transfer deadline snapshot')
@@ -97,6 +120,27 @@ def read_observation(lines, ipl, *, stable=False):
             'expected_sha256': sha256(expected).hexdigest(),
             'mismatched_bytes': sum(a != b for a, b in zip(deadline, expected, strict=True))}
     return observation
+
+
+def order_error(case, lcd_off):
+    destination, last, outside = 0x7F2000, 0x7F2FFF, 0x7F3000
+    packets = [event for event in case['bus'] if event[0] == 'packet']
+    writes = [tuple(event[3:]) for event in case['bus'] if event[0] == 'write']
+    if [event[4] for event in packets] != [0x81, 0x79]:
+        return 'did not receive both commands in order'
+    if lcd_off:
+        if tuple(case['edges']) != (0x76, 0xA6, 0x3C) or [item[1:] for item in writes] != [(last, 0xA6), (outside, 0x3C)]:
+            return 'disabled LCD modified the transfer destination or blocked the next packet'
+        if not 6 <= packets[1][1] - packets[0][1] <= 9:
+            return 'receiver did not wait for the capture timeout'
+        return None
+    if tuple(case['edges']) != (0, 0xA6, 0x3C) or [item[1:] for item in writes] != [
+        (destination, 0), (last, 0), (last, 0xA6), (outside, 0x3C)
+    ]:
+        return 'the screen copy and direct write did not commit in order'
+    if not packets[0][3] < writes[0][0] < writes[1][0] < packets[1][3] < writes[2][0]:
+        return 'packet receiver consumed the later command before the screen copy finished'
+    return None
 
 
 def run(args, work):
@@ -116,7 +160,8 @@ def run(args, work):
     (work / 'settings.json').write_text('{}\n')
     trace = work / 'transfer.csv'
     env = dict(os.environ, GBB_TRANSFER_TRACE=str(trace), GBB_TRANSFER_IPL=str(ipl) if ipl else '',
-               GBB_TRANSFER_STABLE=str(int(args.stable)))
+               GBB_TRANSFER_STABLE=str(int(args.stable)), GBB_TRANSFER_BUS=str(int(args.capture_bus)),
+               GBB_TRANSFER_REPLAY=str(int(args.replay)))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     command = [executable, '--testRunner', f'--timeout={args.timeout}',
                f'--snes.region={args.region.capitalize()}', '--gameBoy.model=SuperGameboy',
@@ -126,8 +171,11 @@ def run(args, work):
     cases = {}
     phases = ((None, delay) for delay in dict.fromkeys(args.delay)) if args.delay else (
         (follow_up, None) for follow_up in dict.fromkeys(args.follow_up or (None,)))
+    if args.lcd_off:
+        phases = ((0, None),)
     for follow_up, delay in phases:
-        tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink, delay=delay, stable=args.stable)
+        tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink,
+                                    delay=delay, stable=args.stable, lcd_off=args.lcd_off)
         trace.unlink(missing_ok=True)
         result = subprocess.run([*command, cartridge, script], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout + 15)
@@ -136,7 +184,9 @@ def run(args, work):
             detail = (result.stdout + result.stderr).decode(errors='replace')[-350:]
             raise ValueError(f'{tag}: Mesen exited {result.returncode} before readback ({detail})')
         cases[tag] = {'cartridge_sha256': sha256(cartridge.read_bytes()).hexdigest(),
-                      **read_observation(lines, ipl, stable=args.stable)}
+                      **read_observation(lines, ipl, stable=args.stable, lcd_off=args.lcd_off, replay=args.replay)}
+        if args.verify_order:
+            cases[tag]['order_error'] = order_error(cases[tag], args.lcd_off)
     inputs = (args.mesen, script, program, boot) + ((ipl,) if ipl else ())
     return {'model': args.model, 'region': args.region, 'original': args.original, 'cases': cases,
             'image_sha256': {path.name: sha256(path.read_bytes()).hexdigest() for path in inputs}}
@@ -155,8 +205,16 @@ def main():
                             help='send overlapping DATA_SND after this many guest frames')
     experiment.add_argument('--delay', action='append', type=int,
                             help='shift DATA_TRN from VBlank by 1–2400 iterations of 28 guest clocks')
+    experiment.add_argument('--lcd-off', action='store_true',
+                            help='send both commands with the LCD disabled and observe capture timeout')
     parser.add_argument('--stable', action='store_true',
                         help='check all 4096 bytes of a stable transfer at the fifth subsequent guest VBlank')
+    parser.add_argument('--capture-bus', action='store_true',
+                        help='record ICD status transitions, complete packet reads and row selection')
+    parser.add_argument('--verify-order', action='store_true',
+                        help='check that capture finishes or expires before the later direct write')
+    parser.add_argument('--replay', action='store_true',
+                        help='restore an in-flight transfer and compare packet and WRAM write timing')
     parser.add_argument('--timeout', type=int, default=120)
     parser.add_argument('--rgbasm', default='rgbasm')
     parser.add_argument('--rgblink', default='rgblink')
@@ -165,8 +223,12 @@ def main():
         parser.error('expected a fresh output path and a positive timeout')
     if args.delay and any(not 1 <= delay <= 2400 for delay in args.delay):
         parser.error('--delay must be between 1 and 2400 iterations')
-    if args.stable and args.follow_up:
-        parser.error('--stable does not accept an overlapping DATA_SND')
+    if args.stable and (args.follow_up or args.lcd_off):
+        parser.error('--stable requires an active LCD and no overlapping DATA_SND')
+    if args.verify_order and (args.original or not (args.follow_up or args.lcd_off)):
+        parser.error('--verify-order requires replacement firmware and a follow-up scenario')
+    if args.replay and not args.verify_order:
+        parser.error('--replay requires --verify-order')
     try:
         with TemporaryDirectory(prefix='gbb-sgb-transfer-window-') as name:
             report = run(args, Path(name))
@@ -175,6 +237,8 @@ def main():
             stream.write('\n')
         if args.stable and any(case['deadline']['mismatched_bytes'] for case in report['cases'].values()):
             parser.exit(1, 'stable transfer differed at the deadline, see report\n')
+        if args.verify_order and any(case['order_error'] for case in report['cases'].values()):
+            parser.exit(1, 'commands did not finish in order, see report\n')
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'SGB transfer observation failed: {error}\n')
 

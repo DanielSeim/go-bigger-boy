@@ -78,6 +78,10 @@ ENDC
     ldh [$FF40], a
     ld b, 2
     call wait_frames
+IF DEF(LCD_OFF)
+    xor a
+    ldh [$FF40], a
+ENDC
 IF DEF(REQUEST_DELAY)
     ; Move the request relative to the preceding Game Boy VBlank. Each
     ; iteration is 28 T-cycles except the final untaken branch.
@@ -105,7 +109,23 @@ ENDC
     ld hl, follow_up
     call send_packet
 ENDC
-IF DEF(STABLE_PAYLOAD)
+IF DEF(LCD_OFF)
+    ; Wait without relying on scanout while the host's blocked capture expires.
+    ld d, 12
+.wait_without_lcd:
+    ld bc, 2508
+.wait_guest_clocks:
+    dec bc
+    ld a, b
+    or c
+    jr nz, .wait_guest_clocks
+    dec d
+    jr nz, .wait_without_lcd
+    ld a, $A5
+    ldh [$FF80], a
+.done_disabled:
+    jr .done_disabled
+ELIF DEF(STABLE_PAYLOAD)
     ; Keep the 4 KiB image stable from before the request through the
     ; entire observation. The phase markers only sample elapsed frames.
     ld b, 5

@@ -2,7 +2,7 @@
 ; SOU_TRN block lists are validated before the SPC is asked to leave its
 ; current driver. The IPL consumes data blocks and then a zero-length jump.
 receive_sound_transfer:
-    lda #8                     ; Bound packet backpressure if the GB stops scanout.
+    lda #CAPTURE_BUDGET        ; Bound packet backpressure if the GB stops scanout.
     sta sound_capture_budget
     ldx #SOUND_DATA
     jmp start_screen_transfer
