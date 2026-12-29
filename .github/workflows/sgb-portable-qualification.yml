@@ -258,6 +258,9 @@ jobs:
           python3 -B scripts/probe_sgb_pitch_slide_shape.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-slide-shape-$region.json" || status=1
+          python3 -B scripts/probe_sgb_pitch_slide_clock.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-slide-solo-phase-$region.json" --model sgb1 --verify-solo-phase || status=1
           for model in sgb1 sgb2; do
             python3 -B scripts/probe_sgb_pitch_slide_clock.py \
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \

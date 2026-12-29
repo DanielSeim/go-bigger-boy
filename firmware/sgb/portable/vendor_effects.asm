@@ -20,17 +20,7 @@ local_fx_repeat_a:
     call vendor_replace_a
     .byte $FA,$C6,$82         ; Group A fades from the decoded gain.
     mov a, $86
-    and a, #$03
-    mov x, a
-    mov a, vendor_effect_pitch+x
-    call vendor_add_effect_pitch
-    mov a, $86
-    and a, #$0C
-    lsr a
-    lsr a
-    mov x, a
-    mov a, vendor_effect_volume+x
-    mov $C7, a
+    call vendor_apply_effect_attributes
     mov a, $85
     call vendor_setup_effect_voices
     bra local_fx_effect_b
@@ -57,18 +47,7 @@ local_fx_repeat_b:
     call vendor_replace_b
     mov a, $86
     xcn a
-    and a, #$03
-    mov x, a
-    mov a, vendor_effect_pitch+x
-    call vendor_add_effect_pitch
-    mov a, $86
-    xcn a
-    lsr a
-    lsr a
-    and a, #$03
-    mov x, a
-    mov a, vendor_effect_volume+x
-    mov $C7, a
+    call vendor_apply_effect_attributes
     ; The active B mask is independent of the score-owned voices.
     mov a, $C8
     call vendor_setup_effect_voices
@@ -277,11 +256,23 @@ vendor_decode_effect:
     mov x, a
     ret
 
-vendor_add_effect_pitch:
+; A holds this group's four SOUND attribute bits.
+vendor_apply_effect_attributes:
+    .byte $FD                 ; MOV Y,A: retain the volume selection.
+    and a, #$03
+    mov x, a
+    mov a, vendor_effect_pitch+x
     clrc
     adc a, $C5
     and a, #$3F
     mov $C5, a
+    .byte $DD                 ; MOV A,Y.
+    lsr a
+    lsr a
+    and a, #$03
+    mov x, a
+    mov a, vendor_effect_volume+x
+    mov $C7, a
     ret
 
 vendor_effect_a_routes:

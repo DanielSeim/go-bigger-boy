@@ -122,5 +122,19 @@ vendor_set_note_slide:
 
 ; SLIDE_NOTE_CLEAR
 vendor_reset_note_slide_phase:
+    jmp vendor_prepare_note_slide_phase
+
+; SLIDE_NOTE_SOLO_PHASE
+vendor_prepare_note_slide_phase:
     mov $1E, #$00
+    mov a, $96
+    bne local_note_slide_latch
+    mov a, $41
+    bbc1 $4F, local_note_slide_phase_ready
+    mov a, $32
+    asl a
+    .byte $A2,$1D            ; SET1 $1D.5: publish this phase before stepping the ramp.
+local_note_slide_phase_ready:
+    mov $1E, a
+local_note_slide_latch:
     jmp vendor_latch_slide_tuning

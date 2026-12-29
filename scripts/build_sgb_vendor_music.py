@@ -417,8 +417,10 @@ def build_payload(*, selection_wait=False, portable=False):
         # Credit up to two timer pulses lost to first-event setup in the
         # solo player. Keep only a fractional credit that leaves the first
         # sequencer tick pending. Later events keep the continuous phase.
+        # Bit 1 remains set until this first event completes. A note slide
+        # uses it to project the opening fraction before its first carry.
         body = replace(body, '    mov $4f, #$01\nvendor_timer_started:\n',
-                       '    mov $4f, #$01\n    mov a, $32\n    asl a\n'
+                       '    mov $4f, #$03\n    mov a, $32\n    asl a\n'
                        '    bcs local_solo_phase_done\n    mov $41, a\n'
                        'local_solo_phase_done:\nvendor_timer_started:\n')
         body = replace(body, '    mov $f2, #$5c\n    mov $f3, #$04\n    mov a, $42\n',
@@ -485,6 +487,7 @@ vendor_scale_song_gain:
         body = body[:duration_tick] + '''vendor_duration_tick:
     dec $3f
     bne vendor_pulse
+    .byte $32,$4F             ; Clear the first-event clock marker.
     ret
 ''' + volume
         # These targets remain within a short branch of their only caller.
@@ -846,6 +849,7 @@ vendor_store_solo_track:
     jmp vendor_select_solo_renderer
 .org $0D89
 """)
+        source = replace(source, 'vendor_effect_pitch:\n', note_code['SOLO_PHASE'] + 'vendor_effect_pitch:\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'

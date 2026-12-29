@@ -3,6 +3,7 @@
 ; following F9. Pitch values include the current instrument's tuning.
 ; $1D bit 0 selects a descending ramp. Bit 6 selects semitone coordinates
 ; and bit 7 enables intermediate writes between committed score ticks.
+; Bit 5 records the first solo projection of the timer batch.
 .org $0E64
 vendor_prepare_pitch_slide:
     call vendor_read_note_slide
@@ -82,17 +83,18 @@ local_slide_done:
     ret
 
 vendor_pitch_slide_pulse:
-    mov a, $15
-    beq local_slide_done
+    bbc5 $1D, local_solo_advance_phase
+    .byte $B2,$1D            ; CLR1 $1D.5.
+local_solo_project_phase:
+    bbc7 $1D, local_slide_done
+    mov a, $1E
+    jmp vendor_maybe_project_pitch_slide
+local_solo_advance_phase:
     mov a, $32
     clrc
     adc a, $1E
     mov $1E, a
-    bcs local_solo_slide_carry
-    mov a, $1D
-    bpl local_slide_done
-    mov a, $1E
-    jmp vendor_maybe_project_pitch_slide
+    bcc local_solo_project_phase
 local_solo_slide_carry:
     mov a, $14
     beq local_slide_score_tick

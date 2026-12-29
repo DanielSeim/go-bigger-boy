@@ -20,6 +20,7 @@ from probe_sgb_pan_clock import timer_polls
 
 SHORT_SLIDE_REFERENCE = (Path(__file__).resolve().parents[1] /
                          'tests/fixtures/sgb/portable/pitch-slide-fraction.json')
+SOLO_PHASE_REFERENCE = SHORT_SLIDE_REFERENCE.with_name('pitch-slide-solo-phase.json')
 SHORT_SLIDE_CASES = tuple((96, 0, 1, paired, later, downward)
                          for paired, later, downward in
                          ((False, False, False), (False, False, True),
@@ -121,6 +122,24 @@ def verify_short_slide(row, reference):
         raise ValueError(f'{row["model"]}: missing, late or nonmonotone short slide: {observed}')
 
 
+def solo_phase_cases(reference):
+    if (reference['format'] != 'gbb-sgb-pitch-slide-solo-phase-v1'
+            or reference['model'] != 'sgb1' or reference['duration'] != 8):
+        raise ValueError('unsupported solo pitch phase reference')
+    return {(row['tempo'], row['delay'], reference['duration'], False, row['later'], False): row
+            for row in reference['cases']}
+
+
+def verify_solo_phase(row, reference):
+    if row['cartridge_sha256'] != reference['cartridge_sha256']:
+        raise ValueError('solo pitch phase used a different input cartridge')
+    observed = [pitch for _, pitch in row['pitch_writes']]
+    expected = [pitch for _, pitch in reference['pitch_writes']]
+    if observed != expected:
+        raise ValueError(f'ordered solo pitches at tempo {row["tempo"]}, delay {row["delay"]}, '
+                         f'later={row["later"]}: expected {expected}, observed {observed}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=lambda path: Path(path).resolve())
@@ -136,8 +155,11 @@ def main():
     parser.add_argument('--downward', action='store_true')
     parser.add_argument('--tie-at', type=int, help='place a tie after this many of the 48 score ticks')
     parser.add_argument('--envelope', action='store_true', help='precede the note with a rising F1 envelope')
-    parser.add_argument('--verify-short', action='store_true',
-                        help='check the four short-slide witnesses against pinned original observations')
+    verification = parser.add_mutually_exclusive_group()
+    verification.add_argument('--verify-short', action='store_true',
+                              help='check the four short-slide witnesses against pinned original observations')
+    verification.add_argument('--verify-solo-phase', action='store_true',
+                              help='check the ordered SGB1 solo slide register values')
     args = parser.parse_args()
     delays = args.delay if args.delay is not None else (0, 1, 6)
     durations = args.duration if args.duration is not None else (1, 2, 16)
@@ -147,15 +169,21 @@ def main():
         parser.error('--tie-at must be between 1 and 47')
     if args.envelope and args.downward:
         parser.error('--envelope has a fixed rising envelope and cannot use --downward')
-    if args.verify_short and (args.tempo != 96 or args.delay is not None or args.duration is not None
-                              or args.paired or args.later or args.downward or args.tie_at or args.envelope):
-        parser.error('--verify-short selects its own four authored witnesses')
+    if (args.verify_short or args.verify_solo_phase) and (
+            args.tempo != 96 or args.delay is not None or args.duration is not None or args.paired
+            or args.later or args.downward or args.tie_at or args.envelope):
+        parser.error('verification selects its own authored witnesses')
+    if args.verify_solo_phase and (args.model != 'sgb1' or args.original):
+        parser.error('--verify-solo-phase checks replacement SGB1 images')
     if args.output.exists():
         parser.error('output must be a new file')
     cases = [(args.tempo, delay, duration, args.paired, args.later, args.downward)
              for delay in delays for duration in durations]
     if args.verify_short:
         cases = SHORT_SLIDE_CASES
+    elif args.verify_solo_phase:
+        phase_reference = solo_phase_cases(json.loads(SOLO_PHASE_REFERENCE.read_text()))
+        cases = tuple(phase_reference)
     with ThreadPoolExecutor(2) as pool:
         data = list(pool.map(lambda case: measure(args.trace, args.images, args.model, args.original, case,
                                                  tie_at=args.tie_at, envelope=args.envelope), cases))
@@ -165,6 +193,12 @@ def main():
         for row in data:
             try:
                 verify_short_slide(row, reference)
+            except ValueError as error:
+                failures.append(str(error))
+    elif args.verify_solo_phase:
+        for case, row in zip(cases, data, strict=True):
+            try:
+                verify_solo_phase(row, phase_reference[case])
             except ValueError as error:
                 failures.append(str(error))
     with args.output.open('x') as output:

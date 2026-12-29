@@ -9319,6 +9319,47 @@ python3 -B scripts/probe_sgb_pitch_slide_shape.py \
   build/gameboy_snes_65c816_apu_trace /path/to/portable-ntsc pitch-shape-ntsc.json
 ```
 
+#### First solo note slide phase
+
+Fourteen owned SGB1 fixtures vary the score tempo from 32 to 224,
+insert a one-tick slide delay, or start the slide on a later note.
+The opening original Timer 0 poll after solo key-on returns two
+counts. The first fractional pitch is the 8-bit remainder of their
+two tempo increments. Even when that sum carries, the slide has
+advanced zero whole ticks at the first publication. A later solo
+note inherits the continuing score phase. Each later timer pulse
+adds one tempo increment and either publishes a fractional value
+or commits the next whole slide position on carry.
+
+The portable solo score marks its first timed event and seeds the
+attached slide from that remainder. A later onset starts from its
+live score phase. The first projection uses the saved remainder
+before the first whole slide advance. This keeps the score event
+and gate clocks independent of fractional pitch publication. The
+two resident effect groups share attribute decoding, leaving both
+IPL transfer lengths unchanged. Their 146 sound allocations still
+match the authored effect masks.
+
+The replacement reproduces all 14 ordered SGB1 pitch sequences in
+NTSC and PAL, covering 347 distinct pitch writes per region. The
+largest timestamp difference is 1,702 SPC clocks in NTSC and 1,673
+in PAL. The timed Mesen restore with a queued slide reproduces 83,
+81, 81 and 77 writes in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2
+order. The 16 one-tick checks and 48 semitone shape
+checks also pass. The independent starting batch for paired voices
+and the SGB2 projection difference remain open. The raw timer and
+pitch observations are under `build-sgb-portable/slide-overlap-v1/`.
+
+```sh
+root=build-sgb-portable/solo-phase-reproduction
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/$region" --region "$region"
+  python3 -B scripts/probe_sgb_pitch_slide_clock.py \
+    build/gameboy_snes_65c816_apu_trace "$root/$region" "$root/phase-$region.json" \
+    --model sgb1 --verify-solo-phase
+done
+```
+
 #### A zero-duration note slide preserves its pitch envelope
 
 An authored note sets an upward `F1` envelope and optionally follows
