@@ -19,15 +19,16 @@ REFERENCE = (Path(__file__).resolve().parents[1] /
 SCORE_TICK_WINDOW = 5462  # 2,048 SPC clocks per pulse, 96/256 score ticks per pulse.
 
 
-def measure(trace, images, model, case, paired, *, original=False):
+def measure(trace, images, model, case, paired, *, original=False, contents=None):
     program = images / f'{model}.program.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     ipl = images / 'spc700.rom'
-    if original or not (images / 'manifest.json').exists():
-        contents = build(case, paired=paired)
-    else:
-        tracks = 'paired' if paired else 'solo'
-        contents = (images / f'uploaded-music-slide-context-{tracks}-{case}.gb').read_bytes()
+    if contents is None:
+        if original or not (images / 'manifest.json').exists():
+            contents = build(case, paired=paired)
+        else:
+            tracks = 'paired' if paired else 'solo'
+            contents = (images / f'uploaded-music-slide-context-{tracks}-{case}.gb').read_bytes()
     with TemporaryDirectory(prefix='gbb-sgb-slide-context-') as name:
         work = Path(name)
         cart, inputs, output = (work / f for f in ('score.gb', 'input.txt', 'dsp.csv'))

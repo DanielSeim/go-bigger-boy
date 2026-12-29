@@ -9240,6 +9240,43 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/paired-slide-observations --pitch-slide
 ```
 
+#### Pitch curve on a wide standalone slide
+
+The portable player reaches the correct endpoint of a wide `F9`
+slide while advancing a fixed distance in DSP pitch units on each
+score tick. Both original programs reach the converted pitch of
+each equally spaced semitone position. With an eight-tick two-octave
+rise, the eight ordered checkpoints are 1,272, 1,512, 1,800, 2,140,
+2,548, 3,028, 3,604 and 4,284. The falling witness reaches the
+reverse checkpoints and ends at 1,068. Solo and paired witnesses
+show the same ordered anchors with different sub-tick timing.
+
+Twenty-four comparisons use an identical authored cartridge for
+both programs in each comparison. They include rising and falling
+wide slides, a one-semitone slide, changes in tempo, channel
+transpose and fine tune, two uploaded tuning words and absolute
+pitch edge cases. They agree on the key-on pitches and slide
+endpoints. Holding the replacement pitch until its next write
+shows a maximum error of 932 DSP pitch units in the wide falling
+case. That comparison includes scheduling differences. It does
+not measure shape in isolation. After aligning by elapsed time,
+semitone-domain interpolation also fits 17 of 18 wide original
+curves better than interpolation in DSP units. The tempo-77
+SGB2 holdout retains a timing-dependent difference between the
+fits. The anchors justify a semitone-domain renderer. Its exact
+fractional clock and instrument state still need verification.
+
+The original and replacement traces, four initial anchor
+comparisons and bounded held-pitch results are in
+`build-sgb-portable/slide-overlap-v1/`. The diagnostic rebuilds
+its own cartridge inputs and uses caller-supplied reference images.
+
+```sh
+python3 -B scripts/probe_sgb_pitch_slide_shape.py \
+  build/gameboy_snes_65c816_apu_trace /path/to/local/reference-images \
+  /path/to/portable-ntsc pitch-shape-ntsc.json
+```
+
 #### A zero-duration note slide preserves its pitch envelope
 
 An authored note sets an upward `F1` envelope and optionally follows
@@ -9556,8 +9593,9 @@ saves while the second slide is pending and requires both targets
 and a byte-for-byte match of the timed DSP writes after restore.
 
 The previous NTSC images pass 0 of 32 overlapping-slide checks. The
-new NTSC images pass all 32 with the same cartridge hashes. The 32
-adjacent NTSC envelope and slide checks pass, including the original
+new images pass all 64 NTSC and PAL checks with the same cartridge
+hashes. All 64 all-open bsnes playback checks and 64 adjacent envelope
+and slide checks pass, including the original
 early-tie endpoint and a fresh note that interrupts an inherited ramp.
 The shared queue preserves the note's base pitch, which the first
 trial lost during target calculation. The eight Mesen restores on
@@ -9566,8 +9604,13 @@ pending-slide checkpoints reproduce 83, 81, 81 and 77 writes in NTSC
 SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order. The earlier tie
 checkpoint reproduces 57 writes on each profile. All four ares v147
 profiles cold-boot, forward all eight buttons and restore the viewport.
-The exact image hashes are in the reports under
-`build-sgb-portable/slide-overlap-v1/`.
+The ASan/UBSan executable reproduces all 64 new native reports
+byte for byte with `halt_on_error=1` and leak detection disabled.
+The exact image hashes and both GBB serial-link replay reports per
+region are under `build-sgb-portable/slide-overlap-v1/`. The
+`1e01ff80` exports rebuild all 14 images from the source archive.
+The archives and SHA-256 list are in its `exports/` directory.
+[Hosted overlap qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52573914200).
 
 The one-tick follow-up can expose more detailed differences. Some
 original runs briefly reach the previous destination inside the
