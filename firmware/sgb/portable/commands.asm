@@ -26,7 +26,7 @@ begin_packet:
 packet_offset_ready:
     ldy #0
 read_packet_byte:
-    lda PACKET_DATA,y          ; Reading $7000 pops one packet and latches its bytes.
+    lda PACKET_DATA,y          ; Reading $7000 clears the ready flag.
     sta packet,x
     inx
     iny

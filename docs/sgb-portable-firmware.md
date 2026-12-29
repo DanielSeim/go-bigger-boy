@@ -15359,9 +15359,14 @@ On the identical sixteen cartridges with the corrected GBB ICD,
 three immediate cases lose DATA_TRN, and PAL SGB1 accepts it first.
 All four one-frame and four-frame cases complete both commands in
 order. The LCD-off cases retain the seed and finish the later direct
-write. Original and replacement service timings thus still differ.
-The 16 GBB observations are in `icd-register-file-v1/`. The
-replacement keeps the qualified regional capture schedule and timeout.
+write. These local runs used the full trial suites. The PAL trial
+waits one extra field before leaving its introductory service table
+on both boards. Repeating the eight PAL cases on the exact packaged
+images reproduces every packet read and WRAM sample. In Mesen 2.1.1
+the replacement trial accepts both packets on all four immediate
+overlaps. The native host and Mesen can therefore give different
+results with the same cartridge and firmware. The GBB and Mesen traces,
+including the input hashes, are in `icd-register-file-v1/`.
 [Physical register-file measurements](https://github.com/ares-emulator/ares/issues/2493).
 [Physical byte-buffering measurements](https://github.com/gbdev/pandocs/issues/509).
 

@@ -110,7 +110,7 @@ driver_version_known:
 poll_packets:
     lda $6002
     beq poll
-; $7000 pops a packet and latches all sixteen bytes. Copy them exactly once.
+; Reading $7000 clears the ready flag. Copy all sixteen register bytes.
     ldx #$0000
 packet:
     lda $7000,x

@@ -53,7 +53,7 @@ to its sound bank.
 | DSP startup | Driver initializes its voices and master volume before publishing 5A/C4/A5 | Implemented |
 | ICD release | Release GB through $6003 with divider 5 after SPC readiness | Implemented on SGB1/SGB2 |
 | GB bootstrap packets | Consume the six original GBB GB-side header packets | Implemented |
-| ICD packets | Poll $6002; read $7000 exactly once to pop; copy the remaining latched bytes | Implemented |
+| ICD packets | Poll $6002, acknowledge at $7000 and copy the remaining packet bytes | Implemented |
 | SOUND | Support two independent original instruments, explicit start/stop and acknowledgment after DSP writes | Five presets per effect voice plus two original looping scores; controls and restricted codes below |
 | Unsupported audio | Retain the offending header and halt packet consumption; stop a compatible driver with a bounded acknowledgment | Implemented; unrecognized drivers are never sent our stop protocol |
 | LCD transfers | Capture a full 4096-byte screen through completed ICD planar rows at physical boundaries | Implemented for SOU_TRN, next complete frame |
