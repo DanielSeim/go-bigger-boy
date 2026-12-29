@@ -112,6 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `b7e34290` archives include [NTSC SGB2 DATA_TRN frame admission](#ntsc-sgb2-transfer-admission-across-the-final-row-alias).
+The other three board and region images match `1beb45bb` byte for byte.
+The archived source independently rebuilds all fourteen firmware files.
+Archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/ntsc-sgb2-data-trn-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `78c6281cf0534d36bfb9e6ea05e22b5a9d3dca9ecdff51610b9dcbe5827d726b` |
+| `sgb-firmware-pal.tar.gz` | `8c8c53fa2f99b76d11228d010c7d6d1989e7600562637b762539901f44de158a` |
+| `sgb-firmware-source-b7e342908dd41a6b1e865b7c842b0b755b3adf07.tar.gz` | `2dbd837f8c6c929e84fe3e7c826512f37a0fbb436a4d0cde20b7c39e9c5bf79d` |
+
 The `1beb45bb` archives include [address-based repeat history](#address-based-counted-repeat-history).
 An independent rebuild of the extracted source reproduces all fourteen
 regional and board images. Archives and checksums are under
@@ -14509,8 +14521,14 @@ iterations. Both originals then select stamp 2 at delay 1,725. The
 new SGB2 build selects stamp 1 there and matches the other four
 shifted observations, up from zero of five. This identifies a distinct
 packet-service timing difference after altering the initial guest
-phase. The replacement accepts packets earlier than the original. It
-keeps the existing packet receiver and LCD-off behavior. NTSC SGB1
+phase. The replacement accepts packets earlier than the original. In
+the unshifted witness the original programs sample `$6002` around SNES
+lines 24–26 for SGB1 and 21–22 for SGB2. For delay 1,850 the two low
+polls precede request completion by 1,542 and 1,012 clocks on SGB1 and
+17,364 and 16,794 on SGB2. Both reach the next field before reading
+high. The sampled polling slots, counted with suppressed duplicates
+restored, are in `transfer-ntsc-original-polling-exact-*.json`. The
+replacement keeps its existing packet receiver and LCD-off behavior. NTSC SGB1
 and a physical PAL configuration still need independent qualification
 of changing source frames.
 
