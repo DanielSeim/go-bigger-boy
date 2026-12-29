@@ -287,12 +287,13 @@ def verify_successor_latency(report, reference):
     writes = report['gain_writes_after_onset']
     if not writes:
         raise ValueError('the successor witness did not publish its pan ramp')
-    first_clock, *first_gain = writes[0]
-    reference_clock, *reference_gain = reference['first_write']
-    if abs(first_clock - reference_clock) > 2048:
-        raise ValueError(f'first pan update at +{first_clock}, reference at +{reference_clock} SPC clocks')
-    if first_gain != reference_gain or list(writes[-1][1:]) != reference['final_gain']:
-        raise ValueError('the successor witness has the wrong first update or final gain')
+    for boundary, write in (('first', writes[0]), ('final', writes[-1])):
+        clock, *gain = write
+        reference_clock, *reference_gain = reference[f'{boundary}_write']
+        if abs(clock - reference_clock) > 2048:
+            raise ValueError(f'{boundary} pan update at +{clock}, reference at +{reference_clock} SPC clocks')
+        if gain != reference_gain:
+            raise ValueError(f'the successor witness has the wrong {boundary} gain')
     if any(abs(actual - expected) > 4096 for actual, expected in zip(
             report['note_intervals_spc_clocks'], reference['note_intervals_spc_clocks'], strict=True)):
         raise ValueError('the successor witness moved a note onset by more than two timer pulses')
@@ -569,11 +570,13 @@ def main():
             reports, failures = observe_mixed_updates(trace, images, args.model)
         elif args.verify_successor_latency:
             fixture = json.loads(SUCCESSOR_REFERENCE.read_text())
-            if fixture['format'] != 'gbb-sgb-paired-pan-successor-latency-v1':
+            if fixture['format'] != 'gbb-sgb-paired-pan-successor-latency-v2':
                 raise ValueError('incompatible paired pan successor observations')
-            reference = fixture['boards'][args.model]
-            reports = [run(trace, images, args.model, 96, True, 24, original=False,
-                           origin=2, target=14, timers=True, successor_controls=7)]
+            reference = fixture['boards'][args.model]['cases']
+            if [case['tempo'] for case in reference] != [96, 192]:
+                raise ValueError('missing paired pan successor cases')
+            reports = [run(trace, images, args.model, case['tempo'], True, 24, original=False,
+                           origin=2, target=14, timers=True, successor_controls=7) for case in reference]
         elif args.verify_timer_updates:
             comparisons = observe_timer_updates(trace, images, args.model, args.tracks)
             failures = []
@@ -613,8 +616,15 @@ def main():
             if failures:
                 raise ValueError('\n'.join(failures))
         if args.verify_successor_latency:
-            verify_successor_latency(reports[0], reference)
-            print('Paired pan successor latency, gain and note intervals matched')
+            failures = []
+            for report, expected in zip(reports, reference, strict=True):
+                try:
+                    verify_successor_latency(report, expected)
+                except ValueError as error:
+                    failures.append(f'tempo {report["tempo"]}: {error}')
+            print(f'{len(reports) - len(failures)}/{len(reports)} paired pan successor cases matched')
+            if failures:
+                raise ValueError('\n'.join(failures))
         if args.verify_mixed_updates:
             print(f'{len(reports) - len(failures)}/{len(reports)} paired pan and tremolo cases matched')
             if failures:

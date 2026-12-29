@@ -1,6 +1,6 @@
 {
-  "format": "gbb-sgb-paired-pan-successor-latency-v1",
-  "source": "Authored tempo-96 pan fade with seven zero transposes per track before the third note. Measured on local original NTSC firmware using the GBB native timer and DSP trace.",
+  "format": "gbb-sgb-paired-pan-successor-latency-v2",
+  "source": "Authored pan fades at tempos 96 and 192 with seven zero transposes per track before the third note. Measured on local original NTSC firmware using the GBB native timer and DSP trace.",
   "boards": {
     "sgb1": {
       "images_sha256": {
@@ -8,10 +8,22 @@
         "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
         "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
       },
-      "cartridge_sha256": "621f124fe17679bc06374423fbea3b959d2b2aecd020af238621bf419422e4c3",
-      "first_write": [1374, 3, 68],
-      "final_gain": [63, 16],
-      "note_intervals_spc_clocks": [91629, 349107]
+      "cases": [
+        {
+          "tempo": 96,
+          "cartridge_sha256": "621f124fe17679bc06374423fbea3b959d2b2aecd020af238621bf419422e4c3",
+          "first_write": [1374, 3, 68],
+          "final_write": [122082, 63, 16],
+          "note_intervals_spc_clocks": [91629, 349107]
+        },
+        {
+          "tempo": 192,
+          "cartridge_sha256": "5490e23f4771a057b9b56c3ec718722b03a38e740f2dca555f6550470c2849f7",
+          "first_write": [850, 3, 68],
+          "final_write": [60897, 63, 16],
+          "note_intervals_spc_clocks": [46321, 177792]
+        }
+      ]
     },
     "sgb2": {
       "images_sha256": {
@@ -19,10 +31,22 @@
         "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
         "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
       },
-      "cartridge_sha256": "621f124fe17679bc06374423fbea3b959d2b2aecd020af238621bf419422e4c3",
-      "first_write": [1374, 3, 68],
-      "final_gain": [63, 16],
-      "note_intervals_spc_clocks": [91629, 349152]
+      "cases": [
+        {
+          "tempo": 96,
+          "cartridge_sha256": "621f124fe17679bc06374423fbea3b959d2b2aecd020af238621bf419422e4c3",
+          "first_write": [1374, 3, 68],
+          "final_write": [122132, 63, 16],
+          "note_intervals_spc_clocks": [91629, 349152]
+        },
+        {
+          "tempo": 192,
+          "cartridge_sha256": "5490e23f4771a057b9b56c3ec718722b03a38e740f2dca555f6550470c2849f7",
+          "first_write": [850, 3, 68],
+          "final_write": [60942, 63, 16],
+          "note_intervals_spc_clocks": [46317, 177791]
+        }
+      ]
     }
   }
 }

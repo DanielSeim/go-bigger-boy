@@ -646,6 +646,7 @@ local_pitch_slide_tick_done:
         # Insert the tempo helpers into checked gaps before the next section.
         tempo_gaps = {'0434': '0440', '2374': '2380', '24B5': '24C0', '15F6': '1600',
                       '20F6': '2100', '1615': '1620', '07F2': '0800'}
+        tempo_helpers, resident_pair_start = tempo_helpers.split('; RESIDENT_PAIR_START\n', 1)
         for part in tempo_helpers.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${tempo_gaps[position]}\n'
@@ -675,7 +676,8 @@ local_pitch_slide_tick_done:
         # diagnostic-only measured volume routine for the repeat traversal.
         repeat_start = source.index('vendor_measured_volume:\n')
         repeat_end = source.index('\n.org $1400', repeat_start)
-        source = (source[:repeat_start] + repeat_history_code + '\n.org $1343\n' + mask_tail_pan +
+        source = (source[:repeat_start] + repeat_history_code +
+                  '\n.org $1339\n' + resident_pair_start + '\n.org $1343\n' + mask_tail_pan +
                   '\n.org $1354\n' + (effects / 'vendor_base_pitch.asm').read_text() + source[repeat_end:])
         # Both channels can use the same curve. The portable gate uses
         # vendor_gate.asm, so neither of these diagnostic tables is needed.

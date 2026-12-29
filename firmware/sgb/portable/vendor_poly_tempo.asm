@@ -11,11 +11,10 @@ vendor_prepare_poly_startup:
     bne local_prepare_poly_configured
     ; A supplied instrument catalog lets the score clock run through the
     ; first paired voice setup, even when both voices use resident samples.
-    ; Start a score without a catalog after its first voice setup as before.
+    ; A resident-only score seeds the phase after its first voice setup.
     mov a, $0512
     bne local_arm_uploaded_timer
-    call vendor_duet_prepare_due
-    bra local_arm_poly_timer
+    jmp vendor_arm_resident_pair
 local_prepare_poly_configured:
     jmp vendor_duet_prepare_due
 local_arm_uploaded_timer:
@@ -190,3 +189,12 @@ vendor_fold_tempo_assignment:
     mov a, $5D2D+x
     .byte $d5,$2C,$5d
     jmp vendor_clear_tempo_after
+
+; RESIDENT_PAIR_START
+vendor_arm_resident_pair:
+    call vendor_duet_prepare_due
+    ; The original starts with one more Timer 0 count available than this
+    ; late arm. Credit its fractional phase once, before the first KON.
+    mov a, $32
+    mov $41, a
+    jmp local_arm_poly_timer

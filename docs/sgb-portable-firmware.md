@@ -8908,6 +8908,17 @@ left no marker for unparsed events replayed stale notes in the
 phrase-repeat witness. Exact fast mixing still needs a candidate
 that preserves both gain trajectories and the timing of queued events.
 
+The [resident startup phase change](#paired-score-startup) also improves
+the fast padded case. The first pair moves from +9,234 to +1,479 SPC
+clocks, compared with +850 on both NTSC originals. The first and final
+gain pairs agree. The regression now checks the two tempos on each
+board and region, including one-pulse windows on the first and final
+gain writes. At tempo 192 the final write still occurs about 1,000
+clocks early, inside that window. The fast unpadded control first changes
+gain at +1,599 clocks. Reports are under
+`mixer-first-v1/one-pulse-start-trial/fast-pan/` and
+`mixer-first-v1/one-pulse-start-trial/latency-v2/`.
+
 The matching local programs, trace reports and regional archives
 are under `mixer-first-v1/` in the same evidence directory.
 
@@ -18243,6 +18254,54 @@ The exact `80c9685b` regional programs also pass all ten pinned cases
 in NTSC and all ten in PAL. The reports are `catalog-clock-ntsc.json`
 and `catalog-clock-pal.json` in `cooperative-promotion-v2/icon-retention-v1/`
 under `build-sgb-portable/`.
+
+The synchronized resident two-track witness exposes a separate
+startup phase difference. The local NTSC originals read two elapsed
+Timer 0 counts at +279 SPC clocks after the first key-on. The
+portable player arms the timer 529 clocks before key-on and its
+first read returns one count at +1,423 on SGB1 and +1,486 on SGB2.
+Moving the entire timer arm before DSP setup returns two counts at
++365 clocks and brings the first interval inside the witness's
+range. That earlier arm also moves two steady-tempo and three
+voice-gain cases outside their existing timing ranges.
+
+The resident startup now credits one timer pulse to its fractional
+score accumulator. Timer 0 still starts after the initial voice
+setup, and the score tempo is committed before the first key-on.
+The startup path is entered once per score, so later patterns keep
+their phase. Scores with a supplied catalog retain the earlier
+timer-arm path.
+
+| First interval in the synchronized witness | SGB1 | SGB2 |
+| --- | ---: | ---: |
+| Local original firmware in NTSC | 42,250 | 42,246 |
+| Previous portable build in NTSC | 48,151 | 48,151 |
+| Portable startup credit in NTSC | 46,109 | 46,109 |
+| Portable startup credit in PAL | 46,172 | 46,109 |
+
+These are elapsed SPC clocks. The fixed eight-tick first interval
+now fits the existing 40,000–48,000 window. Both note sequences and
+the second interval retain their checks. The asynchronous and
+malformed-track controls are included in the same checker. The
+originals retain an earlier first key-on interval. The fractional
+credit models part of that startup phase from the observed counts.
+It leaves the physical timer read and exact playback times open.
+
+Reports are under `mixer-first-v1/ordinary-note-timer-phase/` and
+`mixer-first-v1/one-pulse-start-trial/` in the
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/` evidence
+directory. The qualification workflow runs the unchanged simultaneous,
+asynchronous and malformed cases with `check_sgb_portable_duet.py --multi`
+against each regional suite.
+
+The standalone archives rebuilt from these sources reproduce the
+regional test images. The checksums below identify the local
+copies under `mixer-first-v1/one-pulse-start-trial/exports/`.
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4ff5baf4c8e93f077371d2ebe2f9707cb8c28ec4a1480727aebd9db3bd2edf58` |
+| `sgb-firmware-pal.tar.gz` | `67659386b4e7c3c062396f41aa6ab7128d8817f6f126d898135278e1c7caec2a` |
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
