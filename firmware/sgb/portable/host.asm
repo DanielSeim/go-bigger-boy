@@ -444,8 +444,12 @@ jump_target = $F3
 cartridge_mode = $F6           ; 0 awaiting header, 1 DMG, 2 enhanced, $80 invalid
 data_capture_budget = $F7      ; Host VBlanks left to complete a DATA_TRN.
 CAPTURE_BUDGET = 8             ; Abandon incomplete RAM or sound capture.
-data_wait_row_zero = $FA       ; Ignore the row-zero alias of the previous frame.
 header_bytes = $F8             ; Word, count of stored payload bytes
+data_wait_row_zero = $FA       ; Ignore the row-zero alias of the previous frame.
+data_poll_serviced = $FB       ; The ordinary NTSC DATA_TRN slot has passed.
+data_poll_dot = $FC            ; Word scratch for the beam comparison.
+data_packet_pending = $FE      ; packet contains an accepted DATA_TRN.
+legacy_explicit_poll = $FF     ; The cartridge ABI consumes the ICD packet directly.
 nmi_target = $BB              ; Cartridge program ABI NMI pointer
 
 attr_x       = $10
@@ -695,6 +699,14 @@ copy_initial_map:
 
     lda #1
     sta NMITIMEN              ; Standard SNES automatic controller reads
+    .if REGION = 0
+    stz data_poll_serviced
+    stz data_packet_pending
+    stz legacy_explicit_poll
+    .if !SGB2
+    jsr wait_sgb1_guest_release
+    .endif
+    .endif
     jsr apply_controller_mode  ; Release the GB with the board's normal divider
     lda #1
     sta MEMSEL
@@ -704,7 +716,11 @@ copy_initial_map:
 
 poll:
     jsr check_audio_owner
+    .if REGION = 0
+    jsr poll_ntsc_commands
+    .else
     jsr receive_packet
+    .endif
     rep #$10
 .i16
     lda cartridge_mode
@@ -753,6 +769,9 @@ vblank:
     beq begin_vblank
     bra poll_active
 begin_vblank:
+    .if REGION = 0
+    stz data_poll_serviced
+    .endif
     inc in_vblank
     jsr check_capture_budgets
     lda vendor_promoting
@@ -1642,6 +1661,94 @@ latch_scanline:
     lsr a
     pla
     rts
+
+.if REGION = 0 .and SGB2 = 0
+.pushseg
+.segment "LATE_CODE"
+; The original SGB1 host releases the guest late on line 239. Keeping
+; this phase aligns its LCD restart with the early-field DATA_TRN slot.
+wait_sgb1_guest_release:
+    jsr latch_scanline
+    bcs wait_sgb1_guest_release
+    cmp #239
+    bne wait_sgb1_guest_release
+    lda OPHCT
+    cmp #117
+    bcc wait_sgb1_guest_release
+    lda OPHCT
+    lsr a
+    bcs wait_sgb1_guest_release
+    rts
+.popseg
+.endif
+
+.if REGION = 0
+.pushseg
+.segment "LATE_CODE"
+
+; Keep track of the first ordinary polling opportunity even when no
+; transfer is staged. This prevents a just-arrived packet from taking
+; the same field's window after a low poll.
+poll_ntsc_commands:
+    lda cartridge_mode
+    cmp #2
+    bne read_ntsc_packet
+    jsr latch_scanline
+    bcs read_ntsc_packet
+    cmp #220
+    bcs read_ntsc_packet
+    .if SGB2
+    ; Its independent guest clock keeps the existing launch. Translate
+    ; the original line-21/22 slot by the observed 88-line LCD offset.
+    cmp #109
+    bcc read_ntsc_packet
+    ldy #336
+    .else
+    cmp #25
+    bcc read_ntsc_packet
+    ldy #264
+    .endif
+    bne data_poll_slot_open
+    lda OPHCT
+    pha
+    lda OPHCT
+    and #1
+    xba
+    pla
+    rep #$20
+    .a16
+    sty data_poll_dot
+    cmp data_poll_dot
+    sep #$20
+    .a8
+    bcc read_ntsc_packet
+data_poll_slot_open:
+    lda data_poll_serviced
+    bne read_ntsc_packet
+    inc data_poll_serviced
+    lda data_packet_pending
+    beq read_data_poll_slot
+dispatch_staged_data_packet:
+    stz data_packet_pending
+    jsr dispatch_received_packet
+    rep #$10
+.i16
+    rts
+read_data_poll_slot:
+    jsr receive_packet
+    rep #$10
+.i16
+    lda data_packet_pending
+    bne dispatch_staged_data_packet
+    rts
+read_ntsc_packet:
+    lda data_packet_pending
+    bne data_poll_done
+    jmp receive_packet
+data_poll_done:
+    rts
+.popseg
+.endif
 
 write_mask_tile:
     ldx #8

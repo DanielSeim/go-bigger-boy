@@ -30,7 +30,13 @@ legacy_poll:
     plb
     sep #$20
 .a8
+    .if REGION = 0
+    inc legacy_explicit_poll
+    .endif
     jsr receive_packet
+    .if REGION = 0
+    stz legacy_explicit_poll
+    .endif
     pld
     plb
     plp

@@ -2,6 +2,10 @@
 ; Original SGB command reception and first single-packet display commands.
 
 receive_packet:
+    .if REGION = 0
+    lda data_packet_pending
+    bne packet_receiver_busy
+    .endif
     lda sound_transfer_ready
     ora pending_sound
     ora sound_capture_budget  ; Keep SOUND behind its earlier screen upload.
@@ -31,6 +35,11 @@ read_packet_byte:
     cpy #16
     bne read_packet_byte
     stx command_bytes
+    .if REGION = 0
+    jsr stage_data_packet
+    bcs packet_receiver_busy
+dispatch_received_packet:
+    .endif
     lda pending_packets
     beq packet_start
     dec pending_packets
@@ -72,7 +81,7 @@ mirror_legacy_packet:
     dex
     bpl mirror_legacy_packet
     ; The writable hook can discard its own return address to suppress the
-    ; regular command handler. Both callers of receive_packet restore I16.
+    ; regular command handler. The receiver's callers restore I16.
     sep #$10
 .i8
     jsr CARTRIDGE_HOOK
@@ -344,3 +353,28 @@ publish_display_layers:
 .segment "RODATA"
 palette_pairs:
     .word 2,10, 18,26, 2,26, 10,18
+
+.if REGION = 0
+.pushseg
+.segment "LATE_CODE"
+; Drain the ICD latch promptly and hold this accepted packet until
+; its ordinary dispatch slot. Continuation packets and ABI polls
+; retain their immediate handler.
+stage_data_packet:
+    lda pending_packets
+    ora legacy_explicit_poll
+    bne local_dispatch_packet
+    lda cartridge_mode
+    cmp #2
+    bne local_dispatch_packet
+    lda packet
+    cmp #$81
+    bne local_dispatch_packet
+    inc data_packet_pending
+    sec
+    rts
+local_dispatch_packet:
+    clc
+    rts
+.popseg
+.endif

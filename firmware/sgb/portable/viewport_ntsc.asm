@@ -44,6 +44,7 @@ try_ntsc_viewport:
     ora vendor_deferred_install
     ora pending_sound
     ora pending_packets
+    ora data_packet_pending
     beq ntsc_beam_prepare
 ntsc_beam_return:
     clc
@@ -66,7 +67,9 @@ ntsc_beam_wait:
     bra ntsc_beam_return
 ntsc_beam_blank:
     lda HVBJOY
-    bmi ntsc_beam_upload
+    bpl :+
+    jmp ntsc_beam_upload
+:
     ; A 320-byte row costs 2,560 master clocks plus setup. Beyond
     ; dot 16 on line 223, leave any outstanding row for recovery.
     ; The upload rechecks the beam after the last row read.
@@ -101,7 +104,9 @@ ntsc_beam_capture:
     sbc next_row
     beq ntsc_beam_wait
     cmp #4
-    bcs ntsc_beam_wait
+    bcc :+
+    jmp ntsc_beam_wait
+:
     ; The selected row is within the three retained banks. The head
     ; cannot cycle through all four banks in the length of this read.
     sta old_status
@@ -118,7 +123,7 @@ ntsc_beam_capture:
     and #3
     bne ntsc_prearm_accepted
     jsr row_advance
-    bra ntsc_beam_prepare
+    jmp ntsc_beam_prepare
 ntsc_prearm_accepted:
     ldy #0
     jsr row_copy_verified
@@ -148,6 +153,7 @@ ntsc_upload_missed:
     clc
     rts
 ntsc_upload_plain:
+    stz data_poll_serviced
     inc in_vblank
     stx VMADD
     lda viewport_prepared

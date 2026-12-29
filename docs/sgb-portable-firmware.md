@@ -52,7 +52,7 @@ coverage still limit the compatibility claim.
 | `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
 | `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
 | `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
-| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint on both boards and regions. [Accepted transfers complete in packet order](#ordering-accepted-ram-transfers-and-direct-writes). Rapid changes and unread packet replacement still expose timing differences. |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint on both boards and regions. [NTSC packet staging](#separate-ntsc-packet-acceptance-from-screen-capture) matches 56 changing-frame observations and preserves accepted command order. Unread packet replacement and exact PAL timing remain open. |
 | `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
 | `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
 | `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
@@ -117,6 +117,12 @@ The other three board and region images match `1beb45bb` byte for byte.
 The archived source independently rebuilds all fourteen firmware files.
 Archives and checksums are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/ntsc-sgb2-data-trn-exports/`.
+The hosted run at `d1a4fff6` passes all 20 jobs and 1,014 cases per
+region using the same firmware bytes. Its regional archives match the
+local copies, and its source archive independently rebuilds all
+14 images. The hosted source SHA-256 is
+`5d858afa3b0e0c49ab5ee0e360595a844c336ae9c43f79b52fd01440f9b5b`.
+[Hosted transfer admission qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52460239396).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -14623,6 +14629,69 @@ The archived observations are `transfer-guest-phase-*.json`,
 is `ntsc-release-and-poll-reset-phase-trial.diff`. All four released
 board and region profiles retain the complete 4 KiB stable transfer
 when the phase observer is enabled.
+
+#### Separate NTSC packet acceptance from screen capture
+
+A DATA_TRN packet can be retained in the ordinary command buffer while
+its screen capture waits for the board's dispatch slot. The early
+receiver consumes the ICD packet before a follow-up command can
+replace it. The buffer remains owned by DATA_TRN until dispatch.
+After dispatch the existing capture budget continues to hold later
+commands until the 4 KiB copy completes or expires. Other commands,
+continuation packets and explicit cartridge ABI polls keep their
+regular handlers. Fast viewport publication leaves a staged transfer
+to the ordinary host loop before reading the ICD latch.
+
+The slot is consumed even when the ordinary poll has no staged
+transfer. Both VBlank paths clear that state. SGB1 uses the measured
+line-239 launch phase and dispatches in the early-field window.
+SGB2 keeps its launch and translates the original polling window
+by the measured 88-line LCD restart difference. This preserves the
+independently clocked SGB2 viewport's checked NTSC cadence.
+The first pending packet admitted after the slot uses the next field.
+Forced PAL still uses its existing receiver and has unresolved
+changing-frame differences against the NTSC originals running under
+PAL timing.
+
+The guarded build matches all 46 unshifted and ten shifted NTSC
+reference cases, including all thirteen row histograms and exact
+cartridge hashes. It completes all six order checks, both LCD-off
+timeouts and all twelve stable 4 KiB payloads. The eight paths
+through Mesen's in-flight checkpoints reproduce the exact accepted
+packet and WRAM write events. All six native ABI checks pass,
+including the two entry-point pairs and the LCD-off recovery.
+At both 250 and 650 settling fields, all-open bsnes records 179
+and 178 complete updates on SGB1 and SGB2. Mesen at 279 settling
+fields records 179 and 178. The prior candidate that checked the
+pending flag inside the tight viewport loop had one additional
+SGB2 hold in Mesen. It keeps all 56 reference frame comparisons,
+but is superseded by the guard before entering the fast viewport
+path. Ares v147 and Mesen 2.1.1 pass cold boot, eight buttons and
+viewport replay on the guarded images.
+Native GBB and a rebuilt ASan/UBSan GBB host pass both link-clock
+directions during live DMA. The sanitizer runs use
+`detect_leaks=0:halt_on_error=1` and `UBSAN_OPTIONS=halt_on_error=1`.
+The older sanitizer executable observed zero shifted bits at the
+live-DMA checkpoint on these images. The rebuilt witness records
+one or two shifted bits, matching the native executable.
+
+```sh
+probe=scripts/probe_sgb_transfer_window.py
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb1 ntsc early-blank.json \
+  --expect-stamp 0 --delay 1750 --delay 1800 --delay 1825
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb2 ntsc shifted-next.json \
+  --lcd-start-delay 557 --expect-stamp 2 --delay 1725
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb1 ntsc buffered-order.json \
+  --verify-order --replay --follow-up 0 --follow-up 1 --follow-up 4
+```
+
+Qualification reports are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`, named
+`transfer-data-dispatch-early-gate-*.json` and
+`data-dispatch-fast-early-gate-*/report.json`. Earlier trials
+and observed originals remain beside them. The firmware retains
+its existing save format. A pending transfer and the current
+dispatch slot live in ordinary host WRAM.
 
 ## Cartridge-callable SNES routines
 
