@@ -261,12 +261,10 @@ jobs:
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "score-pan-$region-$model-$tracks-fractional-onset.json" --model "$model" --tracks "$tracks" \
                   --verify-fractional-onset || status=1
-              done
-              python3 -B scripts/probe_sgb_pan_clock.py \
-                build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
-                "score-pan-$region-$model-timer-updates.json" --model "$model" --tracks paired \
-                --verify-timer-updates || status=1
-              for tracks in solo paired; do
+                python3 -B scripts/probe_sgb_pan_clock.py \
+                  build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                  "score-pan-$region-$model-$tracks-timer-updates.json" --model "$model" --tracks "$tracks" \
+                  --verify-timer-updates || status=1
                 python3 -B scripts/probe_sgb_pan_clock.py \
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "score-pan-$region-$model-$tracks-retrigger.json" --model "$model" --tracks "$tracks" \

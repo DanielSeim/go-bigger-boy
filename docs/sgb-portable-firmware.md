@@ -116,6 +116,10 @@ The `84c675ea` archives cover [solo and paired note retriggers during a fade](#r
 The enclosed source reproduces all 14 regional firmware files, which
 match the exact images used by the local checks. The archives and
 checksums are under `build-sgb-portable/pan-gain-shape-v1/solo-retrigger-exports/`.
+The hosted run passed all 19 jobs and 998 cases per region. Its 64
+retrigger observations match the local reports byte for byte, and all
+three downloaded archives match the local builds.
+[Hosted retrigger qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52419086511).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -16266,7 +16270,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, solo sub-tick stereo gain, and exact timer and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Paired timer updates](#paired-pan-between-score-ticks) approximate the moving balance. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
@@ -17274,8 +17278,8 @@ countdown. The first rising and descending continuations match those
 of the paired references. An ended fade always renders the integer
 position. The four solo profiles match all eight retriggers each. Both
 preceding NTSC solo builds match four of eight. This change corrects
-note retriggers. Solo stereo ramps between notes still advance and
-publish on whole score ticks.
+note retriggers. The following [solo timer update](#solo-pan-between-score-ticks)
+also projects the stereo balance between notes.
 
 The paired retrigger and timer checks still pass on these images. All
 22 regional solo startup and gate checks and 20 solo fade onsets pass.
@@ -17295,6 +17299,68 @@ python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-pal solo-pan-retrigger-sgb2.json --model sgb2 --tracks solo \
   --verify-retrigger
+```
+
+#### Solo pan between score ticks
+
+Five authored passages on each caller-owned original board produce
+61, 61, 50, 31 and 83 stereo gain pairs after key-on. Each pair follows
+one serviced nonzero timer 0 read. The preceding portable images
+produce 20, 12, 8, 10 and 14 pairs and fail all five tests on each board.
+The [pinned solo observations](../tests/fixtures/sgb/portable/solo-pan-timer-updates.json)
+include both reference image sets, each cartridge hash and all the
+bounded gain writes.
+
+The solo mixer still commits integer pan and its remainder at each
+score tick. Between score ticks it projects the distance at the
+current tempo phase, using
+`(distance × phase + 256 × remainder) / duration`. The projected
+position goes through the shared stereo interpolation, then the
+scheduler's integer position is restored. A batch that finishes a
+fade retains its endpoint through the last timer count. Pattern exit
+clears the pending write. An effect-owned DSP voice keeps its current
+owner. Tremolo and pan share the same stereo write on the serviced pulse.
+
+All four portable profiles match the five exact starting and ending
+gain pairs. They write 61, 61, 50, 30 and 83 pairs, respectively.
+For each witness the mean absolute error per channel is lower than
+before. The assertion checks consecutive serviced reads and compares
+the held gains every 512 SPC clocks against the matching original
+board. The mean error ranges from 0.26 to 1.05, compared with
+1.85 to 2.84 on the preceding NTSC images. The first nonzero
+timer read in these passages occurs 204 clocks after key-on on the
+portable profiles and 279 clocks after key-on on both originals.
+The rapid fade still differs by one gain write.
+
+The combined pan and tremolo passage produces 106 pairs on each
+original and 105–106 on the four portable profiles. The initial
+two-count read accounts for the missing pair on portable SGB2.
+The preceding portable NTSC profiles write 110 pairs on 100 serviced
+reads and fail the cadence check. This passage qualifies write
+cadence. Its tremolo depth and final gains still differ.
+
+All four bsnes PCM checks pass with the open boot components. Mesen
+2.1.1 restores an early checkpoint of the actual moving solo fade
+in four runs. The 117–133 timed DSP writes match their uninterrupted
+counterparts exactly and all four end at `63 / 16`.
+All 228 adjacent native checks pass across NTSC and PAL, covering
+mix slides, assignments, cancellation, pattern endings, tremolo,
+solo gain, voice gain and echo return slides. All 80 pattern boundary,
+24 stationary, 36 onset and 64 retrigger checks pass. Four selected
+ASan/UBSan runs use the complete 24-tick fade with leak detection
+disabled. The traces and pre-change failures are in
+`build-sgb-portable/pan-gain-shape-v1/solo-timer-observations/` and
+the neighboring `solo-timer-qualified-*` reports.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_pan_clock.py "$trace" /path/to/portable-pal \
+  solo-pan-timer-pal-sgb2.json --model sgb2 --tracks solo --verify-timer-updates
+python3 -B scripts/probe_sgb_pan_clock.py "$trace" /path/to/local/reference-images \
+  solo-pan-reference-sgb2.json --model sgb2 --tracks solo --tempo 96 \
+  --duration 24 --origin 2 --target 14 --timers --original
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-pal sgb2 moving-solo-pan-pal-sgb2 --open-ipl --zero-ram --solo-pan-replay
 ```
 
 The probe's `--timers` option records each selected read as its

@@ -6,14 +6,14 @@ vendor_effects:
     mov $87, #$00             ; KON bits
     mov $88, #$00             ; KOF bits
     mov a, $f5
-    beq vendor_repeat_a
+    beq local_fx_repeat_a
     bmi vendor_stop_a
     cmp a, #$31
-    bcs vendor_effect_b
+    bcs local_fx_effect_b
     mov $80, a
-vendor_repeat_a:
+local_fx_repeat_a:
     mov a, $80
-    beq vendor_effect_b
+    beq local_fx_effect_b
     mov x, a
     mov a, vendor_effect_a_masks+x
     call vendor_replace_a
@@ -43,22 +43,22 @@ vendor_repeat_a:
     mov $C7, a
     mov a, $85
     call vendor_setup_effect_voices
-    bra vendor_effect_b
+    bra local_fx_effect_b
 vendor_stop_a:
     mov $80, #$00
     mov $82, #$00
     mov a, #$00
     call vendor_replace_a
-vendor_effect_b:
+local_fx_effect_b:
     mov a, $f6
-    beq vendor_repeat_b
+    beq local_fx_repeat_b
     bmi vendor_stop_b
     cmp a, #$1A
-    bcs vendor_effect_latch
+    bcs local_fx_effect_latch
     mov $81, a
-vendor_repeat_b:
+local_fx_repeat_b:
     mov a, $81
-    beq vendor_effect_latch
+    beq local_fx_effect_latch
     mov x, a
     mov a, vendor_effect_b_masks+x
     call vendor_replace_b
@@ -90,18 +90,18 @@ vendor_repeat_b:
     ; The active B mask is independent of the score-owned voices.
     mov a, $C8
     call vendor_setup_effect_voices
-    bra vendor_effect_latch
+    bra local_fx_effect_latch
 vendor_stop_b:
     mov $81, #$00
     mov a, #$00
     call vendor_replace_b
-vendor_effect_latch:
+local_fx_effect_latch:
     mov a, $88
     mov $f2, #$5c
     mov $f3, a
-    beq vendor_effect_keyon
+    beq local_fx_effect_keyon
     call vendor_gate_clear
-vendor_effect_keyon:
+local_fx_effect_keyon:
     mov $f2, #$4c
     mov a, $87
     mov $f3, a
@@ -121,31 +121,31 @@ vendor_effect_keyon:
 vendor_effect_tick:
     call vendor_fade_tick
     mov a, $82
-    beq vendor_effect_tick_done
+    beq local_fx_effect_tick_done
     inc $83
     mov a, $83
     and a, #$07
-    bne vendor_effect_tick_done
+    bne local_fx_effect_tick_done
     mov a, $82
     .byte $80, $a8, $04       ; SETC / SBC A,#$04
-    bcs vendor_effect_decay
+    bcs local_fx_effect_decay
     mov a, #$00
-vendor_effect_decay:
+local_fx_effect_decay:
     mov $82, a
-    bne vendor_effect_apply_decay
+    bne local_fx_effect_apply_decay
     mov a, $85
     .byte $48,$FF
     and a, $9F
     mov $9F, a
-vendor_effect_apply_decay:
+local_fx_effect_apply_decay:
     mov a, $82
     mov $C6, a
     mov a, $85
     call vendor_effect_gain_all
     mov a, $82
-    bne vendor_effect_tick_done
+    bne local_fx_effect_tick_done
     mov $85, #$00             ; A's old slots may now belong to the score.
-vendor_effect_tick_done:
+local_fx_effect_tick_done:
     ret
 
 ; Two retail programs step by one at about 11900 SPC cycles. Use timer 2
@@ -153,20 +153,20 @@ vendor_effect_tick_done:
 ; wait average 11947 clocks from the 2048-clock timer.
 vendor_fade_tick:
     dec $8A
-    bne vendor_fade_done
+    bne local_fx_fade_done
     mov $8A, #$06
     dec $8E
-    bne vendor_fade_check
+    bne local_fx_fade_check
     mov $8E, #$06
     dec $8A
-vendor_fade_check:
+local_fx_fade_check:
     mov a, $DF
     cmp a, $8B
-    beq vendor_fade_done
-    bcc vendor_fade_up
+    beq local_fx_fade_done
+    bcc local_fx_fade_up
     .byte $9C                 ; DEC A
     bra vendor_fade_apply
-vendor_fade_up:
+local_fx_fade_up:
     .byte $BC                 ; INC A
 vendor_fade_apply:
     mov $DF, a
@@ -175,40 +175,33 @@ vendor_fade_apply:
     mov $f2, #$1c
     mov $f3, a
     call vendor_echo_volume_if_ready
-vendor_fade_done:
+local_fx_fade_done:
     ret
 
 ; Scale signed echo returns by the unsigned 0..96 mute envelope.
 vendor_scale_echo:
     cmp a, #$60
-    beq vendor_echo_full
+    beq local_fx_echo_full
     .byte $2d                ; PUSH A
     mov a, $8C
-    .byte $28,$80            ; AND A,#$80
-    beq vendor_echo_magnitude
-    mov a, $8C
+    bpl vendor_echo_scale
     .byte $48,$FF            ; EOR A,#$FF
-    clrc
-    adc a, #$01
-    bra vendor_echo_scale
-vendor_echo_magnitude:
-    mov a, $8C
+    .byte $bc                 ; Complete the absolute value.
 vendor_echo_scale:
     ; The unsigned product fits in YA and Y is below the divisor.
     .byte $fd,$ae,$cf,$cd,$60,$9e ; MOV Y,A / POP A / MUL YA / MOV X,#96 / DIV YA,X
     mov $8D, a
     mov a, $8C
-    and a, #$80
-    beq vendor_echo_scaled_positive
+    bpl local_fx_echo_scaled_positive
     mov a, $8D
     .byte $48,$FF           ; EOR A,#$FF
     clrc
     adc a, #$01
     ret
-vendor_echo_scaled_positive:
+local_fx_echo_scaled_positive:
     mov a, $8D
     ret
-vendor_echo_full:
+local_fx_echo_full:
     mov a, $8C
     ret
 
@@ -217,20 +210,20 @@ vendor_fade_target:
     mov a, $f5
     and a, #$0C
     cmp a, #$0C
-    bne vendor_fade_target_done
+    bne local_fx_fade_target_done
     mov $8B, #$00
-vendor_fade_target_done:
+local_fx_fade_target_done:
     ret
 
 vendor_effect_clock:
     mov a, $ff
-    beq vendor_effect_clock_done
+    beq local_fx_effect_clock_done
     mov $84, a
-vendor_effect_clock_tick:
+local_fx_effect_clock_tick:
     call vendor_echo_clock
     dec $84
-    bne vendor_effect_clock_tick
-vendor_effect_clock_done:
+    bne local_fx_effect_clock_tick
+local_fx_effect_clock_done:
     ret
 
 vendor_stop_music:
@@ -258,10 +251,9 @@ vendor_init_effect_dsp:
     mov $8E, #$06
     mov $8B, #$60
     mov a, $DF
-    cmp a, #$00
-    bne vendor_fade_initial_target
+    bne local_fx_fade_initial_target
     mov $8B, #$00
-vendor_fade_initial_target:
+local_fx_fade_initial_target:
     mov $f2, #$0c
     mov $f3, a
     mov $f2, #$1c

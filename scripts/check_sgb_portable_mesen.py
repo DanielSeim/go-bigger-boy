@@ -200,7 +200,7 @@ def verify_sound_replay(output, model):
     return evidence, passed and key_off is not None and traces['original'] == traces['restored']
 
 
-def verify_pan_replay(output, *, boundary=False):
+def verify_pan_replay(output, *, boundary=False, moving_solo=False):
     traces = []
     for label in ('original', 'restored'):
         lines = (output / f'pan-{label}.csv').read_text().splitlines()
@@ -250,9 +250,18 @@ def verify_pan_replay(output, *, boundary=False):
         if register == 0x21 and (left, right) != gain:
             gain = (left, right)
             transitions.append((time, left, right))
+    identical = traces[0] == traces[1]
+    if moving_solo:
+        # A batch can advance the first step before its KON write.
+        # The checkpoint must still be early in the pan and reach its endpoint.
+        complete = (2 <= saved[0] <= 12 and 60 <= saved[1] <= 68 and gain == (63, 16)
+                    and len(transitions) >= 24 and transitions[0][0] > 0)
+        return {'pan_replay': {'clock_domain': 'SNES master clocks', 'gain_at_save': saved,
+                               'first_gain_change': transitions[0] if transitions else None,
+                               'final_gain': gain, 'gain_changes': len(transitions), 'writes': len(writes),
+                               'identical_timed_writes': identical}}, complete and identical
     complete = (len(transitions) == 1 and transitions[0][0] > 0
                 and saved[0] < gain[0] == gain[1] < saved[1])
-    identical = traces[0] == traces[1]
     return {'pan_replay': {'clock_domain': 'SNES master clocks', 'gain_at_save': saved,
                            'transitions': transitions, 'writes': len(writes),
                            'identical_timed_writes': identical}}, complete and identical
@@ -402,6 +411,8 @@ def main():
                          help='restore a zero-slope pan fade after an E1 assignment')
     witness.add_argument('--pan-boundary-replay', action='store_true',
                          help='restore a running fade before its pattern ends')
+    witness.add_argument('--solo-pan-replay', action='store_true',
+                         help='restore a moving solo pan fade after the owning key-on')
     witness.add_argument('--echo-replay', choices=('guard', 'mixer'),
                          help='restore the old-buffer guard or the new-buffer mixer wait')
     witness.add_argument('--promotion-replay', action='store_true',
@@ -477,6 +488,7 @@ def main():
                     'reset' if args.reset else 'sound-replay' if args.sound_replay else
                     'pan-replay' if args.pan_replay else
                     'pan-boundary-replay' if args.pan_boundary_replay else
+                    'solo-pan-replay' if args.solo_pan_replay else
                     'echo-replay' if args.echo_replay else
                     'promotion-replay' if args.promotion_replay else
                     'cache-suffix-replay' if args.cache_suffix_replay else
@@ -505,7 +517,8 @@ def main():
     capture_directory = (TemporaryDirectory(prefix='gbb-sgb-mesen-frames-', dir=output)
                          if (args.all_rows or args.apu_takeover or row_recovery or args.echo_replay
                              or args.promotion_replay or args.cache_suffix_replay or args.mask_replay
-                             or args.counted_loop_replay or args.pan_replay or args.pan_boundary_replay)
+                             or args.counted_loop_replay or args.pan_replay or args.pan_boundary_replay
+                             or args.solo_pan_replay)
                          and not args.keep_captures else nullcontext(output))
     cartridge_hash = None
     with capture_directory as captures, TemporaryDirectory(prefix='gbb-sgb-mesen-') as name:
@@ -537,10 +550,14 @@ def main():
             image_data = compound_echo_score('resize-send', new_delay=4, replay_after=40, preload_size=0x7900)
             cart.write_bytes(image_data)
             cartridge_hash = hashlib.sha256(image_data).hexdigest()
-        elif args.pan_replay or args.pan_boundary_replay:
+        elif args.pan_replay or args.pan_boundary_replay or args.solo_pan_replay:
             cart = portable / 'pan-score.gb'
-            image_data = (pan_boundary_cartridge(True, True, 'hold') if args.pan_boundary_replay
-                          else pan_cartridge(96, True, 24, origin=10, target=10, assign_after=4))
+            if args.pan_boundary_replay:
+                image_data = pan_boundary_cartridge(True, True, 'hold')
+            elif args.solo_pan_replay:
+                image_data = pan_cartridge(96, False, 24, origin=2, target=14)
+            else:
+                image_data = pan_cartridge(96, True, 24, origin=10, target=10, assign_after=4)
             cart.write_bytes(image_data)
             cartridge_hash = hashlib.sha256(image_data).hexdigest()
         shutil.copyfile(program, firmware / f'SGB{model}.sfc')
@@ -573,9 +590,10 @@ def main():
             evidence, passed = verify_reset(Path(captures), model)
         elif args.sound_replay:
             evidence, passed = verify_sound_replay(Path(captures), model)
-        elif args.pan_replay or args.pan_boundary_replay:
+        elif args.pan_replay or args.pan_boundary_replay or args.solo_pan_replay:
             try:
-                evidence, passed = verify_pan_replay(Path(captures), boundary=args.pan_boundary_replay)
+                evidence, passed = verify_pan_replay(Path(captures), boundary=args.pan_boundary_replay,
+                                                     moving_solo=args.solo_pan_replay)
             except (OSError, ValueError) as error:
                 evidence, passed = {'pan_replay_error': str(error)}, False
         elif args.echo_replay:

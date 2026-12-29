@@ -7,7 +7,8 @@
 ; current level and cancels the live ramp before the next phrase.
 .org $0E1B
 vendor_drop_pending_solo_pan:
-    mov a, #$00
+    jmp vendor_clear_solo_pan_tail
+vendor_drop_pending_solo_pan_value:
     .byte $c5,$e0,$4f         ; E2 on a terminator has no timed event.
     jmp vendor_pattern_done
 

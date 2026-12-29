@@ -21,11 +21,12 @@ FADE_COMMANDS = {'pan': 0xE2, 'song': 0xE6, 'voice': 0xEE}
 ONSET_REFERENCE = (Path(__file__).resolve().parents[1] /
                    'tests/fixtures/sgb/portable/pan-fractional-onset.json')
 POLL_REFERENCE = ONSET_REFERENCE.with_name('pan-timer-updates.json')
+SOLO_POLL_REFERENCE = ONSET_REFERENCE.with_name('solo-pan-timer-updates.json')
 RETRIGGER_REFERENCE = ONSET_REFERENCE.with_name('pan-retrigger.json')
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
-          fade='pan', held_peer=False):
+          fade='pan', held_peer=False, tremolo=False):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
@@ -33,10 +34,15 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
         controls = (FADE_COMMANDS[fade], duration, target) if i == 0 else ()
         if i == 0 and assign_after is not None:
             controls += (0xE1, assign_after)
+        if tremolo:
+            controls += (0xEB, 4, 0x30, 0xB0)
+        note_length = 40 if tremolo else 64
+        after_note = (0xEC,) if tremolo else ()
         if event == 'note':
             events = (0xE0, 2, 0xE1, origin if i == 0 else 10, 0xE5, 224,
                       0xED, 224, 0xE7, tempo, 16, 127, 0x98 + i,
-                      *controls, 64, 127, 0x99 + i, 16, 127, 0x9A + i, 0)
+                      *controls, note_length, 127, 0x99 + i,
+                      *after_note, 16, 127, 0x9A + i, 0)
         elif i == 0:
             continuation = {'tie': 0xC8, 'rest': 0xC9}[event]
             events = (0xE0, 2, 0xE1, origin, 0xED, 224, 0xE5, 224, 0xE7, tempo,
@@ -132,9 +138,9 @@ def timer_polls(path, onset, final):
 
 
 def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
-        origin=0, target=20, fade='pan', held_peer=False, timers=False):
+        origin=0, target=20, fade='pan', held_peer=False, timers=False, tremolo=False):
     image = build(tempo, paired, duration, assign_after=assign_after, event=event,
-                  origin=origin, target=target, fade=fade, held_peer=held_peer)
+                  origin=origin, target=target, fade=fade, held_peer=held_peer, tremolo=tremolo)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -252,37 +258,52 @@ def gain_error(report, reference):
     return Fraction(error, len(samples) * 2)
 
 
-def verify_timer_updates(report, reference):
-    if report['cartridge_sha256'] != reference['cartridge_sha256']:
-        raise ValueError('pan timer verifier generated a different cartridge')
+def verify_timer_cadence(report):
     writes = report['gain_writes_after_onset']
-    if not writes or [report['prefix_gain'], report['initial_gain'], list(writes[-1][1:])] != reference['gains']:
-        raise ValueError('a pan timer witness has the wrong starting or ending gain')
-    if abs(len(writes) - len(reference['writes'])) > 3:
-        raise ValueError(f'wrong number of pan timer updates: {len(writes)}')
+    if not writes:
+        raise ValueError('the ramp must write at least one stereo gain pair')
     polls = [row[0] for row in report['timer_polls_after_onset_half_clocks'] if row[1] == 0xFD]
     owning_polls = [bisect_right(polls, tick * 2) - 1 for tick, *_ in writes]
     if (owning_polls[0] < 0 or polls[owning_polls[0]] < 0 or
             owning_polls != list(range(owning_polls[0], owning_polls[0] + len(writes)))):
         raise ValueError('the ramp must emit one stereo gain pair per serviced timer read')
+
+
+def verify_timer_updates(report, reference):
+    if report['cartridge_sha256'] != reference['cartridge_sha256']:
+        raise ValueError('pan timer verifier generated a different cartridge')
+    writes = report['gain_writes_after_onset']
+    if 'gains' in reference:
+        if not writes or [report['prefix_gain'], report['initial_gain'], list(writes[-1][1:])] != reference['gains']:
+            raise ValueError('a pan timer witness has the wrong starting or ending gain')
+        expected_count = len(reference['writes'])
+    else:
+        expected_count = reference['write_count']
+    if abs(len(writes) - expected_count) > 3:
+        raise ValueError(f'wrong number of pan timer updates: {len(writes)}')
+    verify_timer_cadence(report)
+    if 'gains' not in reference:
+        return None  # The combined witness qualifies write cadence only.
     error = gain_error(report, reference)
     if error > Fraction(reference['max_mean_error_per_channel']):
         raise ValueError(f'pan timer gain error {float(error):.3f} exceeds the reference window')
     return float(error)
 
 
-def observe_timer_updates(trace, images, model):
-    observations = json.loads(POLL_REFERENCE.read_text())
+def observe_timer_updates(trace, images, model, tracks):
+    paired = tracks == 'paired'
+    fixture = POLL_REFERENCE if paired else SOLO_POLL_REFERENCE
+    observations = json.loads(fixture.read_text())
     if observations['format'] != 'gbb-sgb-pan-timer-updates-v1':
         raise ValueError('incompatible pan timer observations')
     expected_cases = observations['boards'][model]['cases']
-    if len(expected_cases) != 5:
+    if len(expected_cases) != (5 if paired else 6):
         raise ValueError('missing pan timer reference cases')
     reports = []
     for expected in expected_cases:
         tempo, duration, origin, target = expected['input']
-        report = run(trace, images, model, tempo, True, duration, original=False,
-                     origin=origin, target=target, timers=True)
+        report = run(trace, images, model, tempo, paired, duration, original=False,
+                     origin=origin, target=target, timers=True, tremolo=expected['id'] == 'tremolo')
         report['comparison'] = expected['id']
         reports.append((report, expected))
     return reports
@@ -406,7 +427,7 @@ def main():
     assertions.add_argument('--verify-fractional-onset', action='store_true',
                             help='compare authored pan fade onsets and endpoints with saved observations')
     assertions.add_argument('--verify-timer-updates', action='store_true',
-                            help='compare paired pan gains and timer reads with saved observations')
+                            help='compare pan gains and timer reads with saved observations')
     assertions.add_argument('--verify-retrigger', action='store_true',
                             help='compare note retriggers that follow a tie or rest during a fade')
     assertions.add_argument('--verify-stationary-assignment', action='store_true',
@@ -454,8 +475,6 @@ def main():
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
         parser.error('the timer and retrigger verifiers use their own fade cartridges')
-    if args.verify_timer_updates and args.tracks != 'paired':
-        parser.error('--verify-timer-updates requires paired tracks')
     try:
         trace, images = args.trace.resolve(), args.images.resolve()
         if args.verify_fractional_onset:
@@ -463,7 +482,7 @@ def main():
         elif args.verify_retrigger:
             reports = observe_retriggers(trace, images, args.model, args.tracks)
         elif args.verify_timer_updates:
-            comparisons = observe_timer_updates(trace, images, args.model)
+            comparisons = observe_timer_updates(trace, images, args.model, args.tracks)
             failures = []
             for report, reference in comparisons:
                 try:
@@ -496,7 +515,7 @@ def main():
             if matched != len(reports):
                 raise ValueError('fractional pan onset or endpoint differs from the saved observation')
         if args.verify_timer_updates:
-            print(f'{len(reports) - len(failures)}/{len(reports)} paired pan timer cases matched')
+            print(f'{len(reports) - len(failures)}/{len(reports)} {args.tracks} pan timer cases matched')
             if failures:
                 raise ValueError('\n'.join(failures))
         if args.verify_retrigger:

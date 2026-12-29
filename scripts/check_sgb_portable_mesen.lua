@@ -297,9 +297,11 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     return
 end
 
-if witness == "pan-replay" or witness == "pan-boundary-replay" then
+if witness == "pan-replay" or witness == "pan-boundary-replay" or witness == "solo-pan-replay" then
     local boundary = witness == "pan-boundary-replay"
+    local solo = witness == "solo-pan-replay"
     local pitch = boundary and 760 or 1132
+    local keyOn = (boundary or solo) and 4 or 12
     local observed = {[0x20] = true, [0x21] = true, [0x22] = true,
                       [0x23] = true, [0x4C] = true, [0x5C] = true}
     local values, savedValues = {}, {}
@@ -319,7 +321,7 @@ if witness == "pan-replay" or witness == "pan-boundary-replay" then
         if not observed[soundRegister] then return end
         values[soundRegister] = value
         -- Snapshot on the second note, before the 24-tick fade ends.
-        if not armed and soundRegister == 0x4C and (boundary and value == 4 or not boundary and value == 12)
+        if not armed and soundRegister == 0x4C and value == keyOn
                 and values[0x22] == (pitch & 0xFF) and values[0x23] == (pitch >> 8)
                 and values[0x20] and values[0x21] and values[0x20] < values[0x21] then
             armed = true

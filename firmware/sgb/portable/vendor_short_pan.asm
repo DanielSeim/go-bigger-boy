@@ -76,15 +76,6 @@ local_mix_mark_change:
     mov $BE, a
     ret
 
-vendor_publish_mix_step:
-    ; Pan and gain ramps continue writing while the gate is closed.
-    mov a, $9E
-    and a, $9F
-    bne local_mix_publish_done
-    jmp vendor_publish_volume
-local_mix_publish_done:
-    ret
-
 vendor_start_pan_or_find_origin:
     mov a, $0481+x
     cmp a, #$01

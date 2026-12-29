@@ -547,8 +547,7 @@ vendor_solo_modulation:
     call vendor_pitch_slide_pulse
 local_pitch_slide_tick_done:
     call vendor_vibrato_pulse
-    call vendor_mix_slide_pulse
-    jmp vendor_tremolo_pulse
+    jmp vendor_mix_slide_pulse
 '''
         duet, count_note = (effects / 'vendor_duet.asm').read_text().split('.org $2998\n', 1)
         count_note, voice_settings = count_note.split('.org $23E4\n', 1)
@@ -708,6 +707,14 @@ local_pitch_slide_tick_done:
                          '    mov a, x\n    xcn a\n    or a, #$0f\n')
         source = replace(source, '.org $0DF8\n', '.org $0D89\nvendor_project_pan_fraction:\n'
                          + projection + '\n.org $0DB3\n' + pan_dispatch + '\n.org $0DF8\n')
+        solo_pan_poll = (effects / 'vendor_solo_pan_poll.asm').read_text()
+        solo_pan_poll, pan_clip = solo_pan_poll.split('\n.org $2228\n', 1)
+        pan_finish, pan_clip = pan_clip.split('\n.org $22A8\n', 1)
+        pan_clip, pan_tail = pan_clip.split('\n.org $1AF9\n', 1)
+        source = replace(source, '.org $1b00\n', '.org $1AF9\n' + pan_tail + '\n.org $1b00\n')
+        source = replace(source, '.org $1A28\n', solo_pan_poll + '\n.org $1A28\n')
+        source = replace(source, '.org $2230\n', '.org $2228\n' + pan_finish + '\n.org $2230\n')
+        source = replace(source, '.org $22B0\n', '.org $22A8\n' + pan_clip + '\n.org $22B0\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

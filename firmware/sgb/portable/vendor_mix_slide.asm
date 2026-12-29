@@ -5,9 +5,9 @@
 .org $24C0
 vendor_pan_slide:
     mov a, $96
-    beq vendor_solo_pan_slide
+    beq local_solo_pan_slide
     jmp vendor_queue_poly_pan
-vendor_solo_pan_slide:
+local_solo_pan_slide:
     jmp vendor_begin_solo_pan
 vendor_solo_song_volume_slide:
     .byte $cd,$06
@@ -23,10 +23,10 @@ vendor_begin_mix_slide:
     call vendor_read
     mov x, $BE
     cmp x, #$00
-    bne vendor_mix_target_ready
+    bne local_mix_target_ready
     cmp a, #$15
     bcs vendor_bad
-vendor_mix_target_ready:
+local_mix_target_ready:
     call vendor_start_mix_slide
     jmp vendor_track
 vendor_start_mix_slide:
@@ -46,11 +46,11 @@ vendor_start_mix_slide:
     cmp x, #$01
     bcs local_mix_cancel
 local_mix_direction:
-    bcc vendor_mix_slide_increase
+    bcc local_mix_slide_increase
     .byte $80,$a4,$BD         ; SETC / SBC A,$BD
     mov $BF, #$FF
     bra vendor_mix_delta
-vendor_mix_slide_increase:
+local_mix_slide_increase:
     .byte $48,$FF             ; EOR A,#$FF
     .byte $80
     adc a, $BD
@@ -77,43 +77,45 @@ vendor_reset_mix_slides:
     jmp vendor_clear_solo_voice_fade
 
 vendor_mix_slide_pulse:
+    ; A completed pan can still owe its last write in a batched timer read.
     ; Reuse the note clock's carry before the scheduler consumes it.
     mov a, $41
     clrc
     adc a, $32
-    bcc vendor_mix_tick_done
+    .byte $cd,$00,$d8,$be     ; X = 0 and no level changes on this pulse.
     mov a, $2621
-    .byte $05,$27,$26         ; OR A,!$2627
-    .byte $05,$2D,$26
-    beq vendor_mix_tick_done
-    mov $BE, #$00             ; Any level changed.
-    .byte $cd,$00,$d8,$bc     ; MOV X,#0 / MOV $BC,X
-vendor_mix_tick_record:
+    beq local_no_solo_pan
+    mov $BA, a
+    bra local_solo_mix_tick
+local_no_solo_pan:
+    mov a, $BA
+    .byte $05,$27,$26,$05,$2D,$26 ; Pending pan endpoint or either gain ramp.
+    bne local_solo_mix_tick
+    jmp vendor_tremolo_pulse
+local_solo_mix_tick:
+    bcc vendor_solo_pan_poll
+    .byte $d8,$bc             ; MOV $BC,X.
+local_mix_tick_record:
     call vendor_mix_step_record
     bra vendor_mix_tick_next
 vendor_mix_step_record:
     mov a, $2621+x
     beq local_mix_step_done
     .byte $9c,$d5,$21,$26
-    bne vendor_mix_tick_step
+    bne local_mix_tick_step
     mov a, $2622+x            ; Snap the last tick to the target.
-    bra vendor_mix_tick_store
-vendor_mix_tick_step:
+    bra local_mix_tick_store
+local_mix_tick_step:
     ; Split integer and remainder against the original duration.
     mov a, $2624+x
     clrc
     adc a, $2623+x
-    .byte $fd
-    mov a, #$00
-    adc a, #$00
-    mov $BD, a
-    .byte $dd                 ; MOV A,Y
-    mov $BF, a
-    mov a, $2625+x            ; Original length, bounded to 255
-    .byte $5d                 ; MOV X,A
-    mov a, $BD
-    .byte $fd
-    mov a, $BF
+    .byte $2d,$8d,$00         ; PUSH A / MOV Y,#0.
+    bcc local_mix_divide
+    .byte $fc                 ; INC Y.
+local_mix_divide:
+    mov a, $2625+x            ; Original length, bounded to 255.
+    .byte $5d,$ae             ; MOV X,A / POP A.
     .byte $9e                 ; DIV YA,X
     mov x, $BC
     mov $BD, a
@@ -121,21 +123,19 @@ vendor_mix_tick_step:
     mov a, $BD
     beq local_mix_step_done
     mov a, $2620+x
-    bpl vendor_mix_tick_increment
+    bpl local_mix_tick_increment
     mov a, $BD
-    .byte $48,$FF
-    clrc
-    adc a, #$01
+    .byte $48,$FF,$bc         ; Negate the integer step.
     mov $BD, a
-vendor_mix_tick_increment:
+local_mix_tick_increment:
     mov a, vendor_mix_fields+x
     .byte $5d,$f4,$00
     clrc
     adc a, $BD
     mov x, $BC
-    bne vendor_mix_tick_store
+    bne local_mix_tick_store
     call vendor_bound_pan
-vendor_mix_tick_store:
+local_mix_tick_store:
     mov $BF, a
     mov a, vendor_mix_fields+x
     .byte $5d
@@ -145,20 +145,32 @@ vendor_mix_tick_store:
 local_mix_step_done:
     ret
 vendor_mix_tick_next:
-    .byte $7d                 ; MOV A,X
+    .byte $7d                 ; MOV A,X.
     clrc
     adc a, #$06
-    .byte $5d,$d8,$bc
-    cmp x, #$12
-    bne vendor_mix_tick_record
-    mov a, $BE
-    beq vendor_mix_tick_done
-    jmp vendor_publish_mix_step
-vendor_mix_tick_done:
-    ret
+    .byte $5d,$c4,$bc         ; MOV X,A / MOV $BC,A.
+    cmp a, #$12
+    bne local_mix_tick_record
+    jmp vendor_solo_pan_poll
 
 vendor_mix_fields:
     .byte $33,$00,$00,$00,$00,$00,$35,$00,$00,$00,$00,$00,$34
+
+vendor_solo_poll_gain:
+    .byte $38,$01,$be        ; AND $BE,#1: pan is handled only by the timer poll.
+    jmp vendor_tremolo_pulse
+
+vendor_apply_solo_projection:
+    mov a, $2620
+    bpl local_solo_poll_rising
+    mov a, $33
+    .byte $80,$a4,$bf         ; SETC / SBC A,$BF.
+    jmp vendor_bound_solo_descent
+local_solo_poll_rising:
+    mov a, $33
+    clrc
+    adc a, $BF
+    jmp vendor_finish_solo_projection
 
 .org $2620                    ; First mutable mix record must stay clear of code.
 .byte $00

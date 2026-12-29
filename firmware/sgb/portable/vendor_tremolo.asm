@@ -41,17 +41,17 @@ local_tremolo_delay_done:
 
 .org $1A90
 vendor_tremolo_pulse:
-    mov a, $05FC
-    beq local_tremolo_done
-    mov a, $05FD
-    cmp a, #$02               ; Note onset counts as the first delay step.
-    bcs local_tremolo_done
-    mov a, $42
-    cmp a, #$C9
-    beq local_tremolo_done
     mov a, $9E
     and a, $9F
-    bne local_tremolo_done
+    bne local_tremolo_done   ; A resident effect owns this DSP voice.
+    mov a, $05FC
+    beq local_tremolo_pan_only
+    mov a, $05FD
+    cmp a, #$02               ; Note onset counts as the first delay step.
+    bcs local_tremolo_pan_only
+    mov a, $42
+    cmp a, #$C9
+    beq local_tremolo_pan_only
 vendor_tremolo_oscillate:
     mov a, $05FB
     .byte $eb,$32,$cf,$dd     ; MOV Y,$32 / MUL YA / MOV A,Y
@@ -72,3 +72,5 @@ local_tremolo_triangle:
     mov $34, a
 local_tremolo_done:
     ret
+local_tremolo_pan_only:
+    jmp vendor_tremolo_select_pan
