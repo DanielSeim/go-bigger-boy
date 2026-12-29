@@ -112,6 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `a0f62aeb` archives also preserve [paired note retriggers during a fade](#retriggering-a-note-during-a-paired-fade).
+The enclosed source reproduces all 14 regional firmware files. The
+archived binaries match the exact images used by the local checks.
+The archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/paired-retrigger-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `5e1920ea6f5500adc1fe0283b6e37f4a95553bfb4109c61ba6e86aa302e6d904` |
+| `sgb-firmware-pal.tar.gz` | `c0bcd3e5c1a815b3ac79919a1fd56bdee93316e7d24931ad4acc52c36677fc4b` |
+| `sgb-firmware-source-a0f62aebf9573b2f3dfff2d28f979a1a481c35c0.tar.gz` | `4096a479bd276616ae43dd96629c698bb239f5f79cc7ef73b0fbc3d02a1802e9` |
+
 The `4d72ffd9` archives include [paired pan between score ticks](#paired-pan-between-score-ticks).
 The seven emulator images for each region match the full test suites
 and a rebuild from the enclosed source. Local archives and checksums
