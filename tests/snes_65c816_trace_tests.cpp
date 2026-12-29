@@ -1259,6 +1259,44 @@ void test_or_long_indirect_indexed_y() {
           "ORA [dp],Y reads long indirect operand and updates N/Z");
 }
 
+void test_or_long() {
+    const auto rom = program({
+        0x18, 0xFB, 0xC2, 0x20, // Native, 16-bit A.
+        0xA9, 0x00, 0x00,
+        0x8F, 0x00, 0x00, 0x7E, // Decoy for a read wrapping within bank $7E.
+        0xA9, 0x81, 0x00,
+        0x8F, 0x00, 0x00, 0x7F,
+        0xA9, 0x00, 0x80,
+        0x8F, 0xFE, 0xFF, 0x7E,
+        0xA9, 0x01, 0x10, 0x38,
+        0x0F, 0xFF, 0xFF, 0x7E, // ORA $7EFFFF crosses to $7F0000.
+        0xE2, 0x20, 0xA9, 0x00,
+        0x0F, 0x00, 0x00, 0x7E,
+        0x0F, 0xFF, 0xFF, 0x7E,
+    });
+    gameboy::SnesApuBus apu;
+    sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+    for (unsigned i = 0; i < 11; ++i)
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "ORA long test setup executes");
+    auto start = cpu.timing().clocks();
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              cpu.registers().a == 0x9181 && (cpu.registers().p & 0x83U) == 0x81 &&
+              cpu.timing().clocks() - start == 48,
+          "16-bit ORA long crosses the bank, preserves carry and uses six bus cycles");
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+          "ORA long switches to an 8-bit accumulator");
+    start = cpu.timing().clocks();
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              cpu.registers().a == 0x9100 && (cpu.registers().p & 0x83U) == 0x03 &&
+              cpu.timing().clocks() - start == 40,
+          "8-bit ORA long preserves B and updates zero using five bus cycles");
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              cpu.registers().a == 0x9180 && (cpu.registers().p & 0x83U) == 0x81,
+          "8-bit ORA long reads one byte and updates negative");
+}
+
 void test_transfer_y_to_x() {
     const auto rom = program({
         0xA0, 0x80,
@@ -1781,6 +1819,7 @@ int main(int argc, char** argv) {
     test_increment_absolute_indexed_x();
     test_increment_direct_indexed_x();
     test_or_long_indirect_indexed_y();
+    test_or_long();
     test_transfer_y_to_x();
     test_transfer_x_to_y();
     test_store_absolute_indexed_y();

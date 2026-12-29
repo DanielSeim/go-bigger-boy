@@ -367,7 +367,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x17: case 0x97: case 0xB7: return 6 + m + dp;
     case 0x91: return 6 + m + dp;
     case 0xA7: return 6 + m + dp;
-    case 0x5F: case 0x7F: case 0x8F: case 0x9F: case 0xAF: case 0xBF:
+    case 0x0F: case 0x5F: case 0x7F: case 0x8F: case 0x9F: case 0xAF: case 0xBF:
         return 5 + m;
     case 0x2E: return 6 + 2 * m;
     case 0x06: case 0x26: case 0x46: return 5 + 2 * m + dp;
@@ -1028,6 +1028,20 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
             set_nz8(static_cast<std::uint8_t>(r_.a));
         } else {
             r_.a |= read16(0, address);
+            set_nz16(r_.a);
+        }
+        break;
+    }
+    case 0x0F: { // ORA long
+        const auto address = fetch16();
+        const auto operand_bank = fetch8();
+        r_.a |= read8(operand_bank, address);
+        if (memory8) {
+            set_nz8(static_cast<std::uint8_t>(r_.a));
+        } else {
+            const auto next_bank = static_cast<std::uint8_t>(operand_bank + (address == 0xFFFFU));
+            const auto high = read8(next_bank, static_cast<std::uint16_t>(address + 1U));
+            r_.a |= static_cast<std::uint16_t>(high << 8);
             set_nz16(r_.a);
         }
         break;
