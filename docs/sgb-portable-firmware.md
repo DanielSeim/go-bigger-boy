@@ -8775,6 +8775,21 @@ outside the firmware. Logs and inputs are under
 as `pan-current-*.json`, `pan-onset-modulation-all-notes-*.json`
 and `paired-onset-modulation-all-notes-trial.diff`.
 
+Reading Timer 0 at the start of successor prefetch and retaining
+the counts for the existing score clock tests the read phase
+without inserting a mixer step. In the SGB1 inward-pan cases the
+first counter read moves forward by 300 clocks, to +148. The
+first gain still arrives at +4,205, +4,198 or +4,976 clocks at
+tempos 77, 96 and 192. Each is 38 clocks later than the preceding
+portable player. The score continues, but the tempo-96 mixed
+controls lose the expected batched read with a gain publication.
+The early read alone leaves the publication behind successor
+preparation, and it changes the grouping of elapsed counts.
+The trial remains outside the player. Its patch and SGB1 reports
+are `paired-onset-early-timer-sample-trial.diff`,
+`pan-early-timer-sample-sgb1.json` and
+`mixed-early-timer-sample-sgb1.json`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
@@ -14014,8 +14029,69 @@ disable on paired voices and SOUND issued during a transfer.
 `DATA_SND` writes 1–11 bytes to cartridge work RAM. `DATA_TRN` receives
 a complete 4 KiB block using the display reader before writing the
 requested work RAM range. Both commands check the full destination span.
-The low-bank mirror at `$1800–$1FFF`, bank `$7E:B000–BFFF` and
+The low-bank mirror at `$1700–$1FFF`, bank `$7E:B000–BFFF` and
 bank `$7F` are available to the cartridge. [RAM command formats](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0f--data_snd).
+
+#### Cartridge setup at $00:1700
+
+Both locally supplied original programs accept a cartridge's setup write
+at `$00:1700`, including a one-byte zero. They also accept a two-byte write
+through `$7E:1700`. The preceding replacement programs receive the same
+packets and reject writes below `$1800`. These observations use the same
+authored cartridge on both boards in NTSC and forced PAL in Mesen 2.1.1.
+The probe and raw WRAM records are `wram-1700-probe.{asm,lua}` and
+`wram-1700-{original,portable}-*.csv` under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+[Nintendo's cartridge setup note](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=158).
+
+The upper cartridge window now starts at `$1700`. The two one-pixel
+Undo tails move from that page to the host's private `$0100` page.
+Both copies and the indexed Undo lookup use the new addresses.
+The existing span guard checks the new lower bound before accepting any
+bytes. The dedicated setup byte and surrounding WRAM are ordinary
+cartridge storage in this replacement. The probe establishes the observed
+writes and leaves any original-only effects of the setup byte open.
+
+The cartridge code fixture loads a returning program at `$00:1700` with
+bank-zero, `$7E`, and `$80` writes. An attempted write starting at `$16FF`
+would replace the program's first opcode if the guard allowed it. A write
+across `$17FF` and `$1800` must update both bytes. The fixture still checks
+the hook, NMI trampoline, palette after return and two 4 KiB uploads.
+The drawing test clears and restores a one-pixel edit before jumping to
+the uploaded program again. The full pixel-pool Undo test covers every
+relocated slot, including both color planes.
+
+```sh
+for region in ntsc pal; do
+  suite="build-sgb-portable/wram-1700-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_gbb.py /path/to/gbb-host-trace \
+    "$suite" "$suite-native" --wram
+  for board in sgb1 sgb2; do
+    for witness in wram paint-wram paint-pixel; do
+      python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+        "$suite" "$board" "$suite-$board-$witness" "--$witness"
+    done
+  done
+done
+```
+
+The updated `wram-commands.gb` has SHA-256
+`a492183c01480f27c344691ab5e364189b08ac358bc1886f4f6ae8ae675e3de4`
+in either build. All four native runs reach the eleven markers. The
+same cartridge on the preceding NTSC and PAL SGB1 programs leaves
+the three new marker bytes and NMI marker zero. The normal
+WRAM script passes both boards and regions in all-open bsnes and
+in ares v147. The drawing integration and all 17 pixel-pen checkpoints
+pass on all four profiles in all-open bsnes. Save states should be loaded
+with the firmware build that created them because the Undo locations
+changed.
+
+The same build matches all 56 pinned NTSC DATA_TRN captures and all
+six stable PAL deadlines in Mesen. The all-open Mesen viewport witness
+retains 179 and 178 complete NTSC updates and 179 on both PAL boards.
+The 23 suite-runner and 14 palette build checks pass. The local reports
+are `wram-1700-*` in the same evidence directory.
 
 The lower WRAM windows also accept their bus mirrors in `$00–3F` and
 `$80–BF`. The previous bank mask rejected mirrors such as `$3F`,
@@ -14885,6 +14961,32 @@ The reports are `transfer-host-config-*.json` and
 `transfer-pal-phase-irq-history-*.json`.
 [SNES H/V timer registers](https://snes.nesdev.org/wiki/MMIO_registers#CPU_registers).
 
+A disposable Mesen callback replaces only the observed write of dot
+64 with dot 8 or dot 120. The seed-53 controls at delays 1 and
+1,725 keep the same cartridge hashes and all thirteen captured
+row histograms on both boards. Packet reads move by 6–544 master
+clocks in absolute magnitude, with the same servicing opportunity.
+This tests the fine timing of the timer target. The test leaves
+the role of the IRQ service itself open. Its callback diff and
+reports are `pal-original-irq-sensitivity-observer.diff` and
+`transfer-pal-irq-dot-*.json`.
+Moving the target line from 223 to 211 or 235 moves the high poll
+from line 262 to 250 or 274 on both boards. The packet read moves
+by 16,198–16,586 master clocks in absolute magnitude, and all eight
+captures still return stamp 3. This establishes that the scanline
+target controls the position of the sampled poll within its field.
+The skipped field survives both changes. Its cause still needs to
+be isolated from the IRQ's presentation and scanout work.
+See `pal-original-irq-line-observer.diff` and
+`transfer-pal-irq-line-*.json`.
+
+A separate perturbation clears either or both timer-mode bits from
+the original `$4200` write of `$31`. With `$01`, `$11` or `$21`, neither
+original completes the seed-53 guest witness within the 45-second bound.
+This changes startup as well as late-field service. It gives no isolated
+answer about the missing poll. The callback diff and failure logs are
+`pal-original-irq-mode-observer.diff` and `transfer-pal-irq-mode-*.log`.
+
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL
 setting gives a regional emulator reference for those ROM bytes.
@@ -15692,6 +15794,22 @@ variants give no basis for adding a title match. Header bytes, fixture
 hashes and palette classifications are in
 `build-sgb-portable/cooperative-promotion-v2/header-byte-title-v1/`.
 [Reported Balloon Kid spelling](https://tcrf.tiago.zip/wiki/Super_Game_Boy).
+
+A broader stock-bsnes inventory tries 96 title fields on each original
+program using one authored monochrome cartridge. All 26 known fields
+select a nondefault palette. The other 70 fields share the default
+sampled palette for that board. The 192 observations are recorded with
+cartridge and reference firmware hashes in `title-inventory-reference-*.json`
+under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+This inventory checks title selection and leaves the original RGB555
+values out of the replacement's authored presets.
+
+In a separate check, header byte `$0143` takes values `$00`, `$80`, and
+`$C0` on the same monochrome-capable program. Each original and each
+replacement reaches the same four-shade viewport and frame hash for its
+three variants. Those observations use bsnes and are recorded as
+`cartridge-color-flag-*.json` in the same directory. Real CGB-only games
+require their own hardware features, which the SGB cartridge lacks.
 
 A later NTSC control changes the SGB header flag and licensee on the
 same authored cartridge. Both original boards and both `80c9685b`
