@@ -52,7 +52,7 @@ coverage still limit the compatibility claim.
 | `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
 | `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
 | `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
-| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint. [NTSC staging](#separate-ntsc-packet-acceptance-from-screen-capture) and [PAL staging](#pal-data_trn-service-and-guest-row-admission) match 56 and 80 pinned changing-frame captures and preserve accepted command order on both boards. Physical PAL timing and unread-packet replacement remain unverified. |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint. [NTSC staging](#separate-ntsc-packet-acceptance-from-screen-capture) and [PAL staging](#pal-data_trn-service-and-guest-row-admission) match 56 and 80 pinned changing-frame captures and preserve accepted command order on both boards. [Overlapping unread packets](#unread-icd2-packet-replacement) still expose differences in firmware service timing. Physical PAL timing remains unverified. |
 | `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
 | `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
 | `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
@@ -112,14 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The local `be73ce6f` archives include the
+The qualified `be73ce6f` archives include the
 [PAL DATA_TRN correction](#pal-data_trn-service-and-guest-row-admission).
-The extracted source reproduces all fourteen regional images. The NTSC
-archive is byte-identical to the preceding qualified archive. Both
-final PAL images pass all-row viewport checks in all-open bsnes after
-60 and 279 settling fields, with 179 of 179 updates in each run.
+All 20 hosted jobs pass, including 1,014 checks in each region.
+The downloaded archives match the local copies byte for byte, and the
+extracted source reproduces all fourteen regional images. The NTSC
+archive is byte-identical to the preceding qualified archive. Both final
+PAL images pass all-row viewport checks in all-open bsnes after 60 and
+279 settling fields, with 179 of 179 updates in each run.
 Find the packages under `pal-data-trn-exports/` in
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+[Hosted PAL transfer qualification and archives](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52493314905#artifacts).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -8819,6 +8822,29 @@ are `paired-onset-early-timer-sample-trial.diff`,
 `pan-early-timer-sample-sgb1.json` and
 `mixed-early-timer-sample-sgb1.json`.
 
+Waiting to prefetch the successor until immediately before score gate
+and duration countdowns lets the mixer finish the current timer batch
+first whenever that batch contains no score carry. The trial publishes
+the first gain pair at +1,718, +1,711 and +4,101 SPC clocks at tempos
+77, 96 and 192. It passes all 16 mixed controls and 20 paired pan timer
+checks and retains the 10 paired catalog startup checks in PAL.
+At tempo 192 the first batch already contains a score carry, so the
+lookahead still runs before its gain is published. The fast ramp remains
+about 3,000 clocks early at its endpoint. The timing trial stays outside
+the qualified firmware.
+
+Collecting elapsed counts immediately after key-on on top of that trial
+advances the first write to +1,383 at tempos 77 and 96. It advances the
+tempo-192 write by 31 clocks. Both boards retain the eight NTSC mixed
+controls. Moving preparation before the mixer, limiting the voice scan
+to the final populated slot, and checking for idle batch time instead
+give different first-write phases without resolving the fast endpoint.
+The bounded reports are `pan-prefetch-*.json` and
+`mixed-prefetch-*.json` in the same directory. The prefetch-before-gates
+and post-key timer trials are reproducible from
+`paired-onset-prefetch-before-gates-trial.diff` and
+`paired-onset-collect-post-key-timer-trial.diff` against `be73ce6f`.
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
@@ -15307,6 +15333,37 @@ The `transfer-pal-phase-*.json` reports preserve request, poll,
 packet read and WRAM times with separate per-row observations.
 The independent phase trials are `pal-buffered-data-trn-*-trial.diff`
 under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
+#### Unread ICD2 packet replacement
+
+The same four overlap cartridges per profile were replayed on the
+caller-owned originals in Mesen. All four immediate and four LCD-off
+cases receive only the follow-up DATA_SND, leaving the seed at
+`$7F:2000`. All four four-frame cases receive DATA_TRN and DATA_SND.
+The one-frame case accepts DATA_TRN on NTSC SGB2. Both forced PAL
+originals receive only the DATA_SND. On NTSC SGB1 the first packet
+starts with `79` and contains the next bytes of the earlier
+`81 00 20 7F …` packet. Its length field is zero, and the reference
+still writes zero to the first seeded byte. This is a mixed-register observation
+while the newer packet is arriving. The second `79` is the complete
+follow-up. The untouched and replaced seed bytes are `76` and `00`.
+The original traces are `pal-data-trn-final-checks/reference-*.json`
+under the same evidence directory.
+
+The native GBB ICD source now exposes one register file. A completed
+byte becomes readable, a partial byte leaves the previous register
+intact, and only `$7000` acknowledges a ready packet. This follows
+the hardware-tested interface. The portable firmware's earlier
+acceptance can protect a packet before the reference's first read.
+On the identical sixteen cartridges with the corrected GBB ICD,
+three immediate cases lose DATA_TRN, and PAL SGB1 accepts it first.
+All four one-frame and four-frame cases complete both commands in
+order. The LCD-off cases retain the seed and finish the later direct
+write. Original and replacement service timings thus still differ.
+The 16 GBB observations are in `icd-register-file-v1/`. The
+replacement keeps the qualified regional capture schedule and timeout.
+[Physical register-file measurements](https://github.com/ares-emulator/ares/issues/2493).
+[Physical byte-buffering measurements](https://github.com/gbdev/pandocs/issues/509).
 
 ## Cartridge-callable SNES routines
 
