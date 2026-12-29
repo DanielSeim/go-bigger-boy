@@ -16,7 +16,7 @@ from gb_hardware_rom import LOGO, checksums
 FIXTURES = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable'
 
 
-def build_fixture(work, alias, lcd_off, jump_return=None):
+def build_fixture(work, alias, lcd_off, jump_return=None, *, icd_probe=None):
     flags = ['-D', f'LCD_DISABLED={int(lcd_off)}']
     fixture = 'cartridge_abi'
     if jump_return:
@@ -24,6 +24,9 @@ def build_fixture(work, alias, lcd_off, jump_return=None):
         flags = ['-D', f'LONG_RETURN={int(jump_return == "rtl")}',
                  '-D', f'CHECK_NULL_NMI={int(jump_return == "null-nmi")}',
                  '-D', f'SKIP_JUMP={int(jump_return == "control")}']
+    if icd_probe:
+        fixture = 'cartridge_icd2'
+        flags = ['-D', 'OMIT_NEWEST=1'] if icd_probe == 'control' else []
     obj = work / 'caller.o'
     binary = work / f'{fixture}_snes.bin'
     gb_obj = work / 'guest.o'
@@ -39,7 +42,7 @@ def build_fixture(work, alias, lcd_off, jump_return=None):
         raise ValueError('invalid linked cartridge layout')
     rom.extend(bytes(0x8000 - len(rom)))
     rom[0x104:0x134] = LOGO
-    rom[0x134:0x13F] = b'GBB SGB ABI'
+    rom[0x134:0x13F] = b'GBB ICD ROC' if icd_probe else b'GBB SGB ABI'
     rom[0x144:0x147] = b'00\x03'
     rom[0x14B] = 0x33
     cart.write_bytes(checksums(rom))
@@ -118,11 +121,22 @@ def main():
     engine = parser.add_mutually_exclusive_group(required=True)
     engine.add_argument('--gbb', type=Path, help='native 65C816 trace executable')
     engine.add_argument('--libretro', type=Path, help='SNES core with an SGB subsystem')
+    engine.add_argument('--build-icd-probe', choices=('newest', 'control'),
+                        help='write the standalone packet register witness to the output path')
     parser.add_argument('--alias', action='store_true', help='use $C590/$BBF0')
     parser.add_argument('--lcd-off', action='store_true', help='check capture timeout and stale data')
     parser.add_argument('--jump-return', choices=('rts', 'rtl', 'null-nmi', 'control'),
                         help='check far JUMP return, zero NMI dispatch, or the no-JUMP control')
     args = parser.parse_args()
+    if args.build_icd_probe:
+        if args.alias or args.lcd_off or args.jump_return:
+            parser.error('--build-icd-probe selects its own single cartridge')
+        with TemporaryDirectory(prefix='gbb-sgb-cartridge-abi-') as name:
+            cartridge = build_fixture(Path(name), False, False, icd_probe=args.build_icd_probe)
+            with args.output.open('xb') as output:
+                output.write(cartridge.read_bytes())
+        print(f'{sha(args.output)}  {args.output}')
+        return
     if args.jump_return and (args.gbb or args.alias or args.lcd_off):
         parser.error('--jump-return requires a Libretro core and no capture options')
     case = 'lcd-off' if args.lcd_off else 'capture-and-poll'

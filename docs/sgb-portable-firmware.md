@@ -112,6 +112,36 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `7ff2caee` archives include [paired mixer scheduling](#service-a-paired-mixer-batch-before-successor-preparation)
+and [resident score startup](#paired-score-startup). The extracted
+source reproduces all 14 images. Both boards pass the 96 and 192
+tempo successor latency checks and the synchronized, asynchronous
+and malformed paired-score controls in each region. The pinned
+catalog, gate quantization and solo startup sets pass 58 of 58
+cases. Mesen 2.1.1 restores the mixed score and repeats every timed
+gain write in all four profiles. All-open bsnes passes 16 paired
+audio runs. Its viewport witness reports 179 and 178 complete
+updates in NTSC and 179 each in PAL out of 179 intervals, with
+all 18 rows and the full default border checked.
+
+All-open ares v147 and v148 each pass cold boot, eight forwarded
+buttons, pixel-exact restore and clean quit on both boards in each
+region. GBB passes the exact-package WRAM and twelve callable
+cartridge checks. Both SGB2 clock owners pass the serial replay
+during viewport DMA in each region, including ASan and UBSan
+with leak detection disabled. The native and selected sanitizer
+contracts also pass. Mesen repeats all 56 NTSC and 80 PAL changing
+DATA_TRN observations with the pinned cartridge hashes.
+Reports and packages are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/mixer-first-v1/one-pulse-start-trial/`.
+[Hosted qualification for these images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52508079668).
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `4ff5baf4c8e93f077371d2ebe2f9707cb8c28ec4a1480727aebd9db3bd2edf58` |
+| `sgb-firmware-pal.tar.gz` | `67659386b4e7c3c062396f41aa6ab7128d8817f6f126d898135278e1c7caec2a` |
+| `sgb-firmware-source-7ff2caeeb6f409124b87f2e8360507188866191b.tar.gz` | `b3e53fa85e4a374a8f1b368b7798a4f1f6f6693b587a10d056f48e5f0de8bc80` |
+
 The qualified `be73ce6f` archives include the
 [PAL DATA_TRN correction](#pal-data_trn-service-and-guest-row-admission).
 All 20 hosted jobs pass, including 1,014 checks in each region.
@@ -15463,6 +15493,49 @@ results with the same cartridge and firmware. The GBB and Mesen traces,
 including the input hashes, are in `icd-register-file-v1/`.
 [Physical register-file measurements](https://github.com/ares-emulator/ares/issues/2493).
 [Physical byte-buffering measurements](https://github.com/gbdev/pandocs/issues/509).
+
+A cartridge-owned observer now isolates the ICD2 registers from the
+firmware polling loop. The Game Boy uploads a small SNES program and
+starts it with JUMP. It sends a marker, then two DATA_SND packets back
+to back. The observer waits long enough for both stop bits before
+sampling the registers. It requires two ready reads without side
+effects, sees the newer payload at `$7005` before acknowledgment,
+requires that this read leaves the flag set, and checks that only
+`$7000` clears the flag. The other byte remains readable afterward.
+
+The open-IPL ares v148 test shows the full green result on all four
+profiles. Its NTSC SGB1 control omits the second packet and shows
+the failure backdrop instead. The returned SNES colors are
+`00/FF/42` and `FF/C6/42` in the tested ares output transform.
+Both backdrops contain 229,376 pixels at 2×. The native GBB trace
+reaches the terminal loop on all profiles and records acknowledgments
+of the initial marker `46` and the newer payload `B2`. The two
+references agree on the latest complete packet when the observer
+holds the receiver inactive until both have arrived. This leaves
+one-field and immediate DATA_TRN overlap differences tied to
+firmware service timing. The earlier acceptance preserves more
+commands in the current portable profiles. The raw register witness
+does not determine the original firmware's exact polling schedule.
+[ares v148 SGB register fixes](https://github.com/ares-emulator/ares/releases/tag/v148).
+
+The two cartridge hashes are
+`7725bc8b40c74014244e39a85f284d309a1e758d4777cc0fad90328a2e7b9511`
+for `newest` and
+`6f808d424ceb248ed94ba6c1cc654b4103147f3f5876f2ba258fd64b906efc99`
+for `control`. Reports, screenshots and native logs are in
+`mixer-first-v1/one-pulse-start-trial/icd-overlap-witness/` under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+Use cc65 and RGBDS, then load the generated Game Boy cartridge with the
+matching open-IPL ares setup. Allow about 800 guest fields for setup
+and the measured transfer. The frame colors indicate the witness's
+own register conditions, with no reference program involved.
+
+```sh
+python3 -B scripts/check_sgb_cartridge_abi.py /path/to/portable-ntsc sgb1 \
+  icd-newest.gb --build-icd-probe newest
+python3 -B scripts/check_sgb_cartridge_abi.py /path/to/portable-ntsc sgb1 \
+  icd-control.gb --build-icd-probe control
+```
 
 ## Cartridge-callable SNES routines
 
