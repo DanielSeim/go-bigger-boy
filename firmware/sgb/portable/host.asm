@@ -448,8 +448,14 @@ data_capture_budget = $F7      ; Host VBlanks left to complete a DATA_TRN.
 CAPTURE_BUDGET = 8             ; Abandon incomplete RAM or sound capture.
 header_bytes = $F8             ; Word, count of stored payload bytes
 data_wait_row_zero = $FA       ; Ignore the row-zero alias of the previous frame.
-data_poll_serviced = $FB       ; The ordinary NTSC DATA_TRN slot has passed.
+data_poll_serviced = $FB       ; The field's DATA_TRN slot has passed.
+    .if REGION = 2
+pal_early_ready = $FA          ; DATA_TRN was staged before the early slot closed.
+pal_release_field = $FC        ; Host fields since launching the guest.
+pal_poll_line = $FD            ; PAL scanline minus 128.
+    .else
 data_poll_dot = $FC            ; Word scratch for the beam comparison.
+    .endif
 data_packet_pending = $FE      ; packet contains an accepted DATA_TRN.
 legacy_explicit_poll = $FF     ; The cartridge ABI consumes the ICD packet directly.
 nmi_target = $BB              ; Cartridge program ABI NMI pointer
@@ -710,6 +716,8 @@ copy_initial_map:
     .if !SGB2
     jsr wait_sgb1_guest_release
     .endif
+    .else
+    jsr prepare_pal_packet_service
     .endif
     jsr apply_controller_mode  ; Release the GB with the board's normal divider
     lda #1
@@ -723,7 +731,7 @@ poll:
     .if REGION = 0
     jsr poll_ntsc_commands
     .else
-    jsr receive_packet
+    jsr poll_pal_commands
     .endif
     rep #$10
 .i16
@@ -775,6 +783,8 @@ vblank:
 begin_vblank:
     .if REGION = 0
     stz data_poll_serviced
+    .else
+    jsr begin_pal_packet_field
     .endif
     inc in_vblank
     jsr check_capture_budgets
@@ -884,6 +894,9 @@ pal_first_source_ready:
     inc frame_ready
     stz viewport_prepared
     jsr recover_viewport_rows
+    .if SGB2 = 0
+    jsr sample_pal_early_slot
+    .endif
     ; Tail payload plus setup needs fewer than 19 complete PAL lines.
     jsr latch_scanline
     bcc pal_tail_fits
@@ -1753,6 +1766,10 @@ data_poll_done:
     rts
 .popseg
 .endif
+
+    .if REGION = 2
+    .include "commands_pal.asm"
+    .endif
 
 write_mask_tile:
     ldx #8

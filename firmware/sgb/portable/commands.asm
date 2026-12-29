@@ -2,10 +2,8 @@
 ; Original SGB command reception and first single-packet display commands.
 
 receive_packet:
-    .if REGION = 0
     lda data_packet_pending
     bne packet_receiver_busy
-    .endif
     lda sound_transfer_ready
     ora pending_sound
     ora sound_capture_budget  ; Keep SOUND behind its earlier screen upload.
@@ -35,11 +33,9 @@ read_packet_byte:
     cpy #16
     bne read_packet_byte
     stx command_bytes
-    .if REGION = 0
     jsr stage_data_packet
     bcs packet_receiver_busy
 dispatch_received_packet:
-    .endif
     lda pending_packets
     beq packet_start
     dec pending_packets
@@ -354,7 +350,6 @@ publish_display_layers:
 palette_pairs:
     .word 2,10, 18,26, 2,26, 10,18
 
-.if REGION = 0
 .pushseg
 .segment "LATE_CODE"
 ; Drain the ICD latch promptly and hold this accepted packet until
@@ -371,10 +366,14 @@ stage_data_packet:
     cmp #$81
     bne local_dispatch_packet
     inc data_packet_pending
+    .if REGION = 2
+    ; A stopped guest still releases the receiver after the same budget.
+    lda #CAPTURE_BUDGET
+    sta data_capture_budget
+    .endif
     sec
     rts
 local_dispatch_packet:
     clc
     rts
 .popseg
-.endif

@@ -217,8 +217,13 @@ far_return_complete:
 arm_data_capture:
     ; A disabled LCD may never produce a complete transfer. Bound the
     ; packet wait as for SOU_TRN so the cartridge can still send commands.
+    .if REGION = 2
+    lda data_capture_budget
+    bne local_budget_armed
+    .endif
     lda #CAPTURE_BUDGET
     sta data_capture_budget
+local_budget_armed:
     ldx #WRAM_TRANSFER
     .if REGION = 0 .and SGB2
     ; The NTSC SGB2 reference waits past the preceding viewport's
@@ -252,6 +257,9 @@ check_sound_capture_budget:
     dec sound_capture_budget
     bne capture_still_waiting
 expire_capture:
+    .if REGION = 2
+    stz data_packet_pending
+    .endif
     jsr clear_screen_transfer
     jmp restart_capture
 capture_still_waiting:

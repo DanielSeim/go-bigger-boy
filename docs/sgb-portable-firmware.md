@@ -52,7 +52,7 @@ coverage still limit the compatibility claim.
 | `0C` | `ATRC_EN` | [Attraction controls and reset](#user-borders-and-attraction-mode) |
 | `0D`, `18` | `TEST_EN`, `OBJ_TRN` | [Unused retail slots](#unused-retail-command-slots). The fixture checks unchanged video and subsequent valid command delivery. |
 | `0E`, `19` | `ICON_EN`, `PAL_PRI` | [Menu and palette ownership controls](#settings-panel) |
-| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint on both boards and regions. [NTSC packet staging](#separate-ntsc-packet-acceptance-from-screen-capture) matches 56 changing-frame observations and preserves accepted command order. Unread packet replacement and exact PAL timing remain open. |
+| `0F–10`, `12` | `DATA_SND`, `DATA_TRN`, `JUMP` | [WRAM, entry points and selected commercial takeover paths](#ram-transfers-and-cartridge-code). [Stable screen transfers](#stable-data_trn-across-request-phases) meet the checked five-VBlank checkpoint. [NTSC staging](#separate-ntsc-packet-acceptance-from-screen-capture) and [PAL staging](#pal-data_trn-service-and-guest-row-admission) match 56 and 80 pinned changing-frame captures and preserve accepted command order on both boards. Physical PAL timing and unread-packet replacement remain unverified. |
 | `11` | `MLT_REQ` | [One-, two- and four-controller routing](#multiplayer-controller-routing) |
 | `13–14` | `CHR_TRN`, `PCT_TRN` | [Game-supplied tiles, map, palettes and priority](#game-supplied-borders) |
 | `15–16` | `ATTR_TRN`, `ATTR_SET` | [Stored attributes and selection](#stored-attribute-files) |
@@ -15087,8 +15087,8 @@ The tracked `tests/fixtures/sgb/portable/data-transfer-pal.json` pins
 46–50 and 53, shifted LCD startup, and the twelve late cases at seed
 wait 100. The same `--reference` verifier checks the cartridge hashes,
 one accepted packet and the stamp in all thirteen rows. The PAL table
-is currently a diagnostic comparison against the original. The stable
-transfer and packet-order regressions remain the production contracts.
+checks the selected frame separately from the stable transfer deadline
+and packet-order regressions.
 
 Run every recorded phase for one board with RGBDS 1.0.1 and Mesen 2.1.1.
 The same probe can check the NTSC file. It writes the cartridge hashes
@@ -15157,6 +15157,119 @@ deadlines on SGB2 still pass. This bounds the wait while the earlier
 startup frame selection remains unresolved. See
 `pal-steady-field-sgb2-tail-budget.diff` and
 `transfer-pal-tail-budget-*.json`.
+
+The full pinned sweep on the current PAL firmware matches 7 of 40
+captures on SGB1 and 6 of 40 on SGB2. Adding the observed startup
+opportunities to the bounded late trial raises those counts to 39 and 37.
+It also matches all 24 independent controls at seed waits 44, 54, 78 and
+101. These are frame-selection results. The trial misses two startup
+stable-payload deadlines on SGB2 and delays the LCD-off receiver beyond
+the checked window on both boards.
+
+The SGB1 seed-47 request at delay 2,400 exposes the first missed slot.
+The original consumes the packet on line 256 and captures stamp 1.
+The trial request is already ready before line 256. The host first
+reaches the service check on line 280 after viewport DMA. It accepts
+the packet, marks the field served and defers dispatch until two fields
+later, producing stamp 3. Dispatching the packet in the same slot
+recovers that case but selects stamp 1 instead of stamp 3 in the
+default-delay-1 case. The two requests are complete on different sides
+of line 256. The trial does not sample the latch at that boundary, so
+an already-ready packet can get the same treatment as a later arrival.
+
+In the three SGB2 seed-50 cases the original consumes the packet on
+line 279 and starts the next viewport in `$6800` about 11,850 master
+clocks later. It captures the selected row zero in `$6800` two fields
+later after an intervening viewport in `$5000`. The trial dispatches
+on the same late field relative to release and starts the preceding
+guest frame instead. The last observed row before its dispatch is zero.
+Applying the bounded guest-tail wait during startup matches all three
+cases and shifts the SGB2 seed-47 delay-2,400 case one capture
+opportunity early. The latest paired trial matches 39 of 40 cases on
+each board and restores the eight-field LCD-off timeout on SGB1.
+SGB2 still needs ten fields. Using the 65C816 block move reduces the
+missing bytes at the two SGB2 startup deadlines from 3,101 to 2,209
+and preserves all three packet-order replay checks. Both deadlines
+still fail. The earlier capture schedule remains in production.
+
+With the same capture budget starting at packet acceptance on both
+boards, the next trial restores the eight-field timeout and replay
+checks on SGB2 as well. It matches 40 of 40 SGB2 captures and 39 of
+40 SGB1 captures. Its last SGB2 stable failure starts a capture into
+`$F000` but repeatedly loses the remaining row sequence across a
+viewport boundary. The first attempt writes through row 8. The next
+attempt restarts at row zero instead of continuing. At the fifth guest
+VBlank 3,101 destination bytes still differ. The successful cases at
+delays 1,725 and 2,400 copy all 4,096 bytes by that checkpoint. See
+`pal-intro-v5-sgb2-stable-row.json` for the individual DMA destinations.
+
+Sampling the latch at the early boundary between the two viewport DMA
+halves and invalidating prepared viewport DMA at DATA_TRN dispatch
+matches all 80 pinned frames and all twelve stable-payload deadlines.
+The early sample still leaves a packet unread until the second DMA
+finishes. On SGB1 an immediate follow-up can replace that packet.
+With the LCD off, the first two packet reads both begin with `79`
+and the trace never reads the expected `81`. The current replacement
+receiver's command-order contract rejects this regression. The four
+bsnes viewport checks at 60 and 279 settling fields still reach 179
+updates across 179 fields with all rows and the default border intact.
+See `pal-intro-v7-*.json` and `pal-intro-v7-cadence-bsnes-*/report.json`.
+
+The early sample can drain the latch before the tail DMA while keeping
+the capture slot separate. The follow-up measures the early and late
+packets at about 402 and 770 clocks after their last pulses and
+selects stamps 1 and 3, respectively. All three SGB1 follow-up packet
+orders and the LCD-off timeout pass, with exact restored read and write
+times. The LCD-off run receives the second packet eight fields after
+the first. See `pal-intro-v9-sgb1-{early,early47,overlap,lcd-off}.json`.
+
+#### PAL DATA_TRN service and guest row admission
+
+The PAL receiver retains DATA_TRN at the ordinary ICD latch and starts
+its existing eight-VBlank budget when the packet is accepted. A second
+command waits until the copy finishes or that budget expires. The
+startup phase uses measured host fields relative to guest release.
+Once the introductory interval ends the service slot remains at line
+286. SGB1 checks for both early and late arrivals between the viewport
+DMA halves. SGB2 waits for the captured guest frame's tail when the
+slot finds the row-zero alias. The tail wait uses the same deadline.
+The host invalidates prepared viewport DMA when it gives the transfer
+exclusive ownership of its staging buffer.
+
+The PAL program images match the isolated trial byte for byte. All
+seven NTSC files match the preceding validated milestone. On Mesen
+2.1.1 the corrected PAL firmware selects the pinned frame in all 80
+cases, compared with 13 on the preceding firmware. It also matches
+all 24 holdout captures at seed waits 44, 54, 78 and 101. The PAL schedule
+is derived from the two caller-owned reference programs forced to PAL
+in Mesen. It has no cartridge-specific recognizers. Other original
+firmware revisions and physical timing remain unverified.
+
+Both PAL boards retain coherent updates in all 18 viewport rows, with
+179 of 179 updates and the default border intact in Mesen and all-open
+bsnes. The stable controls at three startup and three late phases per
+board reach all 4,096 bytes by the fifth guest VBlank. Both the LCD-off
+and immediate, one-frame and four-frame follow-up tests reproduce their
+packet and WRAM write clocks after restoring a pending transfer.
+The existing native cartridge ABI checks pass with both normal and
+alias entry points, including LCD-off recovery.
+
+The WRAM takeover fixture passes in GBB and all-open bsnes on both PAL
+boards. Ares v147 passes viewport replay on both boards. One initial
+SGB1 ares run misses the final mirror jump after a timed keyboard input.
+An isolated repetition of the same packaged bytes and a baseline run
+both reach the expected final color. The reports keep the original
+failure and both repeats. These are GUI-driven captures with host-side
+input timing. The full verification outputs and hashes are under
+`pal-data-trn-final-checks/` in the same evidence directory.
+
+See `transfer-pal-reference-v1-production-*.json`,
+`transfer-pal-intro-opportunity-v[23]-*.json`,
+`transfer-pal-intro-state-v3-*.json`,
+`transfer-pal-intro-row-v2-*.json` and `pal-intro-v4-*.json`.
+The isolated firmware patches are
+`pal-steady-field-intro-opportunity*.diff` and
+`pal-data-trn-block-copy-v2.diff`.
 
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL
