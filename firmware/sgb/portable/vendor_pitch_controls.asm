@@ -27,6 +27,7 @@ local_pitch_no_global_change:
 
 vendor_pitch_index:
     mov a, $42
+vendor_pitch_event_index:
     and a, #$7F
     clrc
     adc a, $97

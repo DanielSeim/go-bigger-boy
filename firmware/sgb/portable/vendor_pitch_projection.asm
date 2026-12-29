@@ -10,6 +10,7 @@ vendor_maybe_project_pitch_slide:
     call vendor_project_pitch_distance
     call vendor_step_pitch
     call vendor_publish_slide_pitch
+vendor_restore_slide_position:
     .byte $EE,$AE,$DA,$17
 local_projection_done:
     ret

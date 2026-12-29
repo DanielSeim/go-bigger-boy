@@ -58,7 +58,7 @@ local_scale_pan_coefficient:
 
 .org $0DB3
 vendor_read_solo_fraction:
-    mov a, $2620
+    mov a, $4C00
     bpl local_positive_solo_fraction
     mov a, $33
     beq local_positive_solo_fraction
@@ -87,8 +87,8 @@ vendor_clear_solo_pan_onset:
     jmp vendor_start_pending_solo_voice_fade
 
 vendor_scale_solo_pan_fraction:
-    .byte $e9,$25,$26         ; MOV X,!$2625.
-    .byte $ec,$24,$26         ; MOV Y,!$2624.
+    .byte $e9,$05,$4C         ; MOV X,!$4C05.
+    .byte $ec,$04,$4C         ; MOV Y,!$4C04.
     mov a, #$00
     .byte $9e
     mov $BB, a
@@ -104,7 +104,7 @@ vendor_set_solo_pan_fraction:
     call vendor_mix_step_record
 vendor_restore_solo_fraction:
     ; Later timed events keep the existing remainder until the fade ends.
-    mov a, $2621
+    mov a, $4C01
     beq local_solo_pan_fraction_complete
     jmp vendor_scale_solo_pan_fraction
 local_solo_pan_fraction_complete:

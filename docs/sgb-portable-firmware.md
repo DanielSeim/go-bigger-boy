@@ -9240,41 +9240,63 @@ python3 scripts/check_sgb_portable_duet.py \
   build-sgb-portable/paired-slide-observations --pitch-slide
 ```
 
-#### Pitch curve on a wide standalone slide
+#### Semitone steps during a standalone note slide
 
-The portable player reaches the correct endpoint of a wide `F9`
-slide while advancing a fixed distance in DSP pitch units on each
-score tick. Both original programs reach the converted pitch of
-each equally spaced semitone position. With an eight-tick two-octave
-rise, the eight ordered checkpoints are 1,272, 1,512, 1,800, 2,140,
-2,548, 3,028, 3,604 and 4,284. The falling witness reaches the
-reverse checkpoints and ends at 1,068. Solo and paired witnesses
-show the same ordered anchors with different sub-tick timing.
+Both original programs reach the converted pitch of each equally
+spaced semitone position on a wide `F9` slide. With an eight-tick
+two-octave rise, the ordered checkpoints are 1,272, 1,512, 1,800,
+2,140, 2,548, 3,028, 3,604 and 4,284. The falling witness reaches
+the reverse checkpoints and ends at 1,068. Solo and paired scores
+reach the same anchors at different sub-tick times.
 
 Twenty-four comparisons use an identical authored cartridge for
 both programs in each comparison. They include rising and falling
 wide slides, a one-semitone slide, changes in tempo, channel
 transpose and fine tune, two uploaded tuning words and absolute
-pitch edge cases. They agree on the key-on pitches and slide
-endpoints. Holding the replacement pitch until its next write
-shows a maximum error of 932 DSP pitch units in the wide falling
-case. That comparison includes scheduling differences. It does
-not measure shape in isolation. After aligning by elapsed time,
-semitone-domain interpolation also fits 17 of 18 wide original
-curves better than interpolation in DSP units. The tempo-77
-SGB2 holdout retains a timing-dependent difference between the
-fits. The anchors justify a semitone-domain renderer. Its exact
-fractional clock and instrument state still need verification.
+pitch edge cases. The previous firmware uses fixed increments in
+DSP units and misses all eight wide anchor checks. The replacement
+interpolates the note in 8.8 semitone units and converts it to DSP
+pitch before publishing. It retains the onset's fine tune and tuning
+word per voice. A handoff to an existing DSP-domain continuation uses
+the converted pitch at that boundary. The original, previous and
+current NTSC programs agree on the key-on pitches and endpoints.
 
-The original and replacement traces, four initial anchor
-comparisons and bounded held-pitch results are in
-`build-sgb-portable/slide-overlap-v1/`. The diagnostic rebuilds
-its own cartridge inputs and uses caller-supplied reference images.
+The effect player packs the existing authored sample, pitch, gain
+and routing values into two bytes per preset. The solo pan and gain
+records occupy `$4C00–$4C11`, below the first caller instrument at
+`$4C30`. Both changes free space for pitch conversion in the same
+10,496-byte driver and 2,847-byte extension. The initial prototype
+that increased the boot upload changed the guest-to-host startup
+phase and could stall the first sound handoff. A separate prototype
+that reused live voice RAM was overwritten during score parsing.
+The current layout keeps executable code and live state apart.
+
+The pinned check passes 24/24 cases in each region, up from 16/24
+on the preceding NTSC firmware. A held-register comparison with
+the original reduces the worst wide-slide deviation from 932 to
+652 pitch units. That comparison includes timing, and both solo
+wide rises and the tempo-77 case show larger instantaneous errors.
+Exact fractional phase, slides from wrapped or silent notes and
+the companion envelope/slide handoff still have differences.
+The earlier DSP-domain path is retained for endpoints outside
+the sounding range. The pinned assertions for those controls
+cover key-ons and endpoints.
+
+All 16 existing short-slide checks pass. The PAL pitch selection
+passes 48/48, and the NTSC pan and gain selection passes 10/10.
+Mesen restores a playing slide with a second target queued on all
+four board and region profiles. It reproduces 87, 85, 85 and 81 timed
+DSP writes in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order.
+
+The reference fixture records scalar observations from the authored
+scores. The original traces and the joint regional comparison are in
+`build-sgb-portable/slide-overlap-v1/`. The checker regenerates and
+hashes the input cartridges. A fresh comparison can use the owner's
+local originals with `--reference-images`.
 
 ```sh
 python3 -B scripts/probe_sgb_pitch_slide_shape.py \
-  build/gameboy_snes_65c816_apu_trace /path/to/local/reference-images \
-  /path/to/portable-ntsc pitch-shape-ntsc.json
+  build/gameboy_snes_65c816_apu_trace /path/to/portable-ntsc pitch-shape-ntsc.json
 ```
 
 #### A zero-duration note slide preserves its pitch envelope
@@ -9610,6 +9632,10 @@ The exact image hashes and both GBB serial-link replay reports per
 region are under `build-sgb-portable/slide-overlap-v1/`. The
 `1e01ff80` exports rebuild all 14 images from the source archive.
 The archives and SHA-256 list are in its `exports/` directory.
+The hosted qualification passed all 20 jobs and 1,088 of 1,088
+all-open bsnes cases per region. Its two full-suite manifests match
+the locally tested images, and all three archives compare byte for
+byte with the local exports.
 [Hosted overlap qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52573914200).
 
 The one-tick follow-up can expose more detailed differences. Some

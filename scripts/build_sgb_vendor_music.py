@@ -38,6 +38,34 @@ def portable_pan():
     return (0, 0, 3, 7, 13, 21, 30, 41, 52, 66, 81, 94, 103, 110, 115, 119, 122, 124, 125, 126, 127)
 
 
+def pack_effect_descriptors(presets, voices):
+    """Keep the original authored effect settings in two bytes per sound."""
+    def values(source, label):
+        body = re.search(rf'^{label}:\n((?:    \.byte [^\n]+\n)+)', source, re.M)[1]
+        return [int(value, 16) for value in re.findall(r'\$([0-9a-f]{2})', body, re.I)]
+
+    fields = []
+    for channel, routes, count, opening in (
+            ('a', (0, 0x80, 0xc0, 0), 49, [0, 1, 2, 3, 3, 1]),
+            ('b', (0x20, 0x30, 0x32, 0x33), 26, [0, 1, 2, 3, 3, 0])):
+        samples, pitches, gains = (values(presets, f'{channel}_{field}')
+                                  for field in ('samples', 'pitches', 'gains'))
+        masks = values(voices, f'vendor_effect_{channel}_masks')
+        if any(len(entries) != count for entries in (samples, pitches, gains, masks)):
+            raise ValueError(f'wrong number of group {channel} effect presets')
+        samples[:6] = opening
+        for sample, pitch, gain, mask in zip(samples, pitches, gains, masks, strict=True):
+            if sample > 3 or gain & 3:
+                raise ValueError('effect sample or gain cannot be packed')
+            # Group B's zero slot is never selected by the command handler.
+            if channel == 'b' and mask == 0 and sample == 0 and pitch == 0 and gain == 0:
+                mask = 0x20
+            fields += [(sample << 6) | (pitch & 0x3f), gain | routes.index(mask)]
+    pitch = ','.join(f'${value:02x}' for value in fields[::2])
+    gain = ','.join(f'${value:02x}' for value in fields[1::2])
+    return f'.byte {pitch}\nvendor_effect_gain_routes:\n.byte {gain}\n'
+
+
 def build_payload(*, selection_wait=False, portable=False):
     """Return one legacy program, or the two IPL blocks for the portable host."""
     if type(selection_wait) is not bool:
@@ -225,20 +253,8 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '.org $1200\n', boundary + '\n.org $1240\n')
         source += '\n' + (effects / 'vendor_effects.asm').read_text()
         presets = (effects / 'effect_presets.asm').read_text()
-        for channel in ('a', 'b'):
-            for suffix, name in (('samples', 'samples'), ('pitches', 'pitch'), ('gains', 'gain')):
-                table = re.search(rf'^{channel}_{suffix}:\n((?:    \.byte [^\n]+\n)+)', presets, re.M)[1]
-                values = [int(value, 16) for value in re.findall(r'\$([0-9a-f]{2})', table, re.I)][6:]
-                if suffix == 'samples':
-                    values = [value + 0x20 for value in values]
-                label = f'vendor_effect_{channel}_{name}'
-                row = re.search(rf'^{label}:\n    \.byte [^\n]+\n', source, re.M)[0]
-                if suffix == 'samples':
-                    row_after = re.sub(r'\$1([0-3])', r'$2\1', row)
-                    source = replace(source, row, row_after)
-                    row = row_after
-                source = replace(source, row, row +
-                                 '.byte ' + ','.join(f'${value:02x}' for value in values) + '\n')
+        effect_voices = (effects / 'vendor_effect_voices.asm').read_text()
+        source += pack_effect_descriptors(presets, effect_voices)
         source = replace(source, 'vendor_end_ok:\n', 'vendor_end_ok:\n    mov $90, #$00\n')
         source = replace(source, '    cmp a, #$3c\n    bcs vendor_bad\n    cmp a, #$3b\n',
                          '    cmp a, #$4c\n    bcs vendor_bad\n    cmp a, #$4b\n')
@@ -573,7 +589,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $208F\n' + envelope_runtime
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n.org $2132' + pan_bound
-        effect_voices = (effects / 'vendor_effect_voices.asm').read_text()
+        effect_voices = effect_voices.split('vendor_effect_a_masks:', 1)[0]
         source += '\n.org $2140\n' + replace(
             effect_voices, 'vendor_setup_effect_voices:\n    mov $C9, a\n',
             'vendor_setup_effect_voices:\n    mov $C9, a\n    call vendor_clear_noise_voices\n')
@@ -722,6 +738,9 @@ local_pitch_slide_tick_done:
         pan_finish, pan_clip = pan_clip.split('\n.org $22A8\n', 1)
         pan_clip, pan_tail = pan_clip.split('\n.org $1AF9\n', 1)
         source = replace(source, '.org $1b00\n', '.org $1AF9\n' + pan_tail + '\n.org $1b00\n')
+        note_sections = re.split(r'^; SLIDE_NOTE_(\w+)\n',
+                                 (effects / 'vendor_slide_notes.asm').read_text(), flags=re.M)
+        note_code = dict(zip(note_sections[1::2], note_sections[2::2], strict=True))
         source = replace(source, '.org $1A28\n', solo_pan_poll + '\n.org $1A28\n')
         source = replace(source, '.org $2230\n', '.org $2228\n' + pan_finish + '\n.org $2230\n')
         source = replace(source, '.org $22B0\n', '.org $22A8\n' + pan_clip + '\n.org $22B0\n')
@@ -769,6 +788,11 @@ local_pitch_slide_tick_done:
         for end, block in zip(noise_slots, noise_blocks, strict=True):
             marker = f'.org ${end}\n'
             source = replace(source, marker, block + '\n' + marker)
+        note_slots = {'1A28': ('ONSET', 'TUNING', 'SCALE'), '221C': ('RENDER', 'BASE', 'HANDOFF'),
+                      '1400': ('APPLY',), '2357': ('CLEAR',), '2632': ('TARGET',)}
+        for end, names in note_slots.items():
+            marker = f'.org ${end}\n'
+            source = replace(source, marker, ''.join(note_code[name] for name in names) + '\n' + marker)
         # Insert the new parser and runtime into the bounded code gaps.
         slide_slots = {
             'AFTER_PAN_TABLE': '0D89', 'BEFORE_TRACK': '05DB',
@@ -834,7 +858,8 @@ vendor_store_solo_track:
                                           + solo_voice_extension + '\n' + echo_extension
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
                                           + '\n' + onset_tremolo + queued_extension + projection_pitch
-                                          + '\n' + '\n'.join(slide_extension)),
+                                          + '\n' + '\n'.join(slide_extension)
+                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')
@@ -844,8 +869,8 @@ vendor_store_solo_track:
             raise ValueError('portable vendor code overlaps the solo vibrato and tremolo state')
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')
-        if any(combined[0x2620 - 0x0200:0x2632 - 0x0200]):
-            raise ValueError('portable vendor code overlaps the live mix slide records')
+        if any(combined[0x2680 - 0x0200:0x2780 - 0x0200]):
+            raise ValueError('portable vendor code overlaps the score voice records')
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:

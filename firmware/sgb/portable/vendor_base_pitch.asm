@@ -2,9 +2,11 @@
 ; Shared by note onsets, slide targets and pitch envelopes. Interpolate
 ; an octave of pitch anchors using an 8.8 semitone position. Quantize
 ; the resulting octave before scaling by an instrument's tuning word.
-vendor_base_pitch:
-    call vendor_pitch_index
-    mov x, a
+; X is the integer note and A holds its unsigned fractional tuning.
+; Leave the octave selection and pitch projection to the caller.
+vendor_offset_pitch_index:
+    mov $4C, a
+    mov a, x
     ; Signed phase adjustment in 1/256 semitone units. The lower
     ; register moves two units per note and the upper one moves one.
     cmp a, #$13
@@ -13,22 +15,24 @@ vendor_base_pitch:
     bcc local_base_middle
     .byte $80,$A8,$34         ; SETC / SBC A,#52
     clrc
-    adc a, $9C
-    bcc local_base_fraction
+    adc a, $4C
+    bcc local_base_offset_done
     .byte $3D                 ; INC X
-    bra local_base_fraction
+    ret
 local_base_middle:
-    mov a, $9C
-    bra local_base_fraction
+    mov a, $4C
+    ret
 local_base_low:
     asl a
     .byte $80,$A8,$26         ; SETC / SBC A,#38
     clrc
-    adc a, $9C
-    bcs local_base_fraction
+    adc a, $4C
+    bcs local_base_offset_done
     .byte $1D                 ; DEC X
-    bmi local_base_silent
-local_base_fraction:
+local_base_offset_done:
+    ret
+
+vendor_pitch_at_fraction:
     mov $4C, a
     call vendor_wrap_pitch_index
     bcs local_base_silent     ; Octave 7 and above have no pitch.

@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Three independent solo mix slides with fractional level accumulation.
-; Records at $2620 store rise/fall, remaining time, target, distance,
+; Records at $4C00 store rise/fall, remaining time, target, distance,
 ; remainder and original duration.
 .org $24C0
 vendor_pan_slide:
@@ -33,10 +33,10 @@ vendor_start_mix_slide:
     mov $BD, a
     mov a, $49
     beq local_mix_cancel
-    .byte $d5,$21,$26
-    .byte $d5,$25,$26
+    .byte $d5,$01,$4C
+    .byte $d5,$05,$4C
     mov a, $BD
-    .byte $d5,$22,$26         ; MOV !$2622+X,A
+    .byte $d5,$02,$4C         ; MOV !$4C02+X,A
     call vendor_mix_origin
     mov x, $BE
     ; A positive E2 retains its deadline even when its slope is zero.
@@ -57,22 +57,22 @@ local_mix_slide_increase:
     mov $BF, #$01
 vendor_mix_delta:
     ; A Bresenham accumulator moves the integer level at each score tick.
-    .byte $d5,$23,$26
+    .byte $d5,$03,$4C
     mov a, $BF
-    .byte $d5,$20,$26
+    .byte $d5,$00,$4C
     mov a, #$00
-    .byte $d5,$24,$26         ; Reset the fractional remainder for a new ramp.
+    .byte $d5,$04,$4C         ; Reset the fractional remainder for a new ramp.
     ret
 local_mix_cancel:
     mov a, #$00
-    .byte $d5,$21,$26
+    .byte $d5,$01,$4C
     ret
 
 vendor_reset_mix_slides:
     mov $5C, #$00
     mov $BA, #$00
     mov a, #$00
-    .byte $c5,$21,$26,$c5,$27,$26,$c5,$2d,$26
+    .byte $c5,$01,$4C,$c5,$07,$4C,$c5,$0D,$4C
     .byte $c5,$e0,$4f,$c5,$e6,$4f,$c5,$ec,$4f
     jmp vendor_clear_solo_voice_fade
 
@@ -83,13 +83,13 @@ vendor_mix_slide_pulse:
     clrc
     adc a, $32
     .byte $cd,$00,$d8,$be     ; X = 0 and no level changes on this pulse.
-    mov a, $2621
+    mov a, $4C01
     beq local_no_solo_pan
     mov $BA, a
     bra local_solo_mix_tick
 local_no_solo_pan:
     mov a, $BA
-    .byte $05,$27,$26,$05,$2D,$26 ; Pending pan endpoint or either gain ramp.
+    .byte $05,$07,$4C,$05,$0D,$4C ; Pending pan endpoint or either gain ramp.
     bne local_solo_mix_tick
     jmp vendor_tremolo_pulse
 local_solo_mix_tick:
@@ -99,30 +99,30 @@ local_mix_tick_record:
     call vendor_mix_step_record
     bra vendor_mix_tick_next
 vendor_mix_step_record:
-    mov a, $2621+x
+    mov a, $4C01+x
     beq local_mix_step_done
-    .byte $9c,$d5,$21,$26
+    .byte $9c,$d5,$01,$4C
     bne local_mix_tick_step
-    mov a, $2622+x            ; Snap the last tick to the target.
+    mov a, $4C02+x            ; Snap the last tick to the target.
     bra local_mix_tick_store
 local_mix_tick_step:
     ; Split integer and remainder against the original duration.
-    mov a, $2624+x
+    mov a, $4C04+x
     clrc
-    adc a, $2623+x
+    adc a, $4C03+x
     .byte $2d,$8d,$00         ; PUSH A / MOV Y,#0.
     bcc local_mix_divide
     .byte $fc                 ; INC Y.
 local_mix_divide:
-    mov a, $2625+x            ; Original length, bounded to 255.
+    mov a, $4C05+x            ; Original length, bounded to 255.
     .byte $5d,$ae             ; MOV X,A / POP A.
     .byte $9e                 ; DIV YA,X
     mov x, $BC
     mov $BD, a
-    .byte $dd,$d5,$24,$26
+    .byte $dd,$d5,$04,$4C
     mov a, $BD
     beq local_mix_step_done
-    mov a, $2620+x
+    mov a, $4C00+x
     bpl local_mix_tick_increment
     mov a, $BD
     .byte $48,$FF,$bc         ; Negate the integer step.
@@ -161,7 +161,7 @@ vendor_solo_poll_gain:
     jmp vendor_tremolo_pulse
 
 vendor_apply_solo_projection:
-    mov a, $2620
+    mov a, $4C00
     bpl local_solo_poll_rising
     mov a, $33
     .byte $80,$a4,$bf         ; SETC / SBC A,$BF.
@@ -172,7 +172,7 @@ local_solo_poll_rising:
     adc a, $BF
     jmp vendor_finish_solo_projection
 
-.org $2620                    ; First mutable mix record must stay clear of code.
+.org $2620
 .byte $00
 .org $266A
 vendor_mix_origin:

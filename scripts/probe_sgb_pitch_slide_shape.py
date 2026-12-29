@@ -9,7 +9,7 @@ from pathlib import Path
 import struct
 
 from build_sgb_vendor_music_fixture import assets, bank, build_cartridge, payload
-from check_sgb_slide_context import measure
+from check_sgb_slide_context import key_states, measure
 
 
 # Start, target, delay, duration, tempo, channel transpose, fine tune, tuning.
@@ -24,6 +24,8 @@ CASES = {
     'upper-octave': (0xb8, 0xc0, 0, 3, 96, 12, 53, 1024),
 }
 PAIRED_CASES = ('two-octaves-up', 'two-octaves-down', 'tuned-fast-up', 'tuned-down')
+REFERENCE = (Path(__file__).resolve().parents[1] /
+             'tests/fixtures/sgb/portable/pitch-slide-shape.json')
 
 
 def build(case, *, paired):
@@ -54,6 +56,23 @@ def ordered_writes(observed, target):
     return index == len(target)
 
 
+def wide_anchors(case):
+    octave_steps = (1068, 1272, 1512, 1800, 2140, 2548, 3028, 3604, 4284)
+    return octave_steps[1:] if case.endswith('-up') else octave_steps[-2::-1]
+
+
+def verify(row, reference):
+    if row['cartridge_sha256'] != reference['cartridge_sha256']:
+        raise ValueError('cartridge differs from the original witness')
+    if key_states(row) != key_states(reference):
+        raise ValueError(f'key-on state differs: {row["keyons"]}')
+    writes = row['pitch_writes']
+    if not writes or writes[-1][1] != reference['target']:
+        raise ValueError(f'pitch endpoint differs: {writes}')
+    if reference.get('anchors') and not ordered_writes(writes, reference['anchors']):
+        raise ValueError(f'semitone anchors are out of order or absent: {writes}')
+
+
 def compare(original, replacement):
     if original['cartridge_sha256'] != replacement['cartridge_sha256']:
         raise ValueError('the two captures used different test cartridges')
@@ -71,7 +90,7 @@ def compare(original, replacement):
             actual = after[position][1]
             position += 1
         held_pairs.append([tick, reference, actual])
-    return {'same_keyon_values': [event[1:] for event in keyons[0]] == [event[1:] for event in keyons[1]],
+    return {'same_keyon_values': key_states(original) == key_states(replacement),
             'same_endpoint': before[-1][1] == after[-1][1],
             'max_held_pitch_error': max(abs(expected - measured) for _, expected, measured in held_pairs),
             'held_pitch_pairs': held_pairs}
@@ -80,24 +99,31 @@ def compare(original, replacement):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
-    parser.add_argument('reference_images', type=Path)
     parser.add_argument('portable_images', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--reference-images', type=Path, help='record a fresh comparison with local originals')
     parser.add_argument('--jobs', type=int, default=2)
     args = parser.parse_args()
     cases = [(model, case, paired) for model in ('sgb1', 'sgb2')
              for case in CASES for paired in (False, True) if not paired or case in PAIRED_CASES]
+    reference_rows = json.loads(REFERENCE.read_text())['cases'] if not args.reference_images else []
+    reference = {(row['model'], row['case'], row['paired']): row for row in reference_rows}
 
     def observe_case(case):
         model, name, paired = case
         contents = build(name, paired=paired)
+        replacement = measure(args.trace, args.portable_images, model, name, paired, contents=contents)
+        if not args.reference_images:
+            try:
+                verify(replacement, reference[case])
+            except ValueError as error:
+                replacement['failure'] = str(error)
+            return replacement
         original = measure(args.trace, args.reference_images, model, name, paired,
                            original=True, contents=contents)
-        replacement = measure(args.trace, args.portable_images, model, name, paired, contents=contents)
         result = compare(original, replacement)
         if name.startswith('two-octaves'):
-            anchors = (1068, 1272, 1512, 1800, 2140, 2548, 3028, 3604, 4284)
-            expected = anchors[1:] if name.endswith('-up') else anchors[-2::-1]
+            expected = wide_anchors(name)
             result['semitone_anchors'] = expected
             result['original_has_anchors'] = ordered_writes(original['pitch_writes'], expected)
             result['replacement_has_anchors'] = ordered_writes(replacement['pitch_writes'], expected)
@@ -107,8 +133,15 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
         rows = list(executor.map(observe_case, cases))
     args.output.write_text(json.dumps({'format': 'gbb-sgb-pitch-shape-v1', 'cases': rows}, indent=2) + '\n')
-    print(f'{len(rows)} matched input and trajectory observations')
+    if args.reference_images:
+        print(f'{len(rows)} paired reference and replacement observations')
+        return 0
+    failures = [row for row in rows if 'failure' in row]
+    for row in failures:
+        print(f'{row["model"]}/{row["case"]}/paired={row["paired"]}: {row["failure"]}')
+    print(f'{len(rows) - len(failures)}/{len(rows)} pitch-shape checks passed')
+    return bool(failures)
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

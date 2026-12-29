@@ -39,7 +39,7 @@ vendor_queue_solo_voice_fade:
 .org $247C
 vendor_finish_pending_solo_voice_fade:
     call vendor_clear_solo_voice_fade
-    .byte $c5,$21,$26,$c5,$2d,$26 ; Stop the live solo pan and voice gain.
+    .byte $c5,$01,$4C,$c5,$0D,$4C ; Stop the live solo pan and voice gain.
     mov x, $9A
     call vendor_remember_voice_settings
     jmp vendor_drop_pending_solo_pan

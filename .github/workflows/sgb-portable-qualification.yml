@@ -16,6 +16,7 @@ on:
       - scripts/probe_sgb_pan_boundary.py
       - scripts/probe_sgb_pan_clock.py
       - scripts/probe_sgb_pitch_slide_clock.py
+      - scripts/probe_sgb_pitch_slide_shape.py
       - scripts/probe_sgb_pitch_steps.py
       - scripts/probe_sgb_score_gain_curve.py
       - scripts/probe_sgb_score_gates.py
@@ -254,6 +255,9 @@ jobs:
           python3 -B scripts/check_sgb_slide_context.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-slide-overlap-$region.json" --verify --overlap || status=1
+          python3 -B scripts/probe_sgb_pitch_slide_shape.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-slide-shape-$region.json" || status=1
           for model in sgb1 sgb2; do
             python3 -B scripts/probe_sgb_pitch_slide_clock.py \
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -364,6 +368,7 @@ jobs:
             score-slide-context-*.json
             score-slide-release-*.json
             score-slide-overlap-*.json
+            score-slide-shape-*.json
             score-pan-*.json
             score-pitch-*.json
             score-repeat-*.json

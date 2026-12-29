@@ -10,7 +10,7 @@ vendor_solo_pan_poll:
     mov $BA, #$00
     mov a, $33
     .byte $2d                 ; PUSH A: keep the scheduler's integer pan.
-    mov a, $2621
+    mov a, $4C01
     beq local_solo_pan_mix
     mov a, $41
     clrc
@@ -39,16 +39,16 @@ vendor_project_solo_pan:
     ; Project (distance * phase + remainder * 256) / duration without
     ; changing the slide record. Divide the high byte first for steep
     ; ramps whose projected step can cross more than one pan position.
-    .byte $ec,$23,$26,$cf     ; MOV Y,!distance / MUL YA.
+    .byte $ec,$03,$4C,$cf     ; MOV Y,!distance / MUL YA.
     mov $BE, a
     .byte $dd                 ; MOV A,Y.
     clrc
-    .byte $85,$24,$26         ; ADC A,!remainder.
+    .byte $85,$04,$4C         ; ADC A,!remainder.
     .byte $8d,$00             ; MOV Y,#0 (retains carry).
     bcc local_solo_pan_divide
     .byte $fc                 ; INC Y.
 local_solo_pan_divide:
-    .byte $e9,$25,$26,$9e     ; MOV X,!duration / DIV YA,X.
+    .byte $e9,$05,$4C,$9e     ; MOV X,!duration / DIV YA,X.
     mov $BF, a
     mov a, $BE
     .byte $9e                 ; Divide the retained fractional byte.

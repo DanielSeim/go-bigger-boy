@@ -15,29 +15,19 @@ local_fx_repeat_a:
     mov a, $80
     beq local_fx_effect_b
     mov x, a
-    mov a, vendor_effect_a_masks+x
+    call vendor_decode_effect
+    mov a, vendor_effect_a_routes+x
     call vendor_replace_a
-    mov x, $80
-    mov a, vendor_effect_a_samples+x
-    mov $C4, a
+    .byte $FA,$C6,$82         ; Group A fades from the decoded gain.
     mov a, $86
     and a, #$03
     mov x, a
     mov a, vendor_effect_pitch+x
-    mov $89, a
-    mov x, $80
-    mov a, vendor_effect_a_pitch+x
-    clrc
-    adc a, $89
-    and a, #$3F
-    mov $C5, a
-    mov a, vendor_effect_a_gain+x
-    mov $82, a
-    mov $C6, a
+    call vendor_add_effect_pitch
     mov a, $86
+    and a, #$0C
     lsr a
     lsr a
-    and a, #$03
     mov x, a
     mov a, vendor_effect_volume+x
     mov $C7, a
@@ -59,26 +49,18 @@ local_fx_effect_b:
 local_fx_repeat_b:
     mov a, $81
     beq local_fx_effect_latch
+    clrc
+    adc a, #$31               ; Skip the 49 group A entries.
     mov x, a
-    mov a, vendor_effect_b_masks+x
+    call vendor_decode_effect
+    mov a, vendor_effect_b_routes+x
     call vendor_replace_b
-    mov x, $81
-    mov a, vendor_effect_b_samples+x
-    mov $C4, a
     mov a, $86
     xcn a
     and a, #$03
     mov x, a
     mov a, vendor_effect_pitch+x
-    mov $89, a
-    mov x, $81
-    mov a, vendor_effect_b_pitch+x
-    clrc
-    adc a, $89
-    and a, #$3F
-    mov $C5, a
-    mov a, vendor_effect_b_gain+x
-    mov $C6, a
+    call vendor_add_effect_pitch
     mov a, $86
     xcn a
     lsr a
@@ -235,15 +217,12 @@ vendor_stop_music:
     jmp vendor_poll
 
 vendor_effect_clear:
-    mov $80, #$00
-    mov $81, #$00
-    mov $82, #$00
-    mov $83, #$00
-    mov $85, #$00
-    mov $C8, #$00
-    mov $86, #$00
-    mov $8F, #$00
-    mov $9F, #$00
+    mov a, #$00
+    .byte $8D,$00             ; MOV Y,#0.
+    .byte $DA,$80,$DA,$82,$DA,$85
+    mov $C8, a
+    mov $8F, a
+    mov $9F, a
     ret
 
 vendor_init_effect_dsp:
@@ -277,15 +256,36 @@ vendor_effect_pitch:
     .byte $08,$0C,$10,$18
 vendor_effect_volume:
     .byte $40,$28,$10,$00
-vendor_effect_a_samples:
-    .byte $10,$11,$12,$13,$13,$11
-vendor_effect_b_samples:
-    .byte $10,$11,$12,$13,$13,$10
-vendor_effect_a_pitch:
-    .byte $00,$00,$00,$00,$00,$00
-vendor_effect_b_pitch:
-    .byte $00,$00,$00,$00,$00,$00
-vendor_effect_a_gain:
-    .byte $60,$60,$60,$60,$60,$60
-vendor_effect_b_gain:
-    .byte $60,$60,$60,$60,$60,$60
+
+; Decode the generated pair for one authored effect. The pitch's low
+; six bits work for either sign because its final sum wraps at 64.
+vendor_decode_effect:
+    mov a, vendor_effect_sample_pitch+x
+    mov $C5, a
+    xcn a
+    lsr a
+    lsr a
+    and a, #$03
+    or a, #$20
+    mov $C4, a
+    mov a, vendor_effect_gain_routes+x
+    .byte $FD                 ; MOV Y,A: gain and routing mask index.
+    and a, #$FC
+    mov $C6, a
+    .byte $DD                 ; MOV A,Y
+    and a, #$03
+    mov x, a
+    ret
+
+vendor_add_effect_pitch:
+    clrc
+    adc a, $C5
+    and a, #$3F
+    mov $C5, a
+    ret
+
+vendor_effect_a_routes:
+    .byte $00,$80,$C0,$00
+vendor_effect_b_routes:
+    .byte $20,$30,$32,$33
+vendor_effect_sample_pitch:

@@ -35,20 +35,20 @@ vendor_restore_tied_pitch:
 ; QUEUED_SLIDE_EXTENSION
 vendor_queue_slide_after_envelope:
     mov a, $15
-    bne local_queue_validate_envelope
-    jmp vendor_prepare_pitch_envelope
+    beq local_queue_envelope
 local_queue_validate_envelope:
     mov a, $0489+x
     beq local_queue_plain
     mov a, $048B+x
     bne local_queue_both
 local_queue_plain:
-    call vendor_play_pitch_slide
+    call vendor_play_note_slide
     .byte $e2,$1D             ; SET1 $1D.7: allow fractional F9 rendering.
     ret
 local_queue_both:
     .byte $BA,$14,$DA,$E0
     call vendor_queue_slide_target
+local_queue_envelope:
     jmp vendor_prepare_pitch_envelope
 
 vendor_start_queued_slide:
@@ -56,14 +56,6 @@ vendor_start_queued_slide:
     ; X selects the voice. Leave an unqueued envelope or slide alone.
     mov a, $270D+x
     beq local_queue_idle
-    mov $15, a
-    call vendor_clear_queued_slide
-    mov a, $270E+x
-    mov $14, a
-    mov a, $270F+x
-    mov $19, a
-    mov a, $4B9F+x
-    mov $1A, a
-    jmp vendor_calculate_slide_step
+    jmp vendor_install_queued_slide
 local_queue_idle:
     ret

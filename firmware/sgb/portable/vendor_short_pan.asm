@@ -18,9 +18,9 @@ local_solo_pan_single_tick:
     bcc local_solo_pan_valid_target
     jmp vendor_bad
 local_solo_pan_valid_target:
-    .byte $c5,$22,$26         ; Shared solo pan target.
+    .byte $c5,$02,$4C         ; Shared solo pan target.
     mov a, #$01
-    .byte $c5,$21,$26,$c5,$25,$26 ; Countdown and original duration.
+    .byte $c5,$01,$4C,$c5,$05,$4C ; Countdown and original duration.
     jmp vendor_track
 
 vendor_setup_solo_modulation:
