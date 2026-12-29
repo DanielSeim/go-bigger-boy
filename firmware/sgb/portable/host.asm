@@ -444,6 +444,7 @@ jump_target = $F3
 cartridge_mode = $F6           ; 0 awaiting header, 1 DMG, 2 enhanced, $80 invalid
 data_capture_budget = $F7      ; Host VBlanks left to complete a DATA_TRN.
 CAPTURE_BUDGET = 8             ; Abandon incomplete RAM or sound capture.
+data_wait_row_zero = $FA       ; Ignore the row-zero alias of the previous frame.
 header_bytes = $F8             ; Word, count of stored payload bytes
 nmi_target = $BB              ; Cartridge program ABI NMI pointer
 
@@ -1316,6 +1317,9 @@ transfer_row_done:
     jsr finish_screen_transfer
     jmp restart_capture
 row_advance:
+    .if REGION = 0 .and SGB2
+    jmp advance_capture_status
+    .else
     lda new_status
     sta old_status
     and #$F8
@@ -1323,6 +1327,7 @@ row_advance:
     lda capture_complete
     bne row_return
     stz next_row
+    .endif
 row_return:
     rts
 
@@ -1341,12 +1346,20 @@ row_status_changed:
     bne check_transfer_final_row
     lda new_status
     sta recover_origin
+    .if REGION = 0 .and SGB2
+    jmp select_completed_row
+    .else
     bra select_completed_row
+    .endif
 check_transfer_final_row:
     lda next_row
     cmp #ROWS - 1
     bne row_advance
+    .if REGION = 0 .and SGB2
+    jmp select_completed_row
+    .else
     bra select_completed_row
+    .endif
 
 ; A bounded viewport DMA can leave up to three complete rows in the ring.
 ; Use the current write head to find a retained row, then recheck the head
@@ -1590,6 +1603,9 @@ prepare_alternate_viewport:
     rts
 
 restart_capture:
+    .if REGION = 0 .and SGB2
+    stz data_wait_row_zero
+    .endif
     stz viewport_prepared
     stz frame_ready
     stz capture_stage

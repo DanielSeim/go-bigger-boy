@@ -14480,6 +14480,51 @@ require one coherent stamp across all thirteen rows with
 `--expect-stamp 1`. Use that assertion only for a phase where the
 selected board reference produces the corresponding stamp.
 
+#### NTSC SGB2 transfer admission across the final-row alias
+
+At the failing phase 1,750 the replacement reads the packet while
+its retained viewport reports row 18 (`$92`). It previously armed
+row zero against this alias and copied the preceding blank frame.
+The original SGB2 receives this packet at the next field and admits
+the stamped scanout. The NTSC SGB2 build now remembers that the
+pre-request poller saw row zero or the final-row alias. The first
+zero still in that window cannot arm a transfer. A visible successor
+expires the marker if dispatch has already passed through the alias.
+The invalidated `$FF` cursor is excluded. Reset, completion and the
+existing capture timeout discard the marker. Ordinary viewport DMA
+and every other transfer retain their tested presentation results.
+
+All 23 original NTSC SGB2 phase reports match the replacement in
+every row with identical cartridge hashes. Six stable 4 KiB payloads
+match at the deadline. The three follow-up cases and LCD-off timeout
+pass event-order and byte-exact replay. Mesen 2.1.1 and all-open
+bsnes each retain 178 of 179 coherent viewport updates. Mesen and
+ares v147 pass boot, input and viewport replay. The native GBB and
+bsnes WRAM controls pass, and GBB preserves the two SGB2 serial clock
+owners and paired-state replay during viewport DMA. Both PAL programs
+and the NTSC SGB1 program are byte-identical to `1beb45bb`.
+
+A separate cartridge starts the guest LCD after an extra 557 loop
+iterations. Both originals then select stamp 2 at delay 1,725. The
+new SGB2 build selects stamp 1 there and matches the other four
+shifted observations, up from zero of five. This identifies a distinct
+packet-service timing difference after altering the initial guest
+phase. The replacement accepts packets earlier than the original. It
+keeps the existing packet receiver and LCD-off behavior. NTSC SGB1
+and a physical PAL configuration still need independent qualification
+of changing source frames.
+
+```sh
+probe=scripts/probe_sgb_transfer_window.py
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb2 ntsc alias-phase.json \
+  --capture-bus --expect-stamp 1 --delay 1725 --delay 1750 --delay 1850 --delay 1975 --delay 2000
+python3 -B "$probe" /path/to/Mesen suite-ntsc sgb2 ntsc alias-order.json \
+  --verify-order --replay --follow-up 0 --follow-up 1 --follow-up 4
+```
+
+The reports are `transfer-ntsc-board2-*` and
+`transfer-ntsc-phase-shift-*` in the same directory.
+
 ## Cartridge-callable SNES routines
 
 The cartridge can install the command hook at `$00:0800` and place its

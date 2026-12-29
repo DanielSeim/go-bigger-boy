@@ -220,7 +220,25 @@ arm_data_capture:
     lda #CAPTURE_BUDGET
     sta data_capture_budget
     ldx #WRAM_TRANSFER
+    .if REGION = 0 .and SGB2
+    ; The NTSC SGB2 reference waits past the preceding viewport's
+    ; final-row alias when DATA_TRN arrives during the wrap.
+    lda old_status
+    cmp #$FF                  ; The invalidated cursor gives no frame history.
+    beq local_data_without_prior
+    and #$F8
+    beq local_data_defer
+    cmp #(ROWS << 3)
+    bne local_data_without_prior
+local_data_defer:
+    jsr start_screen_transfer
+    inc data_wait_row_zero
+    rts
+local_data_without_prior:
     jmp start_screen_transfer
+    .else
+    jmp start_screen_transfer
+    .endif
 
 check_capture_budgets:
     lda data_capture_budget
@@ -238,4 +256,29 @@ expire_capture:
     jmp restart_capture
 capture_still_waiting:
     rts
+
+.if REGION = 0 .and SGB2
+advance_capture_status:
+    lda new_status
+    sta old_status
+    and #$F8
+    bne leave_request_row_zero
+    lda data_wait_row_zero
+    beq check_frame_pending
+    stz data_wait_row_zero
+    rts
+check_frame_pending:
+    lda capture_complete
+    bne late_row_return
+    stz next_row
+late_row_return:
+    rts
+leave_request_row_zero:
+    ; Dispatch can span the alias. A visible successor proves that
+    ; the old row-zero window has already expired.
+    cmp #(ROWS << 3)
+    bcs late_row_return
+    stz data_wait_row_zero
+    rts
+.endif
 .popseg
