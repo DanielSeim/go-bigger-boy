@@ -112,6 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `3cd4369d` archives include [running tremolo phase projection](#running-tremolo-phase).
+The archived source reproduces all 14 region and board firmware files
+used by the tests. The archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/projected-tremolo-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a160db80da3db8b9ab0f723013629b8d7d6cd40b53c4e27e5ec30f8d6c901533` |
+| `sgb-firmware-pal.tar.gz` | `9cbc6648dd7840e180a7405eed0979ea65d01e4a33f6e72b8ebb30c97a1a30cc` |
+| `sgb-firmware-source-3cd4369d72c05721f76fd11dd2a580ce03d49f62.tar.gz` | `5bd5e526d583d9d01e8db161ca6174a800d8b8cf17faaec28c349e74e475ca3a` |
+
 The `7042acb7` archives include [the verified tremolo key-on gain rounding](#tremolo-key-on-gain-rounding).
 The archived source reproduces all 14 region and board firmware files
 used by the tests. The archives and checksums are under
@@ -8606,6 +8617,17 @@ The before/after reports, matched cartridge and image hashes, and
 isolated seed-only and mixer-routing-only trials are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
 The new comparison uses only the pinned authored observations.
+
+The same binaries retain all 1,024 rounded key-on gains, the 44
+standalone pan cadence checks, 36 fade onsets, 64 retriggers and
+16 mixed cadence checks. ASan/UBSan passes all 16 mixed cases
+with leak detection disabled. Eight bsnes audio playbacks, eight
+Mesen timed DSP replays and four sequential ares boot, input and
+viewport replays pass. The mixed Mesen checkpoint allows zero
+left gain when the first batch is serviced before state capture.
+The saved gain, endpoint and timed DSP writes must still agree
+on replay. GBB serial replay passes with and without live viewport
+DMA in both regions.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
