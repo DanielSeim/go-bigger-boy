@@ -127,6 +127,10 @@ The `e1a77120` archives include [one paired pan and tremolo mix per timer read](
 The archived source reproduces all 14 region and board firmware files
 used by the tests. The archives and checksums are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/paired-mix-exports/`.
+The hosted qualification passed all 19 jobs and 998 cases per region.
+All three downloaded archives and the four mixed timer reports match
+the local results byte for byte.
+[Hosted mixer qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52431940144).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -8560,6 +8564,54 @@ replay also passes in both regions, including during viewport DMA.
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo_gain.py "$trace" /path/to/portable-pal \
   tremolo-rounding-pal-sgb2.json --model sgb2 --paired --verify
+```
+
+#### Running tremolo phase
+
+The zero-delay key-on already evaluates the first full-rate phase.
+Starting the live oscillator again at zero caused its first update to
+partly undo that attenuation. The player now starts those notes at
+the phase used for key-on. Positive-delay notes still start the live
+oscillator at zero.
+
+The oscillator advances its stored position by one full rate on score
+carry. Between carries it projects a fractional phase for the current
+timer count, leaving the stored position intact. The running renderer
+uses the measured unsigned triangle and the same mixer input as the
+key-on calculation. A paired pan still shares one gain write per
+serviced timer read with tremolo. The scratch phase is separate from
+the per-voice score phase and requires no new persistent state.
+
+The gain samples from 36 authored reference passages were fitted using
+the measured nonzero Timer 0 reads, including read counts greater than
+one. With a separately fitted initial phase for each passage, the
+absolute gain error was 2,148 for truncated steps, 1,988 for a continuous
+projection, and 373 for whole-step advance on carry and fractional
+rendering between carries. Those fitted values do not measure the
+original program's internal phase.
+
+The pinned tempo-96 tests sample the first 40,000 SPC clocks of a
+zero-delay note. Mean absolute gain error drops from 6.85–9.60 to
+0.97–1.65 across the solo and paired profiles. All eight board,
+region and layout runs retain the existing onset and gain checks.
+A separate first-24-write comparison at tempos 77, 96 and 192
+improves all six combinations on SGB1 when sampled at the same
+elapsed clocks. On the independent multi-rate score the mean
+error improves in seven of eight comparisons. The tempo-192
+paired holdout still rises from 9.571 to 9.858. Exact timer-read
+alignment and the relationship between the new note's oscillator
+and score phases remain open.
+
+The before/after reports, matched cartridge and image hashes, and
+isolated seed-only and mixer-routing-only trials are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+The new comparison uses only the pinned authored observations.
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_tremolo.py "$trace" \
+  tests/fixtures/sgb/portable/tremolo-delay.json /path/to/portable-ntsc \
+  running-tremolo-ntsc-sgb1.json --model sgb1 --verify --key-gain --running-onset
 ```
 
 An `F9` directly after a single-track pitched note starts a slide after its

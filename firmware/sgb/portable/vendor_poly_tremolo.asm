@@ -45,7 +45,12 @@ vendor_latch_poly_tremolo:
     .byte $d5,$24,$5d
     mov a, $5D20+x
     .byte $d5,$23,$5d
+    bne local_seed_delayed_tremolo
+    mov a, $5D21+x            ; Use the same opening phase already mixed at KON.
+    bra local_save_tremolo_phase
+local_seed_delayed_tremolo:
     mov a, #$00
+local_save_tremolo_phase:
     .byte $d5,$26,$5d
     mov a, $4FF6
     or a, $9E
@@ -104,12 +109,24 @@ local_poly_tremolo_apply:
     mov a, $5D23+x
     cmp a, #$02               ; Same onset step as the solo delay.
     bcs local_poly_tremolo_plain
-    ; Advance each elapsed count. Defer a shared mix to the last count.
-    mov a, $5D24+x
-    .byte $eb,$32,$cf,$dd     ; MOV Y,$32 / MUL YA / MOV A,Y.
+    ; Commit the oscillator only on score carry. The last count can
+    ; publish a projected phase without altering the voice's state.
+    mov a, $41
     clrc
-    .byte $95,$26,$5d         ; ADC A,!$5D26+X.
+    adc a, $32
+    .byte $fd
+    mov a, $5D24+x
+    bcc local_poly_tremolo_fraction
+    clrc
+    .byte $95,$26,$5d
     .byte $d5,$26,$5d
+    bra local_poly_tremolo_pending
+local_poly_tremolo_fraction:
+    .byte $cf,$dd
+    clrc
+    .byte $95,$26,$5d
+local_poly_tremolo_pending:
+    mov $4C, a                ; Render-only scratch, shared with pitch setup.
     mov a, $3e
     beq local_poly_tremolo_publish
     mov a, $5C
@@ -117,7 +134,6 @@ local_poly_tremolo_apply:
     bne local_poly_tremolo_next
 local_poly_tremolo_publish:
     call vendor_render_poly_tremolo
-    mov x, $9A
     bra local_poly_tremolo_next
 local_poly_tremolo_plain:
     mov a, $4D
@@ -144,5 +160,5 @@ vendor_render_poly_tremolo:
     mov a, $5D25+x
     .byte $c5,$fc,$05
     call vendor_load_poly_mix
-    mov a, $5D26+x
+    mov a, $4C
     jmp vendor_tremolo_render

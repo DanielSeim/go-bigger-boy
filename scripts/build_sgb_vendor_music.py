@@ -524,6 +524,9 @@ vendor_scale_song_gain:
         tempo_key, tempo_queue = tempo_key.split('.org $23C5\n', 1)
         tremolo = (effects / 'vendor_tremolo.asm').read_text()
         tremolo_control, tremolo_live = tremolo.split('.org $1A90\n', 1)
+        tremolo_live, tremolo_rest = tremolo_live.split('vendor_tremolo_solo_note:\n', 1)
+        tremolo_control, tremolo_seed = tremolo_control.split('.org $06D4\n', 1)
+        source = replace(source, '.org $06D4\n', tremolo_seed + '.org $06D4\n')
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         pan_queue, pan_cancel = (effects / 'vendor_queue_pan.asm').read_text().split('\n.org $16EC', 1)
@@ -710,7 +713,7 @@ local_pitch_slide_tick_done:
         poly_mix = (effects / 'vendor_poly_tremolo.asm').read_text()
         poly_mix, gain_fields = poly_mix.split('\nvendor_load_poly_mix:\n', 1)
         source = replace(source, '.org $1FAE\n', 'vendor_load_poly_mix:\n' + gain_fields +
-                         '\n.org $1FAE\n')
+                         'vendor_tremolo_solo_note:\n' + tremolo_rest + '\n.org $1FAE\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'

@@ -255,7 +255,9 @@ def verify_pan_replay(output, *, boundary=False, moving_solo=False, mixed=False)
         # A fade shifts the balance while tremolo changes gain in both
         # directions. Both effects must survive the restored checkpoint.
         gains = [sum(saved), *(left + right for _, left, right in transitions)]
-        complete = (saved[0] == 1 and 0 < saved[1] <= 37
+        # A first Timer 0 batch can precede this instruction-boundary
+        # checkpoint and attenuate the left channel to zero.
+        complete = (0 <= saved[0] <= 1 and 0 < saved[1] <= 37
                     and len(transitions) >= 24 and gain == (63, 16)
                     and any(a > b for a, b in zip(gains, gains[1:]))
                     and any(a < b for a, b in zip(gains, gains[1:])))

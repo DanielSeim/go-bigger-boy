@@ -265,7 +265,7 @@ jobs:
                   build-score-clock/gameboy_snes_65c816_apu_trace \
                   tests/fixtures/sgb/portable/tremolo-delay.json "qualification-inputs/$region" \
                   "score-tremolo-$region-$model-$tracks.json" --model "$model" --tempo 96 \
-                  --verify --key-gain "${tremolo_args[@]}" || status=1
+                  --verify --key-gain --running-onset "${tremolo_args[@]}" || status=1
                 python3 -B scripts/probe_sgb_pan_clock.py \
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "score-pan-$region-$model-$tracks-fractional-onset.json" --model "$model" --tracks "$tracks" \

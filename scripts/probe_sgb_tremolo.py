@@ -3,6 +3,7 @@
 """Compare DSP gain write timing for an authored Super Game Boy tremolo score."""
 
 import argparse
+from bisect import bisect_right
 import csv
 import hashlib
 import json
@@ -20,6 +21,8 @@ from build_sgb_vendor_music_fixture import bank, payload
 MODULATIONS = ((0, 48, 176), (1, 48, 176), (2, 48, 176), (4, 48, 176),
                (8, 48, 176), (4, 24, 176), (4, 80, 112), None)
 TIMER_PULSE = 2048
+SEED_REFERENCE = (Path(__file__).resolve().parents[1] /
+                  'tests/fixtures/sgb/portable/tremolo-running-onset.json')
 
 
 def fixture(tempo, paired):
@@ -122,6 +125,39 @@ def load_reference(path, identity):
     return matches[0]['reference']
 
 
+def gain_error(expected, actual, *, stop):
+    """Compare held DSP gain on the same elapsed-clock sample grid."""
+    ticks = range(0, stop, 512)
+
+    def held_gains(note):
+        times = [time for time, _ in note['first_writes']]
+        gains = [note['key_gain'], *(gain for _, gain in note['first_writes'])]
+        return (gains[bisect_right(times, time)] for time in ticks)
+
+    error = sum(abs(a - b) for a, b in zip(held_gains(expected), held_gains(actual), strict=True))
+    return error / len(ticks)
+
+
+def compare_running_onset(identity, expected, actual):
+    reference = json.loads(SEED_REFERENCE.read_text())
+    if reference['format'] != 'gbb-sgb-tremolo-running-onset-v1':
+        raise ValueError('incompatible running-onset observations')
+    matches = [case for case in reference['cases']
+               if all(case.get(key) == value for key, value in identity.items())]
+    if len(matches) != 1:
+        raise ValueError('running-onset reference used a different cartridge or board')
+    saved = matches[0]
+    if saved['key_gain'] != expected['key_gain']:
+        raise ValueError('the onset and delay reference disagree on the initial gain')
+    if actual['key_gain'] != saved['key_gain'] or not actual['first_writes']:
+        raise ValueError('the zero-delay onset has no comparable DSP gains')
+    if min(saved['first_writes'][-1][0], actual['first_writes'][-1][0]) < saved['sample_until_spc_clocks']:
+        raise ValueError('the timer trace ends before the complete comparison window')
+    error = gain_error(saved, actual, stop=saved['sample_until_spc_clocks'])
+    return {'mean_gain_error': error, 'maximum_mean_gain_error': saved['max_mean_error'],
+            'sample_until_spc_clocks': saved['sample_until_spc_clocks']}
+
+
 def observe(trace, images, model, original, game, schedule, events):
     program, ipl = images / f'{model}.program.rom', images / 'spc700.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
@@ -151,6 +187,8 @@ def main():
     parser.add_argument('--verify', action='store_true', help='require agreement within one timer pulse for nonzero delays')
     parser.add_argument('--key-gain', action='store_true',
                         help='also require exact observed key-on gains with --verify')
+    parser.add_argument('--running-onset', action='store_true',
+                        help='check the sampled gain after a zero-delay key-on')
     args = parser.parse_args()
     try:
         if args.output.exists() or args.output.is_symlink():
@@ -170,10 +208,17 @@ def main():
                 expected = observe(trace, args.reference.resolve(), args.model, True, game, schedule, work / 'ref.csv')
             actual = observe(trace, args.candidate.resolve(), args.model, False, game, schedule, work / 'test.csv')
         timings, errors = compare_timing(expected['notes'], actual['notes'], check_key_gain=args.key_gain)
+        running_onset = None
+        if args.running_onset:
+            running_onset = compare_running_onset(identity, expected['notes'][0], actual['notes'][0])
+            if running_onset['mean_gain_error'] > running_onset['maximum_mean_gain_error']:
+                errors.append('zero-delay running gain exceeds the pinned comparison window')
         with args.output.open('x') as stream:
-            json.dump({'format': 'gbb-sgb-tremolo-v1', **identity, 'modulations': MODULATIONS,
-                       'reference': expected, 'candidate': actual, 'timings': timings,
-                       'errors': errors}, stream, indent=2)
+            report = {'format': 'gbb-sgb-tremolo-v1', **identity, 'modulations': MODULATIONS,
+                      'reference': expected, 'candidate': actual, 'timings': timings, 'errors': errors}
+            if running_onset is not None:
+                report['running_onset'] = running_onset
+            json.dump(report, stream, indent=2)
             stream.write('\n')
         if args.verify and errors:
             raise ValueError('\n'.join(errors))
