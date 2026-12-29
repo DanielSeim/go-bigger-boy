@@ -280,7 +280,7 @@ poly_single_keyon:
     mov $f2, #$4c
     mov a, $9E
     mov $f3, a
-    call vendor_count_note
+    call vendor_commit_solo_noise
     jmp vendor_wait_after_boundary_echo
 
 vendor_echo_mask:
@@ -323,7 +323,7 @@ poly_not_keyed:
     bne poly_count_key
 poly_key_ready:
     mov $9B, #$00
-    ret
+    jmp vendor_commit_noise_rate
 
 vendor_tick_poly_pattern:
     mov $99, #$00             ; Gates ending on this tick

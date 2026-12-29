@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [noise instruments](#uploaded-noise-instruments), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -111,6 +111,21 @@ with `SHA256SUMS`. The workflow extracts the regional archives and
 compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
+
+The local `7f664cbf` archives include [fractional note slides and a
+fixed startup upload length](#fractional-steps-during-a-standalone-note-slide).
+The extracted source reproduces all fourteen tested images. The
+archives and checksum list are in
+`build-sgb-portable/pitch-short-projection-v1/exports/`.
+The [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52543536293)
+passed all 20 jobs, with 1,056 of 1,056 cases in each region. All three
+downloaded archives match the local exports byte for byte.
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `e402edba722f1a7bb7625c47a340ba686ecca537f09ab757ce75fe0f99b65986` |
+| `sgb-firmware-pal.tar.gz` | `e6770389d6399ce585ed650d853722de302a374f9ee64dbbe5a4e8e9a5320f08` |
+| `sgb-firmware-source-7f664cbfe743d3ad8b380f11eb00100b1cfc0cd8.tar.gz` | `0e151395f977ed9132091d012f16ea145f9df97d02aa481d3fff6b5f28b52ebe` |
 
 The local `2cb337cd` archives include the [early-tie pitch
 handoff](#a-note-slide-starts-after-the-persistent-pitch-envelope).
@@ -9373,7 +9388,23 @@ the same cartridge hashes. The fixed-length firmware passes all 16.
 All four profiles cold boot, route controller input and restore the
 viewport in ares v147. Mesen 2.1.1 restores the older envelope-to-slide
 handoff and reproduces all 53 timed DSP writes on each profile. The
-16 bsnes music checks also reach audible playback and complete.
+16 bsnes music checks also reach audible playback and complete. All
+16 short traces match the ASan/UBSan runs byte for byte with leak
+detection disabled. The adjacent native checks pass 160/160 across
+both regions, including envelopes, paired voice fades, tremolo and
+vibrato fade. The callable transfer ABI passes in GBB and bsnes on
+all four profiles.
+
+A follow-up trial enables the same fractional projection when an
+envelope hands off to its queued `F9`. The 24 matched early and late
+tie traces retain the original input hashes. The trial adds steps, but
+the mean absolute pitch error increases in 16 of those traces. In the
+normal solo one-tick tie, the original first writes at +37,146 SPC
+clocks. The current build writes at about +36,500 and the trial starts
+at about +32,500. Starting the projection from the existing delayed
+score phase is insufficient for this handoff. The trial is outside the
+firmware. `tie-phase-holdouts.json` and `queued-fraction-holdouts.json`
+retain the original, committed and experimental observations.
 
 ```sh
 for region in ntsc pal; do
@@ -9399,8 +9430,14 @@ witness stayed green at the far jump, where the uploaded code should
 turn the backdrop blue. The exact hosted core and cartridge reproduce
 that failure locally. The earlier image and the replacement complete
 the far jump, mirrored transfer and reset on the unchanged witness.
-Those outcomes establish sensitivity to the cold-start phase. They do
-not identify the exact PAL bus operation at which the far jump fails.
+Read-only bsnes state inspection locates the PAL failure before the
+jump. Immediately after the far transfer, the failing image has
+`64 64 64 64` at `$7F:F000` and `FF` at `$7F:FFFF`. The working image
+has the expected `AF FF FF 7F` and final sentinel `A6`. After the jump
+it also has the program's completion marker `B4` at `$7F:F110`. This
+isolates the bad input to `JUMP`. The timing of the earlier wrong
+screen acquisition remains to be isolated. The bounded state samples
+are in `pal-wram-state-comparison.json` in the same evidence directory.
 
 The loader now sends a fixed 2,847-byte extension, the size used by the
 earlier qualified image. Both NTSC SGB2 windows recover 178 updates
@@ -18581,6 +18618,54 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
+
+### Uploaded noise instruments
+
+The original SGB1 and SGB2 programs play the same six independently
+authored cases. An uploaded six-byte instrument with bit 7 set in
+its source byte selects DSP noise. Its lower five bits select the
+shared noise rate. The voice keeps its pitch and envelope registers.
+It can play with a descriptor-only upload, without a sample directory
+or BRR payload.
+
+The replacement originally interpreted that source byte as a BRR
+directory index and rejected it. The host now retains instrument-only
+catalogs and the SPC validates their tuning and source selection.
+The player preserves channel-local noise flags while changing a peer
+voice, selects SRCN zero for noise, and clears the affected flag when
+PCM resumes or a resident effect takes over the voice. The last noise
+instrument prepared for a shared key-on updates the global rate.
+The rate is carried through echo and amplifier writes to FLG.
+
+The pinned [DSP observations](../tests/fixtures/sgb/portable/uploaded-noise.json)
+include both original program hashes, all six authored cartridge
+hashes, the key-on mask, pitch and source registers, and the noise
+mask and clock rate before and after each onset. Both originals latch
+the new clock 42 SPC clocks after KON. The replacement latches it
+after 55 clocks for a solo note and 105 for a paired onset. These are
+measured ordering and register matches, with the subfield latch delay
+still different.
+
+GBB passes all 24 cases across the two boards and regions. With the
+same cartridge bytes the preceding build plays the four PCM controls
+and rejects all 20 cases that require noise. Twelve all-open bsnes
+checks confirm audible playback and clean completion, including
+noise-only scores and a track alternating samples and noise. The
+four Mesen after-tie save and restore runs reproduce the same timed DSP
+writes. The 16 short-slide and 20 paired echo cases also pass.
+The bounded reports are in `build-sgb-portable/noise-score-v1/`.
+
+```sh
+root=build-sgb-portable/noise-score-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
+  python3 -B scripts/check_sgb_score_noise.py "$trace" \
+    "$root/repro-$region" "$root/repro-$region.json" --verify
+done
+# Optional reference observation using only local caller-supplied images.
+python3 -B scripts/check_sgb_score_noise.py "$trace" roms "$root/original.json" --original
+```
 
 ### Uploaded-note articulation
 

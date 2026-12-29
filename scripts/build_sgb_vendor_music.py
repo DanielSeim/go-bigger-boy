@@ -138,7 +138,9 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, 'vendor_cold:\n    mov $d2, #$00\n',
                          'vendor_cold:\n    call vendor_reset_amplifier\n')
         source = replace(source, '    mov $f2, #$6c\n    mov $f3, #$e0\n',
-                         '    mov $f2, #$6c\n    call vendor_reset_dsp\n')
+                         '    jmp vendor_reset_dsp\n')
+        source = replace(source, '    jmp vendor_reset_dsp\n    ret\nvendor_bad:',
+                         '    jmp vendor_reset_dsp\nvendor_bad:')
         source = replace(source, '    mov $f2, #$6c\n    mov $f3, #$00\n    mov $fa, #$10\n',
                          '    mov $fa, #$10\n')
         source = replace(source, 'vendor_release:\n    mov $f1, #$80\n    mov $f2, #$4c\n'
@@ -370,7 +372,8 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    mov a, $54\n    beq vendor_resident_pitch\n'
                        '    call vendor_is_uploaded_instrument\n    bcc vendor_resident_pitch\n')
         body = replace(body, '    mov $f3, #$02\n    mov a, #$25\n',
-                       '    mov a, $59\n    mov $f3, a\n    mov a, #$25\n')
+                       '    mov a, $59\n    bpl local_pcm_srcn\n'
+                       '    mov a, #$00\nlocal_pcm_srcn:\n    mov $f3, a\n    mov a, #$25\n')
         for old, address in (('4c3d', '4c31'), ('4c3e', '4c32'), ('4c3f', '4c33')):
             high_address = f'{int(address, 16) + 256:04x}'
             body = replace(body, f'    mov a, ${old}\n',
@@ -383,13 +386,15 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    call vendor_base_pitch\n')
         tune_start = body.index('    mov a, $4c\n    cmp a, #$18\n')
         tune_end = body.index('    mov a, #$22\n    call vendor_select_voice\n', tune_start)
-        body = (body[:tune_start] + '    call vendor_tuned_pitch\n'
+        body = (body[:tune_start] + '    call vendor_select_uploaded_wave\n'
+                       '    call vendor_tuned_pitch\n'
                        '    mov a, $66\n    mov $60, a\n    mov a, $67\n    mov $61, a\n'
                        '    call vendor_begin_vibrato\n'
                        '    mov a, $60\n    mov $66, a\n    mov a, $61\n    mov $67, a\n'
                 + body[tune_end:])
         body = replace(body, 'vendor_resident_pitch:\n',
-                       'vendor_resident_pitch:\n    call vendor_begin_vibrato\n')
+                       'vendor_resident_pitch:\n    call vendor_select_sample_wave\n'
+                       '    call vendor_begin_vibrato\n')
         body = replace(body, 'vendor_play:\n    mov a, $4f\n',
                        'vendor_play:\n    mov a, $96\n    bne vendor_timer_started\n    mov a, $4f\n')
         # Credit up to two timer pulses lost to first-event setup in the
@@ -566,7 +571,10 @@ local_pitch_slide_tick_done:
         source += '\n.org $208F\n' + envelope_runtime
         source += '\n' + (effects / 'vendor_fade.asm').read_text()
         source += '\n.org $2132' + pan_bound
-        source += '\n.org $2140\n' + (effects / 'vendor_effect_voices.asm').read_text()
+        effect_voices = (effects / 'vendor_effect_voices.asm').read_text()
+        source += '\n.org $2140\n' + replace(
+            effect_voices, 'vendor_setup_effect_voices:\n    mov $C9, a\n',
+            'vendor_setup_effect_voices:\n    mov $C9, a\n    call vendor_clear_noise_voices\n')
         tie = (effects / 'vendor_tie.asm').read_text()
         tie = replace(tie, '    mov $AD, a\n    call vendor_play\n',
                       '    mov $AD, a\n    call vendor_setup_solo_modulation\n    call vendor_play\n')
@@ -732,9 +740,25 @@ local_pitch_slide_tick_done:
         for target in ('asset_fits', 'asset_end', 'asset_copy', 'asset_read', 'assets_done'):
             source = re.sub(rf'\bvendor_{target}\b', f'local_vendor_{target}', source)
         source = source.replace('.org $11EE\n', project_distance + '\n.org $11EE\n')
-        # The local DSP branches leave space before the fixed pan helper.
-        for target in ('fir', 'echo_fir', 'resident_pitch'):
+        # These targets fit short branches. The vacated bytes hold helpers
+        # without extending either boot upload or moving live SPC state.
+        for target in ('fir', 'echo_fir', 'resident_pitch', 'pulse', 'duration_tick', 'gate_off',
+                       'setup_effect_next', 'effect_level', 'setup_effect_voice', 'effect_gain_next',
+                       'effect_gain_voice', 'arm', 'stage', 'stage_stop', 'boundary_tail',
+                       'boundary_commit_end', 'boundary_find_end', 'pan_phase_done',
+                       'reset_voice_slot', 'save_active_vibrato', 'restore_active_vibrato',
+                       'resume_call', 'pattern_done', 'event', 'control'):
             source = re.sub(rf'\bvendor_{target}\b', f'local_vendor_{target}', source)
+        source = source.replace('    bne vendor_wait\n    mov a, $fd\n',
+                                '    bne local_vendor_wait\n    mov a, $fd\n')
+        source = source.replace('vendor_wait:\n', 'vendor_wait:\nlocal_vendor_wait:\n')
+        source = source.replace('    beq vendor_ack\n', '    beq local_vendor_ack\n')
+        source = source.replace('vendor_ack:\n', 'vendor_ack:\nlocal_vendor_ack:\n')
+        noise_slots = ('2228', '1240', '16EC', '2680', '1A89', '0350')
+        noise_blocks = re.split(r'(?=^\.org )', (effects / 'vendor_noise.asm').read_text(), flags=re.M)[1:]
+        for end, block in zip(noise_slots, noise_blocks, strict=True):
+            marker = f'.org ${end}\n'
+            source = replace(source, marker, block + '\n' + marker)
         source = source.replace('.org $0D89\n', save_envelope + '\n.org $0D89\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'

@@ -9,6 +9,7 @@ on:
       - scripts/build_sgb_*.py
       - scripts/check_sgb_cartridge_abi.py
       - scripts/check_sgb_portable*.py
+      - scripts/check_sgb_score_noise.py
       - scripts/prepare_sgb_portable_bsnes.py
       - scripts/probe_sgb_four_counted_repeats.py
       - scripts/probe_sgb_pan_boundary.py
@@ -237,6 +238,9 @@ jobs:
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-envelope-slide-$region" --envelope-slide || status=1
+          python3 -B scripts/check_sgb_score_noise.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-noise-$region.json" --verify || status=1
           for model in sgb1 sgb2; do
             python3 -B scripts/probe_sgb_pitch_slide_clock.py \
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -343,6 +347,7 @@ jobs:
           path: |
             solo-score-*.json
             score-gain-*.json
+            score-noise-*.json
             score-pan-*.json
             score-pitch-*.json
             score-repeat-*.json

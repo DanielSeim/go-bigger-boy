@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 from gb_hardware_rom import LOGO, checksums
+from build_sgb_noise_fixture import CASES as NOISE_CASES, build as build_noise_fixture
 from build_sgb_prototype import assemble, build_spc_payload
 from build_sgb_vendor_music import build_payload as build_vendor_payload
 from build_sgb_vendor_music_fixture import (
@@ -398,6 +399,8 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         for voice in range(8):
             variant = f'voice-{voice}'
             files[f'uploaded-music-{variant}.gb'] = build_vendor_fixture(variant)
+        for case in NOISE_CASES:
+            files[f'uploaded-music-noise-{case}.gb'] = build_noise_fixture(case)
         files['uploaded-music-invalid.gb'] = build_vendor_fixture('dry', 'late-opcode')
         files['uploaded-music-calls.gb'] = build_subroutine_fixture('thrice')
         for case in ZERO_CALL_CASES:

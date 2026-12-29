@@ -395,11 +395,7 @@ check_prior_sample_flags:
     ; A table-only upload can complete a pending catalog or update slots
     ; already associated with the current sample extent. The SPC validates
     ; the complete merged catalog before exposing its directory.
-    cpy #0
-    beq invalid_vendor_list
-    jsr restore_vendor_extent_metadata
-    jsr merge_vendor_catalog
-    bra vendor_extents_ready
+    jmp merge_prior_catalog
 check_initial_assets:
     ldy #0
     jmp stage_assets_without_score
@@ -461,6 +457,7 @@ restore_vendor_instruments:
     .a8
 qualify_vendor_assets:
     lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
     beq vendor_extents_ready
     cmp #VENDOR_ASSET_SAMPLES | VENDOR_ASSET_CATALOG
     beq select_new_sample_end
@@ -490,9 +487,10 @@ store_vendor_extents:
     sty vendor_descriptor+3
     ldx vendor_new_sample_start
     stx vendor_descriptor+18
-    lda #0
     cpy #0
-    beq store_vendor_descriptor
+    bne qualify_sampled_instruments
+    jmp qualify_unsampled_instruments
+qualify_sampled_instruments:
     jsr vendor_catalog_flags
     cmp #VENDOR_ASSET_CATALOG
     bne store_empty_vendor_catalog
@@ -1014,6 +1012,26 @@ retained_sample_patch_hit:
 admit_sample_end:
     jmp save_vendor_sample_end
 .a8
+merge_prior_catalog:
+    cpy #0
+    bne @restore
+    cmp #VENDOR_ASSET_INSTRUMENTS
+    beq @restore
+    jmp invalid_vendor_list
+@restore:
+    jsr restore_vendor_extent_metadata
+    jsr merge_vendor_catalog
+    jmp vendor_extents_ready
+
+qualify_unsampled_instruments:
+    jsr vendor_catalog_flags
+    and #VENDOR_ASSET_INSTRUMENTS
+    beq @qualified
+    ; The SPC validates that every admitted descriptor produces noise.
+    lda #1
+@qualified:
+    jmp store_vendor_descriptor
+
 vendor_catalog_flags:
     lda vendor_asset_flags
     bit #VENDOR_ASSET_SAMPLES
@@ -1041,9 +1059,6 @@ remember_vendor_catalog_flags:
     bra store_remembered_catalog
 remember_catalog_with_score:
     jsr vendor_catalog_flags
-    ldx vendor_sample_end
-    bne store_remembered_catalog
-    lda #0
 store_remembered_catalog:
     sta vendor_staged_catalog
     rts
@@ -1110,7 +1125,12 @@ check_retained_score_assets:
     bit #VENDOR_ASSET_SAMPLES
     bne qualify_first_score_assets
     ldy vendor_sample_end
-    beq qualify_first_score_assets
+    bne check_retained_sample_binding
+    lda vendor_staged_catalog
+    bit #VENDOR_ASSET_INSTRUMENTS
+    bne reuse_score_assets
+    bra qualify_first_score_assets
+check_retained_sample_binding:
     ; A new score can reuse the sample bank and update selected catalog slots.
     ; Legacy samples share score memory and lose their binding on overlap.
     ldx vendor_sample_start
