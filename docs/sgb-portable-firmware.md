@@ -112,6 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `43058160` archives include [zero-delay tremolo gain at key-on](#tremolo-gain-at-key-on).
+The archived source reproduces all 14 region and board firmware files
+used by the tests. The archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/key-on-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `acf19253a88d6f42dada1f18f9b67497ededd7e7af017845c6993a3154b431b6` |
+| `sgb-firmware-pal.tar.gz` | `a697b171f4d6866e9756a36d0275bd7bdd956ed32a7276b3eea6ca9a538fbcdd` |
+| `sgb-firmware-source-43058160c6e732dcdad099c99aa9e191952e8835.tar.gz` | `6184cdeeb3deaa96f2e318b68b8b7e202b1eebff22115cd74c5268f68413057f` |
+
 The `4a3c027c` archives include [solo pan between score ticks](#solo-pan-between-score-ticks)
 and the combined pan and tremolo cadence check. Building from the
 enclosed source reproduces all 14 regional firmware files. The locally
@@ -8382,7 +8393,13 @@ their original bounds. Eight bsnes tremolo playbacks and four ares
 boot, input and viewport replays pass. Four open-IPL Mesen replays
 repeat 117–133 timed DSP writes during a moving solo fade. Four
 ASan/UBSan solo pan traces replay the 24-tick fade with leak
-detection disabled.
+detection disabled. All 92 native tremolo, polyphony, envelope,
+vibrato and pitch-slide cases pass. Both regional GBB link witnesses
+pass with each side supplying the clock, including replay during
+live viewport DMA. Twelve all-open bsnes runs with caller-owned
+Donkey Kong v1.1, Kirby's Dream Land 2 and Tetris Attack v1.0 show
+viewport progression and audible output through the final input
+release on all four profiles.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
