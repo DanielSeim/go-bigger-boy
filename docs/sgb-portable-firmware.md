@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `56bf4f4f` archives include [ordered pitch envelopes and
+note slides](#a-note-slide-starts-after-the-persistent-pitch-envelope).
+Rebuilding from the source archive reproduces all fourteen images.
+All four profiles pass ares v147 cold boot, input, viewport restore
+and clean quit. The archives and checksums are in
+`build-sgb-portable/pitch-slide-order-v1/exports/`.
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a5029467e5ffd4009ae856aaeb95b0b328e174761d741a6a3a15c260f3797089` |
+| `sgb-firmware-pal.tar.gz` | `d81c01345b20097736c2a8ac1e2d5a52518dd68b678277291aa5167dfc774f69` |
+| `sgb-firmware-source-56bf4f4fb8bd566d513ca13c7049376848ab79a6.tar.gz` | `2aab80c9672bfbe9d30351ede958124b6b1276211f60169ee1e47925deed4e47` |
+
 The qualified `17895ddb` archives preserve playback through [finite-call loop
 renewals](#renew-the-finite-call-allowance-on-a-timed-loop). The rebuilt
 source matches all fourteen images. The 16,656-note finite score, the
@@ -9240,25 +9253,54 @@ schedulers. It computes the destination using the owning note's
 tuning and stores its duration, delay and pitch in the voice's RAM
 record. The active envelope reaches its endpoint before it consumes
 that record. This leaves the following event's lookahead independent.
-A pitched retrigger clears the pending slide. A tie keeps it with
-the sounding note. The SPC code fits below `$5B20` with the same
-sample and score boundaries.
+A pitched retrigger clears the pending slide. The current tie path
+keeps it with the sounding note. The SPC code fits below `$5B20` with
+the same sample and score boundaries.
 
 The four board and region profiles pass all 64 envelope-and-slide
 observations and 48 other pitch slide and envelope cases in GBB.
 The preceding firmware passes 16 of the 64 combined observations
-with identical authored cartridges. The new cases check the first
+with identical authored cartridges. The cases check the first
 ramp, delay, direction and final pitch, a held peer, delayed expiry,
-`F2`, retriggers and ties. All 64 combined runs also cold boot,
-produce score PCM and finish in all-open bsnes v115. Sixteen focused
-ASan/UBSan runs reproduce the native pitch traces with leak detection
-disabled. In the six-tick `F1` slide case, the
+`F2` and retriggers. The tie controls initially checked queue
+retention. All 64 combined runs cold boot, produce score PCM and
+finish in all-open bsnes v115. Thirty-two focused ASan/UBSan runs
+reproduce the native pitch traces with leak detection disabled.
+In the six-tick `F1` slide case, the
 replacement reaches the envelope endpoint at 91,861–92,490 SPC
 clocks after key-on and the slide endpoint at 157,219–157,857.
 The local originals reach them at 90,810–92,444 and
 155,896–157,991 clocks, respectively. They publish additional pitch
 steps between integer score ticks. Interpolation cadence still
 differs, especially for single-tick slides.
+
+The original-board tie follow-up establishes a separate mismatch.
+A plain `F1` crosses a tie after 12 ticks and reaches 2140. With
+the same envelope plus `F9`, the original ramps turn around at
+1696–1712 and reach 1604 by 127,684–131,367 clocks. The replacement
+still reaches 2140 and finishes its slide at 157,160–157,769.
+The early note segment matters. A solo tie after one tick limits
+the original output to the `F9` ramp. A tie after 20 ticks allows
+the envelope to reach 2140 first. A tie after 32 ticks begins
+after both ramps have finished. The two original boards show the
+same clipping in the 12-tick solo and paired controls. The current
+tie check measures queue retention. The measured clipping is
+outstanding. The independently observed transition points and
+input hashes are pinned in
+`tests/fixtures/sgb/portable/pitch-slide-tie-boundary.json`.
+
+The short-slide probe also records the timer reads, cartridge hash
+and input image hashes for each run. At tempo 96 with zero delay
+and duration one, both original programs write an intermediate
+solo pitch at +1030 clocks and reach 2140 at +2390–2438. The
+corresponding NTSC replacement runs first write at +4287 and go
+straight to 2140. Later solo and paired notes use different
+fractional phases. The original boards can give different
+intermediate values with the same onset time. The trace establishes
+the publication-cadence discrepancy. Matching the intermediate
+pitch values also requires distinguishing score phase from pitch
+conversion. The early tie state and sub-tick interpolation still
+need separate regressions.
 
 With the open IPL, Mesen 2.1.1 restores a save taken with the slide
 still queued. It reproduces 85 timed DSP writes on NTSC SGB1, NTSC
@@ -9277,6 +9319,20 @@ for region in ntsc pal; do
       "$suite" "$model" "$suite-$model-replay" --open-ipl --zero-ram --pitch-slide-replay
   done
 done
+```
+
+For the original timing comparison, use locally supplied firmware
+and the same authored input for the replacement.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_pitch_slide_clock.py "$trace" /path/to/local/reference \
+  original-short.json --model sgb1 --original --tempo 96 --delay 0 --duration 1
+python3 -B scripts/probe_sgb_pitch_slide_clock.py "$trace" build-sgb-portable/envelope-slide-ntsc \
+  replacement-short.json --model sgb1 --tempo 96 --delay 0 --duration 1
+python3 -B scripts/probe_sgb_pitch_slide_clock.py "$trace" /path/to/local/reference \
+  original-early-tie.json --model sgb1 --original --tempo 96 --delay 6 --duration 6 \
+  --envelope --tie-at 12
 ```
 
 The paired active cartridge SHA-256 is

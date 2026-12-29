@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Measure timer batches and DSP pitches for short authored SGB slides."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import csv
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+
+from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_vendor_music_fixture import bank, payload
+from check_sgb_portable_duet import observe
+from probe_sgb_pan_clock import timer_polls
+
+
+def build(tempo, delay, duration, *, paired, later, downward, tie_at=None, envelope=False):
+    song = bytearray(bank(echo=False))
+    start, target = (0xA4, 0x98) if downward else (0x98, 0xA4)
+    prefix = (16, 127, 0x84) if later else ()
+    shape = (0xF1, 1, 16, 12) if envelope else ()
+    target = 0x9F if envelope or tie_at is not None else target
+    slide = (0xF9, delay, duration, target)
+    length = tie_at if tie_at is not None else 48
+    continuation = (48 - length, 127, 0xC8) if tie_at is not None else ()
+    lead = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, tempo,
+                  *prefix, *shape, length, 127, start, *slide, *continuation, 16, 127, 0x9A, 0))
+    song[0x60:0x90] = lead.ljust(48, b'\0')
+    if paired:
+        struct.pack_into('<H', song, 0x26, 0x2BF0)
+        peer = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 112, 127, 0xA0, 0))
+        song[0xF0:0xF0 + len(peer)] = peer
+    return build_cartridge((payload(((0x2B00, song),)),), ((35, b'\x41\0\0\0\1', None),))
+
+
+def measure(trace, images, model, original, case, *, tie_at=None, envelope=False):
+    tempo, delay, duration, paired, later, downward = case
+    image = build(tempo, delay, duration, paired=paired, later=later, downward=downward,
+                  tie_at=tie_at, envelope=envelope)
+    program = images / f'{model}.program.rom'
+    boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
+    ipl = images / 'spc700.rom'
+    with TemporaryDirectory(prefix='gbb-sgb-pitch-clock-') as name:
+        work = Path(name)
+        cartridge, inputs, dsp, bus = (work / f for f in ('score.gb', 'input.txt', 'dsp.csv', 'bus.json'))
+        cartridge.write_bytes(image)
+        inputs.write_text('GBB SGB input v1\n0 none\n')
+        command = [trace, program, ipl, f'--sync-gb-{model}', cartridge, boot,
+                   '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                   '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
+                   '10500000' if original else '2800000', '--sound-event-trace-output', dsp,
+                   '--timer-poll-trace', '--apu-bus-output', bus]
+        if original and model == 'sgb1':
+            command.extend(('--apu-clock-hz', '1025280'))
+        result = subprocess.run(command, capture_output=True, timeout=420)
+        if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+            raise ValueError(f'{model}, {case}: trace did not reach the instruction bound: {result.stderr[-700:]}')
+        notes = observe(dsp)
+        expected = 3 if later else 2
+        if len(notes) != expected or notes[-2][2].get(2) != (2140 if downward else 1068):
+            raise ValueError(f'{model}, {case}: unexpected key-ons: {notes}')
+        onset, end = [entry[0] for entry in notes[-2:]]
+        writes, low = [], 0
+        with dsp.open() as stream:
+            for row in csv.DictReader(stream):
+                if row['kind'] != 'D':
+                    continue
+                tick, register, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
+                if register == 0x22:
+                    low = value
+                if register == 0x23 and onset < tick < end - 3000:
+                    pitch = low | value << 8
+                    if not writes or writes[-1][1] != pitch:
+                        writes.append((tick - onset, pitch))
+        polls = timer_polls(bus, onset, end)
+    return {'model': model, 'original': original, 'tempo': tempo, 'delay': delay, 'duration': duration,
+            'paired': paired, 'later': later, 'downward': downward, 'keyons': notes, 'pitch_writes': writes,
+            'tie_at': tie_at, 'envelope': envelope,
+            'timer_polls_after_onset_half_clocks': polls,
+            'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+            'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                             for path in (program, boot, ipl)}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('trace', type=lambda path: Path(path).resolve())
+    parser.add_argument('images', type=lambda path: Path(path).resolve())
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
+    parser.add_argument('--original', action='store_true')
+    parser.add_argument('--tempo', type=int, default=96)
+    parser.add_argument('--delay', type=int, action='append')
+    parser.add_argument('--duration', type=int, action='append')
+    parser.add_argument('--paired', action='store_true')
+    parser.add_argument('--later', action='store_true')
+    parser.add_argument('--downward', action='store_true')
+    parser.add_argument('--tie-at', type=int, help='place a tie after this many of the 48 score ticks')
+    parser.add_argument('--envelope', action='store_true', help='precede the note with a rising F1 envelope')
+    args = parser.parse_args()
+    delays = args.delay if args.delay is not None else (0, 1, 6)
+    durations = args.duration if args.duration is not None else (1, 2, 16)
+    if not 1 <= args.tempo <= 255 or any(not 0 <= v <= 255 for v in (*delays, *durations)):
+        parser.error('specify a nonzero byte tempo and byte-sized delay and duration')
+    if args.tie_at is not None and not 1 <= args.tie_at < 48:
+        parser.error('--tie-at must be between 1 and 47')
+    if args.envelope and args.downward:
+        parser.error('--envelope has a fixed rising envelope and cannot use --downward')
+    if args.output.exists():
+        parser.error('output must be a new file')
+    cases = [(args.tempo, delay, duration, args.paired, args.later, args.downward)
+             for delay in delays for duration in durations]
+    with ThreadPoolExecutor(2) as pool:
+        data = list(pool.map(lambda case: measure(args.trace, args.images, args.model, args.original, case,
+                                                 tie_at=args.tie_at, envelope=args.envelope), cases))
+    with args.output.open('x') as output:
+        json.dump({'format': 'gbb-sgb-pitch-slide-clock-v1', 'cases': data}, output, indent=2)
+        output.write('\n')
+    for row in data:
+        writes = row['pitch_writes']
+        print(args.model, row['delay'], row['duration'], writes[:3], writes[-1:])
+
+
+if __name__ == '__main__':
+    main()
