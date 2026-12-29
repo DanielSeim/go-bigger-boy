@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The [semitone-slide qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52585807694)
+for `6c2f0e21` passed all 20 jobs and 1,088 Libretro cases in each
+region. All three downloads match the local archives byte for byte.
+The source archive rebuilds all fourteen tested images. The downloads
+and regional reports are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52585807694/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `1f021665ec4cf0ee1c35740bd2e89245b9f8327333ba4ce21139e5b747a26651` |
+| `sgb-firmware-pal.tar.gz` | `054a436bae3cc24dac44c094b15628368fa485065c2069418ff99f650f22cb16` |
+| `sgb-firmware-source-6c2f0e2181e612fe2077777bcc186d9607f107b2.tar.gz` | `b1aa0538fd6565cd524d6ffa0a21ef84e607642d1a50d8577a3507d3b482a9af` |
+
 The [noise-instrument qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52551555721)
 for `e487b035` passed all 20 jobs and 1,056 of 1,056 Libretro cases
 per region. Both regional manifests and the three archive checksums
@@ -9287,6 +9300,13 @@ passes 48/48, and the NTSC pan and gain selection passes 10/10.
 Mesen restores a playing slide with a second target queued on all
 four board and region profiles. It reproduces 87, 85, 85 and 81 timed
 DSP writes in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order.
+
+The native and ASan/UBSan traces match byte for byte over the 48
+regional semitone checks. The sanitizer uses `halt_on_error=1` with
+leak detection disabled. All 146 effect-register comparisons preserve
+the preceding preset values. All 136 pinned DATA_TRN cases pass.
+The same images pass ares v147 cold boot, all eight forwarded inputs,
+viewport restore and clean quit on the four profiles.
 
 The reference fixture records scalar observations from the authored
 scores. The original traces and the joint regional comparison are in
