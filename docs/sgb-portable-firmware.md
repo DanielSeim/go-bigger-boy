@@ -112,7 +112,18 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The `a0f62aeb` archives also preserve [paired note retriggers during a fade](#retriggering-a-note-during-a-paired-fade).
+The `84c675ea` archives cover [solo and paired note retriggers during a fade](#retriggering-a-note-during-a-pan-fade).
+The enclosed source reproduces all 14 regional firmware files, which
+match the exact images used by the local checks. The archives and
+checksums are under `build-sgb-portable/pan-gain-shape-v1/solo-retrigger-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `6a2e09c1ffb6740dbec1778c1e3e310b651792aab3d1bb078c3d0eef3dfa20ca` |
+| `sgb-firmware-pal.tar.gz` | `149dc69ca6151f6c87becfdc466a39febcda57a00d348fdff255cc2e7ec6a9a0` |
+| `sgb-firmware-source-84c675ea07f60905a1fa046c43c8791992d2e3f7.tar.gz` | `6ee94cf1c878482f84bbf97e8f7dc18ebb66205fe7b7ca049ee05e584d428144` |
+
+The `a0f62aeb` archives also preserve [paired note retriggers during a fade](#retriggering-a-note-during-a-pan-fade).
 The enclosed source reproduces all 14 regional firmware files. The
 archived binaries match the exact images used by the local checks.
 The archives and checksums are under
@@ -17253,8 +17264,8 @@ builds. All four bsnes overlap playbacks pass. Mesen 2.1.1 with the
 replacement IPL reproduces the 111–128 timed writes in the existing
 stationary-fade replay on the four profiles. The four selected paced
 tie traces also pass under ASan/UBSan with leak detection disabled.
-These save-state runs cover the existing in-fade observation and do
-not exercise a restore immediately before the new retrigger case.
+The replay checkpoint is inside the existing stationary fade. A
+checkpoint immediately before a retrigger remains unverified.
 
 The solo scheduler now also recomputes the signed fraction from its
 existing remainder at the next timed event. It uses the same conversion
@@ -17273,6 +17284,9 @@ four stationary fade replays in Mesen. The bsnes viewport captures
 show 179 and 178 new fields in NTSC and 179 on both PAL boards, with
 all viewport and border pixels checked. All four selected ASan/UBSan
 retrigger traces reach `48 / 40`, with leak detection disabled.
+The same images pass 300 adjacent native cases across both regions.
+These cover mix slides, cancellation, pan assignment and pattern
+boundaries, tremolo, gain, polyphony and long-form repeat handling.
 
 ```sh
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
