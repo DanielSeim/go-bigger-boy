@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The locally qualified `607af69d` archives include
+[buffered NTSC DATA_TRN dispatch](#separate-ntsc-packet-acceptance-from-screen-capture).
+Building the source archive reproduces all 14 images used by the
+regional comparisons. The PAL archive is byte-identical to the
+preceding hosted export. Local archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/data-dispatch-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `98952f494582c281a18977bd15cbbd47d85657573b0d6422ad7c9af665f3856b` |
+| `sgb-firmware-pal.tar.gz` | `8c8c53fa2f99b76d11228d010c7d6d1989e7600562637b762539901f44de158a` |
+| `sgb-firmware-source-607af69daf55a2b9ceba90c5eeab7bc8b85e137b.tar.gz` | `22b149c0a3834874f91f26dd7059417acc3afcc10185706bd89fcac814b1fefb` |
+
 The `b7e34290` archives include [NTSC SGB2 DATA_TRN frame admission](#ntsc-sgb2-transfer-admission-across-the-final-row-alias).
 The other three board and region images match `1beb45bb` byte for byte.
 The archived source independently rebuilds all fourteen firmware files.
