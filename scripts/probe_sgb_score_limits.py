@@ -58,8 +58,8 @@ def run(args):
             instruction_limit = 10_000_000
         elif args.case in ('notes-1024', 'notes-1025'):
             instruction_limit = 104_000_000 if args.original else 26_000_000
-        elif not args.original and args.case == 'notes-16656-read-limit':
-            instruction_limit = 7_000_000
+        elif not args.original and args.case == 'notes-call-read-limit':
+            instruction_limit = 18_000_000
         elif not args.original and args.case in LONG_SCORE_REJECTIONS:
             instruction_limit = 4_500_000
         elif args.case in ('patterns-384', 'patterns-512', *PHRASE_EMPTY_STOP_CASES,
@@ -231,7 +231,7 @@ def verify(report, *, check_timing=True):
             expected = []
             counted = (state['patterns'] if report['case'].startswith('patterns-')
                        else state['events_low'] + (state['events_high_at_71'] << 8))
-            exhausted = report['case'] == 'notes-16656-read-limit'
+            exhausted = report['case'] == 'notes-call-read-limit'
             if (counted != LONG_SCORE_REJECTIONS[report['case']] or state['status'] != 0xE2
                     or (state['read_budget'] == 0) != exhausted):
                 raise ValueError(f'expected rejection at the score boundary, observed {state}')

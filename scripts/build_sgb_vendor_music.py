@@ -269,7 +269,7 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '    mov a, $43\n    mov $20, a\n'
                          '    mov a, $44\n    mov $21, a\nvendor_phrase:\n',
                          '    .byte $BA,$43,$DA,$20,$DA,$B5  ; Start cursor and root.\n'
-                         '    mov $EE, #$00                  ; Reserved scratch.\n'
+                         '    mov $EE, #$00                  ; No finite-call read allowance used.\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
         source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
                          '    mov $B4, #$00\n    mov $B3, #$00\n    mov a, $3D\n'

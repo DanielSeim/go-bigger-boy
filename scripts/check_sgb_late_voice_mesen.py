@@ -99,6 +99,8 @@ def main():
                     env.update(GBB_SGB_MAX_KEYONS='8192', GBB_SGB_LAST_FIELD='1400')
                 if args.long_score == 'notes-7800':
                     env['GBB_SGB_LAST_FIELD'] = '1960'
+                if args.long_score == 'notes-16656-read-limit':
+                    env.update(GBB_SGB_MAX_KEYONS='16660', GBB_SGB_LAST_FIELD='3700')
                 env.setdefault('SDL_AUDIODRIVER', 'dummy')
                 timeout = args.timeout or (420 if args.long_score else 120)
                 command = [str(app), '--testRunner', f'--timeout={timeout}', '--snes.region=Ntsc',

@@ -10182,6 +10182,58 @@ manifest hashes are
 and `5b1a37dd7929654e79e7fd7649b555bee6e67bfd521c30f4ca480c781ef2d371`.
 Reports are in `cooperative-promotion-v2/read-budget-16k-qualified/`.
 
+The later 16,640-read player rejects the authored
+`notes-16656-read-limit` cartridge with status `E2` at note 16,597,
+before playback. The same cartridge plays 16,656 key-ons in order
+on each local original program in Mesen 2.1.1. It repeats a 2,082-note
+body eight times. The exact cartridge SHA-256 is
+`17230b713976aed4fdce54c98180b92e8af17fa534f251414878edf56a245b2a`.
+The 16,640 reads include the selection, phrase and channel words,
+setup and call instructions, and seven callee terminators.
+
+The replacement now grants a read allowance once per traversal
+pass, after a callee reaches its terminator with repetitions still
+pending. The active call count has just decreased. The player
+marks the allowance as spent and sets the high bit of the 16-bit
+read counter. A wider existing allowance retains its current value.
+Each read continues to check the uploaded extent. A recursive call
+that never terminates cannot unlock the allowance. Later repeats
+within that traversal cannot renew it. The loop-validation and
+phrase-history rules retain their existing budgets.
+
+The new longer control changes that same call's repeat count to
+26. It exhausts the extended bound with status `E2` and no key-ons
+at note 49,349 on each board and region. Its cartridge SHA-256 is
+`c24ea6125ace30292045f764e1dc30854aa9aec683611df7be852a2c21e97d10`.
+The existing shorter cartridge retains its bytes and supplies the
+positive test. Its predecessor observations, including the zero
+remaining reads, are in `build-sgb-portable/zero-call-v1/`.
+Mesen's original-program reports are in the `long-call-observation/`
+subdirectory. The subsequent portable observations are in
+`build-sgb-portable/finite-call-v1/`.
+
+All four portable profiles play all 16,656 key-ons in pitch order.
+The notes-only observer now bounds its trace at 262,144 records to
+cover the complete score. The previous 131,072-record limit rejected
+the trace as incomplete. In all-open bsnes the post-chime score spans
+2,128,896 or 2,129,920 stereo frames and ends in silence. The previous
+20 call checks, 36 paired and tie checks and all four 320-predecessor
+crossing checks pass. Mesen 2.1.1 with the open IPL restores the
+separate running modulation fixture and repeats 194–208 timed DSP
+writes on each profile. The bsnes all-row cadence stays at 179 and
+178 updates in NTSC and 179 each in PAL. All four GBB cartridge
+entry-point checks and ares v147 cold boots, inputs and viewport
+replays pass with the same images.
+
+```sh
+python3 -B scripts/check_sgb_late_voice_mesen.py /path/to/Mesen /path/to/local/reference-images \
+  ./long-call-reference --score-case notes-16656-read-limit
+for case in notes-16656-read-limit notes-call-read-limit; do
+  python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+    /path/to/portable-pal "./$case.json" --model sgb2 --case "$case" --verify
+done
+```
+
 The next phrase witness contains 384 ordinary entries. Both local
 original programs play all 384 pitches in order in Mesen. The authored
 cartridge hash is

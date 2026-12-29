@@ -20,6 +20,7 @@ on:
       - scripts/probe_sgb_tremolo.py
       - scripts/probe_sgb_tremolo_gain.py
       - tests/fixtures/sgb/portable/**
+      - tests/support/snes_65c816_apu_trace.cpp
   workflow_dispatch:
 
 permissions:
@@ -320,7 +321,7 @@ jobs:
               patterns-658-counted-cross-200 patterns-768-counted-cross-255 \
               patterns-770-counted-cross-256 patterns-898-counted-cross-320 \
               patterns-898-counted-cross-320-upper-odd patterns-768-counted-cross-255-operand \
-              notes-16656-read-limit; do
+              notes-16656-read-limit notes-call-read-limit; do
               python3 -B scripts/probe_sgb_score_limits.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                 "score-repeat-$region-$model-$case.json" --model "$model" --case "$case" --verify || status=1

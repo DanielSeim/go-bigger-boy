@@ -145,6 +145,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-4097-edge-tie': (1, 4097), 'notes-4098-late-tie': (1, 4098),
                     'notes-8200-read-limit': (1, 8200), 'notes-16400-read-limit': (1, 16400),
                     'notes-16656-read-limit': (1, 16656),
+                    'notes-call-read-limit': (1, 2082 * 26),
                     'notes-wide-call-tie': (1, 4105)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
@@ -170,9 +171,9 @@ LONG_SCORE_TEMPOS = {'notes-4095-tie': 128}
 FAST_LONG_SCORE_CASES = ('notes-1280-tie', 'notes-1281-limit', 'notes-1408-tie', 'notes-1409-limit',
                          'notes-1536-tie', 'notes-1537-limit', 'notes-1920-tie', 'notes-1921-limit',
                          'notes-1921-edge-tie', 'notes-1922-late-tie', *MAX_COUNT_SCORE_CASES)
-# The repeated body consumes 16,597 of the 16,640 admitted reads. Selection,
-# the channel table, setup, the call and seven returns consume the other 43.
-LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
+# The repeated body consumes 49,349 event reads. The other 59 go to
+# selection, the channel table, setup, the call and completed returns.
+LONG_SCORE_REJECTIONS = {'notes-call-read-limit': 49349,
                          'patterns-384-odd-target': 384, 'patterns-384-untimed-loop': 384,
                          'patterns-320-counted-odd': 320,
                          'patterns-322-counted-cross-command': 326, 'patterns-322-counted-cross-operand': 326,
@@ -181,7 +182,7 @@ LONG_SCORE_REJECTIONS = {'notes-16656-read-limit': 16597,
                          WIDE_CROSS_FULL_INVALID_CASE: 394, WIDE_CROSS_COMPACT_INVALID_CASE: 372,
                          WIDE_CROSS_EXTENDED_INVALID_CASE: 388, WIDE_CROSS_LARGE_INVALID_CASE: 1280}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
-                              'notes-16656-read-limit': 2082}
+                              'notes-16656-read-limit': 2082, 'notes-call-read-limit': 2082}
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop', *WIDE_PHRASE_LOOP_CASES)
 PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-target', 'patterns-384-untimed-loop')
