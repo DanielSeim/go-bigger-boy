@@ -128,6 +128,9 @@ The `1beb45bb` archives include [address-based repeat history](#address-based-co
 An independent rebuild of the extracted source reproduces all fourteen
 regional and board images. Archives and checksums are under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/repeat-bitmap-exports/`.
+All 20 hosted jobs pass, including 1,014 cases in each region. The
+qualified NTSC, PAL and source archives each match the local copy
+byte for byte. [Hosted address-map qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52456056639).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -14548,6 +14551,31 @@ at most 8,192 polls, separately from the changed-register observations.
 
 The reports are `transfer-ntsc-board2-*` and
 `transfer-ntsc-phase-shift-*` in the same directory.
+
+#### SGB1 polling and capture controls
+
+On the preceding SGB1 replacement the first ready polls are on SNES
+lines 108, 115 and 158 at delays 1,750, 1,850 and 2,270. They occur much
+later in the SNES field and earlier relative to request completion
+than the original's polls on the same ROMs. Moving cold GB release
+to SNES line 30 or 60 leaves the observed transfer stamps unchanged.
+The authored LCD-start delay, by contrast, changes the two originals'
+selection. Startup timing alone does not account for the difference.
+
+Waiting for a later SNES polling window is insufficient by itself.
+The isolated visible-window receiver reads all four submitted packets.
+It selects stamp 1 at delays 1,750, 1,825 and 1,850 and stamp 2 at
+1,975. Only 1,850 matches the original there. Deferring the screen
+capture without delaying the packet read recovers 1,850 and 1,975,
+but replaces the original zero at 1,750–1,825 and selects stamp 2 at
+1,725. Narrow-window trials did not consume the packet, so those zero
+readbacks provide no frame-selection evidence. None of these trials
+is included in the replacement. Compare the next observer results
+against the exact original `$6002` samples and concurrent row writes
+before changing packet pacing. Reports include
+`transfer-ntsc-replacement-polling-*`, `transfer-ntsc-row-polls-*`,
+`transfer-ntsc-cold-release-*`, `transfer-ntsc-frame-paced-visible-*`
+and `transfer-ntsc-frame-staged-*`.
 
 ## Cartridge-callable SNES routines
 
