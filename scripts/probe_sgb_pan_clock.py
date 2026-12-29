@@ -27,7 +27,7 @@ RETRIGGER_REFERENCE = ONSET_REFERENCE.with_name('pan-retrigger.json')
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
-          fade='pan', held_peer=False, tremolo_delay=None):
+          fade='pan', held_peer=False, tremolo_delay=None, successor_controls=0):
     score = bytearray(bank(echo=False))
     if paired:
         struct.pack_into('<H', score, 0x26, 0x2B90)
@@ -46,7 +46,8 @@ def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0,
             events = (0xE0, 2, 0xE1, origin if i == 0 else 10, 0xE5, 224,
                       0xED, 224, 0xE7, tempo, 16, 127, 0x98 + i,
                       *controls, note_length, 127, 0x99 + i,
-                      *after_note, 16, 127, 0x9A + i, 0)
+                      *after_note, *((0xEA, 0) * successor_controls),
+                      16, 127, 0x9A + i, 0)
         elif i == 0:
             continuation = {'tie': 0xC8, 'rest': 0xC9}[event]
             events = (0xE0, 2, 0xE1, origin, 0xED, 224, 0xE5, 224, 0xE7, tempo,
@@ -142,10 +143,11 @@ def timer_polls(path, onset, final):
 
 
 def run(trace, images, model, tempo, paired, duration, *, original, assign_after=None, event='note',
-        origin=0, target=20, fade='pan', held_peer=False, timers=False, tremolo_delay=None):
+        origin=0, target=20, fade='pan', held_peer=False, timers=False, tremolo_delay=None,
+        successor_controls=0):
     image = build(tempo, paired, duration, assign_after=assign_after, event=event,
                   origin=origin, target=target, fade=fade, held_peer=held_peer,
-                  tremolo_delay=tremolo_delay)
+                  tremolo_delay=tremolo_delay, successor_controls=successor_controls)
     program = images / f'{model}.program.rom'
     boot_name = 'sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom'
     boot, ipl = images / boot_name, images / 'spc700.rom'
@@ -170,6 +172,7 @@ def run(trace, images, model, tempo, paired, duration, *, original, assign_after
     return {'model': model, 'tempo': tempo, 'duration_score_ticks': duration, 'fade': fade,
             'tracks': 'paired' if paired else 'solo', 'assigned_after_fade': assign_after, 'event': event,
             'origin': origin, 'target': target, 'held_peer': held_peer,
+            'successor_controls': successor_controls,
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                               for path in (program, boot, ipl)}, **report}
@@ -461,6 +464,8 @@ def main():
     parser.add_argument('--timers', action='store_true', help='record nonzero timer polls during the fade')
     parser.add_argument('--tremolo-delay', type=int, choices=range(256), metavar='0..255',
                         help='apply tremolo to the pan voice with the given onset delay')
+    parser.add_argument('--successor-controls', type=int, choices=range(8), default=0, metavar='0..7',
+                        help='insert redundant zero transposes before each third note')
     assertions = parser.add_mutually_exclusive_group()
     assertions.add_argument('--verify-one-tick', action='store_true',
                             help='require that the one-tick endpoint is visible at its timed event')
@@ -511,6 +516,11 @@ def main():
         parser.error('--verify-short-gain-onset requires a song or voice fade of one or two ticks to 16')
     if args.held_peer and (args.tracks != 'paired' or args.event == 'note'):
         parser.error('--held-peer requires paired tracks and a tie or rest')
+    if args.successor_controls and (
+            args.tracks != 'paired' or args.fade != 'pan' or args.event != 'note'
+            or args.assign_after is not None or args.tremolo_delay is not None
+            or any(value and name.startswith('verify_') for name, value in vars(args).items())):
+        parser.error('--successor-controls requires an unmodified paired note pan witness')
     if args.tremolo_delay is not None and (
             args.fade != 'pan' or args.event != 'note' or args.assign_after is not None
             or any(value and name.startswith('verify_') for name, value in vars(args).items())):
@@ -549,7 +559,8 @@ def main():
                            args.tracks == 'paired', duration, original=args.original,
                            assign_after=args.assign_after, event=args.event,
                            origin=args.origin, target=args.target, fade=args.fade, held_peer=args.held_peer,
-                           timers=args.timers, tremolo_delay=args.tremolo_delay)
+                           timers=args.timers, tremolo_delay=args.tremolo_delay,
+                           successor_controls=args.successor_controls)
                        for duration in args.duration or (24,) for tempo in args.tempo or (48, 96, 192)]
         with args.output.open('x') as output:
             json.dump({'schema': 'gbb-sgb-pan-clock-v1', 'original': args.original, 'cases': reports},

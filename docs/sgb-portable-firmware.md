@@ -8845,6 +8845,25 @@ and post-key timer trials are reproducible from
 `paired-onset-prefetch-before-gates-trial.diff` and
 `paired-onset-collect-post-key-timer-trial.diff` against `be73ce6f`.
 
+The successor-work control adds seven redundant zero transposes to each
+track immediately before its third note. The observed fade begins on
+the second note. Both originals still write the first stereo pair at
++1,374 and +850 SPC clocks for tempos 96 and 192. The portable builds
+move to +10,576 and +11,256. Deferring successor preparation to the
+first score carry recovers the first write at tempo 96 (+1,598).
+At tempo 192 it still takes +9,234 clocks, because that carry occurs
+inside the first timer batch. Reducing the time spent in the parser
+cannot by itself reproduce the original's independence from work on
+the third event. The reports in `icd-register-file-v1/successor-cost-*.json`
+retain the cartridge hashes and every checked gain pair and timer
+read. The unchanged unpadded control is the default.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-ntsc successor-cost-sgb1.json --model sgb1 --tracks paired \
+  --origin 2 --target 14 --tempo 96 --tempo 192 --timers --successor-controls 7
+```
+
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_tremolo.py "$trace" \
