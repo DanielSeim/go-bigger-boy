@@ -3,7 +3,9 @@
 """Compare DSP mixer writes with the note clock on authored solo and paired scores."""
 
 import argparse
+from bisect import bisect_right
 import csv
+from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
@@ -18,6 +20,7 @@ from build_sgb_vendor_music_fixture import bank, payload
 FADE_COMMANDS = {'pan': 0xE2, 'song': 0xE6, 'voice': 0xEE}
 ONSET_REFERENCE = (Path(__file__).resolve().parents[1] /
                    'tests/fixtures/sgb/portable/pan-fractional-onset.json')
+POLL_REFERENCE = ONSET_REFERENCE.with_name('pan-timer-updates.json')
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
@@ -234,6 +237,56 @@ def observe_fractional_onset(trace, images, model, tracks):
     return reports
 
 
+def gain_error(report, reference):
+    """Mean absolute error per channel on the reference's fade interval."""
+    def held_gains(initial, updates, samples):
+        frames = [write[0] for write in updates]
+        gains = [initial, *(write[1:] for write in updates)]
+        return (gains[bisect_right(frames, tick)] for tick in samples)
+
+    samples = range(0, reference['last_write_spc_clocks'] + 2048, 512)
+    actual = held_gains(report['initial_gain'], report['gain_writes_after_onset'], samples)
+    expected = held_gains(reference['gains'][1], reference['writes'], samples)
+    error = sum(abs(a - b) for pair, target in zip(actual, expected) for a, b in zip(pair, target))
+    return Fraction(error, len(samples) * 2)
+
+
+def verify_timer_updates(report, reference):
+    if report['cartridge_sha256'] != reference['cartridge_sha256']:
+        raise ValueError('pan timer verifier generated a different cartridge')
+    writes = report['gain_writes_after_onset']
+    if not writes or [report['prefix_gain'], report['initial_gain'], list(writes[-1][1:])] != reference['gains']:
+        raise ValueError('a pan timer witness has the wrong starting or ending gain')
+    if abs(len(writes) - len(reference['writes'])) > 3:
+        raise ValueError(f'wrong number of pan timer updates: {len(writes)}')
+    polls = [row[0] for row in report['timer_polls_after_onset_half_clocks'] if row[1] == 0xFD]
+    owning_polls = [bisect_right(polls, tick * 2) - 1 for tick, *_ in writes]
+    if (owning_polls[0] < 0 or polls[owning_polls[0]] < 0 or
+            owning_polls != list(range(owning_polls[0], owning_polls[0] + len(writes)))):
+        raise ValueError('the ramp must emit one stereo gain pair per serviced timer read')
+    error = gain_error(report, reference)
+    if error > Fraction(reference['max_mean_error_per_channel']):
+        raise ValueError(f'pan timer gain error {float(error):.3f} exceeds the reference window')
+    return float(error)
+
+
+def observe_timer_updates(trace, images, model):
+    observations = json.loads(POLL_REFERENCE.read_text())
+    if observations['format'] != 'gbb-sgb-pan-timer-updates-v1':
+        raise ValueError('incompatible pan timer observations')
+    expected_cases = observations['boards'][model]['cases']
+    if len(expected_cases) != 5:
+        raise ValueError('missing pan timer reference cases')
+    reports = []
+    for expected in expected_cases:
+        tempo, duration, origin, target = expected['input']
+        report = run(trace, images, model, tempo, True, duration, original=False,
+                     origin=origin, target=target, timers=True)
+        report['comparison'] = expected['id']
+        reports.append((report, expected))
+    return reports
+
+
 def verify_stationary_assignment(report):
     """E2 keeps a deadline even when its initial slope is zero."""
     center = report['prefix_gain']
@@ -331,6 +384,8 @@ def main():
                             help='require a 24-tick fade to follow the selected tempos')
     assertions.add_argument('--verify-fractional-onset', action='store_true',
                             help='compare authored pan fade onsets and endpoints with saved observations')
+    assertions.add_argument('--verify-timer-updates', action='store_true',
+                            help='compare paired pan gains and timer reads with saved observations')
     assertions.add_argument('--verify-stationary-assignment', action='store_true',
                             help='require a zero-slope fade to restore its target after an E1 assignment')
     assertions.add_argument('--verify-short-gain-onset', action='store_true',
@@ -371,10 +426,24 @@ def main():
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
         parser.error('--verify-fractional-onset uses its own note fade cartridges')
+    if args.verify_timer_updates and (
+            args.original or args.fade != 'pan' or args.event != 'note' or args.tracks != 'paired'
+            or args.tempo or args.duration or args.origin or args.target != 20
+            or args.assign_after is not None or args.timers):
+        parser.error('--verify-timer-updates uses its own paired fade cartridges')
     try:
         trace, images = args.trace.resolve(), args.images.resolve()
         if args.verify_fractional_onset:
             reports = observe_fractional_onset(trace, images, args.model, args.tracks)
+        elif args.verify_timer_updates:
+            comparisons = observe_timer_updates(trace, images, args.model)
+            failures = []
+            for report, reference in comparisons:
+                try:
+                    report['mean_error_per_channel'] = verify_timer_updates(report, reference)
+                except ValueError as error:
+                    failures.append(f'{reference["id"]}: {error}')
+            reports = [report for report, _ in comparisons]
         else:
             reports = [run(trace, images, args.model, tempo,
                            args.tracks == 'paired', duration, original=args.original,
@@ -399,6 +468,10 @@ def main():
             print(f'{matched}/{len(reports)} {args.tracks} fractional pan onsets matched')
             if matched != len(reports):
                 raise ValueError('fractional pan onset or endpoint differs from the saved observation')
+        if args.verify_timer_updates:
+            print(f'{len(reports) - len(failures)}/{len(reports)} paired pan timer cases matched')
+            if failures:
+                raise ValueError('\n'.join(failures))
         if args.verify_stationary_assignment:
             for report in reports:
                 verify_stationary_assignment(report)

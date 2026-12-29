@@ -112,12 +112,15 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The local `9f40efac` build preserves the fractional first step of
+The `9f40efac` build preserves the fractional first step of
 solo and paired pan fades. Its source archive reproduces both
 regions' 14 firmware images and their manifests. The standalone
 images match the exact inputs used for four bsnes PCM checks and four
 Mesen timed replays. The archives and checksums are in
 `build-sgb-portable/pan-gain-shape-v1/solo-onset-exports/`.
+All 19 hosted jobs passed, including 998 per region and all 36 exact
+onsets. The downloaded regional archives match the local archives
+byte for byte. [Hosted pan-onset qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52411685726).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -142,7 +145,9 @@ Local archives are in `build-sgb-portable/pan-gain-shape-v1/steady-gain-exports/
 The source archive reproduces both regions' 14 firmware images and
 their manifests with cc65 2.19-2build1, RGBDS 1.0.1 and Python 3.14.4.
 All images match the full suites used for the bsnes, Mesen and ares
-checks.
+checks. All 19 hosted jobs passed, with all 998 cases per region.
+The 64 hosted gain reports show zero error, and both regional archives
+match the local files byte for byte. [Hosted steady-mixer qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52407169563).
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -16227,7 +16232,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage, fractional stereo gain during fades, and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage, solo sub-tick stereo gain, and exact timer and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Paired timer updates](#paired-pan-between-score-ticks) approximate the moving balance. Long scores support sequential late repeats and a counted loop across 63 preceding repeat intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Longer and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
@@ -17137,6 +17142,69 @@ leak detection disabled.
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-pal paired-pan-onset-sgb2.json --model sgb2 --tracks paired \
   --verify-fractional-onset
+```
+
+#### Paired pan between score ticks
+
+Both reference programs publish one stereo gain pair per serviced
+nonzero Timer 0 read during an uninterrupted paired pan fade. This
+includes a first read returning two counts on the tempo-96 inset
+witness. The earlier portable player publishes only when the integer
+pan changes. For the 24-tick full-span fade that produces 20 pairs,
+compared with 60 on each reference.
+
+The paired renderer advances the stored position on score ticks and
+projects an interpolated gain on intervening timer counts. It publishes
+once after consuming the counts from one read. A fade that finishes
+within a batch retains its endpoint until that publication. The renderer
+clamps the projected position at each end of the pan curve. It skips
+voices owned by resident effects. The outer note clock and timer target
+retain the same rules. Compacting the authored echo filter tables leaves
+the existing phrase history, modulation records and sample capacity
+available.
+
+The new verifier checks the cartridge hash, exact prefix, onset and
+endpoint, and one gain pair per timer read across each uninterrupted
+fade. Its amplitude check compares held gains every 512 SPC clocks
+through the reference fade and one trailing timer period. The following
+ranges cover both reference boards. The baseline uses the same authored
+cartridges on the two preceding NTSC images. The updated ranges include
+both regions.
+
+| Authored fade | Reference / prior / updated gain pairs | Prior mean register error per channel | Updated |
+| --- | --- | ---: | ---: |
+| Pan 0 → 20, tempo 96 | 60 / 20 / 59 | 3.55–3.76 | 0.45–0.57 |
+| Pan 2 → 14, tempo 96 | 60 / 12 / 59 | 2.41–2.53 | 0.38–0.46 |
+| Pan 6 → 14, tempo 77 | 50 / 8 / 48 | 2.05–2.53 | 0.33–0.96 |
+| Pan 5 → 15, tempo 192 | 31 / 10 / 28 | 1.80–1.90 | 1.68–1.78 |
+| Pan 17 → 3, tempo 96 | 81 / 13 / 81 | 1.61–1.68 | 0.34–0.40 |
+
+Both preceding NTSC images fail all five cases. The new images pass
+all 20 cases. The [pinned observations](../tests/fixtures/sgb/portable/pan-timer-updates.json)
+record the authored cartridge hashes, reference image identities and
+DSP gain writes. The original boot images remain local. The fast
+case still has the largest gain error. The first nonzero read after
+key-on still occurs at +2,604 to +2,636 clocks in the portable runs
+and at +279 in the reference runs. That difference leaves the exact
+publication phase open. Separate tie and rest controls can reach the
+reference balance `48 / 40` during the fade, then publish `44 / 44`
+when a later note uses the committed integer. The references retain
+`48 / 40` at that note. These findings do not establish PCM equivalence.
+
+The exact regional images also pass the 36 fractional onsets, eight
+paired stationary fades and 80 pattern-boundary controls. All four
+all-open bsnes PCM checks pass. Mesen 2.1.1 with the replacement IPL
+reproduces 111–128 timed writes after a save and restore of the running
+stationary fade. The host needed its documented system-library startup
+workaround. The echo filter and feedback contracts pass on all four
+profiles, including resize followed by filter publication. Four selected
+ASan/UBSan runs pass with leak detection disabled. Reports and rejected
+experiments are kept under `build-sgb-portable/pan-gain-shape-v1/`.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-pal paired-pan-timer-sgb2.json --model sgb2 --tracks paired \
+  --verify-timer-updates
 ```
 
 The probe's `--timers` option records each selected read as its

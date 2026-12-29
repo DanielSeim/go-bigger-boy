@@ -125,6 +125,7 @@ local_gain_next_voice:
 vendor_publish_sounding_gain:
     mov a, $2707+x
     mov $33, a
+vendor_publish_pan_at_position:
     mov a, $2706+x
     mov $31, a
     mov a, $2708+x

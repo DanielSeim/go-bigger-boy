@@ -603,6 +603,7 @@ local_pitch_slide_tick_done:
         source += '\n.org $2680\n' + '.byte $00\n' * 128
         source += '\n' + (effects / 'vendor_pitch_controls.asm').read_text()
         pan_interp = (effects / 'vendor_interpolate_pan.asm').read_text()
+        pan_interp, projection = pan_interp.split('\nvendor_project_pan_fraction:\n', 1)
         pan_interp, solo_pan_onset = pan_interp.split('.org $0FD8\n', 1)
         pan_interp, pan_dispatch = pan_interp.split('.org $0DB3\n', 1)
         source += '\n' + pan_interp
@@ -686,8 +687,27 @@ local_pitch_slide_tick_done:
         # vendor_gate.asm, so neither of these diagnostic tables is needed.
         source = re.sub(r'vendor_pan_left:\n\.byte [^\n]+\n', '', source, count=1)
         source = re.sub(r'vendor_quantization:\n\.byte [^\n]+\n', '', source, count=1)
-        source = replace(source, '.org $0DF8\n', '.org $0DB3\n' + pan_dispatch +
-                         '\n.org $0DF8\n')
+        # Pack the four authored eight-tap FIRs contiguously. Computing the
+        # register addresses leaves room for pan projection below $0DB3.
+        filters_start = source.index('vendor_fir_addresses:\n')
+        filters_end = source.index('vendor_velocity:\n', filters_start)
+        source = source[:filters_start] + '''vendor_owned_filters:
+.byte $7f,$00,$00,$00,$00,$00,$00,$00
+.byte $60,$1f,$00,$00,$00,$00,$00,$00
+.byte $40,$20,$10,$08,$04,$02,$01,$00
+.byte $20,$20,$20,$1f,$00,$00,$00,$00
+''' + source[filters_end:]
+        source = replace(source, '    mov a, vendor_fir_addresses+x\n    mov $f2, a\n',
+                         '    clrc\n    adc a, #$10\n    mov $f2, a\n')
+        source = replace(source, '    .byte $cd, $00\nvendor_fir:',
+                         '    .byte $cd, $00\n    mov a, #$0f\nvendor_fir:')
+        # CMP X leaves A intact after each address increment.
+        source = replace(source, '    xcn a\n    mov $4d, a\n',
+                         '    asl a\n    asl a\n    asl a\n    mov $4d, a\n')
+        source = replace(source, '    mov a, vendor_all_fir_addresses+x\n',
+                         '    mov a, x\n    xcn a\n    or a, #$0f\n')
+        source = replace(source, '.org $0DF8\n', '.org $0D89\nvendor_project_pan_fraction:\n'
+                         + projection + '\n.org $0DB3\n' + pan_dispatch + '\n.org $0DF8\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + (effects / 'vendor_poly_tremolo.asm').read_text() + '\n'

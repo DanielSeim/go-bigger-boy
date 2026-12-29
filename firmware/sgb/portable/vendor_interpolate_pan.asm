@@ -1,12 +1,14 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Interpolate a new fade at its owning event. $BB holds the solo
-; fraction or a request to read the paired voice's fraction. Clear it
-; before the next voice or timer step.
+; $BB holds a solo fraction or a request to read the paired voice's
+; fraction at onset. During a timer-poll mix, $4D.7 selects the
+; projected fraction already in $BB. Clear both before the next mix.
 ; The integer part stays in the mixer record. For a descending solo
 ; step, use the lower integer and its complementary fraction only
 ; during rendering.
 .org $27B2
 vendor_interpolate_pan_onset:
+    mov a, $4D
+    bmi local_read_solo_fraction
     mov a, $BB
     beq local_read_solo_fraction
     mov a, $96
@@ -104,4 +106,27 @@ vendor_set_solo_pan_fraction:
     beq local_solo_pan_fraction_complete
     jmp vendor_scale_solo_pan_fraction
 local_solo_pan_fraction_complete:
+    ret
+
+vendor_project_pan_fraction:
+    ; $BF:$BE = floor(signed 8.8 slope * unsigned phase / 256).
+    ; First multiply both slope bytes, then correct the signed high byte.
+    mov $4E, a
+    mov a, $0486+x
+    .byte $eb,$4e,$cf,$dd     ; MOV Y,$4E / MUL YA / MOV A,Y.
+    mov $BE, a
+    mov a, $0487+x
+    .byte $eb,$4e,$cf         ; MOV Y,$4E / MUL YA.
+    clrc
+    adc a, $BE
+    mov $BE, a
+    .byte $dd
+    adc a, #$00
+    mov $BF, a
+    mov a, $0487+x
+    bpl local_project_pan_unsigned
+    mov a, $BF
+    .byte $80,$a4,$4e         ; SETC / SBC A,$4E.
+    mov $BF, a
+local_project_pan_unsigned:
     ret
