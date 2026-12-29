@@ -9254,7 +9254,7 @@ tuning and stores its duration, delay and pitch in the voice's RAM
 record. The active envelope reaches its endpoint before it consumes
 that record. This leaves the following event's lookahead independent.
 A pitched retrigger clears the pending slide. The current tie path
-keeps it with the sounding note. The SPC code fits below `$5B20` with
+hands it the current pitch. The SPC code fits below `$5B20` with
 the same sample and score boundaries.
 
 The four board and region profiles pass all 64 envelope-and-slide
@@ -9277,17 +9277,33 @@ differs, especially for single-tick slides.
 The original-board tie follow-up establishes a separate mismatch.
 A plain `F1` crosses a tie after 12 ticks and reaches 2140. With
 the same envelope plus `F9`, the original ramps turn around at
-1696–1712 and reach 1604 by 127,684–131,367 clocks. The replacement
-still reaches 2140 and finishes its slide at 157,160–157,769.
+1696–1712 and reach 1604 by 127,684–131,367 clocks. The preceding
+replacement reaches 2140 and finishes its slide at 157,160–157,769.
 The early note segment matters. A solo tie after one tick limits
 the original output to the `F9` ramp. A tie after 20 ticks allows
 the envelope to reach 2140 first. A tie after 32 ticks begins
 after both ramps have finished. The two original boards show the
-same clipping in the 12-tick solo and paired controls. The current
-tie check measures queue retention. The measured clipping is
-outstanding. The independently observed transition points and
-input hashes are pinned in
+same clipping in the 12-tick solo and paired controls. The tie
+regression checks clipping against the original transition points
+and input hashes in
 `tests/fixtures/sgb/portable/pitch-slide-tie-boundary.json`.
+
+The tie path now ends an active envelope only when the sounding
+voice has a queued slide. It consumes the same stored destination
+as natural envelope completion. The next delay and ramp start at
+the current pitch. A plain envelope or a slide that has already
+started continues across a tie. Both paths keep the existing KON.
+The paired scheduler loads the owning voice's pitch record before
+applying the handoff and writes that record back before restoring the gate.
+The eight reference cases fail on `56bf4f4f`. The updated firmware
+reaches 1604 within one score tick of the measured endpoint and
+peaks at 1738 in the solo cases and 1805 in the paired cases.
+Those intermediate pitches still differ from the original observations.
+Mesen restores a save taken after the tie schedules the delayed
+slide and replays all 53 timed DSP writes on each of the four profiles.
+The eight reference cases also pass ASan/UBSan with leak detection
+disabled and cold-boot score playback in all-open bsnes v115.
+Reports are in `build-sgb-portable/pitch-slide-tie-v3/`.
 
 The short-slide probe also records the timer reads, cartridge hash
 and input image hashes for each run. At tempo 96 with zero delay
@@ -9299,8 +9315,7 @@ fractional phases. The original boards can give different
 intermediate values with the same onset time. The trace establishes
 the publication-cadence discrepancy. Matching the intermediate
 pitch values also requires distinguishing score phase from pitch
-conversion. The early tie state and sub-tick interpolation still
-need separate regressions.
+conversion. Sub-tick interpolation still needs separate coverage.
 
 With the open IPL, Mesen 2.1.1 restores a save taken with the slide
 still queued. It reproduces 85 timed DSP writes on NTSC SGB1, NTSC
@@ -9317,6 +9332,8 @@ for region in ntsc pal; do
   for model in sgb1 sgb2; do
     python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
       "$suite" "$model" "$suite-$model-replay" --open-ipl --zero-ram --pitch-slide-replay
+    python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+      "$suite" "$model" "$suite-$model-tie" --open-ipl --zero-ram --pitch-slide-replay after-tie
   done
 done
 ```

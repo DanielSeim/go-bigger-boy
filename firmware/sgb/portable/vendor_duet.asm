@@ -199,8 +199,8 @@ local_voice_gain_idle:
     call vendor_play
     bra poly_prepare_due_next
 poly_due_tie:
-    ; A continuation replaces only the gate countdown.
-    call vendor_publish_gain_then_gate
+    ; End a pending pitch envelope before rearming the carried gate.
+    call vendor_prepare_poly_tie
     mov a, $40
     bra vendor_prepare_due_gate
 poly_due_rest:

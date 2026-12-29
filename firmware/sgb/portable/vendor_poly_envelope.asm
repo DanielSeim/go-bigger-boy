@@ -12,6 +12,7 @@ vendor_prepare_poly_envelope:
     .byte $48,$ff
     .byte $25,$87,$4f         ; AND A,!$4F87
     .byte $c5,$87,$4f
+    mov x, $9A
     call vendor_clear_queued_slide
     mov a, $4B9B+x
     mov $14, a
@@ -34,7 +35,6 @@ local_save_envelope_byte:
     .byte $d5,$90,$4b,$3d,$fc ; MOV !$4B90+X,A / INC X / INC Y.
     .byte $ad,$1e              ; CMP Y,#$1E.
     bne local_save_envelope_byte
-    mov x, $9A
 local_poly_envelope_idle:
     ret
 
@@ -59,13 +59,7 @@ local_poly_envelope_voice:
     or a, $9F
     and a, $9E
     bne local_poly_envelope_stop
-    .byte $8d,$13             ; MOV Y,#$13.
-local_load_envelope_byte:
-    mov a, $4B90+x
-    .byte $d6,$00,$00,$3d,$fc ; MOV !$0000+Y,A / INC X / INC Y.
-    .byte $ad,$1e              ; CMP Y,#$1E.
-    bne local_load_envelope_byte
-    mov x, $9A
+    call vendor_load_poly_envelope
     mov a, $14
     beq local_poly_envelope_step
     dec $14
@@ -82,6 +76,15 @@ local_poly_envelope_stop:
 local_poly_envelope_next:
     call vendor_next_pattern_voice
     bcs local_poly_envelope_voice
+    ret
+
+vendor_load_poly_envelope:
+    .byte $8d,$13             ; MOV Y,#$13.
+local_load_envelope_byte:
+    mov a, $4B90+x
+    .byte $d6,$00,$00,$3d,$fc ; MOV !$0000+Y,A / INC X / INC Y.
+    .byte $ad,$1e              ; CMP Y,#$1E.
+    bne local_load_envelope_byte
     ret
 
 vendor_publish_poly_envelope:

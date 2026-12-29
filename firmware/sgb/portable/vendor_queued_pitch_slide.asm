@@ -4,7 +4,6 @@
 ; $270D–$270F+voice*16 hold duration, delay and target low. $4B9F+voice*16
 ; holds the target high byte. Zero duration means there is no queued slide.
 vendor_clear_queued_slide:
-    mov x, $9A
     mov a, #$00
     .byte $D5,$0D,$27         ; Clear pending duration.
     ret
@@ -15,6 +14,25 @@ vendor_store_queued_target:
     .byte $D5,$9F,$4B
     mov $15, #$00
     jmp vendor_prepare_pitch_envelope
+vendor_play_tie:
+    mov x, $9A
+    call vendor_start_queued_slide
+    call vendor_gate_length
+    jmp vendor_wait
+vendor_prepare_poly_tie:
+    ; An inactive trajectory can have stale bytes from a departing track.
+    mov a, $4F87
+    and a, $9E
+    beq local_poly_tie_gate
+    call vendor_restore_tied_pitch
+local_poly_tie_gate:
+    jmp vendor_publish_gain_then_gate
+
+vendor_restore_tied_pitch:
+    call vendor_load_poly_envelope
+    mov x, $9A
+    call vendor_start_queued_slide
+    jmp vendor_save_poly_envelope
 ; QUEUED_SLIDE_EXTENSION
 vendor_queue_slide_after_envelope:
     mov a, $15
@@ -36,7 +54,8 @@ local_queue_plain:
     jmp vendor_play_pitch_slide
 
 vendor_start_queued_slide:
-    mov x, $9A
+    ; Both natural completion and a tie can hand the sounding pitch to F9.
+    ; X selects the voice. Leave an unqueued envelope or slide alone.
     mov a, $270D+x
     beq local_queue_idle
     mov $15, a

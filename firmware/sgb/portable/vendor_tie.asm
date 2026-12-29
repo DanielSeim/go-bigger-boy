@@ -26,10 +26,6 @@ local_single_play_event:
     call vendor_play
     jmp vendor_track
 
-vendor_play_tie:
-    call vendor_gate_length
-    jmp vendor_wait
-
 .org $1400
 vendor_count_timed_event:
     inc $46

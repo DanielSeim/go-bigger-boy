@@ -6,6 +6,7 @@ vendor_prepare_pitch_slide:
     call vendor_read_note_slide
     mov a, $3d
     beq local_validate_slide_done
+    mov x, $9A
     call vendor_clear_queued_slide
     jmp vendor_queue_slide_after_envelope
 local_validate_slide_done:
@@ -68,55 +69,56 @@ vendor_find_slide_target:
     mov $42, a
     .byte $BA,$17,$DA,$60     ; Keep the original note as the vibrato base.
     ret
-vendor_slide_done:
+local_slide_done:
     ret
 
 vendor_pitch_slide_pulse:
     mov a, $15
-    beq vendor_slide_done
+    beq local_slide_done
     mov a, $14
-    bne vendor_slide_wait
+    bne local_slide_wait
     ; Update on the note clock. The final tick snaps to the exact target.
     mov a, $32
     clrc
     adc a, $1E
     mov $1E, a
-    bcc vendor_slide_done
+    bcc local_slide_done
 vendor_slide_score_tick:
     dec $15
-    beq vendor_slide_final
+    beq local_slide_final
     mov a, $1D
-    bne vendor_slide_down
+    bne local_slide_down
     mov a, $17
     clrc
     adc a, $1C
     mov $17, a
     mov a, $18
     adc a, $13
-    bra vendor_slide_high
-vendor_slide_down:
+    bra local_slide_high
+local_slide_down:
     mov a, $17
     .byte $80,$a4,$1C
     mov $17, a
     mov a, $18
     .byte $a4,$13
-vendor_slide_high:
+local_slide_high:
     mov $18, a
-    bra vendor_slide_publish
-vendor_slide_final:
+    bra local_slide_publish
+local_slide_final:
     .byte $BA,$19,$DA,$17     ; Publish the envelope endpoint before the next ramp.
+    mov x, $9A
     call vendor_start_queued_slide
-vendor_slide_publish:
+local_slide_publish:
     mov a, $96
     bne vendor_publish_poly_envelope
     .byte $fa,$17,$62,$fa,$18,$63
     mov a, $9E
     and a, $9F
-    bne vendor_slide_done
+    bne local_slide_done
     mov a, $7D
     beq local_slide_dsp
     mov a, $69
-    beq vendor_slide_done     ; The vibrato pulse publishes the combined pitch.
+    beq local_slide_done      ; The vibrato pulse publishes the combined pitch.
 local_slide_dsp:
 vendor_write_slide_pitch:
     mov a, #$22
@@ -127,14 +129,14 @@ vendor_write_slide_pitch:
     mov a, $18
     mov $f3, a
     ret
-vendor_slide_wait:
+local_slide_wait:
     mov a, $32
     clrc
     adc a, $1E
     mov $1E, a
-    bcc vendor_slide_wait_done
+    bcc local_slide_wait_done
     dec $14
-vendor_slide_wait_done:
+local_slide_wait_done:
     ret
 
 vendor_slide_pitch_value:

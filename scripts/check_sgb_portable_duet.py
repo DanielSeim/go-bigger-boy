@@ -26,6 +26,8 @@ from build_sgb_vendor_music_fixture import (
 
 NOTE_MASKS = (12, 4, 8, 0)
 PITCHES = {2: 1068, 3: 1132}
+TIE_SLIDE_REFERENCE = (Path(__file__).resolve().parents[1] /
+                       'tests/fixtures/sgb/portable/pitch-slide-tie-boundary.json')
 
 
 def observe(path, *, mask_only=0):
@@ -1478,9 +1480,36 @@ def observe_envelope_slide(events, trace, case):
     return pitches
 
 
-def verify_envelope_slide(events, trace, case):
+def verify_envelope_slide(events, trace, case, *, model, cartridge):
     pitches = observe_envelope_slide(events, trace, case)
     mode = case.split('-', 4)[-1]
+    if mode == 'tie':
+        layout = 'paired' if '-paired-' in case else 'solo'
+        reference = json.loads(TIE_SLIDE_REFERENCE.read_text())
+        expected = [entry for entry in reference['observations']
+                    if entry['model'] == model and entry['layout'] == layout]
+        if (reference['format'] != 'gbb-sgb-pitch-slide-tie-boundary-v1' or len(expected) != 1
+                or expected[0]['cartridge_sha256'] != hashlib.sha256(cartridge.read_bytes()).hexdigest()):
+            raise ValueError(f'{case}: original tie observation used a different input')
+        expected = expected[0]
+        if not pitches or len(events) != expected['keyon_count']:
+            raise ValueError(f'{case}: missing original tie trajectory')
+        peak = max(range(len(pitches)), key=lambda index: pitches[index][1])
+        envelope, slide = pitches[:peak + 1], pitches[peak + 1:]
+        # Whole-score-tick interpolation can lag the observed fractional
+        # phase by a tick. The pitch window admits the measured one-step
+        # quantization difference while excluding the full octave target.
+        if (len(envelope) < 8 or len(slide) < 2
+                or any(a >= b for (_, a), (_, b) in zip(envelope, envelope[1:]))
+                or any(a <= b for (_, a), (_, b) in zip(slide, slide[1:]))
+                or abs(envelope[-1][1] - expected['last_rising_write'][1]) > 104
+                or any(abs(actual[0] - expected[key][0]) > 5500 for actual, key in
+                       ((envelope[-1], 'last_rising_write'), (slide[0], 'first_falling_write'),
+                        (slide[-1], 'endpoint')))
+                or abs(slide[-1][1] - expected['endpoint'][1]) > 5):
+            raise ValueError(f'{case}: did not hand off the clipped envelope at the tie: {pitches}')
+        return {'envelope_pitch_writes': envelope, 'queued_slide_pitch_writes': slide,
+                'original_tie_observation': expected}
     downward = mode == 'from'
     envelope_target = 1068 if downward else 2140
     turning_point = next((index + 1 for index, (_, pitch) in enumerate(pitches)
@@ -1496,7 +1525,7 @@ def verify_envelope_slide(events, trace, case):
             raise ValueError(f'{case}: first pitch envelope survived retrigger: {pitches}')
     elif abs(envelope[-1][1] - envelope_target) > 5 or not 88000 <= envelope[-1][0] <= 98000:
         raise ValueError(f'{case}: envelope has the wrong endpoint or note phase: {envelope[-1]}')
-    if mode in ('active', 'immediate', 'from', 'tie'):
+    if mode in ('active', 'immediate', 'from'):
         start, end = (0, 9000) if mode == 'immediate' else (29000, 43000)
         if (len(slide) < 6 or abs(slide[-1][1] - 1604) > 5
                 or not start <= slide[0][0] - envelope[-1][0] <= end
@@ -2232,7 +2261,7 @@ def main():
                     report[name].update(verify_pattern_carry(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pitch_slide or args.envelope_slide:
                     if case in ENVELOPE_SLIDE_CASES:
-                        result = verify_envelope_slide(events, output, case)
+                        result = verify_envelope_slide(events, output, case, model=model, cartridge=rom)
                     elif case in PAIRED_SLIDE_CASES:
                         result = verify_paired_slide(events, output, case)
                     else:
@@ -2332,7 +2361,7 @@ def main():
             for tracks in ('solo', 'paired'):
                 stem = f'{model}-pitch-envelope-slide-{tracks}-'
                 reference = report.get(stem + 'absent', {}).get('envelope_pitch_writes')
-                for mode in ('zero', 'active', 'immediate', 'past-note', 'tie'):
+                for mode in ('zero', 'active', 'immediate', 'past-note'):
                     envelope = report.get(stem + mode, {}).get('envelope_pitch_writes')
                     if reference is None or envelope is None:
                         continue  # The individual witness already reports its failure.

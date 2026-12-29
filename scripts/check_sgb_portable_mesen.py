@@ -353,7 +353,7 @@ def read_score_replay(output):
     return traces
 
 
-def verify_pitch_slide_replay(output):
+def verify_pitch_slide_replay(output, *, after_tie=False):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
     if remaining != 6:
         raise ValueError(f'queued slide duration at save was {remaining}')
@@ -365,9 +365,18 @@ def verify_pitch_slide_replay(output):
             low = value
         if register == 0x23 and low is not None:
             trajectory.append(low | value << 8)
-    peak = next((index for index, value in enumerate(trajectory) if abs(value - 2140) <= 5),
-                len(trajectory))
-    ordered = peak < len(trajectory) and any(abs(value - 1604) <= 5 for value in trajectory[peak + 1:])
+    if after_tie:
+        # The checkpoint is already in the slide delay. Inspect the
+        # ensuing descent before the next trigger reaches its envelope.
+        pitch_window = next((index for index, value in enumerate(trajectory) if abs(value - 1604) <= 5),
+                            len(trajectory))
+        ordered = (2 <= pitch_window < len(trajectory) and 1604 < trajectory[0] < 1900
+                   and all(a >= b for a, b in zip(trajectory[:pitch_window],
+                                                  trajectory[1:pitch_window + 1])))
+    else:
+        peak = next((index for index, value in enumerate(trajectory) if abs(value - 2140) <= 5),
+                    len(trajectory))
+        ordered = peak < len(trajectory) and any(abs(value - 1604) <= 5 for value in trajectory[peak + 1:])
     identical = original == restored
     return {'pitch_slide_replay': {'queued_duration_at_save': remaining, 'writes': len(original),
                                    'trajectory': trajectory, 'ordered': ordered,
@@ -466,8 +475,8 @@ def main():
                          help='restore a frozen color-zero fill and replay mask cancel')
     witness.add_argument('--reset', action='store_true', help='repeat cold viewport and input after a console reset')
     witness.add_argument('--sound-replay', action='store_true', help='restore a live effect and replay its DSP writes')
-    witness.add_argument('--pitch-slide-replay', action='store_true',
-                         help='restore a queued note slide before the pitch envelope completes')
+    witness.add_argument('--pitch-slide-replay', nargs='?', const='queued', choices=('queued', 'after-tie'),
+                         help='restore a queued slide or an early-tie handoff')
     witness.add_argument('--pan-replay', action='store_true',
                          help='restore a zero-slope pan fade after an E1 assignment')
     witness.add_argument('--pan-boundary-replay', action='store_true',
@@ -537,9 +546,11 @@ def main():
                          'call-budget': 'notes-call-loop',
                          **REPEAT_REPLAY_CASES,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
+    tie_slide = args.pitch_slide_replay == 'after-tie'
+    pitch_card = 'tie' if tie_slide else 'active'
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
                     'audio-commands.gb' if args.sound_replay else
-                    'uploaded-music-pitch-envelope-slide-paired-active.gb' if args.pitch_slide_replay else
+                    f'uploaded-music-pitch-envelope-slide-paired-{pitch_card}.gb' if args.pitch_slide_replay else
                     f'uploaded-music-{counted_loop_case}.gb' if args.counted_loop_replay else
                     'masked-palettes.gb' if args.mask_replay else 'viewport.gb')
     output.mkdir(parents=True, exist_ok=False)
@@ -565,6 +576,9 @@ def main():
     env.pop('GBB_MESEN_REPEAT_FIELDS', None)
     env.pop('GBB_MESEN_REPEAT_HISTORY_ENTRIES', None)
     env.pop('GBB_MESEN_CALL_BUDGET', None)
+    env.pop('GBB_MESEN_TIE_SLIDE', None)
+    if tie_slide:
+        env['GBB_MESEN_TIE_SLIDE'] = '1'
     if args.counted_loop_replay in REPEAT_REPLAY_CASES:
         fields, history_entries = REPEAT_REPLAY_WINDOWS[args.counted_loop_replay]
         env['GBB_MESEN_REPEAT_FIELDS'] = str(fields)
@@ -680,7 +694,7 @@ def main():
                 evidence, passed = {'promotion_replay_error': str(error)}, False
         elif args.pitch_slide_replay:
             try:
-                evidence, passed = verify_pitch_slide_replay(Path(captures))
+                evidence, passed = verify_pitch_slide_replay(Path(captures), after_tie=tie_slide)
             except (OSError, ValueError) as error:
                 evidence, passed = {'pitch_slide_replay_error': str(error)}, False
         elif args.counted_loop_replay:

@@ -137,6 +137,7 @@ end
 if witness == "counted-loop-replay" or witness == "pitch-slide-replay" then
     local armed, savedFrame, events, count = false, nil, nil, 0
     local pitchSlide = witness == "pitch-slide-replay"
+    local tieSlide = os.getenv("GBB_MESEN_TIE_SLIDE") == "1"
     local oldestTarget = os.getenv("GBB_MESEN_REPEAT_FIELDS") ~= nil
     local reloadCount = oldestTarget and 3 or 2
     local callLoop = os.getenv("GBB_MESEN_CALL_BUDGET") == "1"
@@ -153,10 +154,10 @@ if witness == "counted-loop-replay" or witness == "pitch-slide-replay" then
     local function saveScoreCheckpoint()
         armed = true
         onNextInstruction(function()
-            local phaseAddress = pitchSlide and 0x272D or callLoop and 0x90 or 0xB4
+            local phaseAddress = tieSlide and 0x4BB2 or pitchSlide and 0x272D or callLoop and 0x90 or 0xB4
             local savedPhase = emu.read(phaseAddress, emu.memType.spcRam)
             if pitchSlide then
-                assert(savedPhase == 6, "queued slide was consumed before the checkpoint")
+                assert(savedPhase == 6, "slide checkpoint missed the six-tick duration")
             elseif callLoop then
                 assert(savedPhase == 63, "wrong finite call phase")
             else
@@ -172,7 +173,13 @@ if witness == "counted-loop-replay" or witness == "pitch-slide-replay" then
             startTrace("original")
         end)
     end
-    if pitchSlide then
+    if tieSlide then
+        emu.addMemoryCallback(function(_, value)
+            if armed or value ~= 6 or emu.read(0x272D, emu.memType.spcRam) ~= 0
+                or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
+            saveScoreCheckpoint()
+        end, emu.callbackType.write, 0x4BB2, 0x4BB2, emu.cpuType.spc, emu.memType.spcMemory)
+    elseif pitchSlide then
         emu.addMemoryCallback(function(_, value)
             if armed or value ~= 6 or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
             saveScoreCheckpoint()
