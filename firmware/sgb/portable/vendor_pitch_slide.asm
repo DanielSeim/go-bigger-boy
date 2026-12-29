@@ -33,24 +33,19 @@ local_slide_peek:
     mov $15, #$00
     ret
 vendor_play_pitch_slide:
+    ; Zero-length F9 preserves the ordinary envelope.
     mov a, $15
-    beq vendor_slide_done
-    mov a, $60
-    mov $17, a
-    mov a, $61
-    mov $18, a
+    beq vendor_prepare_pitch_envelope
+    .byte $BA,$60,$DA,$17     ; MOVW YA,$60 / MOVW $17,YA.
     mov a, $42
     .byte $2d                 ; PUSH A
     mov a, $16
     mov $42, a
     call vendor_slide_pitch_value
-    mov a, $60
-    mov $19, a
-    mov a, $61
-    mov $1A, a
+    .byte $BA,$60,$DA,$19     ; MOVW YA,$60 / MOVW $19,YA.
     .byte $ae                 ; POP A
     mov $42, a
-    .byte $fa,$17,$60,$fa,$18,$61
+    .byte $BA,$17,$DA,$60     ; Restore the note's pitch before vibrato is latched.
     call vendor_begin_vibrato  ; Uploaded pitch multiplication uses its scratch.
     mov $1E, #$00             ; Fractional progress through a score tick.
     mov a, $19

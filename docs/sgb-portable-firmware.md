@@ -112,6 +112,22 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `17895ddb` archives preserve playback through [finite-call loop
+renewals](#renew-the-finite-call-allowance-on-a-timed-loop). The rebuilt
+source matches all fourteen images. The 16,656-note finite score, the
+over-budget rejection and the loop replay pass on all four profiles.
+The four sanitized loop reports match their native traces. The same
+images pass ares v147 and v148 cold boot, eight buttons, viewport
+restore and clean quit. Packages are in
+`build-sgb-portable/call-loop-v1/exports/`.
+[Hosted qualification for this milestone](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52522609095).
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `63de41c11f5261051e8171a3db86430b3f77e33889e946b3b4d86590e5aa970c` |
+| `sgb-firmware-pal.tar.gz` | `a1616a1cef16d4a0c490c36b34662a268b964270189370a1706a53453216bbe8` |
+| `sgb-firmware-source-17895ddbceb8ab25b668234ccd5e7bd82c356208.tar.gz` | `b723bf8280024d0446d9ba98751407589a252585217e662e64a198580265142d` |
+
 The qualified `93faafac` archives include [zero-count calls](#zero-count-calls-end-at-the-callee-terminator)
 and [long finite calls](#read-budget-reference). Rebuilding the extracted
 source reproduces all fourteen images. All 20 hosted jobs pass, including
@@ -9161,6 +9177,50 @@ python3 scripts/check_sgb_portable_duet.py \
   build/gameboy_snes_65c816_apu_trace build-sgb-portable/paired-pitch-slide-v2 \
   build-sgb-portable/paired-slide-observations --pitch-slide
 ```
+
+#### A zero-duration note slide preserves its pitch envelope
+
+An authored note sets an upward `F1` envelope and optionally follows
+the note with `F9`. The no-slide and zero-duration controls reach
+pitch 2140 in both local original programs. They make the same 41–43
+distinct pitch changes in each matched comparison, with at most eight
+SPC clocks between corresponding writes. A nonzero `F9` can take over
+the pitch later. In this control it reaches pitch 1604. The paired
+versions hold a separate voice at 1700 through the first note.
+
+The preceding firmware prepares `F9` in place of `F1`, then returns
+without setting up the envelope when the slide length is zero. It
+keeps pitch 1068 for the whole note. The shared preparation routine
+now falls back to the existing envelope for a zero-duration slide.
+It still consumes and validates the `F9` operands. With a nonzero
+duration it keeps the existing slide path. No new state or memory
+ranges are required.
+
+All eight former zero-duration failures now reach 2140. Their 16
+pitch updates match the respective no-slide controls in order and
+within 592 SPC clocks. All 56 regional slide checks and 16 existing
+pitch-envelope checks pass. The 24 new all-open bsnes runs play and
+finish each score. The four-audio-profile loop renewal checks and
+the eight selected ASan/UBSan zero-duration cases pass with leak
+detection disabled. The original programs can still interpolate more
+often and combine an ordinary envelope with a later nonzero slide.
+This correction covers zero-duration fallback. Exact pitch modulation
+through the full combined trajectory remains open.
+
+```sh
+root=build-sgb-portable/pitch-slide-repro
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+    "$root/$region" "$root/native-$region" --envelope-slide
+done
+```
+
+The two zero-duration cartridge hashes are
+`7027bafa68697fb7ca3863b047f3f2a4b38faa2784e540ff994a290c128daf56`
+(solo) and `43be721c589d2e3d6d4de91571ad716bdfca9e16aee4f58b2fa85b34eb54c032`
+(paired). Before/after results and the caller-owned reference
+observations are in `build-sgb-portable/pitch-slide-zero-v1/`.
 
 Uploaded scores accept the stereo echo-return fade `F8`. A duration of zero
 leaves the return levels alone. The driver advances both return bytes with

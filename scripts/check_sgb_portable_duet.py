@@ -20,7 +20,7 @@ from build_sgb_vendor_music_fixture import (
     PATTERN_LEADING_CASES,
     PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
-    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES,
+    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ENVELOPE_SLIDE_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
 
@@ -1446,6 +1446,43 @@ def verify_paired_slide(events, trace, case):
     return {'slides': ramps}
 
 
+def observe_envelope_slide(events, trace, case):
+    paired = '-paired-' in case
+    first = {2: 1068, 3: 1700} if paired else {2: 1068}
+    if [(mask, pitches) for _, mask, pitches in events] != [(12 if paired else 4, first), (4, {2: 1200})]:
+        raise ValueError(f'{case}: incorrect key-ons: {events}')
+    onset, after = [item[0] for item in events]
+    pitches, low = [], {}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            time, address, value = (int(row[name]) for name in ('spc_cycle', 'address', 'value'))
+            voice, register = divmod(address, 16)
+            if register == 2:
+                low[voice] = value
+            if register == 3 and onset < time < after - 3000:
+                pitch = low[voice] | value << 8
+                if voice == 2 and (not pitches or pitches[-1][1] != pitch):
+                    pitches.append((time - onset, pitch))
+                if voice == 3 and pitch != 1700:
+                    raise ValueError(f'{case}: the held peer changed pitch to {pitch}')
+    return pitches
+
+
+def verify_envelope_slide(events, trace, case):
+    pitches = observe_envelope_slide(events, trace, case)
+    active = case.endswith('-active')
+    endpoint = 1604 if active else 2140
+    minimum = 6 if active else 16
+    if (len(pitches) < minimum or abs(pitches[-1][1] - endpoint) > 5
+            or any(a >= b for (_, a), (_, b) in zip(pitches, pitches[1:]))):
+        raise ValueError(f'{case}: incorrect envelope or slide endpoint: {pitches}')
+    if not active and not 88000 <= pitches[-1][0] <= 98000:
+        raise ValueError(f'{case}: envelope ended at the wrong note phase: {pitches[-1]}')
+    return {'envelope_pitch_writes': pitches}
+
+
 def verify_inherit(events, trace, *, paired):
     notes = [(4, {2: pitch}) for pitch in (1068, 1700, 1604)]
     if paired:
@@ -1884,6 +1921,8 @@ def main():
     selection.add_argument('--pattern-leading', action='store_true', help='check leading silent events across a pattern change')
     selection.add_argument('--pattern-carry', action='store_true', help='check sounding gates clipped by an earlier peer end')
     selection.add_argument('--pitch-slide', action='store_true', help='check timed in-note pitch slides')
+    selection.add_argument('--envelope-slide', action='store_true',
+                           help='check how note slides interact with inherited pitch envelopes')
     selection.add_argument('--echo-slide', action='store_true', help='check stereo echo return fades')
     selection.add_argument('--poly-echo', action='store_true', help='check echo fades across concurrent notes')
     selection.add_argument('--percussion', action='store_true', help='check timed percussion patch selection')
@@ -1946,6 +1985,9 @@ def main():
         witnesses = [(f'uploaded-music-pitch-slide-{case}.gb', verify_invalid)
                      for case in ('up', 'down', 'asset', 'invalid')]
         witnesses.extend((f'uploaded-music-{case}.gb', verify_invalid) for case in PAIRED_SLIDE_CASES)
+        witnesses.extend((f'uploaded-music-{case}.gb', verify_invalid) for case in ENVELOPE_SLIDE_CASES)
+    elif args.envelope_slide:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ENVELOPE_SLIDE_CASES]
     elif args.echo_slide:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
@@ -2163,8 +2205,10 @@ def main():
                     report[name].update(verify_pattern_leading(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.pattern_carry:
                     report[name].update(verify_pattern_carry(events, output, rom.stem.removeprefix('uploaded-music-')))
-                elif args.pitch_slide:
-                    if case in PAIRED_SLIDE_CASES:
+                elif args.pitch_slide or args.envelope_slide:
+                    if case in ENVELOPE_SLIDE_CASES:
+                        result = verify_envelope_slide(events, output, case)
+                    elif case in PAIRED_SLIDE_CASES:
                         result = verify_paired_slide(events, output, case)
                     else:
                         result = verify_pitch_slide(events, output, case=case.removeprefix('pitch-slide-'))
@@ -2258,6 +2302,17 @@ def main():
                             failures.append(f'{start}fade-set: wrong relative left gain at {offset} clocks '
                                             f'after key-on: {set_gain[0]} <= {fade_gain[0]}')
                             break
+    if args.pitch_slide or args.envelope_slide:
+        for model in ('sgb1', 'sgb2'):
+            for tracks in ('solo', 'paired'):
+                stem = f'{model}-pitch-envelope-slide-{tracks}-'
+                reference, zero = (report.get(stem + mode, {}).get('envelope_pitch_writes')
+                                   for mode in ('absent', 'zero'))
+                if reference is None or zero is None:
+                    continue  # The individual witness already reports its failure.
+                if len(reference) != len(zero) or any(
+                        abs(a[0] - b[0]) > 2048 or a[1] != b[1] for a, b in zip(reference, zero)):
+                    failures.append(f'{stem}zero: zero-length slide altered the inherited pitch envelope')
     result = {'runs': report, 'failures': failures}
     if args.voice_fades:
         for model in ('sgb1', 'sgb2'):

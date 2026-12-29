@@ -822,6 +822,8 @@ SOLO_TAIL_GAIN_CASES = (
 PAIRED_ENVELOPE_CASES = ('pitch-envelope-paired', 'pitch-envelope-paired-steady')
 PAIRED_SLIDE_CASES = ('pitch-slide-paired', 'pitch-slide-paired-one',
                       'pitch-slide-paired-steady', 'pitch-slide-paired-invalid')
+ENVELOPE_SLIDE_CASES = tuple(f'pitch-envelope-slide-{tracks}-{mode}'
+                             for tracks in ('solo', 'paired') for mode in ('absent', 'zero', 'active'))
 PAIRED_TREMOLO_CASES = ('tremolo-paired', 'tremolo-paired-steady')
 SOUND_UPLOAD_ORDER_CASES = ('upload-active', 'upload-lcd-off')
 ASSET_TUNING_CASE = 'asset-tuning'
@@ -1254,6 +1256,19 @@ def build(case='complete', fault=None):
             owned[start:start + 48] = events.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
+    if case in ENVELOPE_SLIDE_CASES:
+        owned = bytearray(bank(echo=False))
+        track = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                       0xF1, 1, 16, 12, 48, 127, 0x98))
+        if not case.endswith('-absent'):
+            track += bytes((0xF9, 6, 6 if case.endswith('-active') else 0, 0x9F))
+        track += bytes((16, 127, 0x9A, 0))
+        owned[0x60:0x90] = track.ljust(48, b'\0')
+        if '-paired-' in case:
+            struct.pack_into('<H', owned, 0x26, 0x2BF0)
+            peer = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0x70, 0x7F, 0xA0, 0))
+            owned[0xF0:0xF0 + len(peer)] = peer
+        return build_cartridge((payload(((0x2B00, owned),)),), ((35, b'\x41\0\0\0\1', None),))
     if case in PAIRED_ENVELOPE_CASES:
         owned = bytearray(bank(echo=False))
         struct.pack_into('<H', owned, 0x26, 0x2B90)
