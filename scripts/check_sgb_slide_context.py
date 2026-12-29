@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_slide_context_fixture import CASES, build
+from build_sgb_slide_context_fixture import CASES, RELEASE_CASES, build
 from check_sgb_portable_duet import observe
 
 REFERENCE = (Path(__file__).resolve().parents[1] /
@@ -43,6 +43,7 @@ def measure(trace, images, model, case, paired, *, original=False):
         keys = [event for event in observe(output) if event[1] & 12]
         lead = [tick for tick, mask, _ in keys if mask & 4]
         writes = []
+        releases = []
         if len(lead) == 2:
             low = 0
             with output.open() as stream:
@@ -56,7 +57,10 @@ def measure(trace, images, model, case, paired, *, original=False):
                         low = value
                     elif address == 0x23:
                         writes.append([tick - lead[0], low | value << 8])
-    return {'model': model, 'paired': paired, 'case': case, 'keyons': keys, 'pitch_writes': writes,
+                    elif address == 0x5c and value & 4:
+                        releases.append(tick - lead[0])
+    return {'model': model, 'paired': paired, 'case': case, 'keyons': keys,
+            'pitch_writes': writes, 'keyoffs': releases,
             'cartridge_sha256': hashlib.sha256(contents).hexdigest(),
             'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                               for image in (program, boot, ipl)}}
@@ -78,6 +82,16 @@ def verify(row, reference):
         raise ValueError(f'key-on state differs: {row["keyons"]}')
     observed = row['pitch_writes']
     first, last = reference['first_pitch'], reference['last_pitch']
+    if row['case'] in RELEASE_CASES:
+        keyoffs = row['keyoffs']
+        # A release still has to occur early enough for the subsequent
+        # pitch writes to be evidence of an advancing keyed-off voice.
+        if (not keyoffs or not observed or observed[-1][1] != last[1]
+                or abs(observed[-1][0] - last[0]) > 2 * SCORE_TICK_WINDOW
+                or abs(keyoffs[0] - reference['first_keyoff']) > 2 * SCORE_TICK_WINDOW
+                or not any(tick >= keyoffs[0] + SCORE_TICK_WINDOW for tick, _ in observed)):
+            raise ValueError(f'pitch did not finish during release: {keyoffs}, {observed}')
+        return
     if row['case'].startswith('vibrato'):
         # Compare the sustained bands and the allowed excursion while a
         # slide is being prepared. The wave shape has separate coverage.
@@ -109,12 +123,14 @@ def main():
     parser.add_argument('images', type=Path)
     parser.add_argument('report', type=Path)
     parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--release', action='store_true', help='observe active ramps after key-off')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--original', action='store_true')
     modes.add_argument('--verify', action='store_true')
     args = parser.parse_args()
+    cases = RELEASE_CASES if args.release else CASES
     tasks = [(model, case, paired) for model in ('sgb1', 'sgb2')
-             for paired in (False, True) for case in CASES]
+             for paired in (False, True) for case in cases]
     with ThreadPoolExecutor(max_workers=args.jobs) as executor:
         proofs = [executor.submit(measure, args.trace, args.images, *task, original=args.original)
                   for task in tasks]
@@ -122,7 +138,7 @@ def main():
     failures = []
     if args.verify:
         expected = json.loads(REFERENCE.read_text())
-        reference = {identity(row): row for row in expected['cases']}
+        reference = {identity(row): row for row in expected['cases'] if row['case'] in cases}
         if expected['format'] != 'gbb-sgb-slide-context-v1' or reference.keys() != {identity(row) for row in rows}:
             raise ValueError('missing or invalid continuation reference')
         for row in rows:

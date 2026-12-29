@@ -1,9 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; F9 immediately after a tie or rest starts from the voice's current
 ; unmodulated pitch. A rest keys the voice off but keeps its DSP pitch.
-; Bit 6 in $1D allows this new trajectory to advance while keyed off.
 ; CONTINUATION_SLOT_AFTER_PAN_TABLE
-.org $0D62
+.org $0D64
 vendor_skip_detached_slide:
     ; The command decoder already consumed the first operand.
     call vendor_read
@@ -30,11 +29,8 @@ vendor_restore_solo_slide:
     ret
 
 ; CONTINUATION_SLOT_AFTER_PAN_TABLE
-vendor_poly_tie_slide:
-    call vendor_continue_poly_slide
-    jmp vendor_publish_gain_then_gate
-
 vendor_continue_poly_slide:
+    call vendor_resume_poly_slide
     mov x, $9A
     mov a, $4B9C+x
     beq local_no_poly_slide
@@ -60,18 +56,9 @@ vendor_start_continuation_slide:
     jmp vendor_calculate_slide_step
 
 ; CONTINUATION_SLOT_BEFORE_ECHO_ACTION
-vendor_load_advancing_slide:
-    call vendor_load_poly_envelope
-    .byte $C3,$1D,$06         ; BBS $1D.6,local_slide_can_advance.
-    mov a, $A8
-    and a, $9E
-    bne local_slide_must_stop
-local_slide_can_advance:
-    .byte $80
-    ret
-local_slide_must_stop:
-    clrc
-    ret
+vendor_poly_tie_slide:
+    call vendor_continue_poly_slide
+    jmp vendor_publish_gain_then_gate
 
 ; CONTINUATION_EXTENSION
 vendor_read_poly_continuation_pitch:
@@ -84,9 +71,4 @@ vendor_read_poly_continuation_pitch:
 ; CONTINUATION_SLOT_BEFORE_PAIR_START
 vendor_apply_continuation_slide:
     call vendor_start_continuation_slide
-    jmp vendor_save_continuation_slide
-
-; CONTINUATION_SLOT_BEFORE_REPEAT_TRAP
-vendor_save_continuation_slide:
-    .byte $C2,$1D            ; SET1 $1D.6: keep moving during the rest.
     jmp vendor_save_active_slide

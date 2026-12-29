@@ -46,8 +46,9 @@ local_poly_envelope_voice:
     mov a, $9F
     and a, $9E
     bne local_poly_envelope_stop
-    call vendor_load_advancing_slide
-    bcc local_poly_envelope_stop
+    ; A gate release leaves the pitch trajectory running. Only a
+    ; resident effect's ownership suppresses the score's DSP writes.
+    call vendor_load_poly_envelope
     mov a, $5A
     beq local_poly_project_envelope
     mov a, $14

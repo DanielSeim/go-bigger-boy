@@ -496,7 +496,8 @@ vendor_scale_song_gain:
                        'local_poly_pitch_slide:\n    call vendor_prepare_poly_envelope\n'
                        '    jmp vendor_duet_keyon\n')
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
-                       'vendor_rest:\n    mov $15, #$00\n    call vendor_continue_solo_slide\n'
+                       'vendor_rest:\n    mov x, $9A\n    call vendor_start_queued_slide\n'
+                       '    call vendor_continue_solo_slide\n'
                        '    mov $40, #$00\n')
         body = replace(body, '    call vendor_gate_lookup\n', '')
         body = replace(body, '    mov $74, #$00\n    mov $75, #$00\n    mov $76, #$00\n', '')
@@ -732,7 +733,9 @@ local_pitch_slide_tick_done:
                          'vendor_tremolo_solo_note:\n' + tremolo_rest + '\n.org $1FB0\n')
         queued = (effects / 'vendor_queued_pitch_slide.asm').read_text()
         queued_main, queued_extension = queued.split('; QUEUED_SLIDE_EXTENSION\n', 1)
-        source = replace(source, '.org $0FB8\n', queued_main + '\n.org $0FB8\n')
+        queued_early, queue_resume = queued_main.split('; QUEUED_SLIDE_RESUME\n', 1)
+        queue_resume, queued_late = queue_resume.split('; QUEUED_SLIDE_RESUME_END\n', 1)
+        source = replace(source, '.org $0FB8\n', queued_early + queued_late + '\n.org $0FB8\n')
         projection_pitch, step_pitch = (effects / 'vendor_pitch_projection.asm').read_text().split(
             '; PITCH_PROJECTION_STEP\n', 1)
         step_pitch, project_distance = step_pitch.split('; PITCH_PROJECTION_DISTANCE\n', 1)
@@ -772,8 +775,7 @@ local_pitch_slide_tick_done:
             'AFTER_PAN_TABLE': '0D89', 'BEFORE_TRACK': '05DB',
             'BEFORE_ECHO_TARGETS': '2979', 'BEFORE_TEMPO_KEY': '229B',
             'BEFORE_SONG_FADE': '2AF1', 'BEFORE_WIDE_COUNT': '226B',
-            'BEFORE_ECHO_ACTION': '28E8', 'BEFORE_PAIR_START': '1339',
-            'BEFORE_REPEAT_TRAP': '2357',
+            'BEFORE_PAIR_START': '1339', 'BEFORE_ECHO_ACTION': '28E8',
         }
         continuation = (effects / 'vendor_continuation_slide.asm').read_text()
         slide_extension = []
@@ -786,6 +788,8 @@ local_pitch_slide_tick_done:
             marker = f'.org ${end}\n'
             if end == '2AF1':
                 code = save_envelope + '\n' + code
+            if end == '28E8':
+                code = queue_resume + code
             if end == '05DB':
                 source = replace(source, marker, code + '\n.org $05EC\n')
             else:

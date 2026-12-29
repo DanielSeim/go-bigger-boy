@@ -9479,6 +9479,48 @@ qualification. The measured writes and image hashes are in
 `build-sgb-portable/slide-context-v1/holdout-probe.jsonl` and
 `continuation-order-probe.jsonl` in the same directory.
 
+#### Pitch trajectories during key-off
+
+Both original programs continue updating the DSP pitch registers
+after a short gate triggers KOFF or the score reaches a rest.
+This applies to a plain envelope, a standalone slide and an envelope
+with a queued slide. A timed rest can hand the sounding pitch to that
+queued slide before the envelope reaches its endpoint. The original
+solo envelope reaches 2,140 near +94,500 SPC clocks by itself.
+With a queued slide and an early rest the observed final pitch is
+1,348 near +90,800 clocks, without reaching 2,140.
+
+The replacement keeps the ramp running after the score voice's gate
+releases. It still stops score pitch writes when a resident effect
+owns the same DSP voice. A timed rest now uses the existing tie
+handoff for a queued slide, while a rest without that queue retains
+the current ramp. The SPC extension and bootstrap upload lengths
+are unchanged. The separate ordering of a new slide attached to an
+already moving voice is still under investigation.
+
+The original-reference fixture adds 24 observations with KOFF
+and final DSP pitch timestamps. The preceding NTSC firmware passes
+six of 24. Allowing release progression by itself leaves four
+combined-rest failures. With the queued handoff all 48 regional
+cases pass. In the combined-rest case, the solo firmware reaches
+1,348 between +85,403 and +85,543 SPC clocks and the paired renderer
+between +92,000 and +92,216. The release checker also requires a
+pitch write at least one score tick after KOFF. The same images pass
+all 64 attachment checks and all four Mesen restores of the early
+tie, each reproducing 53 timed DSP writes. The reports are in
+`build-sgb-portable/pitch-release-v1/`.
+
+```sh
+root=build-sgb-portable/pitch-release-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/repro-$region" --region "$region"
+  python3 -B scripts/check_sgb_slide_context.py "$trace" \
+    "$root/repro-$region" "$root/repro-$region.json" --release --verify
+done
+python3 -B scripts/check_sgb_slide_context.py "$trace" roms "$root/original.json" --release --original
+```
+
 ```sh
 root=build-sgb-portable/slide-context-v1
 trace=build/gameboy_snes_65c816_apu_trace

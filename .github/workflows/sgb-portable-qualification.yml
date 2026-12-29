@@ -248,6 +248,9 @@ jobs:
           python3 -B scripts/check_sgb_slide_context.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-slide-context-$region.json" --verify || status=1
+          python3 -B scripts/check_sgb_slide_context.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-slide-release-$region.json" --verify --release || status=1
           for model in sgb1 sgb2; do
             python3 -B scripts/probe_sgb_pitch_slide_clock.py \
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -356,6 +359,7 @@ jobs:
             score-gain-*.json
             score-noise-*.json
             score-slide-context-*.json
+            score-slide-release-*.json
             score-pan-*.json
             score-pitch-*.json
             score-repeat-*.json

@@ -1048,6 +1048,882 @@
         195188,
         4288
       ]
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          8754099,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "cfbe20955f1f4bb2fa13f4ea722fc88de4d4b0c8fdce784f56226be196106526",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-rest",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        94437,
+        2140
+      ],
+      "first_keyoff": 8518
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "keyons": [
+        [
+          8562248,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          8760955,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "a2806402032950fd7a7cded98f4d410d7e46ea463feb35c8dcc7753b14f15c6f",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-rest",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        98297,
+        2140
+      ],
+      "first_keyoff": 9866
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          8754101,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "91fa640834b2de56aa27dafb35a334cba6c01357511873cf96a91b3ae43ec497",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-gate",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        90793,
+        2140
+      ],
+      "first_keyoff": 34679
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          8760957,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "b2850f9e5493d3c56f7c6402877259979a5841dff6c2ffdf1033d474f51e6c82",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-gate",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        92131,
+        2140
+      ],
+      "first_keyoff": 38530
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "keyons": [
+        [
+          8559851,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          8753958,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "3926f69b6704f24f4c20969f1294aa07d08b449bdb23d9e9eb268cb27cc53e31",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-rest",
+      "first_pitch": [
+        4491,
+        1080
+      ],
+      "last_pitch": [
+        74081,
+        1348
+      ],
+      "first_keyoff": 8630
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "keyons": [
+        [
+          8562144,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          8760814,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "b494943e8b6c41ed14bb3b6c2ed5956ad8bbc3267d91fde9440bf131d369ac1b",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-rest",
+      "first_pitch": [
+        8337,
+        1084
+      ],
+      "last_pitch": [
+        76347,
+        1348
+      ],
+      "first_keyoff": 9970
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "keyons": [
+        [
+          8559847,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          8753960,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "6907cc3d54e9999b2bb546065d68d7eb683c344e9b69e39a533657c6967ec4bf",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-gate",
+      "first_pitch": [
+        4491,
+        1080
+      ],
+      "last_pitch": [
+        68390,
+        1348
+      ],
+      "first_keyoff": 34791
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "keyons": [
+        [
+          8562144,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          8760816,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "107bd89388658c4e2d0f8e8ae760c0172d51cf7bbe632b78946a45104d95907d",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-gate",
+      "first_pitch": [
+        8337,
+        1084
+      ],
+      "last_pitch": [
+        71773,
+        1348
+      ],
+      "first_keyoff": 38634
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          8754101,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "83bfc4d0e2dcd927ca437293cef41f1c2279d010fc4d60d14fc076c4e860ddbc",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-rest",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        90819,
+        1348
+      ],
+      "first_keyoff": 8563
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          8760955,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "28e3cf03ab4a64cda8995ba8fcc7f42e77bc7ec53145702a962001a9dbb31034",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-rest",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        92163,
+        1348
+      ],
+      "first_keyoff": 9903
+    },
+    {
+      "model": "sgb1",
+      "paired": false,
+      "keyons": [
+        [
+          8559959,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          8754101,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "073d246afa423c60b2baa2c42acb87f23dcf94a2b746409cab3cabe84ea0f3ce",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-gate",
+      "first_pitch": [
+        4379,
+        1092
+      ],
+      "last_pitch": [
+        159976,
+        1348
+      ],
+      "first_keyoff": 34724
+    },
+    {
+      "model": "sgb1",
+      "paired": true,
+      "keyons": [
+        [
+          8562252,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          8760955,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "2b79de1e20a3787f8cab462a729b57dfc5f2748241e8a7e25f32ca4fdd9ab6b2",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-gate",
+      "first_pitch": [
+        8233,
+        1100
+      ],
+      "last_pitch": [
+        163828,
+        1348
+      ],
+      "first_keyoff": 38575
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "keyons": [
+        [
+          7218460,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7416752,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "a2806402032950fd7a7cded98f4d410d7e46ea463feb35c8dcc7753b14f15c6f",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-rest",
+      "first_pitch": [
+        8282,
+        1104
+      ],
+      "last_pitch": [
+        98337,
+        2140
+      ],
+      "first_keyoff": 9907
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "keyons": [
+        [
+          7216169,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7410357,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "cfbe20955f1f4bb2fa13f4ea722fc88de4d4b0c8fdce784f56226be196106526",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-rest",
+      "first_pitch": [
+        4427,
+        1096
+      ],
+      "last_pitch": [
+        94485,
+        2140
+      ],
+      "first_keyoff": 8103
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "keyons": [
+        [
+          7216169,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7410359,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "91fa640834b2de56aa27dafb35a334cba6c01357511873cf96a91b3ae43ec497",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-gate",
+      "first_pitch": [
+        4427,
+        1096
+      ],
+      "last_pitch": [
+        90793,
+        2140
+      ],
+      "first_keyoff": 34722
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "keyons": [
+        [
+          7218456,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7416754,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "b2850f9e5493d3c56f7c6402877259979a5841dff6c2ffdf1033d474f51e6c82",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-envelope-gate",
+      "first_pitch": [
+        8282,
+        1104
+      ],
+      "last_pitch": [
+        92187,
+        2140
+      ],
+      "first_keyoff": 38581
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "keyons": [
+        [
+          7216059,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7410214,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "3926f69b6704f24f4c20969f1294aa07d08b449bdb23d9e9eb268cb27cc53e31",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-rest",
+      "first_pitch": [
+        4539,
+        1080
+      ],
+      "last_pitch": [
+        74127,
+        1348
+      ],
+      "first_keyoff": 8215
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "keyons": [
+        [
+          7218348,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7416611,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "b494943e8b6c41ed14bb3b6c2ed5956ad8bbc3267d91fde9440bf131d369ac1b",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-rest",
+      "first_pitch": [
+        8394,
+        1084
+      ],
+      "last_pitch": [
+        76354,
+        1348
+      ],
+      "first_keyoff": 10019
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "keyons": [
+        [
+          7216059,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7410212,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "6907cc3d54e9999b2bb546065d68d7eb683c344e9b69e39a533657c6967ec4bf",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-gate",
+      "first_pitch": [
+        4539,
+        1080
+      ],
+      "last_pitch": [
+        67972,
+        1348
+      ],
+      "first_keyoff": 34834
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "keyons": [
+        [
+          7218348,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7416605,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "107bd89388658c4e2d0f8e8ae760c0172d51cf7bbe632b78946a45104d95907d",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-slide-gate",
+      "first_pitch": [
+        8394,
+        1084
+      ],
+      "last_pitch": [
+        71827,
+        1348
+      ],
+      "first_keyoff": 38685
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "keyons": [
+        [
+          7218456,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7416752,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "28e3cf03ab4a64cda8995ba8fcc7f42e77bc7ec53145702a962001a9dbb31034",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-rest",
+      "first_pitch": [
+        8282,
+        1104
+      ],
+      "last_pitch": [
+        92211,
+        1348
+      ],
+      "first_keyoff": 9960
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "keyons": [
+        [
+          7216167,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7410357,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "83bfc4d0e2dcd927ca437293cef41f1c2279d010fc4d60d14fc076c4e860ddbc",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-rest",
+      "first_pitch": [
+        4427,
+        1096
+      ],
+      "last_pitch": [
+        90819,
+        1348
+      ],
+      "first_keyoff": 8148
+    },
+    {
+      "model": "sgb2",
+      "paired": true,
+      "keyons": [
+        [
+          7218462,
+          12,
+          {
+            "2": 1068,
+            "3": 1700
+          }
+        ],
+        [
+          7416750,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "2b79de1e20a3787f8cab462a729b57dfc5f2748241e8a7e25f32ca4fdd9ab6b2",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-gate",
+      "first_pitch": [
+        8274,
+        1104
+      ],
+      "last_pitch": [
+        163874,
+        1348
+      ],
+      "first_keyoff": 38618
+    },
+    {
+      "model": "sgb2",
+      "paired": false,
+      "keyons": [
+        [
+          7216167,
+          4,
+          {
+            "2": 1068
+          }
+        ],
+        [
+          7410357,
+          4,
+          {
+            "2": 1200
+          }
+        ]
+      ],
+      "cartridge_sha256": "073d246afa423c60b2baa2c42acb87f23dcf94a2b746409cab3cabe84ea0f3ce",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "case": "release-combined-gate",
+      "first_pitch": [
+        4427,
+        1096
+      ],
+      "last_pitch": [
+        160021,
+        1348
+      ],
+      "first_keyoff": 34767
     }
   ]
 }

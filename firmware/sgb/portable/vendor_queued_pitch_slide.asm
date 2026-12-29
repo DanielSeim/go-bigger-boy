@@ -21,14 +21,19 @@ vendor_play_tie:
     call vendor_gate_length
     jmp vendor_wait
 vendor_prepare_poly_tie:
+    jmp vendor_poly_tie_slide
+
+; QUEUED_SLIDE_RESUME
+vendor_resume_poly_slide:
     ; An inactive trajectory can have stale bytes from a departing track.
     mov a, $4F87
     and a, $9E
     beq local_poly_tie_gate
-    call vendor_restore_tied_pitch
+    jmp vendor_restore_tied_pitch
 local_poly_tie_gate:
-    jmp vendor_poly_tie_slide
+    ret
 
+; QUEUED_SLIDE_RESUME_END
 vendor_restore_tied_pitch:
     call vendor_load_poly_envelope
     mov x, $9A
