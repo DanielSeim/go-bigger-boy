@@ -112,6 +112,24 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
+The local source archive reproduces all fourteen tested images.
+The 14 native solo checks pass per region. Both ASan/UBSan reports
+match native byte for byte with `halt_on_error=1` and leak detection
+disabled. All 136 pinned DATA_TRN cases pass, and Libretro viewport
+cadence remains 179/178 in NTSC and 179/179 in PAL in SGB1/SGB2 order.
+All four profiles pass ares v147 cold boot, eight forwarded buttons,
+viewport restore and clean quit. The standalone archives and
+checksums are in `build-sgb-portable/slide-overlap-v1/solo-phase-official-exports/`.
+The [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52594669751)
+runs the new pinned checks with both regional suites.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `a2d77c2cd97095ad3a3b7924b04b6819247a91711007ca2e884311c238f2645d` |
+| `sgb-firmware-pal.tar.gz` | `9583f962074796981e90fc6f42d1a4a737eb1a0a5a6c522299b20981c1ca7173` |
+| `sgb-firmware-source-ba7bef70d7a3fc0b9e1ad4cb7d11f219e3679027.tar.gz` | `1544ad6905dc1b33d9a84140f864e830f4b0c5f908ae88dae2331fdba5f8168e` |
+
 The [semitone-slide qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52585807694)
 for `6c2f0e21` passed all 20 jobs and 1,088 Libretro cases in each
 region. All three downloads match the local archives byte for byte.
@@ -9340,15 +9358,15 @@ two resident effect groups share attribute decoding, leaving both
 IPL transfer lengths unchanged. Their 146 sound allocations still
 match the authored effect masks.
 
-The replacement reproduces all 14 ordered SGB1 pitch sequences in
-NTSC and PAL, covering 347 distinct pitch writes per region. The
-largest timestamp difference is 1,702 SPC clocks in NTSC and 1,673
-in PAL. The timed Mesen restore with a queued slide reproduces 83,
-81, 81 and 77 writes in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2
-order. The 16 one-tick checks and 48 semitone shape
-checks also pass. The independent starting batch for paired voices
-and the SGB2 projection difference remain open. The raw timer and
-pitch observations are under `build-sgb-portable/slide-overlap-v1/`.
+The preceding NTSC firmware matches 2 of the 14 ordered SGB1 pitch
+sequences. The replacement reproduces all 14 in NTSC and PAL,
+covering 347 distinct pitch writes per region. The largest timestamp
+difference is 1,702 SPC clocks in NTSC and 1,673 in PAL. Mesen
+restores a queued slide and reproduces 83, 81, 81 and 77 timed
+writes in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order. The
+16 one-tick checks and 48 semitone shape checks also pass. The
+independent starting batch for paired voices and the SGB2 projection
+difference remain open. The raw timer and pitch observations are under `build-sgb-portable/slide-overlap-v1/`.
 
 ```sh
 root=build-sgb-portable/solo-phase-reproduction
@@ -9359,6 +9377,39 @@ for region in ntsc pal; do
     --model sgb1 --verify-solo-phase
 done
 ```
+
+#### Paired and SGB2 phase observations
+
+The first original paired Timer 0 poll after key-on returns three
+counts. Both boards in the controlled profiles make their first
+fractional pitch write 1,030 SPC clocks after key-on, while the
+previous portable paired renderer first updates later. The same
+octave witness spans tempos 32–224. In a separate trial each
+standalone ramp kept its own timer remainder and initialized it
+from the tempo committed at the first key-on. That reproduces
+12 of 14 ordered SGB1 paired sequences. At tempo 224 the renderer
+misses pitch 1780 when two timer pulses accumulate in one poll.
+The later-note tempo-96 fixture also starts at 1116 instead of 1128.
+This trial is separate from the qualified packages.
+
+For these authored octave slides, a projection model reproduces
+26 opening SGB1 sequences and 28 opening SGB2 sequences, including
+solo and paired starts and delayed slides. Both start with the
+remainder of the first batch and increment it once per subsequent
+timer pulse. SGB2's fractional projection adds 22 units of the
+eight-bit phase. It reaches the next whole-tick pitch at the
+fractional boundary before the accumulator carries. On the
+following pulse it can project the new remainder immediately.
+At tempo 48 this accounts for an extra early fractional write after
+a one-tick delay. These are register observations and a model for
+the measured fixtures. The model still needs wide, falling and
+tuned holdouts before use in the firmware. Later-onset phase and
+exact wall-clock publication remain open.
+
+The local evidence is in `build-sgb-portable/slide-overlap-v1/`.
+The `semitone-clock-holdouts-*.json` files retain the authored
+cartridge and reference-image hashes. `paired-phase-handoff-trial-ntsc.json`
+contains the replacement trace and identifies the two mismatches.
 
 #### A zero-duration note slide preserves its pitch envelope
 
