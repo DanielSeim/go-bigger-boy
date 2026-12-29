@@ -36,6 +36,7 @@ local pollEvents = 0
 local maxPollEvents = 8192
 local lastStatus = {}
 local registerEvents = 0
+local pollFields = tonumber(os.getenv("GBB_TRANSFER_POLL_FIELDS")) or 0
 local replay = os.getenv("GBB_TRANSFER_REPLAY") == "1"
 local snapshot, savedField, savedPhase, savedPackets
 local restoring = false
@@ -61,7 +62,7 @@ end
 local function registerAccess(operation, address, value)
     if phase == nil or finished ~= nil or restoring then return end
     local port = address & 0xFFFF
-    if port == 0x6002 and capturePolls and field <= firstPollField + 1 and pollEvents < maxPollEvents then
+    if port == 0x6002 and capturePolls and field < firstPollField + pollFields and pollEvents < maxPollEvents then
         -- Keep a separate bounded sample before suppressing repeated values.
         local state = emu.getState()
         pollEvents = pollEvents + 1

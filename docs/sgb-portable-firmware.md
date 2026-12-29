@@ -14706,6 +14706,52 @@ and observed originals remain beside them. The firmware retains
 its existing save format. A pending transfer and the current
 dispatch slot live in ordinary host WRAM.
 
+#### Forced-PAL scheduling depends on host phase
+
+With the same authored cartridge and the two NTSC original programs
+forced to PAL in Mesen, the 48-frame startup case reads DATA_TRN
+on line 277 for SGB1 and 280 for SGB2. The time from the final
+request pulse to the packet read spans about 513,000–866,000 SNES
+master clocks across eleven phases. Both boards read stamp 3
+at the five phases through delay 1,725 and stamp 2 at the six
+later phases. Neither board's portable PAL build matches those
+eleven reference captures. The same builds still pass the stable
+4 KiB payload checks.
+
+Changing the guest's first seed wait by one frame distinguishes the
+observed schedule from a fixed delay after each request. With the
+47-frame wait at delay 1,750, the original boards both read the
+packet on line 256 and copy stamp 1. SGB1 takes about 92,000 clocks
+after packet completion and SGB2 about 79,000. With the 49-frame
+wait both copy stamp 1 at that delay, but read on lines 277 and 280
+after about 270,000 and 249,000 clocks. At the 47-frame wait and
+delay 2,400, the SGB1 read is only 1,134 clocks after completion.
+SGB2 misses the low polls on lines 256–257, waits about 870,000
+clocks and copies stamp 3. Those cases give independent holdouts
+for an admission rule. The original boards' run-control writes
+remain on line 239. Longer polling traces show that the scanline
+also moves over successive servicing opportunities.
+
+A fixed two-VBlank hold and an alternating-field row gate both
+miss these controls. The latter can postpone a request until the
+seventh stamp or leave the destination untouched. The initial
+PAL trial aligns guest launch and uses one late slot per field.
+It matches four of six phases on SGB1 and zero of six on SGB2.
+These schedules are isolated. They do not establish native PAL
+hardware behavior.
+
+```sh
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen /path/to/local/reference-images \
+  sgb2 pal pal-seed-47.json --original --capture-phase --capture-bus --capture-polls \
+  --poll-fields 6 --seed-wait 47 --delay 1 --delay 1750 --delay 2400
+```
+
+The default seed wait retains the existing test cartridge hash.
+The `transfer-pal-phase-*.json` reports preserve request, poll,
+packet read and WRAM times with separate per-row observations.
+The independent phase trials are `pal-buffered-data-trn-*-trial.diff`
+under `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
 ## Cartridge-callable SNES routines
 
 The cartridge can install the command hook at `$00:0800` and place its

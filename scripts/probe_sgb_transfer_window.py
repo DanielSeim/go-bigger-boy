@@ -17,7 +17,8 @@ from gb_hardware_rom import LOGO, checksums
 FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable/transfer_window.asm'
 
 
-def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, lcd_start_delay=None, stable=False, lcd_off=False):
+def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, lcd_start_delay=None,
+               seed_wait=None, stable=False, lcd_off=False):
     tag = 'stamp' if follow_up is None else f'follow-up-{follow_up}'
     defines = [] if follow_up is None else ['-D', f'FOLLOW_UP={follow_up}']
     if stable:
@@ -32,6 +33,9 @@ def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, lcd_start_delay=
     if lcd_start_delay is not None:
         tag = f'{tag}-lcd-start-{lcd_start_delay}'
         defines += ['-D', f'LCD_START_DELAY={lcd_start_delay}']
+    if seed_wait is not None:
+        tag = f'{tag}-seed-wait-{seed_wait}'
+        defines += ['-D', f'SEED_WAIT={seed_wait}']
     obj = work / f'{tag}.o'
     linked = work / f'{tag}.raw'
     subprocess.run([rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines,
@@ -184,6 +188,7 @@ def run(args, work):
     env = dict(os.environ, GBB_TRANSFER_TRACE=str(trace), GBB_TRANSFER_IPL=str(ipl) if ipl else '',
                GBB_TRANSFER_STABLE=str(int(args.stable)), GBB_TRANSFER_BUS=str(int(args.capture_bus)),
                GBB_TRANSFER_POLLS=str(int(args.capture_polls)),
+               GBB_TRANSFER_POLL_FIELDS=str(args.poll_fields),
                GBB_TRANSFER_PHASE=str(int(args.capture_phase)),
                GBB_TRANSFER_REPLAY=str(int(args.replay)))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
@@ -200,7 +205,7 @@ def run(args, work):
     for follow_up, delay in phases:
         tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink,
                                     delay=delay, lcd_start_delay=args.lcd_start_delay,
-                                    stable=args.stable, lcd_off=args.lcd_off)
+                                    seed_wait=args.seed_wait, stable=args.stable, lcd_off=args.lcd_off)
         trace.unlink(missing_ok=True)
         result = subprocess.run([*command, cartridge, script], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout + 15)
@@ -242,12 +247,16 @@ def main():
                         help='check all 4096 bytes of a stable transfer at the fifth subsequent guest VBlank')
     parser.add_argument('--lcd-start-delay', type=int,
                         help='shift guest LCD startup by 1–2400 iterations of 28 guest clocks')
+    parser.add_argument('--seed-wait', type=int, choices=range(1, 256), metavar='1..255',
+                        help='guest frames before the first seed packet (default 48)')
     parser.add_argument('--expect-stamp', type=int, choices=range(8),
                         help='require the specified authored frame, with 0 for the preceding blank frame')
     parser.add_argument('--capture-bus', action='store_true',
                         help='record ICD status transitions, complete packet reads and row selection')
     parser.add_argument('--capture-polls', action='store_true',
                         help='also retain packet-ready polls and SNES scanlines around the request')
+    parser.add_argument('--poll-fields', type=int, choices=range(2, 9), default=2,
+                        help='fields to observe from the request marker, with a fixed 8192-sample limit')
     parser.add_argument('--capture-phase', action='store_true',
                         help='record guest LCD writes and ICD control writes with SNES scanlines')
     parser.add_argument('--verify-order', action='store_true',
@@ -266,6 +275,8 @@ def main():
         parser.error('--lcd-start-delay must be between 1 and 2400 iterations')
     if args.capture_polls and not args.capture_bus:
         parser.error('--capture-polls requires --capture-bus')
+    if args.poll_fields != 2 and not args.capture_polls:
+        parser.error('--poll-fields requires --capture-polls')
     if args.stable and (args.follow_up or args.lcd_off):
         parser.error('--stable requires an active LCD and no overlapping DATA_SND')
     if args.verify_order and (args.original or not (args.follow_up or args.lcd_off)):

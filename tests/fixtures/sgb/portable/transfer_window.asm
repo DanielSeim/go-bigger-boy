@@ -9,7 +9,11 @@ SECTION "Program", ROM0[$0150]
 start:
     di
     ld sp, $FFFE
+IF DEF(SEED_WAIT)
+    ld b, SEED_WAIT
+ELSE
     ld b, 48
+ENDC
     call wait_frames
     ld hl, seed_first
     call send_packet
