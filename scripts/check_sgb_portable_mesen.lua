@@ -138,7 +138,8 @@ if witness == "counted-loop-replay" then
     local armed, savedFrame, events, count = false, nil, nil, 0
     local oldestTarget = os.getenv("GBB_MESEN_REPEAT_FIELDS") ~= nil
     local reloadCount = oldestTarget and 3 or 2
-    local replayFields = tonumber(os.getenv("GBB_MESEN_REPEAT_FIELDS")) or 24
+    local callLoop = os.getenv("GBB_MESEN_CALL_BUDGET") == "1"
+    local replayFields = callLoop and 1000 or tonumber(os.getenv("GBB_MESEN_REPEAT_FIELDS")) or 24
     local historyEntries = tonumber(os.getenv("GBB_MESEN_REPEAT_HISTORY_ENTRIES"))
     local pitchLow, pitchHigh
     local function startTrace(label)
@@ -150,10 +151,14 @@ if witness == "counted-loop-replay" then
     local function saveRepeat()
         armed = true
         onNextInstruction(function()
-            local repeatCount = emu.read(0xB4, emu.memType.spcRam)
-            assert((historyEntries and (repeatCount == 0 or repeatCount == 3)) or
-                (not historyEntries and oldestTarget and repeatCount == 3) or
-                (not oldestTarget and (repeatCount == 1 or repeatCount == 2)), "wrong repeat phase")
+            local repeatCount = emu.read(callLoop and 0x90 or 0xB4, emu.memType.spcRam)
+            if callLoop then
+                assert(repeatCount == 63, "wrong finite call phase")
+            else
+                assert((historyEntries and (repeatCount == 0 or repeatCount == 3)) or
+                    (not historyEntries and oldestTarget and repeatCount == 3) or
+                    (not oldestTarget and (repeatCount == 1 or repeatCount == 2)), "wrong repeat phase")
+            end
             local phase = assert(io.open(outputDirectory .. "/counted-loop-phase.txt", "w"))
             phase:write(string.format("%d\n", repeatCount))
             phase:close()
@@ -162,7 +167,12 @@ if witness == "counted-loop-replay" then
             startTrace("original")
         end)
     end
-    if not historyEntries then
+    if callLoop then
+        emu.addMemoryCallback(function(_, value)
+            if armed or value ~= 1 or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
+            saveRepeat()
+        end, emu.callbackType.write, 0xEE, 0xEE, emu.cpuType.spc, emu.memType.spcMemory)
+    elseif not historyEntries then
         emu.addMemoryCallback(function(_, value)
             if armed or value ~= reloadCount or emu.read(0x3D, emu.memType.spcRam) == 0 then return end
             saveRepeat()

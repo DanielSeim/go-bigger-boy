@@ -12,7 +12,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    COMPACT_REPEAT_PRELUDE, EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
+    CALL_LOOP_PITCHES, COMPACT_REPEAT_PRELUDE, EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
     MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
@@ -79,6 +79,8 @@ def run(args):
             instruction_limit = 34_000_000 if args.original else 12_000_000
         elif args.case == 'notes-page-loop':
             instruction_limit = 18_000_000 if args.original else 12_500_000
+        elif args.case == 'notes-call-loop':
+            instruction_limit = 15_500_000
         command = [args.trace, firmware, ipl, f'--sync-gb-{args.model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
                    '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
@@ -126,6 +128,16 @@ def run(args):
 def verify(report, *, check_timing=True):
     case = report['case']
     keyons = report['keyons']
+    if case == 'notes-call-loop':
+        if not report['original'] and report['player_state']['status'] != 0:
+            raise ValueError(f'{case}: playback stopped with status {report["player_state"]["status"]:#04x}')
+        if len(keyons) < 3 * len(CALL_LOOP_PITCHES):
+            raise ValueError(f'{case}: expected at least three complete loop passes, observed {len(keyons)} key-ons')
+        for index, (_, mask, pitches) in enumerate(keyons):
+            pitch = pitches.get(2, pitches.get('2'))
+            if mask != 4 or pitch is None or abs(pitch - CALL_LOOP_PITCHES[index % len(CALL_LOOP_PITCHES)]) > 5:
+                raise ValueError(f'{case}: wrong voice or pitch at key-on {index + 1}: {pitches}')
+        return
     if case in HISTORY_CYCLES:
         if not report['original'] and report['player_state']['status'] != 0:
             raise ValueError(f'{case}: parser rejected the crossing counted command')

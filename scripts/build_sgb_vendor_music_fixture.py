@@ -146,7 +146,7 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-8200-read-limit': (1, 8200), 'notes-16400-read-limit': (1, 16400),
                     'notes-16656-read-limit': (1, 16656),
                     'notes-call-read-limit': (1, 2082 * 26),
-                    'notes-wide-call-tie': (1, 4105)}
+                    'notes-wide-call-tie': (1, 4105), 'notes-call-loop': (1, 66)}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
                    'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276),
@@ -183,6 +183,7 @@ LONG_SCORE_REJECTIONS = {'notes-call-read-limit': 49349,
                          WIDE_CROSS_EXTENDED_INVALID_CASE: 388, WIDE_CROSS_LARGE_INVALID_CASE: 1280}
 LONG_SCORE_CALL_BODY_NOTES = {'notes-8200-read-limit': 2050, 'notes-16400-read-limit': 2050,
                               'notes-16656-read-limit': 2082, 'notes-call-read-limit': 2082}
+CALL_LOOP_PITCHES = (1068,) + (1132,) * 64 + (2140,)
 WIDE_PHRASE_LOOP_CASES = ('patterns-384-late-loop', 'patterns-384-suffix-loop')
 PHRASE_LOOP_CASES = ('patterns-late-loop', 'patterns-255-late-loop', *WIDE_PHRASE_LOOP_CASES)
 PHRASE_LOOP_REJECTIONS = ('patterns-384-odd-target', 'patterns-384-untimed-loop')
@@ -631,6 +632,19 @@ def long_score(case):
                                                 else WIDE_CROSS_TARGETS.get(case, 0)),
                                   terminal=case.endswith('-loop'), odd_terminal=case.endswith('-odd-loop'),
                                   three=case == WIDE_CROSS_THREE_CASE)
+    if case == 'notes-call-loop':
+        # A short audible loop with over 16,640 reads per iteration. The
+        # repeated assignments keep pan fixed and make the live read
+        # budget, rather than the number of notes, distinguish the passes.
+        score = bytearray(0x160)
+        struct.pack_into('<H', score, 0, 0x2B20)
+        struct.pack_into('<3H', score, 0x20, 0x2B40, 0x00FF, 0x2B20)
+        struct.pack_into('<H', score, 0x44, 0x2B60)
+        track = bytes((0xE0, 2, 0xE1, 10, 0xED, 127, 0xE5, 160, 0xE7, 192,
+                       1, 0x7F, 0x98, 0xEF, 0x60, 0x2C, notes - 2, 0xA4, 0))
+        score[0x60:0x60 + len(track)] = track
+        score.extend(bytes((0xE1, 10)) * 140 + bytes((0x99, 0)))
+        return build_cartridge((payload(((0x2B00, score),)),), ((35, b'\x41\0\0\0\1', None),))
     if case in LONG_SCORE_CALL_BODY_NOTES:
         # Re-read one compact body through a finite call. Vary the count
         # while keeping the upload extent, pitches and setup unchanged.

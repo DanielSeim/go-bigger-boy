@@ -88,7 +88,8 @@ class GateTimingFixtures(unittest.TestCase):
     def test_tremolo_reference_rebuilds_every_witness(self):
         path = ROOT / 'tests/fixtures/sgb/portable/tremolo-delay.json'
         cases = {(row['model'], row['tempo'], row['paired']) for row in json.loads(path.read_text())['observations']}
-        self.assertEqual(cases, {('sgb1', 96, False), ('sgb1', 192, False), ('sgb2', 96, True)})
+        self.assertEqual(cases, {('sgb1', 96, False), ('sgb1', 96, True), ('sgb1', 192, False),
+                                 ('sgb2', 96, False), ('sgb2', 96, True)})
         for model, tempo, paired in sorted(cases):
             digest = hashlib.sha256(tremolo_fixture(tempo, paired)).hexdigest()
             identity = {'model': model, 'tempo': tempo, 'paired': paired, 'cartridge_sha256': digest}

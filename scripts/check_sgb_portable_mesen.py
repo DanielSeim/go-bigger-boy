@@ -14,7 +14,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_vendor_music_fixture import (
-    COMPACT_REPEAT_COUNT, EXTENDED_REPEAT_COUNT,
+    CALL_LOOP_PITCHES, COMPACT_REPEAT_COUNT, EXTENDED_REPEAT_COUNT,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COUNTED_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE,
@@ -339,10 +339,13 @@ def verify_promotion_replay(output, *, cache_suffix=False):
 
 def verify_counted_loop_replay(output, *, loop='suffix'):
     remaining = int((output / 'counted-loop-phase.txt').read_text())
+    call_loop = loop == 'call-budget'
     history_cycle = HISTORY_CYCLES.get(REPEAT_REPLAY_CASES.get(loop))
     oldest_target = history_cycle is not None
     before_lookup = oldest_target and loop != 'shared-countdown-four'
     expected_counts = (0, 3) if before_lookup else (3,) if oldest_target else (1, 2)
+    if call_loop:
+        expected_counts = (63,)
     if remaining not in expected_counts:
         raise ValueError(f'wrong saved repeat phase: {remaining}')
     traces = []
@@ -366,6 +369,19 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
             if value != 4 or len(regs) != 2:
                 raise ValueError('missing voice 2 pitch or an unexpected voice retrigger')
             pitches.append(regs[0x22] | regs[0x23] << 8)
+    identical = traces[0] == traces[1]
+    if call_loop:
+        # A SNES instruction checkpoint can land just after the new call
+        # iteration begins. Require two complete passes after the saved tail.
+        cycle = CALL_LOOP_PITCHES
+        complete_transition = any(
+            len(pitches) + start >= 3 * len(cycle) and all(
+                abs(pitch - cycle[(start + index) % len(cycle)]) <= 5
+                for index, pitch in enumerate(pitches))
+            for start in range(2, 5))
+        return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
+                                        'voice_2_pitches': pitches, 'complete_transition': complete_transition,
+                                        'identical_timed_writes': identical}}, complete_transition and identical
     terminal = next((index for index, pitch in enumerate(pitches) if abs(pitch - 1908) <= 5), len(pitches))
     # Mesen can run several SPC writes before the SNES snapshot callback.
     # Require the tail of the saved repeat and at least two terminal passes.
@@ -401,7 +417,6 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
             all(abs(pitch - cycle[(start + index) % len(cycle)]) <= 5
                 for index, pitch in enumerate(pitches))
             for start in starts)
-    identical = traces[0] == traces[1]
     return {'counted_loop_replay': {'repeat_count_at_save': remaining, 'writes': len(traces[0]),
                                     'voice_2_pitches': pitches,
                                     'complete_transition': complete_transition,
@@ -443,7 +458,7 @@ def main():
                          choices=('suffix', 'cross-segment', 'cross-segment-offset', 'shared-countdown',
                                   'shared-countdown-two', 'shared-countdown-offset', 'shared-countdown-three',
                                   'shared-countdown-four', 'full-history', 'compact-history', 'cross-read-budget',
-                                  'extended-history', 'large-history'),
+                                  'extended-history', 'large-history', 'call-budget'),
                          help='restore inside a finite repeat and verify the following loop')
     witness.add_argument('--apu-takeover', action='store_true', help='check two cartridge-owned SPC uploads')
     parser.add_argument('--open-ipl', action='store_true',
@@ -491,6 +506,7 @@ def main():
                          'shared-countdown': WIDE_CROSS_COUNTED_CASE,
                          'shared-countdown-two': WIDE_CROSS_TWO_CASE,
                          'shared-countdown-three': WIDE_CROSS_THREE_CASE,
+                         'call-budget': 'notes-call-loop',
                          **REPEAT_REPLAY_CASES,
                          'shared-countdown-offset': WIDE_CROSS_OFFSET_CASE}.get(args.counted_loop_replay)
     cart = suite / ('video-rate-all-rows.gb' if args.all_rows or row_recovery else
@@ -518,11 +534,14 @@ def main():
     env = dict(os.environ, GBB_MESEN_WITNESS=witness_mode)
     env.pop('GBB_MESEN_REPEAT_FIELDS', None)
     env.pop('GBB_MESEN_REPEAT_HISTORY_ENTRIES', None)
+    env.pop('GBB_MESEN_CALL_BUDGET', None)
     if args.counted_loop_replay in REPEAT_REPLAY_CASES:
         fields, history_entries = REPEAT_REPLAY_WINDOWS[args.counted_loop_replay]
         env['GBB_MESEN_REPEAT_FIELDS'] = str(fields)
         if history_entries:
             env['GBB_MESEN_REPEAT_HISTORY_ENTRIES'] = str(history_entries)
+    if args.counted_loop_replay == 'call-budget':
+        env['GBB_MESEN_CALL_BUDGET'] = '1'
     if args.mask_replay:
         env['GBB_MESEN_MASK_STEPS'] = ','.join(f'{label}:{button}' for label, button, _, _ in MASK_STEPS)
         env['GBB_MESEN_MASK_SNAPSHOT'] = MASK_SNAPSHOT_STEP

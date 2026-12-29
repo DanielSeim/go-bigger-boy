@@ -112,18 +112,22 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
-The local `93faafac` archives include [zero-count calls](#zero-count-calls-end-at-the-callee-terminator)
+The qualified `93faafac` archives include [zero-count calls](#zero-count-calls-end-at-the-callee-terminator)
 and [long finite calls](#read-budget-reference). Rebuilding the extracted
-source reproduces all fourteen images. Both boards and regions play all
+source reproduces all fourteen images. All 20 hosted jobs pass, including
+1,022 all-open bsnes cases per region. The three hosted archives match
+the local copies byte for byte. Both boards and regions play all
 16,656 ordered notes in the long fixture. The separate over-budget
 control rejects before any key-on on all four profiles under native
 execution and ASan/UBSan with leak detection disabled. All-open
 bsnes verifies the complete audible span and trailing silence. Mesen
 repeats timed DSP writes after restore, and ares v147 and v148 each
 verify cold boot, all eight forwarded inputs, viewport restore and
-clean quit. Reports and packages are under
+clean quit. Those images also pass all 136 pinned transfer captures
+and the native SGB2 link tests with either clock owner, including
+replay during viewport DMA. Reports and packages are under
 `build-sgb-portable/finite-call-v1/`.
-[Hosted qualification for these images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52518043501).
+[Hosted qualification and archives](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52518043501#artifacts).
 
 | Local archive | SHA-256 |
 | --- | --- |
@@ -10252,6 +10256,70 @@ for case in notes-16656-read-limit notes-call-read-limit; do
     /path/to/portable-pal "./$case.json" --model sgb2 --case "$case" --verify
 done
 ```
+
+###### Renew the finite-call allowance on a timed loop
+
+An authored 66-note cycle calls one phrase 64 times. Each call repeats
+140 assignments to the same pan position before playing its note. This
+crosses the base checked-read limit in a short score. The continuation
+and loop's first note have distinct pitches. The cartridge SHA-256 is
+`75e85b7156e70934254415c4f8c01b09022918e0af970e6a0b1f0a4ae542ee85`.
+Mesen 2.1.1 observes 346 and 409 ordered key-ons from the two locally
+supplied original programs. GBB running the same original images
+observes 740 and 817 within its separate instruction bound. Those
+counts describe the observation windows. The pitch sequence establishes
+that each reference plays past several traversals.
+
+All four `93faafac` profiles stop with `E2` after 124 key-ons. The
+first 66-note cycle is correct. The accepted terminal branch restores
+the 16,640-read base, but leaves the finite-call allowance marked as
+spent. The second callee can finish several passes before exhausting
+the base in a pan command. The new implementation clears that bit when
+it renews the read budget at the established loop boundary. The SPC
+still checks every address, and each cycle may grant the extra allowance
+once after a completed callee. The one-pass rejection control still
+uses the extended bound without further refills.
+
+The four new native profiles complete at least three ordered cycles.
+At the same 15,500,000-instruction observation bound, each NTSC board
+has 226 ordered key-ons and each PAL board has 214, with status `00`.
+All four preceding images also fail the independent all-open bsnes
+sustained-playback check. All four corrected images keep playing to
+the end of its 1,100-field observation.
+
+```sh
+root=build-sgb-portable/call-loop-repro
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "$root/$region" --region "$region"
+  for model in sgb1 sgb2; do
+    python3 -B scripts/probe_sgb_score_limits.py "$trace" "$root/$region" \
+      "$root/$region-$model.json" --model "$model" --case notes-call-loop --verify
+    python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen "$root/$region" \
+      "$model" "$root/replay-$region-$model" --open-ipl --zero-ram --counted-loop-replay call-budget
+  done
+done
+```
+
+The Mesen witness saves after the first callee terminator grants the
+allowance, with 63 plays left in the call record. It compares 2,596
+timed DSP writes on each NTSC board and 3,124 on each PAL board to
+the uninterrupted run. All four traces match across at least two
+subsequent full cycles. The above script accepts a longer `--timeout`
+on a busy host. The native before/after and Mesen reference reports are under
+`build-sgb-portable/call-loop-v1/`. Counts and traces are for authored
+inputs and establish loop continuation. They leave exact timing of
+very dense command streams open.
+
+The focused checks also retain the existing terminal loops, the
+320-predecessor counted branch and the finite over-budget rejection
+in both regions. The four all-row bsnes viewport checks retain
+179/178 updates in NTSC and 179/179 in PAL. The exact build changes
+the two program images, their SFC containers and the inventories.
+Previous authored cartridges, both GB bootstrap images, the open
+IPL and the fixed cartridge entry bytes are identical. The extended
+tremolo fixture's unit test now checks all five previously recorded
+entries and continues to verify each cartridge hash.
 
 The next phrase witness contains 384 ordinary entries. Both local
 original programs play all 384 pitches in order in Mesen. The authored

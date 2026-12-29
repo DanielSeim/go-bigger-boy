@@ -45,7 +45,7 @@ def main():
     long_score_case.add_argument('--long-score', dest='long_score', action='store_const', const='notes-1280-tie',
                                  help='check the 1280-event traversal')
     long_score_case.add_argument('--score-case', dest='long_score',
-                                 choices=FAST_LONG_SCORE_CASES + EMPTY_CHANNEL_CASES + tuple(
+                                 choices=FAST_LONG_SCORE_CASES + EMPTY_CHANNEL_CASES + ('notes-call-loop',) + tuple(
                                      case for case in LONG_SCORE_CASES
                                      if case.startswith('patterns-') and case != WIDE_HISTORY_RESET_CASE),
                                  help='check an authored long score in pitch order')

@@ -271,11 +271,10 @@ vendor_store_wide_repeat:
 .org $14E6
 vendor_reset_loop_budget:
     mov a, #$00
-    mov $28, a
-    mov $45, a
-    mov $46, a
+    .byte $FD,$DA,$45         ; MOV Y,A / MOVW $45,YA: reset phrase and event counts.
     mov $71, a
-    mov $29, #$41             ; Same 16,640-read budget as a fresh score.
+    .byte $8D,$41,$DA,$28     ; MOV Y,#$41 / MOVW $28,YA: restore the 16,640-read budget.
+    .byte $12,$EE             ; CLR1 $EE.0: the next traversal can admit a finite call.
     .byte $22,$B3             ; SET1 $B3.1, allowing a leading tie after budget renewal.
     ret
 
