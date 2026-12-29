@@ -9478,6 +9478,62 @@ and `terminal-tie-controls.py` in that directory. The phrase transition
 still has a visible timestamp difference, independent of the final
 gate fix.
 
+The final-gate image also passes 24 neighboring long-score observations,
+all 136 pinned DATA_TRN cases, 28 ordered solo-slide observations and
+48 semitone shape checks. It passes 64 overlapping slide, 64 attached
+and detached slide, 48 release slide and 64 envelope/slide checks.
+Mesen reproduces 83, 81, 81 and 77 timed DSP writes after restoring an
+overlapping slide in NTSC SGB1, NTSC SGB2, PAL SGB1 and PAL SGB2 order.
+Ares v147 passes cold boot, eight forwarded buttons and viewport
+replay in all four profiles.
+
+#### Paired timing holdouts
+
+The next 48 authored NTSC controls vary a lead-only retrigger, a
+coincident peer retrigger, a delayed descending slide and the loaded
+instrument catalog. Each input is hashed and both original programs
+and the final-gate image run identical cartridge bytes. The check
+compares the ordered distinct DSP values. A later paired start at
+tempo 96 reads one count in the first original Timer 0 poll after
+key-on. When both tracks start together in the checked later event,
+the first poll reads two. The original advances to pitch 1168 on
+that two-count batch. The lead-only start with the same preceding
+duration first writes 1128 on SGB1 and 1136 on SGB2.
+
+The simple opening projection from the previous section matches 17
+of 24 wide, delayed and tuned controls. In the new paired test, a
+positive-tuning catalog with the same tuning word as the resident
+sample still changes the SGB2 pitch progression. At tempo 96 with no
+preceding notes, the first two original SGB2 values are 1088 and 1124
+for the resident pair, and 1084 and 1120 for the catalog pair. SGB1
+opens at 1080 and 1116 in both cases. The pitch-based phase model
+therefore needs to account for the original service path as well as
+the board. A blanket board-specific fraction is insufficient.
+
+The qualified image matches none of the 48 full ordered sequences.
+A diagnostic clock with one phase per voice matches four of the five
+resident SGB1 starts, and misses pitch 1780 at tempo 224. A separate
+trial allows fractional publication even when more Timer 0 counts
+remain in the same read. It matches all six focused SGB1 openings
+with and without an uploaded catalog. Five SGB1 later-onset cases and
+all eleven SGB2 cases in that focused trial still differ. The trial
+also changes when pitches are written. It is not in the distributed
+images.
+
+A layout trial added 32 bytes to the cold extension and removed 32
+bytes of padding from the uploaded page copier. It passes all 136
+pinned DATA_TRN cases, including NTSC SGB2 `stamp-delay-1550`.
+An expanded isolated layout also passes that one checkpoint. This
+confirms a way to increase the extension without the startup frame
+shift seen when its transfer grew by itself. The larger layout still
+needs complete promotion, replay and memory-overlap coverage.
+
+The authored cartridge builder, comparison tables and isolated trial
+diffs are in `build-sgb-portable/slide-overlap-v1/`. Start with
+`paired-onset-reference.py`, `paired-onset-analysis.json` and
+`paired-phase-shape-holdouts-ntsc.json`. The original firmware images
+remain local to their owner.
+
 #### A zero-duration note slide preserves its pitch envelope
 
 An authored note sets an upward `F1` envelope and optionally follows
