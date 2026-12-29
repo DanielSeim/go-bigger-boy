@@ -54,6 +54,7 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
     events = []
     registers = []
     restored_events = []
+    phase_events = []
     saved = restored_edges = None
     markers = {}
     rows = {index: {} for index in range(13)}
@@ -88,6 +89,10 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
             if len(values) != (6 if kind == 'register_poll' else 5):
                 raise ValueError('incomplete ICD register observation')
             registers.append((kind.removeprefix('register_'), *values))
+        elif kind in ('guest_control', 'guest_lcd'):
+            if len(values) != 4:
+                raise ValueError('incomplete guest phase observation')
+            phase_events.append((kind, *values))
         elif kind == 'saved':
             saved = values
         elif kind == 'restored_edges':
@@ -108,6 +113,8 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
     observation = {'markers': markers, 'request_end': request_end, 'bus': events, 'rows': rows, 'edges': edges}
     if registers:
         observation['registers'] = registers
+    if phase_events:
+        observation['guest_phase'] = phase_events
     if replay:
         if saved is None or restored_edges is None:
             raise ValueError('missing transfer replay checkpoint or readback')
@@ -176,6 +183,7 @@ def run(args, work):
     env = dict(os.environ, GBB_TRANSFER_TRACE=str(trace), GBB_TRANSFER_IPL=str(ipl) if ipl else '',
                GBB_TRANSFER_STABLE=str(int(args.stable)), GBB_TRANSFER_BUS=str(int(args.capture_bus)),
                GBB_TRANSFER_POLLS=str(int(args.capture_polls)),
+               GBB_TRANSFER_PHASE=str(int(args.capture_phase)),
                GBB_TRANSFER_REPLAY=str(int(args.replay)))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     command = [executable, '--testRunner', f'--timeout={args.timeout}',
@@ -203,6 +211,12 @@ def run(args, work):
                       **read_observation(lines, ipl, stable=args.stable, lcd_off=args.lcd_off, replay=args.replay)}
         if args.verify_order:
             cases[tag]['order_error'] = order_error(cases[tag], args.lcd_off)
+        if args.capture_phase:
+            phase_events = cases[tag].get('guest_phase', ())
+            if {kind for kind, _, _, _, value in phase_events if value & 0x80} != {
+                'guest_control', 'guest_lcd'
+            }:
+                raise ValueError(f'{tag}: missing guest release or LCD-enable observation')
     inputs = (args.mesen, script, program, boot) + ((ipl,) if ipl else ())
     return {'model': args.model, 'region': args.region, 'original': args.original, 'cases': cases,
             'image_sha256': {path.name: sha256(path.read_bytes()).hexdigest() for path in inputs}}
@@ -233,6 +247,8 @@ def main():
                         help='record ICD status transitions, complete packet reads and row selection')
     parser.add_argument('--capture-polls', action='store_true',
                         help='also retain packet-ready polls and SNES scanlines around the request')
+    parser.add_argument('--capture-phase', action='store_true',
+                        help='record guest LCD writes and ICD control writes with SNES scanlines')
     parser.add_argument('--verify-order', action='store_true',
                         help='check that capture finishes or expires before the later direct write')
     parser.add_argument('--replay', action='store_true',

@@ -29,6 +29,8 @@ local joyp_writes = nil
 local stable = os.getenv("GBB_TRANSFER_STABLE") == "1"
 local captureBus = os.getenv("GBB_TRANSFER_BUS") == "1"
 local capturePolls = os.getenv("GBB_TRANSFER_POLLS") == "1"
+local capturePhase = os.getenv("GBB_TRANSFER_PHASE") == "1"
+local phaseEvents = 0
 local firstPollField = nil
 local pollEvents = 0
 local maxPollEvents = 8192
@@ -39,6 +41,14 @@ local snapshot, savedField, savedPhase, savedPackets
 local restoring = false
 local function clock()
     return assert(emu.getState()["memoryManager.masterClock"])
+end
+local function observePhase(kind, value)
+    if finished ~= nil or restoring then return end
+    phaseEvents = phaseEvents + 1
+    assert(phaseEvents <= 128, "startup phase observation exceeded its bound")
+    local state = emu.getState()
+    output:write(string.format("%s,%d,%d,%d,%d\n", kind, field,
+        assert(state["memoryManager.masterClock"]), assert(state["ppu.scanline"]), value))
 end
 local function onNextInstruction(action)
     local event, cpu, memory = emu.callbackType.exec, emu.cpuType.snes, emu.memType.snesMemory
@@ -88,7 +98,19 @@ for bank = 0, 0xBF do
             emu.addMemoryCallback(registerRead, read, base | 0x6000, base | 0x6002, cpu, memory)
             emu.addMemoryCallback(registerWrite, write, base | 0x6001, base | 0x6001, cpu, memory)
         end
+        if capturePhase then
+            local port = (bank << 16) | 0x6003
+            emu.addMemoryCallback(function(_, value)
+                observePhase("guest_control", value)
+            end, emu.callbackType.write, port, port,
+                emu.cpuType.snes, emu.memType.snesMemory)
+        end
     end
+end
+if capturePhase then
+    emu.addMemoryCallback(function(_, value)
+        observePhase("guest_lcd", value)
+    end, emu.callbackType.write, 0xFF40, 0xFF40, emu.cpuType.gameboy, emu.memType.gameboyMemory)
 end
 local function observe_write(address, value)
     if phase == nil then return end
