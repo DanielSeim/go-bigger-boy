@@ -112,6 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `1beb45bb` archives include [address-based repeat history](#address-based-counted-repeat-history).
+An independent rebuild of the extracted source reproduces all fourteen
+regional and board images. Archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/repeat-bitmap-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `7fda8068efa26ed3aa4f153e58a472c2905867140f7da02b13b49f003adae330` |
+| `sgb-firmware-pal.tar.gz` | `8c8c53fa2f99b76d11228d010c7d6d1989e7600562637b762539901f44de158a` |
+| `sgb-firmware-source-1beb45bb8c9483d7b5445ed0c6bbaf0ced42408a.tar.gz` | `464282f1f87a7dc29d3f1c513de4d28a9ae9acac2d61b4c0016dcd4e603103a1` |
+
 The `1e5d18ed` archives include [255 counted predecessor intervals](#retaining-255-counted-predecessor-intervals).
 The archived source independently reproduces all fourteen firmware files
 used by the tests. The archives and checksums are under
@@ -11158,8 +11169,15 @@ board order. The ordinary 320-interval score verifies 3,689 and 3,672
 in NTSC and 3,531 and 3,530 in PAL. Each observation includes more
 than two cycles and ends with an active score. Ares v147 passes boot,
 all eight buttons, viewport replay and clean shutdown on all four
-exact images. The hosted score checks use one parallel job per region
-so the longer cases retain the same per-probe limits.
+exact images. Mesen 2.1.1 restores the 100-interval cartridge and
+exactly reproduces 11,881 and 11,893 timed DSP writes in NTSC and
+14,286 and 14,287 in PAL. The four malformed-operand controls pass on
+the ASan/UBSan native trace with leak detection disabled. All 140 native
+observations pass, including the finite, crossing, terminal, reselection
+and malformed counted branches and the linear read-bound control. The
+hosted score checks use one parallel job per region so the longer cases
+retain the same per-probe limits.
+[Hosted address-map qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52456056639).
 
 The original, before, allocation
 and budget trial reports are in
@@ -14447,11 +14465,17 @@ roughly one host field and returns stamp 1. SGB2 returns stamp 1 at
 Clearing the deferred marker after the write head advances repairs
 2,000 in this trial while SGB1 still differs at 1,800. Taking row zero
 immediately from a retained ring bank captures too early at several
-later phases. These schedules remain separate from the firmware.
+later phases. A pre-packet plus live write-head check also repairs
+the 2,000 case but keeps the SGB1 1,800 and 1,825 disagreements and
+the SGB2 1,750 disagreement. The SGB2 reference returns stamp 1 at
+all 23 sampled phases. The distinction now points to board-specific
+packet service timing or a different selection rule with the same
+observed outcome. These schedules remain separate from the firmware.
 
 The reports are `transfer-ntsc-sweep-*.json`,
-`transfer-ntsc-two-phases-*.json`, `transfer-ntsc-direct-*.json` and
-`transfer-ntsc-expiry-*.json` in the same directory. The observer can
+`transfer-ntsc-two-phases-*.json`, `transfer-ntsc-direct-*.json`,
+`transfer-ntsc-expiry-*.json`, `transfer-ntsc-head-*.json` and
+`transfer-ntsc-arm-during-zero-*.json` in the same directory. The observer can
 require one coherent stamp across all thirteen rows with
 `--expect-stamp 1`. Use that assertion only for a phase where the
 selected board reference produces the corresponding stamp.
@@ -16973,7 +16997,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. [Long scores](#retaining-255-counted-predecessor-intervals) support sequential late repeats and crossings of 255 disjoint predecessors in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Larger and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. [Long scores](#address-based-counted-repeat-history) support sequential late repeats and tested crossings of 320 disjoint predecessors in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Larger and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
