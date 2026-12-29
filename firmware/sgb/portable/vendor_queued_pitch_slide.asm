@@ -36,11 +36,18 @@ vendor_restore_tied_pitch:
 ; QUEUED_SLIDE_EXTENSION
 vendor_queue_slide_after_envelope:
     mov a, $15
-    beq local_queue_envelope
+    bne local_queue_validate_envelope
+    jmp vendor_prepare_pitch_envelope
+local_queue_validate_envelope:
     mov a, $0489+x
     beq local_queue_plain
     mov a, $048B+x
-    beq local_queue_plain
+    bne local_queue_both
+local_queue_plain:
+    call vendor_play_pitch_slide
+    .byte $e2,$1D             ; SET1 $1D.7: allow fractional F9 rendering.
+    ret
+local_queue_both:
     mov a, $15
     .byte $D5,$0D,$27
     mov a, $14
@@ -48,10 +55,6 @@ vendor_queue_slide_after_envelope:
     call vendor_find_slide_target
     mov x, $9A
     jmp vendor_store_queued_target
-local_queue_envelope:
-    jmp vendor_prepare_pitch_envelope
-local_queue_plain:
-    jmp vendor_play_pitch_slide
 
 vendor_start_queued_slide:
     ; Both natural completion and a tie can hand the sounding pitch to F9.

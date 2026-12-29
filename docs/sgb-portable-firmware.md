@@ -9345,6 +9345,71 @@ service runs when it next carries and emits its endpoint, leaving
 both fractional positions without pitch writes. The report keeps
 these observations separate from the original timer and DSP I/O.
 
+#### Fractional steps during a standalone note slide
+
+An `F9` ramp with no active pitch envelope now renders a partial
+step at the end of a Timer 0 batch that ends between score ticks.
+It projects the pitch from the current committed step and phase, then
+restores the committed position. Whole ticks still advance the duration
+and the final tick writes the exact tuned target. The paired scheduler
+uses the same projection with its own saved trajectory and the shared
+score phase. A projected value becomes the base for vibrato when both
+effects are active. Envelope and queued-slide timing keep their separate
+path. In the trial that also projected envelopes, two paired envelope
+checks failed because the first write moved ahead of its timing window.
+
+Four authored one-tick cases per board pin the original inputs and DSP
+observations in `tests/fixtures/sgb/portable/pitch-slide-fraction.json`.
+Each checks a strictly intermediate pitch, the direction and the exact
+endpoint. The test allows one Timer 0 period for the first write and
+two periods for the endpoint relative to the original observation.
+Intermediate values and tick-by-tick timing still differ. For example,
+the NTSC opening solo rise now emits 1470 and 1872 before 2140 at about
+4,200 SPC clocks. The original boards reach 2140 at +2,390 and +2,438
+with one intermediate write each. The wider probe also reproduces
+fast-tempo cases where the original publishes only the endpoint.
+The preceding archived images fail all 16 board and region checks with
+the same cartridge hashes. The fixed-length firmware passes all 16.
+All four profiles cold boot, route controller input and restore the
+viewport in ares v147. Mesen 2.1.1 restores the older envelope-to-slide
+handoff and reproduces all 53 timed DSP writes on each profile. The
+16 bsnes music checks also reach audible playback and complete.
+
+```sh
+for region in ntsc pal; do
+  suite="./pitch-fraction-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  for model in sgb1 sgb2; do
+    python3 -B scripts/probe_sgb_pitch_slide_clock.py build/gameboy_snes_65c816_apu_trace \
+      "$suite" "$suite-$model.json" --model "$model" --verify-short
+  done
+done
+```
+
+The host loads the SPC extension before releasing the cartridge. Hosted
+run `52534822206` passed all 132 cartridge cases in the second NTSC
+shard, then recorded 177 updates in the SGB2 viewport sample starting
+at field 650. There were two holds and one two-frame advance, with
+coherent pixels and border throughout. Local bsnes reproduces the same
+counter sequence. Adding one padding byte to the earlier `0e497a82`
+firmware produces the identical failure without changing any playable
+SPC code. The same hosted run passed 1,056 of 1,056 NTSC inventory
+checks and 1,055 of 1,056 PAL checks. The remaining PAL SGB1 WRAM
+witness stayed green at the far jump, where the uploaded code should
+turn the backdrop blue. The exact hosted core and cartridge reproduce
+that failure locally. The earlier image and the replacement complete
+the far jump, mirrored transfer and reset on the unchanged witness.
+Those outcomes establish sensitivity to the cold-start phase. They do
+not identify the exact PAL bus operation at which the far jump fails.
+
+The loader now sends a fixed 2,847-byte extension, the size used by the
+earlier qualified image. Both NTSC SGB2 windows recover 178 updates
+with a single hold. The eight checks at 250 and 650 fields pass for both
+boards and regions with their original pixel, border and cadence
+assertions. Reports and controlled trials are in
+`build-sgb-portable/pitch-short-projection-v1/`.
+[Hosted NTSC and PAL failure evidence](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52534822206).
+
 With the open IPL, Mesen 2.1.1 restores a save taken with the slide
 still queued. It reproduces 85 timed DSP writes on NTSC SGB1, NTSC
 SGB2 and PAL SGB2, and 94 on PAL SGB1. Each trace crosses both pitch

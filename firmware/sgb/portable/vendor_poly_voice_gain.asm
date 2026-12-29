@@ -31,22 +31,19 @@ vendor_queue_voice_fade:
     .byte $44,$9e,$c5,$85,$4f ; ED has moved to the earlier side of EE.
     mov a, $34
     .byte $d5,$91,$4e
-    mov a, $4F8A
-    or a, $9E
-    .byte $c5,$8a,$4f
+    mov a, $9E
+    .byte $0e,$8a,$4f         ; TSET1 !$4F8A.
 local_mark_voice_fade:
-    mov a, $4F89
-    or a, $9E
-    .byte $c5,$89,$4f
+    mov a, $9E
+    .byte $0e,$89,$4f         ; TSET1 !$4F89.
     mov a, $AF
     or a, $9E
     mov $AF, a
     jmp vendor_track
 
 vendor_set_pending_voice_gain:
-    mov a, $4F85
-    or a, $9E
-    .byte $c5,$85,$4f
+    mov a, $9E
+    .byte $0e,$85,$4f         ; TSET1 !$4F85.
     jmp vendor_store_track_gain
 
 vendor_clear_pending_voice_gain:
@@ -128,7 +125,7 @@ local_check_voice_ramp:
     mov a, $4E92+x
     bne local_start_voice_ramp
     mov a, $9E
-    .byte $48,$ff,$25,$86,$4f,$c5,$86,$4f
+    .byte $4e,$86,$4f         ; TCLR1 !$4F86.
     ret
 local_start_voice_ramp:
     .byte $d5,$94,$4e
@@ -141,9 +138,8 @@ local_start_voice_ramp:
     mov $BF, a
     call vendor_compute_voice_gain_step
     mov x, $9A
-    mov a, $4F86
-    or a, $9E
-    .byte $c5,$86,$4f
+    mov a, $9E
+    .byte $0e,$86,$4f         ; TSET1 !$4F86.
 local_voice_gain_ready:
     ret
 vendor_compute_voice_gain_step:

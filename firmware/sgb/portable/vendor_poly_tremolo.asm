@@ -37,7 +37,7 @@ local_clear_tremolo_slot:
 vendor_latch_poly_tremolo:
     mov x, $9A
     mov a, $9E
-    .byte $48,$ff,$25,$f6,$4f,$c5,$f6,$4f
+    .byte $4e,$f6,$4f         ; TCLR1 !$4FF6.
     mov a, $5D22+x
     beq local_poly_tremolo_latched
     .byte $d5,$25,$5d
@@ -52,9 +52,8 @@ local_seed_delayed_tremolo:
     mov a, #$00
 local_save_tremolo_phase:
     .byte $d5,$26,$5d
-    mov a, $4FF6
-    or a, $9E
-    .byte $c5,$f6,$4f
+    mov a, $9E
+    .byte $0e,$f6,$4f         ; TSET1 !$4FF6.
 local_poly_tremolo_latched:
     ret
 

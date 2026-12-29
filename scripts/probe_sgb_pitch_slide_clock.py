@@ -18,6 +18,14 @@ from check_sgb_portable_duet import observe
 from probe_sgb_pan_clock import timer_polls
 
 
+SHORT_SLIDE_REFERENCE = (Path(__file__).resolve().parents[1] /
+                         'tests/fixtures/sgb/portable/pitch-slide-fraction.json')
+SHORT_SLIDE_CASES = tuple((96, 0, 1, paired, later, downward)
+                         for paired, later, downward in
+                         ((False, False, False), (False, False, True),
+                          (True, False, False), (True, True, False)))
+
+
 def build(tempo, delay, duration, *, paired, later, downward, tie_at=None, envelope=False):
     song = bytearray(bank(echo=False))
     start, target = (0xA4, 0x98) if downward else (0x98, 0xA4)
@@ -95,6 +103,24 @@ def measure(trace, images, model, original, case, *, tie_at=None, envelope=False
                              for path in (program, boot, ipl)}}
 
 
+def verify_short_slide(row, reference):
+    keys = ('model', 'tempo', 'delay', 'duration', 'paired', 'later', 'downward', 'cartridge_sha256')
+    expected = [entry for entry in reference['observations']
+                if all(entry[key] == row[key] for key in keys)]
+    if reference['format'] != 'gbb-sgb-pitch-slide-fraction-v1' or len(expected) != 1:
+        raise ValueError(f'{row["model"]}: short slide used a different input')
+    observed = row['pitch_writes']
+    original = expected[0]['pitch_writes']
+    onset, target = row['keyons'][-2][2][2], original[-1][1]
+    pitches = [onset, *(pitch for _, pitch in observed)]
+    # Each original publishes an intermediate register value. The
+    # replacement's score phase and pitch quantization can differ.
+    ordered = pitches == sorted(set(pitches), reverse=row['downward'])
+    if (len(observed) < 2 or not 0 < observed[0][0] <= original[0][0] + 2048
+            or abs(observed[-1][0] - original[-1][0]) > 4096 or pitches[-1] != target or not ordered):
+        raise ValueError(f'{row["model"]}: missing, late or nonmonotone short slide: {observed}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=lambda path: Path(path).resolve())
@@ -110,6 +136,8 @@ def main():
     parser.add_argument('--downward', action='store_true')
     parser.add_argument('--tie-at', type=int, help='place a tie after this many of the 48 score ticks')
     parser.add_argument('--envelope', action='store_true', help='precede the note with a rising F1 envelope')
+    parser.add_argument('--verify-short', action='store_true',
+                        help='check the four short-slide witnesses against pinned original observations')
     args = parser.parse_args()
     delays = args.delay if args.delay is not None else (0, 1, 6)
     durations = args.duration if args.duration is not None else (1, 2, 16)
@@ -119,19 +147,35 @@ def main():
         parser.error('--tie-at must be between 1 and 47')
     if args.envelope and args.downward:
         parser.error('--envelope has a fixed rising envelope and cannot use --downward')
+    if args.verify_short and (args.tempo != 96 or args.delay is not None or args.duration is not None
+                              or args.paired or args.later or args.downward or args.tie_at or args.envelope):
+        parser.error('--verify-short selects its own four authored witnesses')
     if args.output.exists():
         parser.error('output must be a new file')
     cases = [(args.tempo, delay, duration, args.paired, args.later, args.downward)
              for delay in delays for duration in durations]
+    if args.verify_short:
+        cases = SHORT_SLIDE_CASES
     with ThreadPoolExecutor(2) as pool:
         data = list(pool.map(lambda case: measure(args.trace, args.images, args.model, args.original, case,
                                                  tie_at=args.tie_at, envelope=args.envelope), cases))
+    failures = []
+    if args.verify_short:
+        reference = json.loads(SHORT_SLIDE_REFERENCE.read_text())
+        for row in data:
+            try:
+                verify_short_slide(row, reference)
+            except ValueError as error:
+                failures.append(str(error))
     with args.output.open('x') as output:
-        json.dump({'format': 'gbb-sgb-pitch-slide-clock-v1', 'cases': data}, output, indent=2)
+        json.dump({'format': 'gbb-sgb-pitch-slide-clock-v1', 'cases': data, 'failures': failures},
+                  output, indent=2)
         output.write('\n')
     for row in data:
         writes = row['pitch_writes']
         print(args.model, row['delay'], row['duration'], writes[:3], writes[-1:])
+    if failures:
+        raise SystemExit('\n'.join(failures))
 
 
 if __name__ == '__main__':

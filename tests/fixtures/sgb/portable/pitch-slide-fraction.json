@@ -1,0 +1,223 @@
+{
+  "format": "gbb-sgb-pitch-slide-fraction-v1",
+  "source": "DSP register observations of authored single-tick note slides through caller-owned original SGB1 and SGB2 program images in the GBB bounded host",
+  "clock_domain": "SPC clocks after voice 2 key-on",
+  "observations": [
+    {
+      "model": "sgb1",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": false,
+      "later": false,
+      "downward": false,
+      "cartridge_sha256": "ea8766f1da8176a9b1c2f9ed303ca2f248602ab62263d0d4d9c474b960e73b10",
+      "image_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1030,
+          1800
+        ],
+        [
+          2390,
+          2140
+        ]
+      ]
+    },
+    {
+      "model": "sgb1",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": false,
+      "later": false,
+      "downward": true,
+      "cartridge_sha256": "b853fba101605ea3e2d1c5730b5c0a4e1ca5580eeaf0d7fcd651723da6c835d0",
+      "image_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1056,
+          1272
+        ],
+        [
+          2406,
+          1068
+        ]
+      ]
+    },
+    {
+      "model": "sgb1",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": true,
+      "later": false,
+      "downward": false,
+      "cartridge_sha256": "55e54e5148284962b6819100fae1060d3e924d1fb385541a3a391d1f00273ad9",
+      "image_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1030,
+          1168
+        ],
+        [
+          2480,
+          1512
+        ],
+        [
+          4490,
+          1964
+        ],
+        [
+          6951,
+          2140
+        ]
+      ]
+    },
+    {
+      "model": "sgb1",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": true,
+      "later": true,
+      "downward": false,
+      "cartridge_sha256": "41f29a94c955e7c4b6d57ca1b32dd578de5fd5fadb121f12bd79751548a23bc0",
+      "image_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1030,
+          1652
+        ],
+        [
+          2429,
+          2140
+        ]
+      ]
+    },
+    {
+      "model": "sgb2",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": false,
+      "later": false,
+      "downward": false,
+      "cartridge_sha256": "ea8766f1da8176a9b1c2f9ed303ca2f248602ab62263d0d4d9c474b960e73b10",
+      "image_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1030,
+          1912
+        ],
+        [
+          2438,
+          2140
+        ]
+      ]
+    },
+    {
+      "model": "sgb2",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": false,
+      "later": false,
+      "downward": true,
+      "cartridge_sha256": "b853fba101605ea3e2d1c5730b5c0a4e1ca5580eeaf0d7fcd651723da6c835d0",
+      "image_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1056,
+          1200
+        ],
+        [
+          2446,
+          1068
+        ]
+      ]
+    },
+    {
+      "model": "sgb2",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": true,
+      "later": false,
+      "downward": false,
+      "cartridge_sha256": "55e54e5148284962b6819100fae1060d3e924d1fb385541a3a391d1f00273ad9",
+      "image_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1030,
+          1240
+        ],
+        [
+          2488,
+          1608
+        ],
+        [
+          4953,
+          2084
+        ],
+        [
+          6536,
+          2140
+        ]
+      ]
+    },
+    {
+      "model": "sgb2",
+      "tempo": 96,
+      "delay": 0,
+      "duration": 1,
+      "paired": true,
+      "later": true,
+      "downward": false,
+      "cartridge_sha256": "41f29a94c955e7c4b6d57ca1b32dd578de5fd5fadb121f12bd79751548a23bc0",
+      "image_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "pitch_writes": [
+        [
+          1030,
+          1752
+        ],
+        [
+          2429,
+          2140
+        ]
+      ]
+    }
+  ]
+}

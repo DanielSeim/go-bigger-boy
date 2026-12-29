@@ -632,11 +632,14 @@ local_pitch_slide_tick_done:
         # mutable voice data outside the resident executable's upload.
         echo_address = 0x5000
         poly_envelope = (effects / 'vendor_poly_envelope.asm').read_text()
+        poly_envelope, save_envelope = poly_envelope.split('; SAVE_POLY_ENVELOPE\n', 1)
         source = replace(source, 'vendor_phrase:\n    call vendor_word\n    mov a, $20\n'
                          '    mov $22, a\n    mov a, $21\n    mov $23, a\n',
                          'vendor_phrase:\n    .byte $BA,$20,$DA,$E8\n    call vendor_word\n'
                          '    .byte $BA,$20,$DA,$22\n')
-        extension_end = 0x5B20  # The phrase histories follow the executable extension.
+        # Preserve the qualified boot upload length. The guest is released
+        # after the IPL transfer, so a change here shifts the video phase.
+        extension_end = 0x5B1F  # Exclusive. Phrase histories start at $5B20.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         gain_rewind, voice_reassign = gain_rewind.split('.org $0FB8\n', 1)
@@ -720,6 +723,19 @@ local_pitch_slide_tick_done:
         queued = (effects / 'vendor_queued_pitch_slide.asm').read_text()
         queued_main, queued_extension = queued.split('; QUEUED_SLIDE_EXTENSION\n', 1)
         source = replace(source, '.org $0FB8\n', queued_main + '\n.org $0FB8\n')
+        projection_pitch, step_pitch = (effects / 'vendor_pitch_projection.asm').read_text().split(
+            '; PITCH_PROJECTION_STEP\n', 1)
+        step_pitch, project_distance = step_pitch.split('; PITCH_PROJECTION_DISTANCE\n', 1)
+        source = replace(source, '.org $0FB8\n', step_pitch + '\n.org $0FB8\n')
+        # Free bounded slots for the fractional multiply and the voice
+        # copier. These endpoints stay within a short branch of their callers.
+        for target in ('asset_fits', 'asset_end', 'asset_copy', 'asset_read', 'assets_done'):
+            source = re.sub(rf'\bvendor_{target}\b', f'local_vendor_{target}', source)
+        source = source.replace('.org $11EE\n', project_distance + '\n.org $11EE\n')
+        # The local DSP branches leave space before the fixed pan helper.
+        for target in ('fir', 'echo_fir', 'resident_pitch'):
+            source = re.sub(rf'\bvendor_{target}\b', f'local_vendor_{target}', source)
+        source = source.replace('.org $0D89\n', save_envelope + '\n.org $0D89\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'
@@ -731,7 +747,7 @@ local_pitch_slide_tick_done:
                                           + (effects / 'vendor_short_pan.asm').read_text() + '\n'
                                           + solo_voice_extension + '\n' + echo_extension
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
-                                          + '\n' + onset_tremolo + queued_extension),
+                                          + '\n' + onset_tremolo + queued_extension + projection_pitch),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')
@@ -747,7 +763,11 @@ local_pitch_slide_tick_done:
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:
             raise ValueError('portable vendor extension overlaps phrase validation state')
-        return combined[:0x2900], combined[echo_address - 0x0200:]
+        # The host installs this block before releasing the cartridge.
+        # A fixed transfer length keeps guest/host startup phase independent
+        # of small changes to the SPC program's executable byte count.
+        return combined[:0x2900], combined[echo_address - 0x0200:].ljust(
+            extension_end - echo_address, b'\x00')
     payload = assemble(long_branches(source), 'spc', 0x0200)
     if len(payload) > 0x1900:
         raise ValueError('vendor payload overlaps reserved score space')

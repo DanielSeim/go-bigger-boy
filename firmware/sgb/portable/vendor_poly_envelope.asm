@@ -9,9 +9,7 @@ vendor_prepare_poly_envelope:
     mov a, $5E
     beq local_poly_envelope_idle
     mov a, $9E
-    .byte $48,$ff
-    .byte $25,$87,$4f         ; AND A,!$4F87
-    .byte $c5,$87,$4f
+    .byte $4e,$87,$4f         ; TCLR1 !$4F87: clear this voice's bit.
     mov x, $9A
     call vendor_clear_queued_slide
     mov a, $4B9B+x
@@ -23,24 +21,11 @@ vendor_prepare_poly_envelope:
     call vendor_queue_slide_after_envelope
     mov a, $15
     beq local_poly_envelope_idle
-    mov a, $4F87
-    or a, $9E
-    .byte $c5,$87,$4f
-vendor_save_poly_envelope:
-    mov x, $9A
-    ; Copy the contiguous working bytes into this voice's unchanged slot.
-    .byte $8d,$13             ; MOV Y,#$13.
-local_save_envelope_byte:
-    .byte $f6,$00,$00          ; MOV A,!$0000+Y.
-    .byte $d5,$90,$4b,$3d,$fc ; MOV !$4B90+X,A / INC X / INC Y.
-    .byte $ad,$1e              ; CMP Y,#$1E.
-    bne local_save_envelope_byte
-local_poly_envelope_idle:
-    ret
+    mov a, $9E
+    .byte $0e,$87,$4f         ; TSET1 !$4F87: activate this voice's ramp.
+    jmp vendor_save_poly_envelope
 
 vendor_poly_pitch_now:
-    mov a, $5A
-    beq local_poly_vibrato
     mov a, $4F87
     beq local_poly_vibrato
     call vendor_tick_poly_envelopes
@@ -48,6 +33,8 @@ local_poly_vibrato:
     mov a, $5B
     beq local_poly_envelope_idle
     jmp vendor_poly_vibrato_now
+local_poly_envelope_idle:
+    ret
 
 vendor_tick_poly_envelopes:
     call vendor_rewind_voices
@@ -60,31 +47,32 @@ local_poly_envelope_voice:
     and a, $9E
     bne local_poly_envelope_stop
     call vendor_load_poly_envelope
+    mov a, $5A
+    beq local_poly_project_envelope
     mov a, $14
     beq local_poly_envelope_step
     dec $14
     bra local_poly_envelope_save
 local_poly_envelope_step:
     call vendor_slide_score_tick
+    bra local_poly_envelope_save
+local_poly_project_envelope:
+    mov a, $1D
+    bpl local_poly_envelope_next
+    mov a, $41
+    call vendor_maybe_project_pitch_slide
+    bra local_poly_envelope_next
 local_poly_envelope_save:
-    call vendor_save_poly_envelope
     mov a, $15
-    bne local_poly_envelope_next
+    beq local_poly_envelope_stop
+    call vendor_save_poly_envelope
+    bra local_poly_envelope_next
 local_poly_envelope_stop:
     mov a, $9E
-    .byte $48,$ff,$25,$87,$4f,$c5,$87,$4f
+    .byte $4e,$87,$4f         ; TCLR1 !$4F87.
 local_poly_envelope_next:
     call vendor_next_pattern_voice
     bcs local_poly_envelope_voice
-    ret
-
-vendor_load_poly_envelope:
-    .byte $8d,$13             ; MOV Y,#$13.
-local_load_envelope_byte:
-    mov a, $4B90+x
-    .byte $d6,$00,$00,$3d,$fc ; MOV !$0000+Y,A / INC X / INC Y.
-    .byte $ad,$1e              ; CMP Y,#$1E.
-    bne local_load_envelope_byte
     ret
 
 vendor_publish_poly_envelope:
@@ -112,4 +100,25 @@ vendor_prefetch_poly_slide:
     .byte $D5,$9B,$4B
     mov a, $16
     .byte $D5,$9D,$4B
+    ret
+
+vendor_load_poly_envelope:
+    .byte $8d,$13             ; MOV Y,#$13.
+local_load_envelope_byte:
+    mov a, $4B90+x
+    .byte $d6,$00,$00,$3d,$fc ; MOV !$0000+Y,A / INC X / INC Y.
+    .byte $ad,$1e              ; CMP Y,#$1E.
+    bne local_load_envelope_byte
+    ret
+
+; SAVE_POLY_ENVELOPE
+vendor_save_poly_envelope:
+    mov x, $9A
+    ; Copy the contiguous working bytes into this voice's unchanged slot.
+    .byte $8d,$13             ; MOV Y,#$13.
+local_save_envelope_byte:
+    .byte $f6,$00,$00          ; MOV A,!$0000+Y.
+    .byte $d5,$90,$4b,$3d,$fc ; MOV !$4B90+X,A / INC X / INC Y.
+    .byte $ad,$1e              ; CMP Y,#$1E.
+    bne local_save_envelope_byte
     ret

@@ -13,6 +13,7 @@ on:
       - scripts/probe_sgb_four_counted_repeats.py
       - scripts/probe_sgb_pan_boundary.py
       - scripts/probe_sgb_pan_clock.py
+      - scripts/probe_sgb_pitch_slide_clock.py
       - scripts/probe_sgb_pitch_steps.py
       - scripts/probe_sgb_score_gain_curve.py
       - scripts/probe_sgb_score_gates.py
@@ -237,6 +238,9 @@ jobs:
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-envelope-slide-$region" --envelope-slide || status=1
           for model in sgb1 sgb2; do
+            python3 -B scripts/probe_sgb_pitch_slide_clock.py \
+              build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+              "score-pitch-fraction-$region-$model.json" --model "$model" --verify-short || status=1
             for case in edge-velocity gain-holdout pan-holdout; do
               python3 -B scripts/probe_sgb_score_gain_curve.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace \

@@ -1,6 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Parse and interpolate a pitched note's persistent envelope and optional
 ; following F9. Pitch values include the current instrument's tuning.
+; $1D bit 0 selects a descending ramp. Bit 7 enables intermediate F9
+; pitch writes between committed score ticks.
 .org $0E64
 vendor_prepare_pitch_slide:
     call vendor_read_note_slide
@@ -75,40 +77,30 @@ local_slide_done:
 vendor_pitch_slide_pulse:
     mov a, $15
     beq local_slide_done
-    mov a, $14
-    bne local_slide_wait
-    ; Update on the note clock. The final tick snaps to the exact target.
     mov a, $32
     clrc
     adc a, $1E
     mov $1E, a
-    bcc local_slide_done
+    bcs local_solo_slide_carry
+    mov a, $1D
+    bpl local_slide_done
+    mov a, $1E
+    jmp vendor_maybe_project_pitch_slide
+local_solo_slide_carry:
+    mov a, $14
+    bne local_slide_wait
 vendor_slide_score_tick:
     dec $15
     beq local_slide_final
-    mov a, $1D
-    bne local_slide_down
-    mov a, $17
-    clrc
-    adc a, $1C
-    mov $17, a
-    mov a, $18
-    adc a, $13
-    bra local_slide_high
-local_slide_down:
-    mov a, $17
-    .byte $80,$a4,$1C
-    mov $17, a
-    mov a, $18
-    .byte $a4,$13
-local_slide_high:
-    mov $18, a
-    bra local_slide_publish
+    mov a, $1C
+    .byte $EB,$13
+    call vendor_step_pitch
+    bra vendor_publish_slide_pitch
 local_slide_final:
     .byte $BA,$19,$DA,$17     ; Publish the envelope endpoint before the next ramp.
     mov x, $9A
     call vendor_start_queued_slide
-local_slide_publish:
+vendor_publish_slide_pitch:
     mov a, $96
     bne vendor_publish_poly_envelope
     .byte $fa,$17,$62,$fa,$18,$63
@@ -130,13 +122,7 @@ vendor_write_slide_pitch:
     mov $f3, a
     ret
 local_slide_wait:
-    mov a, $32
-    clrc
-    adc a, $1E
-    mov $1E, a
-    bcc local_slide_wait_done
     dec $14
-local_slide_wait_done:
     ret
 
 vendor_slide_pitch_value:
