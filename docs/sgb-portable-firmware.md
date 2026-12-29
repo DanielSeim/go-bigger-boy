@@ -112,6 +112,19 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The local `2cb337cd` archives include the [early-tie pitch
+handoff](#a-note-slide-starts-after-the-persistent-pitch-envelope).
+Rebuilding the extracted source reproduces all fourteen firmware
+images. The eight original-board tie comparisons, their sanitizer
+and bsnes playback checks and four Mesen restores pass. The archives
+and checksums are in `build-sgb-portable/pitch-slide-tie-v3/exports/`.
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `dc8732744504f15cb395e5e05523654450f1d43e417dafe123ee905d665b648b` |
+| `sgb-firmware-pal.tar.gz` | `e48f6356572c97787a722dbbc0d3a4746ac73c13211bc71868c54e656308a7c6` |
+| `sgb-firmware-source-2cb337cd82a084795da7ffdcb99b1b179ed13607.tar.gz` | `03a940b371312d6645542195b77c5db7aa144a4c5a651165d791e02c3d65fd22` |
+
 The local `56bf4f4f` archives include [ordered pitch envelopes and
 note slides](#a-note-slide-starts-after-the-persistent-pitch-envelope).
 Rebuilding from the source archive reproduces all fourteen images.
@@ -124,6 +137,11 @@ and clean quit. The archives and checksums are in
 | `sgb-firmware-ntsc.tar.gz` | `a5029467e5ffd4009ae856aaeb95b0b328e174761d741a6a3a15c260f3797089` |
 | `sgb-firmware-pal.tar.gz` | `d81c01345b20097736c2a8ac1e2d5a52518dd68b678277291aa5167dfc774f69` |
 | `sgb-firmware-source-56bf4f4fb8bd566d513ca13c7049376848ab79a6.tar.gz` | `2aab80c9672bfbe9d30351ede958124b6b1276211f60169ee1e47925deed4e47` |
+
+The hosted `0e497a82` qualification passes all 20 jobs and 1,036
+all-open bsnes cases per region. Its three archives match the files
+in `build-sgb-portable/pitch-slide-zero-v1/exports/` byte for byte.
+[Hosted zero-duration qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52528926421#artifacts).
 
 The qualified `17895ddb` archives preserve playback through [finite-call loop
 renewals](#renew-the-finite-call-allowance-on-a-timed-loop). The rebuilt
@@ -9316,6 +9334,16 @@ intermediate values with the same onset time. The trace establishes
 the publication-cadence discrepancy. Matching the intermediate
 pitch values also requires distinguishing score phase from pitch
 conversion. Sub-tick interpolation still needs separate coverage.
+
+The replacement-only phase trace identifies where the missing
+write arises. In the first solo note, the slide's private fraction
+starts at zero while the shared score fraction starts at 192.
+The first slide attempt adds 96 without carrying. The first score
+tick advances in the same serviced batch. In the paired player,
+the shared fraction advances through 96 and 192. The pitch envelope
+service runs when it next carries and emits its endpoint, leaving
+both fractional positions without pitch writes. The report keeps
+these observations separate from the original timer and DSP I/O.
 
 With the open IPL, Mesen 2.1.1 restores a save taken with the slide
 still queued. It reproduces 85 timed DSP writes on NTSC SGB1, NTSC

@@ -77,10 +77,19 @@ def measure(trace, images, model, original, case, *, tie_at=None, envelope=False
                     if not writes or writes[-1][1] != pitch:
                         writes.append((tick - onset, pitch))
         polls = timer_polls(bus, onset, end)
+        # These are labels in the replacement driver. The opaque
+        # references are compared only through timer and DSP I/O.
+        phase = []
+        if not original:
+            phase = [[row['spc_half_clock'] - 2 * onset, row['address'], row['value']]
+                     for row in json.loads(bus.read_text())['events']
+                     if row['kind'] == 'w' and row['address'] in (0x14, 0x15, 0x1E, 0x3E, 0x41)
+                     and 2 * onset - 5000 <= row['spc_half_clock'] < 2 * onset + 16000]
     return {'model': model, 'original': original, 'tempo': tempo, 'delay': delay, 'duration': duration,
             'paired': paired, 'later': later, 'downward': downward, 'keyons': notes, 'pitch_writes': writes,
             'tie_at': tie_at, 'envelope': envelope,
             'timer_polls_after_onset_half_clocks': polls,
+            'replacement_phase_writes': phase,
             'cartridge_sha256': hashlib.sha256(image).hexdigest(),
             'image_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in (program, boot, ipl)}}
