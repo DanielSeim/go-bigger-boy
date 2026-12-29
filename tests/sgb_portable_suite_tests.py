@@ -24,6 +24,7 @@ from check_sgb_portable_mesen import (
 )
 from probe_sgb_echo_order import read_ring_state
 from probe_sgb_four_counted_repeats import build as build_four_repeats, verify as verify_four_repeats
+from probe_sgb_transfer_window import reference_cases, reference_phases, verify_reference
 import prepare_sgb_portable_ares as ares
 
 
@@ -42,6 +43,41 @@ class AresIplResourceTests(unittest.TestCase):
                     ares.patch_ipl(image, bytes(64))
             with self.assertRaisesRegex(ValueError, 'original IPL'):
                 ares.patch_ipl(image, replacement)
+
+
+class ScreenTransferReferenceTests(unittest.TestCase):
+    def test_pinned_phases_cover_both_boards_and_regions(self):
+        fixtures = Path(__file__).parent / 'fixtures' / 'sgb' / 'portable'
+        for region, count in (('ntsc', 28), ('pal', 40)):
+            path = fixtures / f'data-transfer-{region}.json'
+            for model in ('sgb1', 'sgb2'):
+                with self.subTest(region=region, model=model):
+                    cases = reference_cases(path, region, model)
+                    phases = list(reference_phases(cases))
+                    self.assertEqual(len(phases), count)
+                    self.assertEqual(len(set(phases)), count)
+                    self.assertIn((None, 1725, 557, None), phases)
+                    self.assertEqual((None, 1725, None, 100) in phases, region == 'pal')
+                    for tag, expected in cases.items():
+                        self.assertRegex(expected['cartridge_sha256'], r'^[0-9a-f]{64}$')
+                        self.assertIn(expected['stamp'], range(8), tag)
+
+    def test_reference_rejects_bad_phases_and_changed_rows(self):
+        for tag in ('stamp-delay-01', 'stamp-delay-2401', 'stamp-delay-1-seed-wait-256'):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'reference phase'):
+                list(reference_phases([tag]))
+        path = Path(__file__).parent / 'fixtures' / 'sgb' / 'portable' / 'data-transfer-pal.json'
+        tag = 'stamp-delay-1'
+        expected = reference_cases(path, 'pal', 'sgb1')[tag]
+        rows = {index: {0: size, expected['stamp'] * 0x11: size}
+                for index, size in enumerate((160,) * 12 + (128,))}
+        case = {'cartridge_sha256': expected['cartridge_sha256'],
+                'rows': rows, 'bus': [('packet', 1, 0x57, 123, 0x81)]}
+        report = {'model': 'sgb1', 'region': 'pal', 'cases': {tag: case}}
+        verify_reference(report, path)
+        rows[12] = {0: 256}
+        with self.assertRaisesRegex(ValueError, 'coherent stamp'):
+            verify_reference(report, path)
 
 
 class VendorPlayerMemoryTests(unittest.TestCase):

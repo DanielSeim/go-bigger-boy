@@ -15082,6 +15082,26 @@ done
 
 Use the corresponding PAL suite directory and omit `--original` for the
 replacement. The matched reports are `transfer-pal-after-intro-*.json`.
+The tracked `tests/fixtures/sgb/portable/data-transfer-pal.json` pins
+80 original observations from both boards. It includes the seed waits
+46–50 and 53, shifted LCD startup, and the twelve late cases at seed
+wait 100. The same `--reference` verifier checks the cartridge hashes,
+one accepted packet and the stamp in all thirteen rows. The PAL table
+is currently a diagnostic comparison against the original. The stable
+transfer and packet-order regressions remain the production contracts.
+
+Run every recorded phase for one board with RGBDS 1.0.1 and Mesen 2.1.1.
+The same probe can check the NTSC file. It writes the cartridge hashes
+and complete row observations before reporting frame-selection differences.
+All eighty PAL observations were reproduced from fresh cartridge builds
+with the reference images. The hashes of all 136 authored inputs across
+both pinned regional sets also reproduce exactly.
+
+```sh
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen /path/to/portable-pal \
+  sgb2 pal pinned-pal-sgb2.json --all-reference-cases \
+  --reference tests/fixtures/sgb/portable/data-transfer-pal.json
+```
 
 An isolated late-slot trial aligns guest release, stages DATA_TRN and
 permits one service opportunity at line 286 in each host field. It
@@ -15112,6 +15132,31 @@ Moving only the trial's SGB2 slot from line 286 to 289 preserves all
 three passing and all three failing SGB2 results. The mismatch is
 therefore still present on both sides of that timing change. See
 `pal-steady-field-sgb2-slot-measurement.diff` and its matching report.
+
+When the SGB2 late slot sees the guest at row zero, moving that request
+to the next host slot makes the three failing captures one frame late.
+Retaining it only until the tail of the current guest frame selects the
+expected stamp in all twelve late PAL controls across both boards.
+The same trial preserves all six complete 4 KiB deadlines and all six
+active-LCD packet-order and replay cases. It still selects early frames
+during startup. With SGB2's LCD disabled, the guest row stays below the
+tail boundary and the pending request has no timeout before dispatch.
+The linear run reads only DATA_TRN and leaves the later DATA_SND
+unhandled at the observation deadline. The replay check also fails.
+Production keeps its bounded receiver. The trial reports are
+`pal-guest-tail-v2-full-*.json`, with the change in
+`pal-steady-field-sgb2-retain-until-guest-tail.diff` and
+`pal-steady-field-sgb2-tail-empty-buffer.diff`.
+
+The follow-up keeps the existing eight-VBlank capture budget active
+from the start of the row wait through the screen copy. PAL SGB2 then
+reads the next packet eight fields after DATA_TRN with its LCD off.
+Both execution and replay preserve the seeded first byte and commit
+the later two-byte write. The six late captures and three stable
+deadlines on SGB2 still pass. This bounds the wait while the earlier
+startup frame selection remains unresolved. See
+`pal-steady-field-sgb2-tail-budget.diff` and
+`transfer-pal-tail-budget-*.json`.
 
 The SGB1 original's recorded hash is also catalogued as the
 revision 2 World image used for Europe. Running it with Mesen's PAL

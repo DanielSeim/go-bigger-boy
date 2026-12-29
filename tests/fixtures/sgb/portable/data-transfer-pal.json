@@ -1,0 +1,345 @@
+{
+  "format": "gbb-sgb-data-transfer-v1",
+  "region": "pal",
+  "provenance": "Authored cartridges observed in Mesen 2.1.1 at PAL timing using caller-supplied original SGB1 World revision 2 and Japanese SGB2 program and bootstrap images. The original hashes identify the emulator references. The selected stamps cover all thirteen rows.",
+  "boards": {
+    "sgb1": {
+      "image_sha256": {
+        "Mesen": "ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41",
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360"
+      },
+      "cases": {
+        "stamp-delay-1": {
+          "cartridge_sha256": "ca1e787506c5e8edf9068514bcc6ed9f027d4d9e5a9dcd2e9d5e8836ce979b04",
+          "stamp": 3
+        },
+        "stamp-delay-640": {
+          "cartridge_sha256": "b7221a19fd7dabd4fc4a7fc3bcb6e01c5877c861d0b606b96f57362fbaebf270",
+          "stamp": 3
+        },
+        "stamp-delay-1280": {
+          "cartridge_sha256": "e009661afaba6ed4f69de9d12da6b0faa7f2e2b2947b3cce668a2c5e6a9384af",
+          "stamp": 3
+        },
+        "stamp-delay-1600": {
+          "cartridge_sha256": "d38b15589c361a8c5183a13ef8dd517d19cb4fa467c6c2fea0661e698225622d",
+          "stamp": 3
+        },
+        "stamp-delay-1725": {
+          "cartridge_sha256": "d3cf13226cee5067c0cbfec34c4d1edc0f828eaee0bf9dc7085c6aa7ca68d98d",
+          "stamp": 3
+        },
+        "stamp-delay-1750": {
+          "cartridge_sha256": "49f46921a83dc198ac7ca8a84359f06dd3257ed76308a1a13496d76ba614c31c",
+          "stamp": 2
+        },
+        "stamp-delay-1825": {
+          "cartridge_sha256": "f670c8526b6fb330e93dbfef8cfb4e88745cda1ccd9f05b87ebeea43c0a2dbc7",
+          "stamp": 2
+        },
+        "stamp-delay-1850": {
+          "cartridge_sha256": "df82e7643c7a741a408fd9f04453cbf68f8982665c7036470334a5785e8a43fd",
+          "stamp": 2
+        },
+        "stamp-delay-1975": {
+          "cartridge_sha256": "57f6578813d6f900b5c58f5d53dd3c5cb34c3088f3231369f98edad796ec62d7",
+          "stamp": 2
+        },
+        "stamp-delay-2270": {
+          "cartridge_sha256": "e010a833bcde1f2729e88591350d0ebcc838b49ca6d08687a148a46eee5e2b94",
+          "stamp": 2
+        },
+        "stamp-delay-2400": {
+          "cartridge_sha256": "24eee2efb31c2cce9eb98c960a564e9a96b353060907e72e3d1e9d725cde0a65",
+          "stamp": 2
+        },
+        "stamp-delay-1-seed-wait-47": {
+          "cartridge_sha256": "7535ccb1ea790b3740faa960dc4c841ac4a8c91cdbe4a86d6785d8af341573b2",
+          "stamp": 2
+        },
+        "stamp-delay-1750-seed-wait-47": {
+          "cartridge_sha256": "581253a25cc229047af7132047fa4c0bc6d61ec4fc116e4f11d54b1c5d5bb23e",
+          "stamp": 1
+        },
+        "stamp-delay-2400-seed-wait-47": {
+          "cartridge_sha256": "427e740fa182c4769854c8f02b1f22c1465895444d8b8a6cddd0f4e211de3cd6",
+          "stamp": 1
+        },
+        "stamp-delay-1-seed-wait-49": {
+          "cartridge_sha256": "2c95d179914d0cc781c0a2cdd7797312d8198b2738bf88ca787e5229f7dcfa87",
+          "stamp": 2
+        },
+        "stamp-delay-1750-seed-wait-49": {
+          "cartridge_sha256": "16dced2bc5c7f41c157a9115c1ae03807f55a8c9138abf131c290b6385b229c2",
+          "stamp": 1
+        },
+        "stamp-delay-2400-seed-wait-49": {
+          "cartridge_sha256": "47f1921f419e0e96099deec353babd9cc5cf3d595b0acd8a3ce7d36cb82397f5",
+          "stamp": 1
+        },
+        "stamp-delay-1-seed-wait-46": {
+          "cartridge_sha256": "882ef93130a29c427ab46a1de79961b80c7b0ddfe3dc06eec5c1c237cb7cac5b",
+          "stamp": 3
+        },
+        "stamp-delay-1725-seed-wait-46": {
+          "cartridge_sha256": "fa20c9046cc530fe8bcd944cd16738ef2b918ecab4129bd03a7426e5f5925ed6",
+          "stamp": 3
+        },
+        "stamp-delay-1750-seed-wait-46": {
+          "cartridge_sha256": "81c03eafdb90bbc7a3fb9b386cfda2db9f17c4ea5528efd5f7dcecb1a7ed5cd4",
+          "stamp": 2
+        },
+        "stamp-delay-2400-seed-wait-46": {
+          "cartridge_sha256": "52c163c38d85ec4a348925748eb2f105d458020b380b8d236270622bcf67b59c",
+          "stamp": 2
+        },
+        "stamp-delay-1-seed-wait-50": {
+          "cartridge_sha256": "f6d38d2423a95946c608ec5793fdb7757fdb26ca6ae40ee7aa35cd24f7f4dc7f",
+          "stamp": 1
+        },
+        "stamp-delay-1725-seed-wait-50": {
+          "cartridge_sha256": "fa60fa3486796fe7a2efe352820451bda356af885eebff5a6a516fe7ff697738",
+          "stamp": 4
+        },
+        "stamp-delay-1750-seed-wait-50": {
+          "cartridge_sha256": "90ab36634d52f771aa35f365335aba0b8786edf96389a6934f874777fb3a6e39",
+          "stamp": 3
+        },
+        "stamp-delay-2400-seed-wait-50": {
+          "cartridge_sha256": "74a2bbf91801d64f61e8fa3a2be15898479b7d3e39f9c1ece117d287f1e4fd79",
+          "stamp": 3
+        },
+        "stamp-delay-1-seed-wait-53": {
+          "cartridge_sha256": "335f8812a868e2d55c9085014c70b57fb4fb25bb591e20836b8df20cb01521c5",
+          "stamp": 3
+        },
+        "stamp-delay-1725-seed-wait-53": {
+          "cartridge_sha256": "42c3781576503b78866b29cfdc4574b623047af8b9236aa95cb76d23232c166c",
+          "stamp": 3
+        },
+        "stamp-delay-1750-seed-wait-53": {
+          "cartridge_sha256": "a6cb822e48064d43888f1afa80969bb69055ad488015cd7ef8c77b9d3c3cf5a4",
+          "stamp": 2
+        },
+        "stamp-delay-2400-seed-wait-53": {
+          "cartridge_sha256": "b41507e7a858ffbbfdb9ea3708ae09e9b01327f28b60c5148afdd6e4f9d794d3",
+          "stamp": 2
+        },
+        "stamp-delay-1-lcd-start-557": {
+          "cartridge_sha256": "dd822facdcc815984c9de6018e6c67f712c6719240deb81acccdb54b8cf010ca",
+          "stamp": 3
+        },
+        "stamp-delay-1725-lcd-start-557": {
+          "cartridge_sha256": "72f83d6507f67100dfc5fa84ebae5a9bd625cd9de1e992688864202751994d1b",
+          "stamp": 3
+        },
+        "stamp-delay-1750-lcd-start-557": {
+          "cartridge_sha256": "294742fc63e1189ccff4bf1f982612e608b85f6cf0559a14ea742666a931fffc",
+          "stamp": 2
+        },
+        "stamp-delay-1850-lcd-start-557": {
+          "cartridge_sha256": "75411f27c3259324ed305fdab6f299ce10187bbfe1fd06dd09d485dd8064f2af",
+          "stamp": 2
+        },
+        "stamp-delay-2400-lcd-start-557": {
+          "cartridge_sha256": "9f9dec6d30ea4716bb230f06ed6df35837dda1bf967b30178f86dc4d70867b54",
+          "stamp": 2
+        },
+        "stamp-delay-1-seed-wait-100": {
+          "cartridge_sha256": "e101d6f057e3a7ed332c8aa6599d99651f7c4b250e0c0abd296ab6565be71643",
+          "stamp": 1
+        },
+        "stamp-delay-640-seed-wait-100": {
+          "cartridge_sha256": "58388601eccc998dddcb03fa1742e1542acde6fad6906c2ceec219cd794ece60",
+          "stamp": 2
+        },
+        "stamp-delay-1280-seed-wait-100": {
+          "cartridge_sha256": "28e47efdafe7d0b5affda6ce7ef866d99b73ca898db4b62524f535bcc134aa5a",
+          "stamp": 2
+        },
+        "stamp-delay-1725-seed-wait-100": {
+          "cartridge_sha256": "5d7aec1863e800667ce0311fb8233edbebe42c726ec33d814151bf3376e809b5",
+          "stamp": 2
+        },
+        "stamp-delay-1750-seed-wait-100": {
+          "cartridge_sha256": "e53eb7425cb07ffe2816762423c18159b69ed0b29dc8e8d5e435c12a0f1c3768",
+          "stamp": 1
+        },
+        "stamp-delay-2400-seed-wait-100": {
+          "cartridge_sha256": "831a669567fcf030e6ff90ad08141c144d26e7947f1369ab08d7c3dfcf2bd80c",
+          "stamp": 1
+        }
+      }
+    },
+    "sgb2": {
+      "image_sha256": {
+        "Mesen": "ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41",
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988"
+      },
+      "cases": {
+        "stamp-delay-1": {
+          "cartridge_sha256": "ca1e787506c5e8edf9068514bcc6ed9f027d4d9e5a9dcd2e9d5e8836ce979b04",
+          "stamp": 3
+        },
+        "stamp-delay-640": {
+          "cartridge_sha256": "b7221a19fd7dabd4fc4a7fc3bcb6e01c5877c861d0b606b96f57362fbaebf270",
+          "stamp": 3
+        },
+        "stamp-delay-1280": {
+          "cartridge_sha256": "e009661afaba6ed4f69de9d12da6b0faa7f2e2b2947b3cce668a2c5e6a9384af",
+          "stamp": 3
+        },
+        "stamp-delay-1600": {
+          "cartridge_sha256": "d38b15589c361a8c5183a13ef8dd517d19cb4fa467c6c2fea0661e698225622d",
+          "stamp": 3
+        },
+        "stamp-delay-1725": {
+          "cartridge_sha256": "d3cf13226cee5067c0cbfec34c4d1edc0f828eaee0bf9dc7085c6aa7ca68d98d",
+          "stamp": 3
+        },
+        "stamp-delay-1750": {
+          "cartridge_sha256": "49f46921a83dc198ac7ca8a84359f06dd3257ed76308a1a13496d76ba614c31c",
+          "stamp": 2
+        },
+        "stamp-delay-1825": {
+          "cartridge_sha256": "f670c8526b6fb330e93dbfef8cfb4e88745cda1ccd9f05b87ebeea43c0a2dbc7",
+          "stamp": 2
+        },
+        "stamp-delay-1850": {
+          "cartridge_sha256": "df82e7643c7a741a408fd9f04453cbf68f8982665c7036470334a5785e8a43fd",
+          "stamp": 2
+        },
+        "stamp-delay-1975": {
+          "cartridge_sha256": "57f6578813d6f900b5c58f5d53dd3c5cb34c3088f3231369f98edad796ec62d7",
+          "stamp": 2
+        },
+        "stamp-delay-2270": {
+          "cartridge_sha256": "e010a833bcde1f2729e88591350d0ebcc838b49ca6d08687a148a46eee5e2b94",
+          "stamp": 2
+        },
+        "stamp-delay-2400": {
+          "cartridge_sha256": "24eee2efb31c2cce9eb98c960a564e9a96b353060907e72e3d1e9d725cde0a65",
+          "stamp": 2
+        },
+        "stamp-delay-1-seed-wait-47": {
+          "cartridge_sha256": "7535ccb1ea790b3740faa960dc4c841ac4a8c91cdbe4a86d6785d8af341573b2",
+          "stamp": 2
+        },
+        "stamp-delay-1750-seed-wait-47": {
+          "cartridge_sha256": "581253a25cc229047af7132047fa4c0bc6d61ec4fc116e4f11d54b1c5d5bb23e",
+          "stamp": 1
+        },
+        "stamp-delay-2400-seed-wait-47": {
+          "cartridge_sha256": "427e740fa182c4769854c8f02b1f22c1465895444d8b8a6cddd0f4e211de3cd6",
+          "stamp": 3
+        },
+        "stamp-delay-1-seed-wait-49": {
+          "cartridge_sha256": "2c95d179914d0cc781c0a2cdd7797312d8198b2738bf88ca787e5229f7dcfa87",
+          "stamp": 2
+        },
+        "stamp-delay-1750-seed-wait-49": {
+          "cartridge_sha256": "16dced2bc5c7f41c157a9115c1ae03807f55a8c9138abf131c290b6385b229c2",
+          "stamp": 1
+        },
+        "stamp-delay-2400-seed-wait-49": {
+          "cartridge_sha256": "47f1921f419e0e96099deec353babd9cc5cf3d595b0acd8a3ce7d36cb82397f5",
+          "stamp": 1
+        },
+        "stamp-delay-1-seed-wait-46": {
+          "cartridge_sha256": "882ef93130a29c427ab46a1de79961b80c7b0ddfe3dc06eec5c1c237cb7cac5b",
+          "stamp": 3
+        },
+        "stamp-delay-1725-seed-wait-46": {
+          "cartridge_sha256": "fa20c9046cc530fe8bcd944cd16738ef2b918ecab4129bd03a7426e5f5925ed6",
+          "stamp": 3
+        },
+        "stamp-delay-1750-seed-wait-46": {
+          "cartridge_sha256": "81c03eafdb90bbc7a3fb9b386cfda2db9f17c4ea5528efd5f7dcecb1a7ed5cd4",
+          "stamp": 2
+        },
+        "stamp-delay-2400-seed-wait-46": {
+          "cartridge_sha256": "52c163c38d85ec4a348925748eb2f105d458020b380b8d236270622bcf67b59c",
+          "stamp": 2
+        },
+        "stamp-delay-1-seed-wait-50": {
+          "cartridge_sha256": "f6d38d2423a95946c608ec5793fdb7757fdb26ca6ae40ee7aa35cd24f7f4dc7f",
+          "stamp": 1
+        },
+        "stamp-delay-1725-seed-wait-50": {
+          "cartridge_sha256": "fa60fa3486796fe7a2efe352820451bda356af885eebff5a6a516fe7ff697738",
+          "stamp": 4
+        },
+        "stamp-delay-1750-seed-wait-50": {
+          "cartridge_sha256": "90ab36634d52f771aa35f365335aba0b8786edf96389a6934f874777fb3a6e39",
+          "stamp": 3
+        },
+        "stamp-delay-2400-seed-wait-50": {
+          "cartridge_sha256": "74a2bbf91801d64f61e8fa3a2be15898479b7d3e39f9c1ece117d287f1e4fd79",
+          "stamp": 3
+        },
+        "stamp-delay-1-seed-wait-53": {
+          "cartridge_sha256": "335f8812a868e2d55c9085014c70b57fb4fb25bb591e20836b8df20cb01521c5",
+          "stamp": 3
+        },
+        "stamp-delay-1725-seed-wait-53": {
+          "cartridge_sha256": "42c3781576503b78866b29cfdc4574b623047af8b9236aa95cb76d23232c166c",
+          "stamp": 3
+        },
+        "stamp-delay-1750-seed-wait-53": {
+          "cartridge_sha256": "a6cb822e48064d43888f1afa80969bb69055ad488015cd7ef8c77b9d3c3cf5a4",
+          "stamp": 2
+        },
+        "stamp-delay-2400-seed-wait-53": {
+          "cartridge_sha256": "b41507e7a858ffbbfdb9ea3708ae09e9b01327f28b60c5148afdd6e4f9d794d3",
+          "stamp": 2
+        },
+        "stamp-delay-1-lcd-start-557": {
+          "cartridge_sha256": "dd822facdcc815984c9de6018e6c67f712c6719240deb81acccdb54b8cf010ca",
+          "stamp": 3
+        },
+        "stamp-delay-1725-lcd-start-557": {
+          "cartridge_sha256": "72f83d6507f67100dfc5fa84ebae5a9bd625cd9de1e992688864202751994d1b",
+          "stamp": 3
+        },
+        "stamp-delay-1750-lcd-start-557": {
+          "cartridge_sha256": "294742fc63e1189ccff4bf1f982612e608b85f6cf0559a14ea742666a931fffc",
+          "stamp": 2
+        },
+        "stamp-delay-1850-lcd-start-557": {
+          "cartridge_sha256": "75411f27c3259324ed305fdab6f299ce10187bbfe1fd06dd09d485dd8064f2af",
+          "stamp": 2
+        },
+        "stamp-delay-2400-lcd-start-557": {
+          "cartridge_sha256": "9f9dec6d30ea4716bb230f06ed6df35837dda1bf967b30178f86dc4d70867b54",
+          "stamp": 2
+        },
+        "stamp-delay-1-seed-wait-100": {
+          "cartridge_sha256": "e101d6f057e3a7ed332c8aa6599d99651f7c4b250e0c0abd296ab6565be71643",
+          "stamp": 1
+        },
+        "stamp-delay-640-seed-wait-100": {
+          "cartridge_sha256": "58388601eccc998dddcb03fa1742e1542acde6fad6906c2ceec219cd794ece60",
+          "stamp": 1
+        },
+        "stamp-delay-1280-seed-wait-100": {
+          "cartridge_sha256": "28e47efdafe7d0b5affda6ce7ef866d99b73ca898db4b62524f535bcc134aa5a",
+          "stamp": 1
+        },
+        "stamp-delay-1725-seed-wait-100": {
+          "cartridge_sha256": "5d7aec1863e800667ce0311fb8233edbebe42c726ec33d814151bf3376e809b5",
+          "stamp": 3
+        },
+        "stamp-delay-1750-seed-wait-100": {
+          "cartridge_sha256": "e53eb7425cb07ffe2816762423c18159b69ed0b29dc8e8d5e435c12a0f1c3768",
+          "stamp": 2
+        },
+        "stamp-delay-2400-seed-wait-100": {
+          "cartridge_sha256": "831a669567fcf030e6ff90ad08141c144d26e7947f1369ab08d7c3dfcf2bd80c",
+          "stamp": 2
+        }
+      }
+    }
+  }
+}

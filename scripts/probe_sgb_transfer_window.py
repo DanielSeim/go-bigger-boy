@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -15,6 +16,8 @@ from gb_hardware_rom import LOGO, checksums
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable/transfer_window.asm'
+STAMP_TAG = re.compile(r'stamp-delay-([1-9][0-9]*)(?:-lcd-start-([1-9][0-9]*))?'
+                       r'(?:-seed-wait-([1-9][0-9]*))?')
 
 
 def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, lcd_start_delay=None,
@@ -173,17 +176,33 @@ def verify_stamp(rows, stamp):
     return True
 
 
-def verify_reference(report, path):
+def reference_cases(path, region, model):
     reference = json.loads(path.read_bytes())
     if not isinstance(reference, dict) or reference.get('format') != 'gbb-sgb-data-transfer-v1' \
-            or reference.get('region') != report['region']:
+            or reference.get('region') != region:
         raise ValueError('incompatible DATA_TRN reference')
     try:
-        expected_cases = reference['boards'][report['model']]['cases']
+        expected_cases = reference['boards'][model]['cases']
     except (KeyError, TypeError) as error:
         raise ValueError('DATA_TRN reference has no case table for this board') from error
-    if not isinstance(expected_cases, dict):
+    if not isinstance(expected_cases, dict) or not expected_cases:
         raise ValueError('invalid DATA_TRN reference case table')
+    return expected_cases
+
+
+def reference_phases(cases):
+    for tag in cases:
+        match = STAMP_TAG.fullmatch(tag)
+        if not match:
+            raise ValueError(f'{tag}: invalid DATA_TRN reference phase')
+        delay, lcd, seed = (int(value) if value else None for value in match.groups())
+        if delay > 2400 or (lcd is not None and lcd > 2400) or (seed is not None and seed > 255):
+            raise ValueError(f'{tag}: DATA_TRN reference phase out of range')
+        yield None, delay, lcd, seed
+
+
+def verify_reference(report, path):
+    expected_cases = reference_cases(path, report['region'], report['model'])
     for tag, actual in report['cases'].items():
         expected = expected_cases.get(tag)
         if not isinstance(expected, dict) or type(expected.get('stamp')) is not int \
@@ -251,10 +270,13 @@ def run(args, work):
         (follow_up, None) for follow_up in dict.fromkeys(args.follow_up or (None,)))
     if args.lcd_off:
         phases = ((0, None),)
-    for follow_up, delay in phases:
+    phases = [(follow_up, delay, args.lcd_start_delay, args.seed_wait) for follow_up, delay in phases]
+    if args.all_reference_cases:
+        phases = list(reference_phases(reference_cases(args.reference, args.region, args.model)))
+    for follow_up, delay, lcd_start_delay, seed_wait in phases:
         tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink,
-                                    delay=delay, lcd_start_delay=args.lcd_start_delay,
-                                    seed_wait=args.seed_wait, stable=args.stable, lcd_off=args.lcd_off)
+                                    delay=delay, lcd_start_delay=lcd_start_delay,
+                                    seed_wait=seed_wait, stable=args.stable, lcd_off=args.lcd_off)
         trace.unlink(missing_ok=True)
         result = subprocess.run([*command, cartridge, script], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout + 15)
@@ -302,6 +324,8 @@ def main():
                         help='require the specified authored frame, with 0 for the preceding blank frame')
     parser.add_argument('--reference', type=Path,
                         help='check the cartridge hash and frame against pinned original observations')
+    experiment.add_argument('--all-reference-cases', action='store_true',
+                            help='run every phase for this board in --reference')
     parser.add_argument('--capture-bus', action='store_true',
                         help='record ICD status transitions, complete packet reads and row selection')
     parser.add_argument('--capture-polls', action='store_true',
@@ -341,6 +365,9 @@ def main():
         parser.error('--expect-stamp requires the changing stamped screen alone')
     if args.reference and (args.stable or args.follow_up or args.lcd_off or args.expect_stamp is not None):
         parser.error('--reference requires the changing stamped screen without an explicit stamp')
+    if args.all_reference_cases and (not args.reference or args.lcd_start_delay is not None
+                                     or args.seed_wait is not None):
+        parser.error('--all-reference-cases takes its phase settings from --reference')
     if args.replay and not args.verify_order:
         parser.error('--replay requires --verify-order')
     try:
