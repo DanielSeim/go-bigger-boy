@@ -112,6 +112,17 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `7042acb7` archives include [the verified tremolo key-on gain rounding](#tremolo-key-on-gain-rounding).
+The archived source reproduces all 14 region and board firmware files
+used by the tests. The archives and checksums are under
+`build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/precise-key-on-exports/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `6670af637ae93dac5d877fdafc5ea340c3b6fd068abab2fc98564faae510b737` |
+| `sgb-firmware-pal.tar.gz` | `c7186f04e9e7accd2a4a1dfe958479fe45c771151ecb5c86e92044d99a771285` |
+| `sgb-firmware-source-7042acb78774ae67058fafa1afe8c351a75ed092.tar.gz` | `a6cb298a10300d6345d67461e03d9a40c4fd33a67f1ef48724345396a0b040bc` |
+
 The `e1a77120` archives include [one paired pan and tremolo mix per timer read](#paired-pan-and-tremolo-share-each-timer-update).
 The archived source reproduces all 14 region and board firmware files
 used by the tests. The archives and checksums are under
@@ -8535,6 +8546,15 @@ track layout on both boards, for 1,024 exact comparisons. The
 32-note blocks can be checked in either order. The native trace
 reports and preceding mismatches are preserved under
 `build-sgb-portable/pan-gain-shape-v1/tremolo-waveform-v1/`.
+
+The 64 existing key-on gains, 44 timer-fade cases, 36 fade onsets,
+64 retriggers and 16 combined mixer cases pass with the same
+firmware. ASan/UBSan runs with leak detection disabled match 256
+rounding observations and all 16 combined cases. Eight bsnes
+playbacks and eight Mesen timed replays pass. Four sequential ares
+boot, input and replay checks pass after the concurrently launched
+Xvfb checks failed to reach all viewport checkpoints. GBB serial
+replay also passes in both regions, including during viewport DMA.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
