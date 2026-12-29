@@ -133,6 +133,25 @@ regional reports are in
 | `sgb-firmware-pal.tar.gz` | `9583f962074796981e90fc6f42d1a4a737eb1a0a5a6c522299b20981c1ca7173` |
 | `sgb-firmware-source-ba7bef70d7a3fc0b9e1ad4cb7d11f219e3679027.tar.gz` | `1544ad6905dc1b33d9a84140f864e830f4b0c5f908ae88dae2331fdba5f8168e` |
 
+The `6ac77b1f` archives include the [final one-tick solo gate](#final-one-tick-solo-gate).
+The local source archive reproduces all fourteen images. The final-gate
+checks reproduce the native results under ASan and UBSan on all four
+profiles, with leak detection disabled. All-open bsnes viewport cadence
+remains 179/178 in NTSC and 179/179 in PAL in SGB1/SGB2 order. The
+standalone archives, checksums and validation report are under
+`build-sgb-portable/slide-overlap-v1/terminal-gate-v1-packages/`.
+The [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52604784662)
+passed all 20 jobs and 1,088 Libretro cases per region. Its three
+downloaded archives and four terminal-tie traces match the local
+results. The downloads and reports are under
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52604784662/`.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `7d3158b8a6dda758852db1386a981b33eeab28567cadc701df3c69ae98759bc8` |
+| `sgb-firmware-pal.tar.gz` | `dd377213f440895840f553041fd8ec5cbb2f05767afa12d2a51ee0f7aa161492` |
+| `sgb-firmware-source-6ac77b1f0294a035149939622a179fbb95bcf88c.tar.gz` | `04e88de66c3f9ef42f8945a8c81ee16c67258faa95523eab2bc98630ec99c640` |
+
 The [semitone-slide qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52585807694)
 for `6c2f0e21` passed all 20 jobs and 1,088 Libretro cases in each
 region. All three downloads match the local archives byte for byte.
@@ -9533,6 +9552,24 @@ diffs are in `build-sgb-portable/slide-overlap-v1/`. Start with
 `paired-onset-reference.py`, `paired-onset-analysis.json` and
 `paired-phase-shape-holdouts-ntsc.json`. The original firmware images
 remain local to their owner.
+
+A later timing model uses the observed SPC clock interval between
+key-ons and the measured Timer 0 counts after the new note begins.
+It predicts 93 of 94 ordered later-onset register sequences, including
+descending and delayed ramps and the catalog controls. SGB2's measured
+catalog projection fits a four-unit fractional bias in these cases,
+compared with 22 units for the corresponding resident-instrument path.
+For the remaining simultaneous SGB2 retrigger at tempo 128, the first
+timer read returns two counts but the original publishes fractional
+pitch 1076 before the next count. Replaying the existing phase before
+advancing reproduces that sequence. These are models driven by original
+observations. The replacement's earlier note scheduling can put the
+same later event in a different timer interval. Using the replacement's
+measured intervals reproduces only six of 25 original later sequences
+per board in the five-tempo comparison. These diagnostics are in
+`paired-onset-timer-position-holdouts.json`,
+`paired-onset-sgb2-phase-128-trigger.json` and
+`paired-onset-later-portable-inferred-timer-position.json`.
 
 #### A zero-duration note slide preserves its pitch envelope
 
