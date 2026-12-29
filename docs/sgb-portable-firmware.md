@@ -9406,10 +9406,37 @@ the measured fixtures. The model still needs wide, falling and
 tuned holdouts before use in the firmware. Later-onset phase and
 exact wall-clock publication remain open.
 
+A second build retained the complete effects table by extending the
+SPC upload by 64 bytes and moving the phrase histories. All four bsnes
+viewport cadence checkpoints and all 48 semitone shape checks passed.
+The 255-phrase, 320-counted and 320-predecessor cases played 255, 325
+and 3,532 checked key-ons respectively. Mesen still found a video
+regression. NTSC SGB2's pinned `stamp-delay-1550` received one transfer
+and copied visible frame stamp 2 where the original and the qualified
+image copy stamp 1. The extended layout was rejected.
+
+The unchanged 4,095-event late-tie check detects a separate existing
+mismatch on the same input hash
+`1c0fefe885d80241a6ce7876e2c8b70f401ba9f5d2d2836cf9fd2834197d6330`.
+The original SGB1 and all three replacement trials play the same
+4,027 key-ons. The original observation collected note-on events.
+The semitone image releases the final portable tie after 6,623 SPC
+clocks, and both the solo phase milestone and extended-layout trial
+release it after 6,627. The existing assertion requires at least
+6,900 clocks. Its expectations are unchanged.
+
+```sh
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-ntsc notes-4095-tie.json --model sgb1 --case notes-4095-tie --verify
+```
+
 The local evidence is in `build-sgb-portable/slide-overlap-v1/`.
 The `semitone-clock-holdouts-*.json` files retain the authored
 cartridge and reference-image hashes. `paired-phase-handoff-trial-ntsc.json`
 contains the replacement trace and identifies the two mismatches.
+The two experiment patches and `check_pair_phase_model.py` reproduce
+the diagnostic code and arithmetic model. The isolated trial images
+have been removed.
 
 #### A zero-duration note slide preserves its pitch envelope
 
