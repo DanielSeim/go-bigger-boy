@@ -56,7 +56,6 @@ local_duet_play:
     mov $A9, a
     call vendor_prepare_poly_startup
     call vendor_key_with_tempo
-    call vendor_duet_prefetch
 poly_clock_wait:
     call vendor_service
     mov a, $3e
@@ -97,6 +96,9 @@ local_no_voice_fades:
     beq poly_steady_gain
     call vendor_tick_song_fade
 poly_steady_gain:
+    ; Finish the mixer pulse before looking ahead. The successor must
+    ; still be available before a gate or duration reaches zero.
+    call vendor_duet_prefetch
     call vendor_tick_poly_pattern
     mov a, $A9
     beq poly_clock_pulse
@@ -104,7 +106,6 @@ poly_steady_gain:
     bne poly_clock_end_pattern
     call vendor_duet_prepare_due
     call vendor_key_with_tempo
-    call vendor_duet_prefetch
     bra poly_clock_wait
 poly_clock_modulate:
     mov a, $5B
@@ -229,8 +230,12 @@ poly_prepare_due_pan:
     bra vendor_prepare_due_settings
 
 vendor_duet_prefetch:
+    ; Between key-on and the next score carry, $A9 still holds the
+    ; voices that need a successor. Release it before counting durations.
+    mov a, $A9
+    beq local_prefetch_idle
     call vendor_rewind_voices
-vendor_prefetch_due_voice:
+local_prefetch_due_voice:
     mov a, $9E
     and a, $A9
     beq poly_prefetch_next_voice
@@ -250,11 +255,10 @@ poly_prefetch_pitch:
     .byte $fa,$A7,$95
 poly_prefetch_next_voice:
     call vendor_next_pattern_voice
-    bcs poly_prefetch_due
+    bcs local_prefetch_due_voice
     mov $A9, #$00
+local_prefetch_idle:
     ret
-poly_prefetch_due:
-    jmp vendor_prefetch_due_voice
 
 vendor_duet_keyon:
     mov a, $96

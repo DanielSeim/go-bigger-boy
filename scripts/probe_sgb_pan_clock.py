@@ -24,6 +24,7 @@ POLL_REFERENCE = ONSET_REFERENCE.with_name('pan-timer-updates.json')
 SOLO_POLL_REFERENCE = ONSET_REFERENCE.with_name('solo-pan-timer-updates.json')
 MIXED_POLL_REFERENCE = ONSET_REFERENCE.with_name('paired-pan-tremolo-timer-updates.json')
 RETRIGGER_REFERENCE = ONSET_REFERENCE.with_name('pan-retrigger.json')
+SUCCESSOR_REFERENCE = ONSET_REFERENCE.with_name('paired-pan-successor-latency.json')
 
 
 def build(tempo, paired, duration, *, assign_after=None, event='note', origin=0, target=20,
@@ -280,6 +281,24 @@ def verify_timer_cadence(report):
     return sum(timer_reads[index][1] > 1 for index in owning_polls)
 
 
+def verify_successor_latency(report, reference):
+    if report['cartridge_sha256'] != reference['cartridge_sha256']:
+        raise ValueError('successor latency verifier generated a different cartridge')
+    writes = report['gain_writes_after_onset']
+    if not writes:
+        raise ValueError('the successor witness did not publish its pan ramp')
+    first_clock, *first_gain = writes[0]
+    reference_clock, *reference_gain = reference['first_write']
+    if abs(first_clock - reference_clock) > 2048:
+        raise ValueError(f'first pan update at +{first_clock}, reference at +{reference_clock} SPC clocks')
+    if first_gain != reference_gain or list(writes[-1][1:]) != reference['final_gain']:
+        raise ValueError('the successor witness has the wrong first update or final gain')
+    if any(abs(actual - expected) > 4096 for actual, expected in zip(
+            report['note_intervals_spc_clocks'], reference['note_intervals_spc_clocks'], strict=True)):
+        raise ValueError('the successor witness moved a note onset by more than two timer pulses')
+    verify_timer_cadence(report)
+
+
 def verify_timer_updates(report, reference):
     if report['cartridge_sha256'] != reference['cartridge_sha256']:
         raise ValueError('pan timer verifier generated a different cartridge')
@@ -481,6 +500,8 @@ def main():
                             help='verify one paired pan and tremolo mix per timer read')
     assertions.add_argument('--verify-retrigger', action='store_true',
                             help='compare note retriggers that follow a tie or rest during a fade')
+    assertions.add_argument('--verify-successor-latency', action='store_true',
+                            help='verify pan response while a later paired note needs parsing')
     assertions.add_argument('--verify-stationary-assignment', action='store_true',
                             help='require a zero-slope fade to restore its target after an E1 assignment')
     assertions.add_argument('--verify-short-gain-onset', action='store_true',
@@ -530,13 +551,14 @@ def main():
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
         parser.error('--verify-fractional-onset uses its own note fade cartridges')
-    if (args.verify_timer_updates or args.verify_mixed_updates or args.verify_retrigger) and (
+    if (args.verify_timer_updates or args.verify_mixed_updates or args.verify_retrigger
+            or args.verify_successor_latency) and (
             args.original or args.fade != 'pan' or args.event != 'note'
             or args.tempo or args.duration or args.origin or args.target != 20
             or args.assign_after is not None or args.timers):
-        parser.error('the timer and retrigger verifiers use their own fade cartridges')
-    if args.verify_mixed_updates and args.tracks != 'paired':
-        parser.error('--verify-mixed-updates requires paired tracks')
+        parser.error('the timer, retrigger and successor verifiers use their own fade cartridges')
+    if (args.verify_mixed_updates or args.verify_successor_latency) and args.tracks != 'paired':
+        parser.error('mixed update and successor latency checks require paired tracks')
     try:
         trace, images = args.trace.resolve(), args.images.resolve()
         if args.verify_fractional_onset:
@@ -545,6 +567,13 @@ def main():
             reports = observe_retriggers(trace, images, args.model, args.tracks)
         elif args.verify_mixed_updates:
             reports, failures = observe_mixed_updates(trace, images, args.model)
+        elif args.verify_successor_latency:
+            fixture = json.loads(SUCCESSOR_REFERENCE.read_text())
+            if fixture['format'] != 'gbb-sgb-paired-pan-successor-latency-v1':
+                raise ValueError('incompatible paired pan successor observations')
+            reference = fixture['boards'][args.model]
+            reports = [run(trace, images, args.model, 96, True, 24, original=False,
+                           origin=2, target=14, timers=True, successor_controls=7)]
         elif args.verify_timer_updates:
             comparisons = observe_timer_updates(trace, images, args.model, args.tracks)
             failures = []
@@ -583,6 +612,9 @@ def main():
             print(f'{len(reports) - len(failures)}/{len(reports)} {args.tracks} pan timer cases matched')
             if failures:
                 raise ValueError('\n'.join(failures))
+        if args.verify_successor_latency:
+            verify_successor_latency(reports[0], reference)
+            print('Paired pan successor latency, gain and note intervals matched')
         if args.verify_mixed_updates:
             print(f'{len(reports) - len(failures)}/{len(reports)} paired pan and tremolo cases matched')
             if failures:

@@ -308,17 +308,24 @@ if witness == "pan-replay" or witness == "pan-boundary-replay"
         or witness == "solo-pan-replay" or witness == "mixed-pan-replay" then
     local boundary = witness == "pan-boundary-replay"
     local solo = witness == "solo-pan-replay"
+    local mixed = witness == "mixed-pan-replay"
     local pitch = boundary and 760 or 1132
     local keyOn = (boundary or solo) and 4 or 12
     local observed = {[0x20] = true, [0x21] = true, [0x22] = true,
                       [0x23] = true, [0x4C] = true, [0x5C] = true}
     local values, savedValues = {}, {}
+    local onsetLeft, onsetRight
     local armed, savedFrame, events, count = false, nil, nil, 0
     local function startTrace(label)
         soundClock = assert(emu.getState()["memoryManager.masterClock"])
         soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
         events = assert(io.open(outputDirectory .. "/pan-" .. label .. ".csv", "w"))
-        events:write(string.format("%d,%d\n", values[0x20], values[0x21]))
+        if mixed then
+            events:write(string.format("%d,%d,%d,%d\n", values[0x20], values[0x21],
+                         onsetLeft, onsetRight))
+        else
+            events:write(string.format("%d,%d\n", values[0x20], values[0x21]))
+        end
         count = 0
     end
     emu.addMemoryCallback(function(address, value)
@@ -333,6 +340,7 @@ if witness == "pan-replay" or witness == "pan-boundary-replay"
                 and values[0x22] == (pitch & 0xFF) and values[0x23] == (pitch >> 8)
                 and values[0x20] and values[0x21] and values[0x20] < values[0x21] then
             armed = true
+            onsetLeft, onsetRight = values[0x20], values[0x21]
             onNextInstruction(function()
                 savedFrame = frame
                 for register, sample in pairs(values) do savedValues[register] = sample end

@@ -209,17 +209,18 @@ def verify_pan_replay(output, *, boundary=False, moving_solo=False, mixed=False)
         lines = (output / f'pan-{label}.csv').read_text().splitlines()
         if not 3 <= len(lines) <= 256:
             raise ValueError(f'{label}: invalid pan replay write count')
-        saved = tuple(map(int, lines[0].split(',')))
-        if len(saved) != 2 or not 0 <= saved[0] < saved[1] < 128:
+        recorded = tuple(map(int, lines[0].split(',')))
+        if len(recorded) != (4 if mixed else 2) or not 0 <= recorded[0] < recorded[1] < 128:
             raise ValueError(f'{label}: snapshot missed the reassigned gain')
+        saved, onset = recorded[:2], recorded[2:]
         writes = []
         for line in lines[1:]:
             time, register, value, left = map(int, line.split(','))
             if time < 0 or writes and time < writes[-1][0]:
                 raise ValueError(f'{label}: pan writes out of order')
             writes.append((time, register, value, left))
-        traces.append((saved, writes))
-    saved, writes = traces[0]
+        traces.append((saved, onset, writes))
+    saved, onset, writes = traces[0]
     next_note = next((index for index, (_, register, value, _) in enumerate(writes)
                       if register == 0x4C and value & 4), None)
     if next_note is None:
@@ -258,13 +259,14 @@ def verify_pan_replay(output, *, boundary=False, moving_solo=False, mixed=False)
         # A fade shifts the balance while tremolo changes gain in both
         # directions. Both effects must survive the restored checkpoint.
         gains = [sum(saved), *(left + right for _, left, right in transitions)]
-        # A first Timer 0 batch can precede this instruction-boundary
-        # checkpoint and attenuate the left channel to zero.
-        complete = (0 <= saved[0] <= 1 and 0 < saved[1] <= 37
+        # Check the measured onset at KON. The required SNES instruction
+        # boundary can follow mixer writes while the two CPUs catch up.
+        complete = (onset == (1, 37)
                     and len(transitions) >= 24 and gain == (63, 16)
                     and any(a > b for a, b in zip(gains, gains[1:]))
                     and any(a < b for a, b in zip(gains, gains[1:])))
         return {'pan_replay': {'clock_domain': 'SNES master clocks', 'gain_at_save': saved,
+                               'gain_at_key_on': onset,
                                'final_gain': gain, 'gain_changes': len(transitions),
                                'writes': len(writes), 'identical_timed_writes': identical}}, complete and identical
     if moving_solo:

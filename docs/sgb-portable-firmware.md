@@ -8858,6 +8858,70 @@ the third event. The reports in `icd-register-file-v1/successor-cost-*.json`
 retain the cartridge hashes and every checked gain pair and timer
 read. The unchanged unpadded control is the default.
 
+#### Service a paired mixer batch before successor preparation
+
+The paired player now prepares successors on the next score carry,
+after that timer count's mixer work and before updating gate and
+duration counters. A pending tie still suppresses a key-off.
+The same countdown updates and phrase boundary order run after
+the parser returns.
+
+The [padded tempo-96 regression](../tests/fixtures/sgb/portable/paired-pan-successor-latency.json)
+keeps the original cartridge hash, first and last stereo gains,
+and intervals between the three notes. It allows one timer pulse
+of first-write latency error and two pulses of note-interval error.
+It also checks each gain pair against its Timer 0 read. The
+previous four board and region images fail at +10,576 SPC clocks.
+The new four pass at +1,598, with the original's first pair of
+`3 / 68` and final pair of `63 / 16`. Both NTSC references first
+write at +1,374. The fast padded case improves to +9,234 clocks
+and still misses the original's +850. Its first timer batch already
+contains a score carry.
+
+The paired regressions pass all 20 pan cadence, 16 fractional
+onset, 32 retrigger and 16 mixed cases. Mesen 2.1.1 uses all-open
+images for both boards in both regions. It verifies the mixed
+gain at the actual key-on (`1 / 37`) and reproduces all following
+timed writes after save and restore. The NTSC SGB1 checkpoint
+has already reached `5 / 41` when the next SNES instruction can
+save, even though its key-on value is correct. The replay check
+records both observations to distinguish these two boundaries.
+
+The ordinary synchronized paired witness still runs about six
+thousand clocks late on its first interval. It reads 48,135 on the
+previous NTSC build and 48,151 on the mixer build. Both exceed the
+existing 48,000 bound. The original boards measure 42,250 and
+42,246 using the same authored cartridge. The asynchronous and
+malformed controls pass in both builds. A trial which kept eager
+prefetch whenever no pan was active still failed the synchronized
+case and did not improve the new latency check.
+
+A separate deadline trial retains a per-voice mask for voices with
+unparsed successors. It delays parsing to the gate or duration
+boundary using the next countdown value. The padded first gain
+moves to +1,626 clocks at tempo 96 and +2,278 at 192. Two of ten
+timer gain checks fail, and the trial helper overlaps phrase
+history RAM. This trial stays outside the player. Its patch and
+traces are `paired-onset-prefetch-gate-deadline-v1.diff` and
+`pan-prefetch-gate-deadline-*.json`. A separate deferral that
+left no marker for unparsed events replayed stale notes in the
+phrase-repeat witness. Exact fast mixing still needs a candidate
+that preserves both gain trajectories and the timing of queued events.
+
+The matching local programs, trace reports and regional archives
+are under `mixer-first-v1/` in the same evidence directory.
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `sgb-firmware-ntsc.tar.gz` | `0120dea4de45ce6cce2da01eba49187fe13ee40d742f322c6aa867acfc055de5` |
+| `sgb-firmware-pal.tar.gz` | `c78f3a45e530214783617f66bddc80122cc16ddb6c71b9c2d597a2e3a5c2a1c7` |
+
+```sh
+trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_pan_clock.py "$trace" /path/to/portable-pal \
+  paired-successor-pal-sgb2.json --model sgb2 --tracks paired --verify-successor-latency
+```
+
 ```sh
 python3 -B scripts/probe_sgb_pan_clock.py build/gameboy_snes_65c816_apu_trace \
   /path/to/portable-ntsc successor-cost-sgb1.json --model sgb1 --tracks paired \

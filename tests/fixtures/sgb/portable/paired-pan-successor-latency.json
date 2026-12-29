@@ -1,0 +1,28 @@
+{
+  "format": "gbb-sgb-paired-pan-successor-latency-v1",
+  "source": "Authored tempo-96 pan fade with seven zero transposes per track before the third note. Measured on local original NTSC firmware using the GBB native timer and DSP trace.",
+  "boards": {
+    "sgb1": {
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "cartridge_sha256": "621f124fe17679bc06374423fbea3b959d2b2aecd020af238621bf419422e4c3",
+      "first_write": [1374, 3, 68],
+      "final_gain": [63, 16],
+      "note_intervals_spc_clocks": [91629, 349107]
+    },
+    "sgb2": {
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "cartridge_sha256": "621f124fe17679bc06374423fbea3b959d2b2aecd020af238621bf419422e4c3",
+      "first_write": [1374, 3, 68],
+      "final_gain": [63, 16],
+      "note_intervals_spc_clocks": [91629, 349152]
+    }
+  }
+}
