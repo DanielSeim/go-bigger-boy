@@ -28,6 +28,10 @@ local packets = 0
 local joyp_writes = nil
 local stable = os.getenv("GBB_TRANSFER_STABLE") == "1"
 local captureBus = os.getenv("GBB_TRANSFER_BUS") == "1"
+local capturePolls = os.getenv("GBB_TRANSFER_POLLS") == "1"
+local firstPollField = nil
+local pollEvents = 0
+local maxPollEvents = 8192
 local lastStatus = {}
 local registerEvents = 0
 local replay = os.getenv("GBB_TRANSFER_REPLAY") == "1"
@@ -47,6 +51,13 @@ end
 local function registerAccess(operation, address, value)
     if phase == nil or finished ~= nil or restoring then return end
     local port = address & 0xFFFF
+    if port == 0x6002 and capturePolls and field <= firstPollField + 1 and pollEvents < maxPollEvents then
+        -- Keep a separate bounded sample before suppressing repeated values.
+        local state = emu.getState()
+        pollEvents = pollEvents + 1
+        output:write(string.format("register_poll,%d,%d,%d,%d,%d,%d\n", field, phase,
+            assert(state["memoryManager.masterClock"]), address, value, assert(state["ppu.scanline"])))
+    end
     if port == 0x6000 or port == 0x6002 then
         if lastStatus[port] == value then return end
         lastStatus[port] = value
@@ -95,7 +106,10 @@ emu.addMemoryCallback(function(_, value)
             output:write(string.format("marker,%d,%d,%d\n", field, value, clock()))
         end
     end
-    if value == 0x57 then joyp_writes = 0 end
+    if value == 0x57 then
+        joyp_writes = 0
+        firstPollField = field
+    end
     if value == 0xA5 then
         finished = field
         if stable then

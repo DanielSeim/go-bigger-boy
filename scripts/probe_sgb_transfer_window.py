@@ -17,7 +17,7 @@ from gb_hardware_rom import LOGO, checksums
 FIXTURE = Path(__file__).resolve().parents[1] / 'tests/fixtures/sgb/portable/transfer_window.asm'
 
 
-def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, stable=False, lcd_off=False):
+def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, lcd_start_delay=None, stable=False, lcd_off=False):
     tag = 'stamp' if follow_up is None else f'follow-up-{follow_up}'
     defines = [] if follow_up is None else ['-D', f'FOLLOW_UP={follow_up}']
     if stable:
@@ -29,6 +29,9 @@ def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, stable=False, lc
     if delay is not None:
         tag = f'{tag}-delay-{delay}'
         defines += ['-D', f'REQUEST_DELAY={delay}']
+    if lcd_start_delay is not None:
+        tag = f'{tag}-lcd-start-{lcd_start_delay}'
+        defines += ['-D', f'LCD_START_DELAY={lcd_start_delay}']
     obj = work / f'{tag}.o'
     linked = work / f'{tag}.raw'
     subprocess.run([rgbasm, '-Wall', '-Wextra', '-I', str(FIXTURE.parent) + '/', *defines,
@@ -81,7 +84,9 @@ def read_observation(lines, ipl, *, stable=False, lcd_off=False, replay=False):
             request_end = values
         elif kind in ('packet', 'write'):
             events.append((kind, *values))
-        elif kind in ('register_read', 'register_write'):
+        elif kind in ('register_read', 'register_write', 'register_poll'):
+            if len(values) != (6 if kind == 'register_poll' else 5):
+                raise ValueError('incomplete ICD register observation')
             registers.append((kind.removeprefix('register_'), *values))
         elif kind == 'saved':
             saved = values
@@ -170,6 +175,7 @@ def run(args, work):
     trace = work / 'transfer.csv'
     env = dict(os.environ, GBB_TRANSFER_TRACE=str(trace), GBB_TRANSFER_IPL=str(ipl) if ipl else '',
                GBB_TRANSFER_STABLE=str(int(args.stable)), GBB_TRANSFER_BUS=str(int(args.capture_bus)),
+               GBB_TRANSFER_POLLS=str(int(args.capture_polls)),
                GBB_TRANSFER_REPLAY=str(int(args.replay)))
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     command = [executable, '--testRunner', f'--timeout={args.timeout}',
@@ -184,7 +190,8 @@ def run(args, work):
         phases = ((0, None),)
     for follow_up, delay in phases:
         tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink,
-                                    delay=delay, stable=args.stable, lcd_off=args.lcd_off)
+                                    delay=delay, lcd_start_delay=args.lcd_start_delay,
+                                    stable=args.stable, lcd_off=args.lcd_off)
         trace.unlink(missing_ok=True)
         result = subprocess.run([*command, cartridge, script], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout + 15)
@@ -218,10 +225,14 @@ def main():
                             help='send both commands with the LCD disabled and observe capture timeout')
     parser.add_argument('--stable', action='store_true',
                         help='check all 4096 bytes of a stable transfer at the fifth subsequent guest VBlank')
+    parser.add_argument('--lcd-start-delay', type=int,
+                        help='shift guest LCD startup by 1–2400 iterations of 28 guest clocks')
     parser.add_argument('--expect-stamp', type=int, choices=range(1, 8),
                         help='require all rows to come from the specified authored frame')
     parser.add_argument('--capture-bus', action='store_true',
                         help='record ICD status transitions, complete packet reads and row selection')
+    parser.add_argument('--capture-polls', action='store_true',
+                        help='also retain packet-ready polls and SNES scanlines around the request')
     parser.add_argument('--verify-order', action='store_true',
                         help='check that capture finishes or expires before the later direct write')
     parser.add_argument('--replay', action='store_true',
@@ -234,6 +245,10 @@ def main():
         parser.error('expected a fresh output path and a positive timeout')
     if args.delay and any(not 1 <= delay <= 2400 for delay in args.delay):
         parser.error('--delay must be between 1 and 2400 iterations')
+    if args.lcd_start_delay is not None and not 1 <= args.lcd_start_delay <= 2400:
+        parser.error('--lcd-start-delay must be between 1 and 2400 iterations')
+    if args.capture_polls and not args.capture_bus:
+        parser.error('--capture-polls requires --capture-bus')
     if args.stable and (args.follow_up or args.lcd_off):
         parser.error('--stable requires an active LCD and no overlapping DATA_SND')
     if args.verify_order and (args.original or not (args.follow_up or args.lcd_off)):

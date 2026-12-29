@@ -14538,7 +14538,13 @@ python3 -B "$probe" /path/to/Mesen suite-ntsc sgb2 ntsc alias-phase.json \
   --capture-bus --expect-stamp 1 --delay 1725 --delay 1750 --delay 1850 --delay 1975 --delay 2000
 python3 -B "$probe" /path/to/Mesen suite-ntsc sgb2 ntsc alias-order.json \
   --verify-order --replay --follow-up 0 --follow-up 1 --follow-up 4
+python3 -B "$probe" /path/to/Mesen /path/to/local/reference-images sgb2 ntsc shifted-original.json \
+  --original --capture-bus --capture-polls --lcd-start-delay 557 --expect-stamp 2 --delay 1725
 ```
+
+`--capture-polls` includes repeated packet-ready values and SNES
+scanlines for up to two fields from the first request marker. It retains
+at most 8,192 polls, separately from the changed-register observations.
 
 The reports are `transfer-ntsc-board2-*` and
 `transfer-ntsc-phase-shift-*` in the same directory.

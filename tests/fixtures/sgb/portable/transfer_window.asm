@@ -72,6 +72,15 @@ ELSE
     or c
     jr nz, .map
 ENDC
+IF DEF(LCD_START_DELAY)
+    ; Change the guest LCD phase without changing the timed request.
+    ld bc, LCD_START_DELAY
+.lcd_start_delay:
+    dec bc
+    ld a, b
+    or c
+    jr nz, .lcd_start_delay
+ENDC
     ld a, $E4
     ldh [$FF47], a
     ld a, $91
