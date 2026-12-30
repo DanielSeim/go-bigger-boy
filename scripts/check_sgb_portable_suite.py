@@ -44,7 +44,7 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--attribu
              ('--palette-chart',), ('--palette-presets',),
              ('--palette-still',), ('--mouse',),
              ('--paint',), ('--paint-brush',), ('--paint-detail',), ('--paint-pixel',), ('--paint-capacity',),
-             ('--paint-recovery',), ('--paint-sharing',),
+             ('--paint-recovery',), ('--paint-sharing',), ('--paint-collisions',),
              ('--mouse-stroke',),
              ('--paint-eraser',), ('--paint-wram',),
              ('--lcd-lifecycle',), ('--attraction',), ('--border-banks',), ('--default-border',), ('--wram',),

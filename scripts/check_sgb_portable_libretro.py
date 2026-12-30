@@ -726,6 +726,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='recover one mixed tile after the drawing character pool fills')
         selection.add_argument('--paint-sharing', action='store_const', const='paint-sharing',
                                dest='witness', help='reuse drawing characters and isolate edits to one tile')
+        selection.add_argument('--paint-collisions', action='store_const', const='paint-collisions',
+                               dest='witness', help='retain two alternating mixed patterns across the canvas')
         selection.add_argument('--mouse-stroke', action='store_const', const='mouse-stroke',
                                dest='witness', help='check a full mouse diagonal and reverse erase')
         selection.add_argument('--paint-eraser', action='store_const', const='paint-eraser',
@@ -2421,7 +2423,7 @@ def exercise_paint_pixel(harness, output, boot_model):
     return observed
 
 
-def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=False):
+def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=False, collisions=False):
     def run(frames, keys=(), motion=(0, 0), drawing=False, erasing=False):
         harness.pressed = {(0, SNES_BUTTONS[key]) for key in keys}
         harness.mouse = (*motion, int(drawing), int(erasing))
@@ -2442,7 +2444,7 @@ def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=F
     harness.core.retro_set_controller_port_device(1, DEVICE_MOUSE)
     run(8)
 
-    columns, rows = (16, 14) if full or shared else (12, 8)
+    columns, rows = (16, 14) if full or shared or collisions else (12, 8)
 
     def paint_rows(count=rows):
         # A single relative report spans up to 32 fine squares. Alternate
@@ -2459,10 +2461,13 @@ def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=F
         return exercise_distinct_paint_tiles(harness, output, boot_model, run, key)
     top = 24
     paint_rows()
-    key('y')
+    if not collisions:
+        key('y')
     run(1, motion=(0, 4 - 8 * (rows - 1)))
     run(2)
     paint_rows()
+    if collisions:
+        return exercise_colliding_paint_tiles(harness, output, boot_model, run, key, columns, rows)
     if shared:
         def verify_quadrants(label, left_tile, expected):
             def verify(rgb):
@@ -2507,6 +2512,46 @@ def exercise_paint_capacity(harness, output, boot_model, *, full=False, shared=F
 
     harness.exercise(output, boot_model, 'mixed-canvas', 8, verifier=verify)
     return {'mixed_tiles': 96, 'checked_pixels': 96 * 64}
+
+
+def exercise_colliding_paint_tiles(harness, output, boot_model, run, key, columns, rows):
+    cells = [(32 + x * 8, 24 + y * 8) for y in range(rows) for x in range(columns)]
+    cursor = (32, cells[-1][1] + 4)
+
+    def move(position):
+        nonlocal cursor
+        for axis in (0, 1):
+            delta = position[axis] - cursor[axis]
+            while delta:
+                step = min(112, max(-112, delta))
+                run(1, motion=(step, 0) if axis == 0 else (0, step))
+                run(1)
+                delta -= step
+        cursor = position
+
+    key('y')
+    for column, (x, y) in enumerate(cells):
+        # Two patterns with the same XOR of their packed color bytes.
+        move((x, y + (column % 2) * 4))
+        run(2, drawing=True)
+        run(2)
+    key('b')
+
+    def verify(rgb):
+        mismatches = []
+        for column, (x, y) in enumerate(cells):
+            for dy in range(8):
+                left = 'g' if (dy // 4) == column % 2 else 'r'
+                expected = RGB[left] * 4 + RGB['r'] * 4
+                offset = ((y + dy) * WIDTH + x) * 3
+                if rgb[offset:offset + 8 * 3] != expected:
+                    mismatches.append((x, y))
+                    break
+        if mismatches:
+            raise ValueError(f'{len(mismatches)} of {len(cells)} alternating tiles differ, first at {mismatches[0]}')
+
+    harness.exercise(output, boot_model, 'alternating-mixed-tiles', 36, verifier=verify)
+    return {'canvas_tiles': len(cells), 'distinct_patterns': 2}
 
 
 def exercise_distinct_paint_tiles(harness, output, boot_model, run, key):
@@ -3551,7 +3596,8 @@ def witness_cartridge(witness):
                    'paint': 'viewport',
                    'paint-brush': 'viewport', 'paint-detail': 'viewport', 'paint-pixel': 'viewport',
                    'paint-capacity': 'viewport',
-                   'paint-recovery': 'viewport', 'paint-sharing': 'viewport', 'mouse-stroke': 'viewport',
+                   'paint-recovery': 'viewport', 'paint-sharing': 'viewport',
+                   'paint-collisions': 'viewport', 'mouse-stroke': 'viewport',
                    'paint-eraser': 'viewport', 'paint-wram': 'wram',
                    'attraction-idle': 'attraction'}.get(witness, witness)
     return WITNESS_ROMS[rom_witness]
@@ -3685,12 +3731,13 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_pixel(harness, output, boot_model)
-            elif args.witness in ('paint-capacity', 'paint-recovery', 'paint-sharing'):
+            elif args.witness in ('paint-capacity', 'paint-recovery', 'paint-sharing', 'paint-collisions'):
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_paint_capacity(harness, output, boot_model,
                                                      full=args.witness == 'paint-recovery',
-                                                     shared=args.witness == 'paint-sharing')
+                                                     shared=args.witness == 'paint-sharing',
+                                                     collisions=args.witness == 'paint-collisions')
             elif args.witness == 'mouse-stroke':
                 multiplayer_steps = []
                 audio_results = {}

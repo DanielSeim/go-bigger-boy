@@ -173,6 +173,9 @@ archives in `build-sgb-portable/slide-overlap-v1/paired-initial-effect-service-e
 These three archives are byte-identical to the inputs from the
 [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52720792162).
 All fourteen firmware images rebuild from the corresponding source.
+All 20 hosted jobs passed, with 1,088 Libretro cases per region.
+The verified downloads and regional qualification reports are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52720792162/`.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -9872,6 +9875,15 @@ passes under ASan/UBSan with leak detection disabled. The instruction
 support allows the timing experiment to run in both GBB and Mesen.
 [SPC700 bus operation table, addressing form 7a](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=2).
 
+With that opcode available, the in-place gate scan and batch trial
+reaches the closing KON at +126,295 clocks for the eight-voice
+resident tempo-224 control. The original takes +175,274. The
+tempo-96 control takes +267,644, outside its accepted window, and
+the opening poll again takes +1,141 clocks. The trial remains outside
+the firmware. `paired-in-place-gate-scan-batch-v4.patch` and
+`paired-in-place-gate-scan-batch-v4-after-spc-{96,224}.json` retain
+the source changes, input hashes and measured boundaries.
+
 ```sh
 root=build-sgb-portable/slide-overlap-v1
 trace=build/gameboy_snes_65c816_apu_trace
@@ -19545,12 +19557,12 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 ## Shared drawing characters
 
 Mixed-color drawing cells can share a SNES character when their four
-quadrant colors match. The firmware checks one cached character per lookup.
-A miss can allocate another slot, and only the last reference releases
-the old character. An edit that breaks a match changes just the selected
-cell. Save states keep the drawing, its character references and Undo data.
-The 208-character limit still applies to distinct patterns, and the brush
-still operates in four-pixel steps.
+quadrant colors match. The original replacement implementation checks
+one cached character per lookup. A miss can allocate another slot,
+and only the last reference releases the old character. An edit that
+breaks a match changes just the selected cell. Save states keep the
+drawing, its character references and Undo data. The quadrant brush
+operates in four-pixel steps.
 
 ```sh
 suite=build-sgb-portable/paint-sharing-v1
@@ -19576,6 +19588,60 @@ The NTSC full-suite manifest SHA-256 is
 The firmware-only manifests hash to
 `9bd1c19bb9b4e60c0e749a2c1a943d76d8265adafeb586a91b64f0d4a2e5073d` (NTSC)
 and `4f6e93c6bf80a73a58a96bde7884b3eee6811b907121c42f4bdb325c406e47ea` (PAL).
+
+#### Alternating patterns in one cache bucket
+
+The quadrant canvas now checks two candidates per bucket. Each candidate
+must name a live character and match the whole packed color word. The
+second table uses 64 private WRAM bytes after the erase-preview masks.
+It can keep stale entries across reset and Clear because both operations
+clear every reference count. A stale entry can only match a live
+character that already has the requested pixels. This lets cold boot
+retain the same initialization work. Lookup still has a fixed bound
+and the 208-character pool has the same size.
+
+The authored `--paint-collisions` check fills 224 cells in red and paints
+one green quadrant per cell. Green alternates between the top left and
+bottom left, producing two packed patterns with the same hash. The
+preceding NTSC SGB2 image loses a green quadrant at `(144, 128)` after
+duplicate characters consume the free slots. The revised firmware
+matches all pixels across 224 cells on both boards and regions in
+all-open bsnes v115. All four images also pass boot, eight forwarded
+buttons, viewport replay and clean quit in open-IPL ares v147.
+
+The previous GBB host stops on `CMP long,X` (opcode `$DF`) when
+running the revised brush editor. The instruction now compares
+the indexed memory operand with A, preserves A and sets N/Z/C. The
+test covers both operand widths, index carry and the high-byte read
+across a bank boundary. It fails on the previous host and passes with
+the correction under native execution and ASan/UBSan with leak
+detection disabled. At the six-million-instruction bound, both boards
+and regions retain the packed red/green byte `21` at `$7E:39C8`.
+[W65C816 address and cycle table](https://downloads.reactivemicro.com/Apple%20II%20Items/Hardware/65816_16bit_Card_for_IIe/65816%2016bit%20Card%20-%20Software%20Developer%27s%20Guide.pdf#page=25).
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+for region in ntsc pal; do
+  suite="$root/paint-shared-collisions-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  for model in sgb1 sgb2; do
+    for case in collisions recovery sharing; do
+      python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+        "$suite" "$suite-$case-$model" "--paint-$case"
+    done
+  done
+done
+```
+
+The full-suite manifest SHA-256 values are
+`e4cb2ec365e15da1db34fd39c5d08d8a772e2960755925414f9236305ceaf001` (NTSC)
+and `3cc0b48902196ac0b36a08a9a03a6e2dce6fc2ba7178e4b1c551d2e836be0e98` (PAL).
+The reports use the `paint-shared-collisions-*` prefix in the same
+directory. The preceding image's failure is in
+`paint-collisions-before-v2-ntsc-sgb2.log` and the matching capture directory.
+The GBB input script and native traces are in `paint-shared-collisions-native/`.
+
+#### Smaller brushes
 
 Both privately supplied original board programs move the drawing cursor by
 two pixels on an isolated Right press in bsnes v115. Near the right edge,

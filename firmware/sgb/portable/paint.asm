@@ -1294,6 +1294,8 @@ paint_color_noted:
 
 ; Uniform-color shapes use fixed characters. Mixed cells can share a
 ; character while their packed quadrant colors match.
+.pushseg
+.segment "LATE_CODE"
 release_mixed_tile:
     lda f:PAINT_MIXED_TILES,x
     cmp #$FF
@@ -1328,10 +1330,11 @@ forget_mixed_slot:
     sta f:PAINT_MIXED_TILES,x
 mixed_tile_released:
     rts
+.popseg
 
 publish_mixed_tile:
-    ; Looking up at most one candidate keeps the cost independent of
-    ; canvas size. A collision or stale entry can only cause a miss.
+    ; Check two candidates so alternating patterns can share slots even
+    ; when their hashes match. Neither lookup scans the character pool.
     phx
     lda paint_cell_pixels
     eor paint_cell_pixels+1
@@ -1344,22 +1347,13 @@ publish_mixed_tile:
     .a8
     tyx
     lda f:PAINT_MIXED_CACHE,x
-    cmp #$FF
-    beq mixed_cache_miss
-    rep #$20
-    .a16
-    and #$00FF
-    asl a
-    tax
-    lda f:PAINT_MIXED_REFS,x
-    beq mixed_cache_empty
-    lda f:PAINT_MIXED_KEYS,x
-    cmp paint_cell_pixels
-    bne mixed_cache_empty
-    txa
-    lsr a
-    sep #$20
-    .a8
+    jsr check_cached_mixed_slot
+    bcs mixed_cache_hit
+    tyx
+    lda f:PAINT_MIXED_PREVIOUS,x
+    jsr check_cached_mixed_slot
+    bcc mixed_cache_miss
+mixed_cache_hit:
     plx
     cmp f:PAINT_MIXED_TILES,x
     beq write_mixed_tile_map
@@ -1368,9 +1362,6 @@ publish_mixed_tile:
     pla
     jsr retain_mixed_tile
     bra write_mixed_tile_map
-mixed_cache_empty:
-    sep #$20
-    .a8
 mixed_cache_miss:
     plx
     lda f:PAINT_MIXED_TILES,x
@@ -1401,7 +1392,15 @@ reuse_mixed_slot:
 cache_mixed_slot:
     phx
     tyx
+    sta paint_tile_entry
+    lda f:PAINT_MIXED_CACHE,x
+    cmp paint_tile_entry
+    beq publish_cached_mixed_slot
+    sta f:PAINT_MIXED_PREVIOUS,x
+    lda paint_tile_entry
     sta f:PAINT_MIXED_CACHE,x
+publish_cached_mixed_slot:
+    lda paint_tile_entry
     plx
     pha
     phx
@@ -1429,6 +1428,36 @@ write_mixed_tile_map:
     stx VMDATA
     plx
     rts
+.pushseg
+.segment "LATE_CODE"
+check_cached_mixed_slot:
+    ; The second table is only a hint. Reset already clears every
+    ; reference count, so even untouched bytes cannot select stale pixels.
+    cmp #PAINT_MIXED_COUNT
+    bcs reject_cached_slot
+    rep #$20
+    .a16
+    and #$00FF
+    asl a
+    tax
+    lda f:PAINT_MIXED_REFS,x
+    beq reject_cached_word
+    lda f:PAINT_MIXED_KEYS,x
+    cmp paint_cell_pixels
+    bne reject_cached_word
+    txa
+    lsr a
+    sep #$20
+    .a8
+    sec
+    rts
+reject_cached_word:
+    sep #$20
+    .a8
+reject_cached_slot:
+    clc
+    rts
+.popseg
 retain_mixed_tile:
     sta f:PAINT_MIXED_TILES,x
     phx
