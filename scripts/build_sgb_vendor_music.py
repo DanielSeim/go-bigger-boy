@@ -427,10 +427,12 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    mov a, $42\n    cmp a, #$c8\n    beq vendor_play_tie\n'
                        '    mov a, $96\n    bne local_poly_note_ready\n'
                        '    mov a, $9E\n    and a, $9F\n    bne vendor_wait\n'
-                       '    mov $f2, #$5c\n    mov a, $9e\n    mov $f3, a\n'
                        'local_poly_note_ready:\n    mov a, $42\n')
-        body = replace(body, 'vendor_gate_off:\n    mov $f2, #$5c\n    mov $f3, #$04\n',
-                       'vendor_gate_off:\n    call vendor_score_gate_off\n')
+        body = replace(body, '    beq vendor_gate_off\n    dec $40\n    mov a, $40\n'
+                       '    bne vendor_duration_tick\nvendor_gate_off:\n'
+                       '    mov $f2, #$5c\n    mov $f3, #$04\n',
+                       '    beq vendor_duration_tick\n    dec $40\n    bne vendor_duration_tick\n'
+                       '    call vendor_score_gate_off\n')
         initial = body.index('    mov a, $35\n', body.index('vendor_voice_volume:\n'))
         publish = body.index('    mov a, #$20\n    call vendor_select_voice\n', initial)
         body = body[:initial] + '''    .byte $8d,$ff                ; MOV Y,#255: unattenuated master gain.
@@ -516,6 +518,7 @@ vendor_scale_song_gain:
         body = replace(body, 'vendor_rest:\n    mov $40, #$00\n',
                        'vendor_rest:\n    mov x, $9A\n    call vendor_start_queued_slide\n'
                        '    call vendor_continue_solo_slide\n'
+                       '    call vendor_score_gate_off\n'
                        '    mov $40, #$00\n')
         body = replace(body, '    call vendor_gate_lookup\n', '')
         body = replace(body, '    mov $74, #$00\n    mov $75, #$00\n    mov $76, #$00\n', '')

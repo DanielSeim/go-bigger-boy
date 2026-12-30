@@ -20058,6 +20058,61 @@ python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-image
   "$suite" gates-long.json --model sgb2 --case long --verify
 ```
 
+#### One-tick notes and the next key-on
+
+The original SGB1 and SGB2 schedule no separate key-off during a
+one-tick note. A following note retriggers the voice. A rest or score
+end releases it, and a tie can arm a later release. The portable gate
+calculation previously armed a one-tick release. In solo playback the
+next note's setup also sent a key-off before retriggering. Either
+operation could cut off a one-tick note.
+
+Both portable schedulers now leave the one-tick gate countdown at
+zero. The solo scheduler sends key-off on transition from a positive
+countdown to zero, or when a rest actually begins. Pitched setup
+retains the existing voice ownership check and retriggers with KON.
+Two-tick and longer events still calculate their articulated release.
+
+The [pinned register observations](../tests/fixtures/sgb/portable/short-score-gates.json)
+describe 16 authored cartridges, each run on both original programs.
+The same cartridges exercise short and long successors, two
+articulation levels, longer lead notes, and ties into rests in solo
+and paired tracks. The regression checks the entire lead voice
+key-on sequence, the first key-off's ordering relative to its
+successor, and both intervals within one Timer 0 period. The previous
+NTSC build fails 12 of 32 cases, all one-tick retriggers. Both
+corrected regions pass all 32 cases. The four 4,095-event late-tie
+checks retain 4,027 note starts and release their last notes after
+7,097 or 7,167 SPC clocks, within the existing acceptance window.
+All eight Libretro viewport runs retain the preceding builds' exact
+180-field counter sequences.
+
+For the focused long-successor passage, the original's first key-off
+arrives at +26,766 to +27,017 SPC clocks in GBB, after the next key-on
+at +4,076 to +4,084. The previous build sent key-off at +2,129 to
++2,147, before that key-on. The corrected NTSC build releases at
++25,505 to +26,758. Two-tick controls still release before the next
+key-on.
+
+Mesen 2.1.1 independently observes these same relative boundaries
+in 36 runs across the original programs and the regional builds.
+The comparison also checks a two-tick lead note and a short tie
+into a rest. Both emulators use the same authored cartridge hashes.
+Against the corresponding original board in Mesen, the tested KON
+and KOF offsets differ by at most 1,261 SPC clocks. Exact release
+phase remains open.
+The checker, exact-image reports, and bounded Mesen observations
+are under `build-sgb-portable/slide-overlap-v1/cadence-followup/`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/check_sgb_portable_short_gates.py "$trace" \
+  /path/to/portable-pal pal-short-gates.json
+# Record separate observations using local caller-owned references.
+python3 -B scripts/check_sgb_portable_short_gates.py "$trace" \
+  /path/to/reference-images short-gates-reference.json --original
+```
+
 #### Articulation across varied durations
 
 The latest paired eight-tick comparison passes the onset and release

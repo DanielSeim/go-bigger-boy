@@ -247,6 +247,9 @@ jobs:
           python3 -B scripts/check_sgb_score_noise.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-noise-$region.json" --verify || status=1
+          python3 -B scripts/check_sgb_portable_short_gates.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-short-gates-$region.json" || status=1
           python3 -B scripts/check_sgb_slide_context.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-slide-context-$region.json" --verify || status=1
@@ -372,6 +375,7 @@ jobs:
             solo-score-*.json
             score-gain-*.json
             score-noise-*.json
+            score-short-gates-*.json
             score-slide-context-*.json
             score-slide-release-*.json
             score-slide-overlap-*.json

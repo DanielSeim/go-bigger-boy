@@ -1,0 +1,826 @@
+{
+  "format": "gbb-sgb-short-score-gates-v1",
+  "original": true,
+  "cases": {
+    "sgb1/solo/one-next": {
+      "cartridge_sha256": "779d5e1c391370b8ab099222dc4b471d6075c5ece8bebba74f2377b21b290ad6",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6529,
+          4
+        ],
+        [
+          10755,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/one-next-long": {
+      "cartridge_sha256": "28131fdd9645424d14d36e8e510d19a55ce1c33c6ec2d6f91966750f4b97f1c2",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          27015,
+          4
+        ],
+        [
+          31111,
+          4
+        ],
+        [
+          35329,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/one-next-low-articulation": {
+      "cartridge_sha256": "84da8b36488b23448f0fb0dd5af333955ca453e640e275ebe880863b278de4ed",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          27015,
+          4
+        ],
+        [
+          31103,
+          4
+        ],
+        [
+          35329,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/two-next": {
+      "cartridge_sha256": "df598eaeded4bd9558628594fe0e7ebbf7924654408114c80a8f6648057063d4",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        8181
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2470,
+          4
+        ],
+        [
+          10756,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/three-next": {
+      "cartridge_sha256": "34630cfff6c25f86c8aedb81805b695b684bc26a3b438d132e036544b2c86956",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        12274
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2476,
+          4
+        ],
+        [
+          6565,
+          4
+        ],
+        [
+          14851,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/one-rest": {
+      "cartridge_sha256": "75ceb8bd05b8de34dec142a91e537e9f270745c50fa5fc314a825dc717809076",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6567,
+          4
+        ],
+        [
+          14726,
+          4
+        ],
+        [
+          18946,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/one-tie-to-rest": {
+      "cartridge_sha256": "eb94fa5d4be16d6256edee453e02960f251b0a854388395a2c7f97ebf3da529c",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          27053,
+          4
+        ],
+        [
+          31142,
+          4
+        ],
+        [
+          39301,
+          4
+        ],
+        [
+          43983,
+          255
+        ]
+      ]
+    },
+    "sgb1/solo/two-tie-to-rest": {
+      "cartridge_sha256": "2771d09a3bd835f1ab8ca1355eb94bfa6427f47d466efbe29c3f0ba5e453ab27",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          31146,
+          4
+        ],
+        [
+          35233,
+          4
+        ],
+        [
+          43856,
+          4
+        ],
+        [
+          47612,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/one-next": {
+      "cartridge_sha256": "e2bc895a51a33cd768f78ca5fac74558121823c85c957ea473126665a7252fac",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4076
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6280,
+          4
+        ],
+        [
+          10498,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/one-next-long": {
+      "cartridge_sha256": "3a3bbc71300f50e9f5bc5478343550b7609c97457439d1c5fc895c239d34525d",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4076
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          26766,
+          4
+        ],
+        [
+          30854,
+          4
+        ],
+        [
+          35072,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/one-next-low-articulation": {
+      "cartridge_sha256": "31cf60cdf139834d4f4ab06214b88fb659f5eb1e49191b199c934d86dd4cdb95",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4076
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          26766,
+          4
+        ],
+        [
+          30854,
+          4
+        ],
+        [
+          35072,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/two-next": {
+      "cartridge_sha256": "0ee4a36da13842ba9fe3eebd964208303a6f29a295707e46591b9b71e5f3f0d1",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        8173
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2213,
+          4
+        ],
+        [
+          10499,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/three-next": {
+      "cartridge_sha256": "83f0305d737fbd761e18b45458c473672bf20ba4bf7e39dab36388737ecc5c2c",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        12274
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2219,
+          4
+        ],
+        [
+          6308,
+          4
+        ],
+        [
+          14594,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/one-rest": {
+      "cartridge_sha256": "b3318a8d41647c89cdaef65d3ffa3034b4864d56d130982d3b91d0e58c9d149c",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6310,
+          4
+        ],
+        [
+          14469,
+          4
+        ],
+        [
+          18689,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/one-tie-to-rest": {
+      "cartridge_sha256": "00fa59d3ae4ccc773a1f67147f4259500e3e83e2043970a3b0dbc22e29f7b95f",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          26796,
+          4
+        ],
+        [
+          30885,
+          4
+        ],
+        [
+          39044,
+          4
+        ],
+        [
+          43726,
+          255
+        ]
+      ]
+    },
+    "sgb1/paired/two-tie-to-rest": {
+      "cartridge_sha256": "a1cfec6b58b373b8c8443b88b1c3bb28dc471f06fd94950215b2966dbf061540",
+      "images_sha256": {
+        "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+        "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          30897,
+          4
+        ],
+        [
+          34984,
+          4
+        ],
+        [
+          43607,
+          4
+        ],
+        [
+          47363,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/one-next": {
+      "cartridge_sha256": "779d5e1c391370b8ab099222dc4b471d6075c5ece8bebba74f2377b21b290ad6",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6537,
+          4
+        ],
+        [
+          10756,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/one-next-long": {
+      "cartridge_sha256": "28131fdd9645424d14d36e8e510d19a55ce1c33c6ec2d6f91966750f4b97f1c2",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          27017,
+          4
+        ],
+        [
+          31528,
+          4
+        ],
+        [
+          35332,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/one-next-low-articulation": {
+      "cartridge_sha256": "84da8b36488b23448f0fb0dd5af333955ca453e640e275ebe880863b278de4ed",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          27017,
+          4
+        ],
+        [
+          31528,
+          4
+        ],
+        [
+          35332,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/two-next": {
+      "cartridge_sha256": "df598eaeded4bd9558628594fe0e7ebbf7924654408114c80a8f6648057063d4",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        8181
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2470,
+          4
+        ],
+        [
+          10757,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/three-next": {
+      "cartridge_sha256": "34630cfff6c25f86c8aedb81805b695b684bc26a3b438d132e036544b2c86956",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        12275
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2476,
+          4
+        ],
+        [
+          6565,
+          4
+        ],
+        [
+          14844,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/one-rest": {
+      "cartridge_sha256": "75ceb8bd05b8de34dec142a91e537e9f270745c50fa5fc314a825dc717809076",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6559,
+          4
+        ],
+        [
+          14719,
+          4
+        ],
+        [
+          18939,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/one-tie-to-rest": {
+      "cartridge_sha256": "eb94fa5d4be16d6256edee453e02960f251b0a854388395a2c7f97ebf3da529c",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          27047,
+          4
+        ],
+        [
+          31559,
+          4
+        ],
+        [
+          39296,
+          4
+        ],
+        [
+          43931,
+          255
+        ]
+      ]
+    },
+    "sgb2/solo/two-tie-to-rest": {
+      "cartridge_sha256": "2771d09a3bd835f1ab8ca1355eb94bfa6427f47d466efbe29c3f0ba5e453ab27",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          31563,
+          4
+        ],
+        [
+          35236,
+          4
+        ],
+        [
+          43812,
+          4
+        ],
+        [
+          47616,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/one-next": {
+      "cartridge_sha256": "e2bc895a51a33cd768f78ca5fac74558121823c85c957ea473126665a7252fac",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6280,
+          4
+        ],
+        [
+          10507,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/one-next-long": {
+      "cartridge_sha256": "3a3bbc71300f50e9f5bc5478343550b7609c97457439d1c5fc895c239d34525d",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4076
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          26768,
+          4
+        ],
+        [
+          31271,
+          4
+        ],
+        [
+          35075,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/one-next-low-articulation": {
+      "cartridge_sha256": "31cf60cdf139834d4f4ab06214b88fb659f5eb1e49191b199c934d86dd4cdb95",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        4084
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          26768,
+          4
+        ],
+        [
+          31271,
+          4
+        ],
+        [
+          35083,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/two-next": {
+      "cartridge_sha256": "0ee4a36da13842ba9fe3eebd964208303a6f29a295707e46591b9b71e5f3f0d1",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        8181
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2221,
+          4
+        ],
+        [
+          10500,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/three-next": {
+      "cartridge_sha256": "83f0305d737fbd761e18b45458c473672bf20ba4bf7e39dab36388737ecc5c2c",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0,
+        12275
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          2227,
+          4
+        ],
+        [
+          6316,
+          4
+        ],
+        [
+          14603,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/one-rest": {
+      "cartridge_sha256": "b3318a8d41647c89cdaef65d3ffa3034b4864d56d130982d3b91d0e58c9d149c",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          6318,
+          4
+        ],
+        [
+          14478,
+          4
+        ],
+        [
+          18698,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/one-tie-to-rest": {
+      "cartridge_sha256": "00fa59d3ae4ccc773a1f67147f4259500e3e83e2043970a3b0dbc22e29f7b95f",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          26798,
+          4
+        ],
+        [
+          31302,
+          4
+        ],
+        [
+          39047,
+          4
+        ],
+        [
+          43682,
+          255
+        ]
+      ]
+    },
+    "sgb2/paired/two-tie-to-rest": {
+      "cartridge_sha256": "a1cfec6b58b373b8c8443b88b1c3bb28dc471f06fd94950215b2966dbf061540",
+      "images_sha256": {
+        "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+        "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+        "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+      },
+      "onsets_spc_clocks": [
+        0
+      ],
+      "keyoffs_spc_clocks_and_masks": [
+        [
+          31306,
+          4
+        ],
+        [
+          34987,
+          4
+        ],
+        [
+          43555,
+          4
+        ],
+        [
+          47367,
+          255
+        ]
+      ]
+    }
+  }
+}
