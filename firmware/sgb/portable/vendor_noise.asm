@@ -37,9 +37,9 @@ local_noise_rate_done:
     ret
 
 .org $267A
-vendor_commit_solo_noise:
-    call vendor_commit_noise_rate
-    jmp vendor_count_note
+vendor_finish_solo_note:
+    call vendor_publish_solo_onset
+    jmp vendor_wait_after_boundary_echo
 
 .org $1A80
 vendor_set_noise_voice:

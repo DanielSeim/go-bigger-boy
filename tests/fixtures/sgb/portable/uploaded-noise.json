@@ -1,7 +1,7 @@
 {
   "format": "gbb-sgb-uploaded-noise-v1",
   "observation": "Owned uploaded score inputs on locally supplied SGB1 and SGB2 programs. NON precedes KON, and the FLG rate latch follows it by 42 SPC clocks.",
-  "paired_rate_write_delay": 42,
+  "noise_rate_write_delay": 42,
   "cases": {
     "sgb1-solo-pcm": {
       "onsets": [

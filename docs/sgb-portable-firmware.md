@@ -10051,6 +10051,27 @@ image hashes and same-cartridge runs are in
 the countdown on a batch wrap alone cannot recover the measured
 sustain when the reads keep returning individual timer counts.
 
+Another isolated build republishes the committed key-off and noise
+masks, writes zero to KON and refreshes FLG on each serviced read.
+It adds the transfers to the batch-clock trial without adding a delay
+loop. The eight-voice resident tempo-224 control lasts 117,256 clocks
+versus 117,249 without those writes. Early reads continue to return
+one count. This trial uses an expanded SPC upload and stays outside
+the packaged player. It leaves the board's longer voice-dependent
+service path unresolved. The patch and four holdout groups are in
+`paired-sustain-service/`.
+
+The same batch trial can recompute and republish the gain for each
+sounding score voice on a carry. That path causes two- and three-count
+reads and overshoots both sustained eight-voice controls. At tempos
+96 and 224 the SGB1 resident intervals are 391,317 and 271,002
+SPC clocks, versus 263,058 and 170,890 on the original. The two-voice
+controls remain within 1,386 clocks. The original does not make
+matching per-voice gain writes in the steady window. Extra gain work
+can create the missed wraps, but does not establish a correct
+scheduler. The isolated `voice-scan-fast.json` report and the patch
+remain in the same research directory.
+
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read
 moves from +10,814 to +6,142 SPC clocks, compared with +6,311 on the
@@ -19868,10 +19889,34 @@ retain the pinned paired pitch startup check and the eight all-row
 Libretro viewport counter sequences. Input hashes and reproduction
 reports are under `build-sgb-portable/slide-overlap-v1/noise-latch-order/`.
 ASan/UBSan reproduces the 18-case NTSC report byte for byte with leak
-detection disabled. A separate solo trial moves note counting before
-key-on and reduces its latch delay from 55 to 50. It passes the
-11-case solo startup check and leaves eight clocks of the solo gap
-unresolved. Its patch and report stay outside the packaged build.
+detection disabled.
+
+The solo follow-up moves note accounting before the key writes and
+lets the noise-rate publisher return directly to the echo continuation.
+It brings the solo latch from 55 to 42 clocks. An intermediate trial
+that moved only the accounting reached 50 and passed the eleven solo
+startup checks. The final regression applies the 42-clock requirement
+to every tested noise onset, including zero-rate and zero-tuning
+instruments. A PCM-only note has no requirement to republish FLG.
+The preceding firmware fails twelve solo cases across the two boards.
+The pinned cartridge hashes, masks, pitches, and source and rate
+assertions stay in the same fixture.
+
+Mesen also checks the unchanged solo and zero-rate cartridges with
+both original programs and all four replacement profiles. Filtering
+key-on by NON excludes the original's resident startup note. All
+36 selected solo latches match at 42 clocks. The observed original
+writes on PCM-only notes remain a separate mixer cadence difference.
+The Lua observer and same-cartridge runs are under
+`noise-latch-order/mesen-solo/`.
+All four 4,095-event score checks retain their note order and gate
+release clocks. The observed key-on writes move 32 or 34 SPC clocks
+later because the counter now updates before KON. The 18-case
+NTSC noise report matches native under ASan/UBSan with leak detection
+disabled. The two suite manifest hashes are
+`6c455917fdfdbc5ca6ba0fe0d8bad25158c8785e16ce15e11a1d130a6a7b3e4e`
+and `df93e7a0a011bf9048fb8a5045e05bafee472505423e929c2e005088f1546fe1`
+in NTSC and PAL order.
 
 GBB passes all 24 cases across the two boards and regions. With the
 same cartridge bytes the preceding build plays the four PCM controls

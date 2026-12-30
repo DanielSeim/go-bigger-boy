@@ -272,15 +272,19 @@ vendor_duet_keyon:
     ret
 
 poly_single_keyon:
+    jmp vendor_finish_solo_note
+
+; Called with a continuation for the echo queue already on the stack.
+; The rate publisher then returns directly to that continuation.
+vendor_publish_solo_onset:
+    call vendor_count_note
     mov a, $9E
     mov $8F, a
     mov $f2, #$5c
     mov $f3, #$00
     mov $f2, #$4c
-    mov a, $9E
     mov $f3, a
-    call vendor_commit_solo_noise
-    jmp vendor_wait_after_boundary_echo
+    jmp vendor_commit_noise_rate
 
 vendor_echo_mask:
     mov $37, a
