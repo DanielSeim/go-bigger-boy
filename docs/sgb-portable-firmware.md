@@ -9711,6 +9711,37 @@ reads one count at +2,395. The trial's first two-voice resident pitch
 is still 1140 at +1,340 rather than the original 1080 at +1,030.
 The bounded reports are `paired-raw-phase-prefetch-due-edge*.json`.
 
+#### Timer batch projection at higher tempos
+
+With sixteen extra tempo and voice combinations around the high bit,
+the first-count model reproduces the five-voice tempo-128 ramps but
+misses three of the eight-voice controls. At tempo 128, two timer counts
+can bring the fraction back to the same value. In the SGB1 eight-voice
+resident case, the two-count read at +18,691 clocks leaves the pitch at
+1388. The next one-count read at +20,807 projects 1448. Testing carry
+from the first count alone would have skipped that pitch. SGB2 can
+still make a fractional write on a read that leaves the phase unchanged.
+
+For this family of authored opening ramps, the data support one
+advance per serviced batch. Below tempo 128 a batch with a carry can
+advance the ramp. At tempo 128 and above, a multi-count batch advances
+only when the final fractional byte is lower than the preceding byte.
+A single-count batch uses its ordinary carry. The opening batch sets
+the fraction without advancing the ramp. The SGB2 fractional offsets
+of 22 and 4 fit the two-voice resident and catalog controls. Offsets
+of 8 and 3 fit the wider resident and catalog arrangements. These are
+constraints from the measured scores. They have not yet been shown
+to follow from a general board or mixer state in the replacement.
+
+The model reproduces the complete distinct pitch sequences in 184
+unique original traces across both boards, including 48 held-out
+traces at tempos 126, 129, 175 and 255. It uses the original's timer
+reads and does not model elapsed time between a read and a write.
+The local reproduction is `replay-paired-wide-voice-batches.py` with
+`paired-timer-{start,tempo-boundary,tempo-holdout}-original.json` and
+the opening/successor controls. The results are in
+`paired-wide-voice-batch-unique-with-holdouts.json`.
+
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read
 moves from +10,814 to +6,142 SPC clocks, compared with +6,311 on the
