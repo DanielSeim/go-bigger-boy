@@ -17,6 +17,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
     FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout, RETAINED_SAMPLE_CASES, BRIDGED_SAMPLE_CASES, retained_sample_layout,
+    SAMPLE_PREFLIGHT_OVERFLOW,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -260,6 +261,9 @@ def verify_split_catalog_storage(path, case):
                 data.extend(block)
                 pointer += len(block)
             regions.extend(((start, bytes(data)), (loop, samples_by_address.pop(loop))))
+        if FRAGMENTED_SAMPLE_CATALOGS[case].startswith('preflight-'):
+            # These uploads send all sample starts before any loop.
+            regions = regions[::2] + regions[1::2]
         if samples_by_address:
             raise ValueError(f'{case}: sample fixture includes unexpected fragments')
         samples = regions
@@ -2405,7 +2409,8 @@ def main():
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
             retained = case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES
-            if full or catalog or retained or case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES:
+            if (full or catalog or retained or case == SAMPLE_PREFLIGHT_OVERFLOW or
+                    case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES):
                 command.extend(('--apu-ram-output', str(ram)))
             if data_capture:
                 wram = args.output / f'{name}.wram'
@@ -2524,6 +2529,10 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
+                elif case == SAMPLE_PREFLIGHT_OVERFLOW:
+                    verify_upper_score(events)
+                    if ram.read_bytes()[0x0524]:
+                        raise ValueError('published a sample map beyond the SPC capacity')
                 elif retained:
                     report[name].update(verify_retained_sample(events, output, ram, case))
                 elif case in LOW_SAMPLE_SOURCE_CASES:

@@ -20626,6 +20626,46 @@ merged range and resolves both post-capture assertions per region.
 All eight focused NTSC bridge cases pass under ASan/UBSan with leak
 detection disabled.
 
+#### Separate temporary and installed sample limits
+
+Both original NTSC programs can play a 32-source catalog that sends
+all detached parts and loops before the pieces that join them. The
+96-region witness finishes with 64 regions in SPC RAM. The previous
+replacement falls back to its built-in sounds even though the completed
+catalog fits. An additional witness peaks at 128 temporary regions
+before it reaches the same 64-region result.
+
+The host can now hold up to 160 ranges while it parses one screen. It
+keeps the existing 64-range limit on the final map before the SPC is
+asked to leave its current program, and retains the same byte limit
+and overlap checks. The host map ends at `$7E:FF00`, where its move
+queue begins. An authored fallback control retains 96 disjoint ranges
+after preflight. It plays only the previously available built-in
+instruments and leaves the SPC map empty.
+
+Mesen passes all twelve reference and replacement runs for the two
+valid catalogs. All four bsnes profiles play the 128-range witness
+and the overflow fallback. The six focused NTSC checks verify the map
+and sample bytes with ASan and UBSan, with leak detection disabled.
+The full native asset selection passes all 106 cases per region.
+All eight Libretro viewport counter sequences agree with `d8f081e7`.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-catalog-32-split-preflight-96` | `7b9f2fea3a57b89daf48a72f1b5389ed248161bad4721d352000f801aa399043` |
+| `asset-stream-sparse-catalog-32-split-preflight-128` | `22b451152a0f49876879bfe205f5c3782d6a9ae77aca3ffc8081095c4c591bfa` |
+| `asset-stream-sparse-preflight-overflow` | `37fb7b2e837e992f7b0928dcde7a6d43364a384342fecb479f242623bfdc0ea2` |
+
+The `--asset-stream` selection covers all three cases.
+`--sample-catalog split` covers both valid catalogs. The complete
+reports and baseline observations are in
+`retained-neighbor/compact-research/` beside the preceding comparison.
+The full suite manifest hashes are
+`96f7888b92a1c43e075acf1f59d17074b0b83a90df883f78d39c225d7198c109`
+for NTSC and
+`2bfe6974f8ddc8779dc66a03753d963dc85fee9965353edfb4c64bf93e688640`
+for PAL.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

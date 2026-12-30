@@ -900,6 +900,7 @@ BOUND_SAMPLE_UPDATES = {'sample-update-complete': 0, 'sample-update-data-only': 
 INITIAL_BRR = bytes.fromhex('a311335577eeccaaff')
 REPLACEMENT_BRR = bytes.fromhex('a35533ccff11ee77aa')
 FAST_SAMPLE_STREAM_CASES = ('asset-stream-capacity-three-field', 'asset-stream-capacity-full-three-field')
+SAMPLE_PREFLIGHT_OVERFLOW = 'asset-stream-sparse-preflight-overflow'
 WIDE_SAMPLE_CATALOGS = {
     'asset-stream-sparse-catalog-31': (31, False, False),
     'asset-stream-sparse-catalog-32': (32, False, False),
@@ -915,11 +916,15 @@ SPLIT_SAMPLE_CATALOGS = {
     'asset-stream-sparse-catalog-32-split-reverse': (32, 32, False),
     'asset-stream-sparse-catalog-32-split-interleaved': (32, 32, False),
     'asset-stream-sparse-catalog-32-split-bridge': (32, 32, False),
+    'asset-stream-sparse-catalog-32-split-preflight-96': (32, 32, False),
+    'asset-stream-sparse-catalog-32-split-preflight-128': (32, 32, False),
 }
 FRAGMENTED_SAMPLE_CATALOGS = {
     'asset-stream-sparse-catalog-32-split-reverse': 'reverse',
     'asset-stream-sparse-catalog-32-split-interleaved': 'interleaved',
     'asset-stream-sparse-catalog-32-split-bridge': 'bridge',
+    'asset-stream-sparse-catalog-32-split-preflight-96': 'preflight-96',
+    'asset-stream-sparse-catalog-32-split-preflight-128': 'preflight-128',
 }
 RETAINED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-forward': 'forward-separated',
@@ -944,6 +949,7 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
                       'asset-stream-sparse-catalog-echo',
                       *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS, *RETAINED_SAMPLE_CASES, *BRIDGED_SAMPLE_CASES,
+                      SAMPLE_PREFLIGHT_OVERFLOW,
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full', 'asset-stream-capacity-full-rapid',
                       *FAST_SAMPLE_STREAM_CASES)
@@ -1024,6 +1030,19 @@ def split_catalog_layout(case):
         tail = bytes.fromhex('a3 11 66 44 22 11 dd cc 99')
         # A three-block bridge reaches both neighbors in the same upload.
         middle = bytes.fromhex('a0 33 55 77 99 bb dd ff 11')
+        if order.startswith('preflight-'):
+            samples = [(start, head) for start in starts]
+            if order == 'preflight-128':
+                samples.extend((start + 18, middle) for start in starts)
+                samples.extend((start + 36, tail) for start in starts)
+            else:
+                samples.extend((start + 18, tail) for start in starts)
+            samples.extend((repeat, tail) for repeat in loops)
+            connector = head if order == 'preflight-128' else middle
+            samples.extend((start + 9, connector) for start in starts)
+            if order == 'preflight-128':
+                samples.extend((start + 27, middle) for start in starts)
+            return tuple(zip(starts, loops)), (tuple(samples),)
         samples = []
         for start, repeat in zip(starts, loops):
             if order == 'reverse':
@@ -1326,6 +1345,24 @@ def build(case='complete', fault=None):
         sample = (bytes((0xA0,)) + b'\x11' * 8 +
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
+            if case == 'asset-stream-sparse-preflight-overflow':
+                # Omit the connector records so all 96 runs remain
+                # separate. Complete one-shot starts distinguish map
+                # rejection from a decoder rejecting a broken chain.
+                rejected = 'asset-stream-sparse-catalog-32-split-preflight-96'
+                pointers, (blocks,) = split_catalog_layout(rejected)
+                directory = b''.join(struct.pack('<HH', *entry) for entry in pointers)
+                instruments = bytes((0, 0x8F, 0x6F, 0x40, 6, 0, 31, 0x8E, 0xAF, 0x60, 6, 0))
+                chunks = tuple((address, bytes((0xA3,)) + data[1:]) if index < 32 else (address, data)
+                               for index, (address, data) in enumerate(blocks[:96]))
+                score = bytearray(bank(echo=False))
+                events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                                16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
+                score[0x60:0x90] = events.ljust(48, b'\0')
+                return build_cartridge((payload(((0x2B00, score),)),
+                                        payload(((0x4B00, directory), (0x4C5A, instruments), *chunks))),
+                                       ((16, b'\x49', 1), (52, b'\x41\0\0\0\1', None)),
+                                       io_writes=((), ((0x80, 0x57),)))
             if case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES:
                 return retained_sample_fixture(case)
             if case.startswith('asset-stream-capacity'):

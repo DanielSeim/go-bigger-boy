@@ -477,9 +477,16 @@ store_empty_vendor_catalog:
 store_vendor_descriptor:
     ora vendor_descriptor+2
     sta vendor_descriptor+2
+    ; Only the finished relocation map is sent to the SPC or retained.
+    lda vendor_new_regions
+    cmp #VENDOR_MAX_REGIONS+1
+    bcs vendor_out_of_regions
     lda #1
     sta vendor_loading
     sec
+    rts
+vendor_out_of_regions:
+    clc
     rts
 finish_vendor_transfer:
     lda audio_version
@@ -1310,7 +1317,7 @@ insert_new_vendor_region:
     bra finish_vendor_region_change
 append_vendor_region:
     lda vendor_new_regions
-    cmp #VENDOR_MAX_REGIONS
+    cmp #VENDOR_PREFLIGHT_REGIONS
     bcc :+
     jmp reject_vendor_region_end
 :
