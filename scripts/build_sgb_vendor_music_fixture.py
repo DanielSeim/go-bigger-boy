@@ -940,6 +940,10 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-gaps-16': 'gaps-16',
     'asset-stream-sparse-retained-gaps-17': 'gaps-17',
     'asset-stream-sparse-retained-gaps-32': 'gaps-32',
+    'asset-stream-sparse-retained-bridges-16': 'bridges-16',
+    'asset-stream-sparse-retained-bridges-17': 'bridges-17',
+    'asset-stream-sparse-retained-bridges-32': 'bridges-32',
+    'asset-stream-sparse-retained-bridges-32-reverse': 'bridges-32-reverse',
 }
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
@@ -984,14 +988,21 @@ def retained_sample_layout(case):
 
 
 def bridged_sample_layout(order):
-    if order.startswith('gaps-'):
-        count = int(order.removeprefix('gaps-'))
+    if order.startswith(('gaps-', 'bridges-')):
+        count = int(order.split('-')[1])
         starts = [0x4DB0 + 0x200 * index for index in range(count)]
-        loops = [start + 0x80 for start in starts]
         head = bytes.fromhex('a0 11 11 33 33 55 77 ee aa')
         tail = bytes.fromhex('a3 11 66 44 22 11 dd cc 99')
-        retained = tuple((start, head) for start in starts) + tuple((loop, tail) for loop in loops)
-        return tuple(zip(starts, loops)), (retained, tuple((start + 9, tail) for start in starts))
+        heads = tuple((start, head) for start in starts)
+        if order.startswith('gaps-'):
+            loops = [start + 0x80 for start in starts]
+            repeats = tuple((loop, tail) for loop in loops)
+            return tuple(zip(starts, loops)), (heads + repeats, tuple((start + 9, tail) for start in starts))
+        middle = bytes.fromhex('a0 33 55 77 99 bb dd ff 11')
+        loops = [start + 18 for start in starts]
+        ends = tuple((address, tail) for address in loops)
+        retained = ends + heads if order.endswith('-reverse') else heads + ends
+        return tuple(zip(starts, loops)), (retained, tuple((start + 9, middle) for start in starts))
     first, first_loop, second, second_loop = 0x4DB0, 0x4E30, 0x6CB0, 0x6D30
     heads = ((first, bytes.fromhex('a0 11 11 33 33 55 77 ee aa')),
              (second, bytes.fromhex('a0 22 22 55 55 33 88 dd ff')))
@@ -1022,7 +1033,8 @@ def retained_sample_fixture(case):
         uploads = (*uploads[:-1], catalog + uploads[-1])
     else:
         uploads += (catalog,)
-    delay = 92 if len(pointers) > 2 else 16
+    order = BRIDGED_SAMPLE_CASES.get(case, '')
+    delay = 114 if order.startswith('bridges-') else 92 if order.startswith('gaps-') else 16
     return build_cartridge((payload(((0x2B00, score),)), *(payload(group) for group in uploads)),
                            (*((delay if index == len(uploads) else 16, b'\x49', index)
                               for index in range(1, len(uploads) + 1)),

@@ -309,12 +309,13 @@ def verify_retained_sample(events, trace, path, case):
         raise ValueError(f'wrong retained sample source or envelope: {setups}')
     parts = dict(block for group in uploads for block in group)
     starts = [start for start, _ in pointers]
-    if BRIDGED_SAMPLE_CASES.get(case) == 'bridge-reverse':
+    layout = BRIDGED_SAMPLE_CASES.get(case, '')
+    if layout == 'bridge-reverse':
         starts.reverse()
     # The large witness's loop ends immediately before source 1. Its
     # bytes can join that retained range once the first gap is open.
     large = RETAINED_SAMPLE_CASES.get(case) == 'large'
-    if large:
+    if large or layout.startswith('bridges-'):
         order = dict.fromkeys(address for pair in pointers for address in pair)
     else:
         order = dict.fromkeys(starts)
@@ -326,7 +327,7 @@ def verify_retained_sample(events, trace, path, case):
         data = bytearray(parts.pop(address))
         while address + len(data) in parts:
             next_address = address + len(data)
-            if next_address in order and not large:
+            if next_address in order and not (large or layout.startswith('bridges-')):
                 break
             data.extend(parts.pop(address + len(data)))
         samples.append((address, data))
@@ -2403,6 +2404,8 @@ def main():
             elif BRIDGED_SAMPLE_CASES.get(case, '').startswith('gaps-'):
                 # The guest leaves 92 frames for relocation before its catalog.
                 instruction_limit = '5750000'
+            elif BRIDGED_SAMPLE_CASES.get(case, '').startswith('bridges-'):
+                instruction_limit = '6600000'
             elif full:
                 instruction_limit = '6100000'
             elif args.pattern_leading and '-loop-' in cartridge:

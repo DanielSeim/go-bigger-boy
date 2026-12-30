@@ -22,8 +22,9 @@ inspect_vendor_list:
     stx vendor_unpacked_base
     stx vendor_unpacked_offset
     stz vendor_shift_needed
-    stz vendor_shift_index
-    stz vendor_shift_index+1
+    ldx #VENDOR_WORK_BYTES
+    stx vendor_shift_index
+    stx vendor_shift_end
     stz vendor_retain_samples
     stz vendor_score_changed
     stz vendor_score_changed+1
@@ -1191,8 +1192,8 @@ return_retained_sample_map:
     rts
 .a8
 
-; Check the whole map before mutating it. Only regions from this upload
-; can merge. A retained neighbor already has an SPC address.
+; Check the whole map before mutating it. Joining a retained neighbor
+; may need a move because its bytes already have an SPC address.
 .a16
 insert_new_vendor_region:
     lda vendor_new_regions
@@ -1253,6 +1254,13 @@ insert_new_vendor_region:
     ; Its new end has already been saved, so carry it when shifting.
     jmp remove_vendor_region
 @no_left:
+    ; A bridge still needs the far retained neighbor even when the
+    ; near neighbor is already at the packed end.
+    ldx vendor_gap_left
+    bmi @check_packed_end
+    ldy vendor_gap_right
+    bpl @try_right
+@check_packed_end:
     ; A retained run at the packed end can grow without moving any of
     ; its installed bytes. Preserve this across contiguous screens.
     lda vendor_unpacked_offset
@@ -1293,10 +1301,6 @@ insert_new_vendor_region:
 @try_right:
     ldx vendor_merge_right
     bpl @extend_right
-    lda vendor_shift_needed
-    and #$00FF
-    cmp #VENDOR_SHIFT_MAX
-    bcs append_vendor_region
     ldx vendor_gap_left
     bmi :+
     ldy vendor_gap_right
@@ -1306,6 +1310,9 @@ insert_new_vendor_region:
     ldx vendor_gap_right
     bmi append_vendor_region
 @make_gap:
+    lda #VENDOR_SHIFT_SIZE
+    jsr reserve_vendor_sample_moves
+    bcc append_vendor_region
     jmp make_vendor_sample_gap
 @extend_right:
     lda sound_block_target
@@ -1318,8 +1325,13 @@ insert_new_vendor_region:
 append_vendor_region:
     lda vendor_new_regions
     cmp #VENDOR_PREFLIGHT_REGIONS
-    bcc :+
-    jmp reject_vendor_region_end
+    bcs @reject
+    lda vendor_list_end
+    clc
+    adc #VENDOR_REGION_SIZE
+    cmp vendor_shift_end
+    beq :+
+    bcs @reject
 :
     ldx vendor_list_end
     lda sound_block_target
@@ -1328,6 +1340,8 @@ append_vendor_region:
     sta f:vendor_region_table+2,x
     inc vendor_new_regions
     bra finish_vendor_region_change
+@reject:
+    jmp reject_vendor_region_end
 remove_vendor_region:
     txa
     clc
@@ -1447,23 +1461,36 @@ prepare_vendor_sample_gap:
     lda #0
     bra queue_vendor_sample_move
 
-; A = operation. The three address words have already been qualified.
+; A = required queue bytes (one or two moves). Check both the queue's
+; own cap and its shared boundary with the live region records.
+reserve_vendor_sample_moves:
+    sta vendor_shift_read
+    lda vendor_shift_end
+    sec
+    sbc vendor_shift_read
+    cmp #VENDOR_WORK_BYTES - VENDOR_SHIFT_MAX * VENDOR_SHIFT_SIZE
+    bcc :+
+    cmp vendor_list_end
+:
+    rts
+
+; A = operation. The three addresses and available space are qualified.
+; Keep insertion order by placing earlier records at higher offsets.
 queue_vendor_sample_move:
     pha
-    lda vendor_shift_needed
-    and #$00FF
-    asl a
-    asl a
-    asl a
+    lda vendor_shift_end
+    sec
+    sbc #VENDOR_SHIFT_SIZE
+    sta vendor_shift_end
     tax
     lda vendor_shift_args
-    sta f:vendor_shift_moves,x
+    sta f:vendor_region_table,x
     lda vendor_shift_args+2
-    sta f:vendor_shift_moves+2,x
+    sta f:vendor_region_table+2,x
     lda vendor_shift_args+4
-    sta f:vendor_shift_moves+4,x
+    sta f:vendor_region_table+4,x
     pla
-    sta f:vendor_shift_moves+6,x
+    sta f:vendor_region_table+6,x
     inc vendor_shift_needed
     rts
 .a8
@@ -1490,6 +1517,9 @@ bridge_adjacent_vendor_samples:
     sta vendor_bridge_packed
     cmp vendor_bridge_end
     bne bridge_vendor_with_middle
+    lda #VENDOR_SHIFT_SIZE
+    jsr reserve_vendor_sample_moves
+    bcc append_bridge_fragment
     lda f:vendor_region_table+2,x
     pha
     ldx vendor_bridge_left
@@ -1498,12 +1528,9 @@ bridge_adjacent_vendor_samples:
 bridge_vendor_with_middle:
     ; Start with the shared normal gap. A second move rotates the
     ; middle and right runs, using an in-place three-reversal helper.
-    lda vendor_shift_needed
-    and #$00FF
-    cmp #VENDOR_SHIFT_MAX-1
-    bcc :+
-    jmp append_vendor_region
-:
+    lda #2 * VENDOR_SHIFT_SIZE
+    jsr reserve_vendor_sample_moves
+    bcc append_bridge_fragment
     lda f:vendor_region_table+2,x
     pha
     sec
@@ -1547,16 +1574,15 @@ bridge_vendor_finish:
     sta vendor_unpacked_offset
     ldx vendor_bridge_right
     jmp remove_vendor_region
+append_bridge_fragment:
+    jmp append_vendor_region
 
 bridge_vendor_right_first:
     ; Rotate [right, middle, left] into [middle, left, right], then
     ; make room at the new boundary between left and right.
-    lda vendor_shift_needed
-    and #$00FF
-    cmp #VENDOR_SHIFT_MAX-1
-    bcc :+
-    jmp append_vendor_region
-:
+    lda #2 * VENDOR_SHIFT_SIZE
+    jsr reserve_vendor_sample_moves
+    bcc append_bridge_fragment
     tyx
     lda f:vendor_region_table,x
     sta vendor_bridge_source

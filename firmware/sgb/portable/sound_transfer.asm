@@ -481,6 +481,15 @@ shift_vendor_samples:
     stx APU2
     jsr start_vendor_block
     bcc shift_vendor_return
+    rep #$20
+    .a16
+    lda vendor_shift_index
+    sec
+    sbc #VENDOR_SHIFT_SIZE
+    sta vendor_shift_index
+    sta vendor_shift_read
+    sep #$20
+    .a8
     ldx #0
 shift_vendor_program:
     lda f:$018000+(vendor_sample_shift-resident_spc),x
@@ -490,16 +499,16 @@ shift_vendor_program:
     bne shift_vendor_program
 shift_vendor_arguments:
     phx
-    ldx vendor_shift_index
-    lda f:vendor_shift_moves,x
-    inc vendor_shift_index
+    ldx vendor_shift_read
+    lda f:vendor_region_table,x
+    inc vendor_shift_read
     bne :+
-    inc vendor_shift_index+1
+    inc vendor_shift_read+1
 :
     plx
     jsr send_vendor_program_byte
     bcc shift_vendor_return
-    cpx #vendor_sample_shift_end-vendor_sample_shift+8
+    cpx #vendor_sample_shift_end-vendor_sample_shift+VENDOR_SHIFT_SIZE
     bne shift_vendor_arguments
     txa
     clc

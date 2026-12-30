@@ -20705,6 +20705,52 @@ the exact hosted core and images occurs between PCM frames 405,793 and
 earlier. The 560-frame window includes all three notes in every profile
 with the same audibility assertion and unchanged cartridge binary.
 
+#### Bridging 32 pairs of installed sample fragments
+
+A later `SOU_TRN` can join two installed portions of each introduction.
+When they are separated in packed memory, each bridge may require both
+a suffix shift and a rotation. Authored controls with 17 or 32 bridges
+play on both original NTSC programs and fail at `5776b980`. The
+16-bridge control fits its 32-operation queue and plays. A companion
+32-source case installs all right-hand fragments first. The last bridge
+also exercises the case where the left fragment is already at the
+packed end and the right fragment still needs to move.
+
+The host can now queue 64 operations. Region records grow up from
+`$7E:FB40`, and moves grow down from the end of bank `$7E`. Preflight
+checks their shared boundary before adding any record or planning a
+move. An upload with no retained moves still has the full 160-entry
+temporary region allowance. The saved region count and sample byte
+limits apply as before. Once the list is validated, the host sends the
+operations to the SPC in insertion order. It prioritizes bridging both
+installed neighbors over extending a sample at the packed end.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-bridges-16` | `c4da7a940e1691b1fac3aebaa688d285154572a04f5b39390a9569c4e274af6e` |
+| `asset-stream-sparse-retained-bridges-17` | `dece4cf89c4a63e6a89e043722ff3a4a9033619a1761d2d4aa21c685c6002f67` |
+| `asset-stream-sparse-retained-bridges-32` | `e62c8dcc6063067c50eed4d912a426e9d1668bcbab00c93da9df21f2e13711b6` |
+| `asset-stream-sparse-retained-bridges-32-reverse` | `1889f58aef8ce3b68f1112ddd02ca90451696404185c02d2cbb6561feeb2d4ca` |
+
+The measurements in `retained-neighbor/many-moves/` include eight
+original and sixteen replacement Mesen runs. All 24 play the three
+expected notes. The first prototype still fails the reverse order.
+Its captured map leaves the final introduction split into two regions.
+Both directions now share the same bridge qualification. The four
+profiles also play the reverse 32-source cartridge in bsnes.
+
+A Mesen snapshot taken after at least thirteen of the 64 moves
+reproduces all 864 final sample bytes and the same 70 timed DSP writes
+in each of the four profiles. The eight Libretro viewport runs retain
+the complete 180-field sequences at both settle points. Eight focused
+NTSC checks pass under ASan and UBSan with leak detection disabled.
+The full native `--asset-stream` selection passes all 120 cases per
+region. The full suite manifest hashes are
+`43c8c2fb4a87d5fb99f453dfc8007677c8b81b9a074ab180890d7436a586b7f4`
+for NTSC and
+`75f6eca5528b97513c7ceb15be77389344836f14b3024ad1185208ce6dd71384`
+for PAL.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently
