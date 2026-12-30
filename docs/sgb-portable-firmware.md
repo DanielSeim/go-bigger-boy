@@ -15289,6 +15289,51 @@ requested work RAM range. Both commands check the full destination span.
 The low-bank mirror at `$1700–$1FFF`, bank `$7E:B000–BFFF` and
 bank `$7F` are available to the cartridge. [RAM command formats](https://eldred.fr/pandocs/SGB_Command_System.html#sgb-command-0f--data_snd).
 
+#### DATA_SND length at the packet boundary
+
+An authored cartridge initializes ten distinct WRAM ranges, then sends
+the same eleven payload bytes with counts 0, 1, 2, 11, 12, 13, 16, 32,
+128 and 255. Mesen 2.1.1 uses the caller-owned SGB1 and SGB2 images in
+NTSC and forced PAL. All four reference configurations agree. Counts
+1 through 11 copy the specified number of bytes. Zero and oversized
+counts copy all eleven. The original also writes beyond the supplied
+payload for those counts. The earlier portable receiver rejects them.
+
+The portable receiver uses eleven bytes for these counts and checks
+the entire destination span before writing. It leaves the byte
+following the payload intact and preserves the existing rules for
+valid lengths and cartridge WRAM regions. This covers the portion of
+the original behavior supplied by the cartridge. Bytes outside the
+packet are private firmware state and have no portable value.
+
+The existing WRAM cartridge sends both a zero count and a count of
+twelve. The GBB trace checks each byte of both payloads and their
+adjacent guards. The subsequent SNES code also checks each payload's
+last byte and guard before producing the blue screen used by the
+Libretro check. The earlier images fail with the updated fixture.
+All four GBB and bsnes board/region profiles pass. The GBB WRAM
+reports are identical under ASan and UBSan with leak detection disabled.
+Mesen matches the eleven packet bytes at all ten lengths on all four
+profiles and passes all 136 pinned DATA_TRN captures.
+
+```sh
+for region in ntsc pal; do
+  suite="build-sgb-portable/data-snd-lengths-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_gbb.py /path/to/gbb-host-trace \
+    "$suite" "$suite-native" --wram
+  for board in sgb1 sgb2; do
+    python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+      "$suite" "$board" "$suite-$board-wram" --wram
+  done
+done
+```
+
+The original comparison and bounded WRAM observations are in
+`build-sgb-portable/slide-overlap-v1/data-snd-lengths/`. The source
+and result bundle includes the authored cartridge hash and local
+reference-image hashes.
+
 #### Cartridge setup at $00:1700
 
 Both locally supplied original programs accept a cartridge's setup write

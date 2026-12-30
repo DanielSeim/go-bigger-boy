@@ -66,6 +66,14 @@ transfer_far_code:
     ld de, far_transfer
     jp transfer_program
 blocked_write:
+    ld hl, zero_length_guard
+    call send_and_wait
+    ld hl, excess_length_guard
+    call send_and_wait
+    ld hl, zero_length_send
+    call send_and_wait
+    ld hl, excess_length_send
+    call send_and_wait
     ld hl, invalid_send
     jp send_packet
 start_far_code:
@@ -222,6 +230,26 @@ invalid_send:
     command_address $7FFFFF
     db 2, $FF, $FF
     ds 9, 0
+zero_length_send:
+    db $79
+    command_address $7F2000
+    db 0, $A6, $A7, $A8, $A9, $AA, $AB, $AC, $AD, $AE, $AF, $B0
+    ASSERT @ - zero_length_send == 16
+excess_length_send:
+    db $79
+    command_address $7F2010
+    db 12, $D1, $D2, $D3, $D4, $D5, $D6, $D7, $D8, $D9, $DA, $DB
+    ASSERT @ - excess_length_send == 16
+zero_length_guard:
+    db $79
+    command_address $7F200B
+    db 1, $6E
+    ds 10, 0
+excess_length_guard:
+    db $79
+    command_address $7F201B
+    db 1, $6E
+    ds 10, 0
 freeze:
     db $B9, 1
     ds 14, 0
@@ -233,6 +261,18 @@ far_code:
     db $AF, $FF, $FF, $7F        ; LDA $7FFFFF: require the last transfer byte.
     db $C9, $A6, $D0, far_return - far_validate_end
 far_validate_end:
+    db $AF, $0A, $20, $7F        ; LDA $7F200A: final byte of zero-length send.
+    db $C9, $B0, $D0, far_return - far_zero_length_end
+far_zero_length_end:
+    db $AF, $1A, $20, $7F        ; LDA $7F201A: final byte of oversized send.
+    db $C9, $DB, $D0, far_return - far_excess_length_end
+far_excess_length_end:
+    db $AF, $0B, $20, $7F        ; LDA $7F200B: following byte must be untouched.
+    db $C9, $6E, $D0, far_return - far_zero_guard_end
+far_zero_guard_end:
+    db $AF, $1B, $20, $7F        ; LDA $7F201B: following byte must be untouched.
+    db $C9, $6E, $D0, far_return - far_excess_guard_end
+far_excess_guard_end:
     db $A9, $FE, $8D, $40, $21  ; Request IPL using the resident driver's legacy port.
     db $A2, $00, $00            ; LDX #0: bound the wait for the $AA/$BB signature.
 far_poll:

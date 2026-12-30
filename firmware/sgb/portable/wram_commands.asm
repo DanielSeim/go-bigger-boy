@@ -3,9 +3,15 @@
 
 receive_data_send:
     lda packet+4
-    beq data_command_done
+    beq full_data_payload
     cmp #12
-    bcs data_command_done
+    bcc valid_data_length
+full_data_payload:
+    ; The original starts copying even when the count is zero or
+    ; exceeds the packet. Expose only the bytes the cartridge supplied.
+    lda #11
+    sta packet+4
+valid_data_length:
     ; A synchronous DATA_SND cannot retarget an in-flight DATA_TRN.
     rep #$20
 .a16
