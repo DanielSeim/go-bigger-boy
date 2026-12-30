@@ -27,13 +27,14 @@ LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
                      'tests/fixtures/sgb/portable/paired-pitch-successor-latency.json')
 
 
-def build(voices, tempo, catalog, *, slide='up', peer='held'):
+def build(voices, tempo, catalog, *, slide='up', peer='held', echo=False):
     score = bytearray(bank(echo=False))
     score[0x60:0xd0] = bytes(0x70)
     setup = (0xe0, 2, 0xe1, 10, 0xe5, 160, 0xed, 127, 0xe7, tempo)
+    mixer = (0xf7, 1, 32, 0, 0xf5, 4, 16, 24) if echo else ()
     start, target = (0xa4, 0x98) if slide == 'down' else (0x98, 0xa4)
     ramp = () if slide == 'none' else (0xf9, 2 if slide == 'delayed' else 0, 8, target)
-    lead = bytes((*setup, 48, 127, start, *ramp, 8, 127, 0x9a, 0))
+    lead = bytes((*setup, *mixer, 48, 127, start, *ramp, 8, 127, 0x9a, 0))
     held = bytes((*setup, 112, 127, 0xa0, 0))
     score[0x60:0x60 + len(lead)] = lead
     score[0xa0:0xa0 + len(held)] = held
@@ -57,11 +58,11 @@ def build(voices, tempo, catalog, *, slide='up', peer='held'):
 
 
 def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up',
-            peer='held', service_trace=False):
+            peer='held', echo=False, service_trace=False):
     program = images / f'{model}.program.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     ipl = images / 'spc700.rom'
-    contents = build(voices, tempo, catalog, slide=slide, peer=peer)
+    contents = build(voices, tempo, catalog, slide=slide, peer=peer, echo=echo)
     with TemporaryDirectory(prefix='gbb-sgb-paired-timer-') as name:
         work = Path(name)
         cart, inputs, dsp, bus = (work / f for f in ('score.gb', 'input.txt', 'dsp.csv', 'bus.json'))
@@ -183,6 +184,7 @@ def main():
     parser.add_argument('--slide', choices=SLIDES, default='up')
     parser.add_argument('--peer', choices=('held', 'rest', 'late'), default='held',
                         help='set what every voice except 2 and 3 plays')
+    parser.add_argument('--echo', action='store_true', help='add an echo setup and send to the lead track')
     parser.add_argument('--duration-analysis', action='store_true',
                         help='count duration advances predicted by the recorded timer reads')
     parser.add_argument('--service-trace', action='store_true',
@@ -197,7 +199,7 @@ def main():
         parser.error('output must be a new file')
     models = args.model or ('sgb1', 'sgb2')
     if args.verify_resident_latency:
-        if args.original or args.voices or args.tempo or args.slide != 'up' or args.peer != 'held':
+        if args.original or args.voices or args.tempo or args.slide != 'up' or args.peer != 'held' or args.echo:
             parser.error('resident latency verification selects its own replacement cartridge')
         cases = [(model, 8, 96, False) for model in models]
         reference = json.loads(LATENCY_REFERENCE.read_text())
@@ -210,7 +212,8 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda case: measure(args.trace, args.images, *case,
                                                  original=args.original, slide=args.slide,
-                                                 peer=args.peer, service_trace=args.service_trace), cases))
+                                                 peer=args.peer, echo=args.echo,
+                                                 service_trace=args.service_trace), cases))
     if args.duration_analysis:
         for row in rows:
             row['duration_analysis'] = measure_duration(row)
@@ -226,6 +229,8 @@ def main():
         report['slide'] = args.slide
     if args.peer != 'held':
         report['peer'] = args.peer
+    if args.echo:
+        report['echo'] = True
     with args.output.open('x') as output:
         json.dump(report, output, indent=2)
         output.write('\n')

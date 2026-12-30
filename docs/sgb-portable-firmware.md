@@ -9851,6 +9851,37 @@ global registers during the same observed sustain window in Mesen.
 The cartridge digest, observer and four reports are under
 `paired-diagnostic-steady-service-mesen-*`.
 
+A separate authored control adds an echo delay and send to the lead
+track. In 115 complete service intervals from both originals, the
+last KON write precedes the next Timer 0 read by 144 SPC clocks.
+The dry control takes 279 clocks after that write. These echo cases
+omit the repeated FLG, EON, feedback and return-level writes in the
+observed window while retaining the KOF, PMON, NON, KOF, KON sequence.
+The two common service intervals shorten by 135 clocks at both track
+counts. The eight-track intervals become 1,457 and 2,885, compared
+with 1,592 and 3,020 in the dry cases. The tests also retain 48
+final-fraction wraps per lead note. This separates recurring echo
+publication from the much larger cost that grows with track count.
+
+At tempo 224 the eight-track resident echo control closes after
+168,853 and 167,797 SPC clocks on the original SGB1 and SGB2. The
+replacement closes after 113,253 clocks on both. Both replacements
+also omit the repeated voice-mask writes in that steady window.
+The measurements use the same test cartridge hashes on the reference
+and replacement, with both resident and uploaded instrument controls.
+See `paired-diagnostic-steady-service-echo-{original,current}.json`.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" roms \
+  "$root/paired-service-echo-original.json" --original --echo --slide none \
+  --voices 2 --voices 8 --tempo 96 --tempo 224 --service-trace --duration-analysis
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" "$root/paint-shared-collisions-ntsc" \
+  "$root/paired-service-echo-replacement.json" --echo --slide none \
+  --voices 2 --voices 8 --tempo 96 --tempo 224 --service-trace --duration-analysis
+```
+
 A separate fixed-length batch trial keeps the existing mixer pulse
 work and advances paired note durations on a final-byte wrap. It fits
 the qualified upload layout and passes nine SGB1 pan and tremolo
