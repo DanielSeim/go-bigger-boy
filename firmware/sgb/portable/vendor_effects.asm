@@ -109,18 +109,15 @@ local_fx_effect_apply_decay:
 local_fx_effect_tick_done:
     ret
 
-; Two retail programs step by one at about 11900 SPC cycles. Use timer 2
-; without sharing the score clock: five six-pulse waits and one five-pulse
-; wait average 11947 clocks from the 2048-clock timer.
+; Advance the master fade once per fractional wrap. Both reference
+; programs reproduce the five- and six-pulse sequence of a $2C step.
+; Keep Timer 2 independent of the score clock and continue through mute.
 vendor_fade_tick:
-    dec $8A
-    bne local_fx_fade_done
-    mov $8A, #$06
-    dec $8E
-    bne local_fx_fade_check
-    mov $8E, #$06
-    dec $8A
-local_fx_fade_check:
+    mov a, $8A
+    clrc
+    adc a, #$2C
+    mov $8A, a
+    bcc local_fx_fade_done
     mov a, $DF
     cmp a, $8B
     beq local_fx_fade_done
@@ -205,8 +202,7 @@ vendor_effect_clear:
     ret
 
 vendor_init_effect_dsp:
-    mov $8A, #$06
-    mov $8E, #$06
+    mov $8A, #$00
     mov $8B, #$60
     mov a, $DF
     bne local_fx_fade_initial_target

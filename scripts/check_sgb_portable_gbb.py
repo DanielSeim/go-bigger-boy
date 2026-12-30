@@ -65,6 +65,16 @@ def measure_fade(path, wav, log):
         if (min(intervals) < 10000 or max(intervals) > 12600
                 or not 11800 <= sum(intervals) / len(intervals) <= 12050):
             raise ValueError(f'fade DSP write intervals differ from the reference: {intervals}')
+        # Both supplied boards follow the same five/six-pulse ordering
+        # under an 8-bit clock with a $2C step. The visible ramp starts
+        # at a different phase depending on when the command arrives.
+        pulses = [(interval + 1024) // 2048 for interval in intervals]
+        phases = range(0x2C)
+        for count in pulses:
+            phases = [phase + count * 0x2C - 256 for phase in phases
+                      if 256 <= phase + count * 0x2C < 256 + 0x2C]
+            if not phases:
+                raise ValueError(f'fade DSP writes do not follow the observed timer phase: {pulses}')
     starts = [int(sample) for sample in re.findall(r'host SOUND delivery.*?PCM_sample=(\d+)', log)]
     if len(starts) != 4:
         raise ValueError('missing fade or sustained effect requests')

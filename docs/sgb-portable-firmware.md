@@ -7212,21 +7212,39 @@ validation remain open.
 The uploaded-score driver handles `SOUND` fade-out and fade-in on SPC
 timer 2. A new request changes the target from the current level. The
 separate score timer retains its phase. Dry master volume moves between
-96 and zero in single steps. Signed echo returns follow the same envelope
-as an authored mixing policy.
+96 and zero in single steps. The driver advances a fractional phase on
+every Timer 2 pulse and steps the level on a wrap. Signed echo returns
+follow the same envelope as an authored mixing policy.
 
 The owned fixture requests B19, waits for full volume, mutes, restores,
 then stops. On both locally supplied retail programs, the trace records
 96 down writes and 96 up writes on each master register. Most intervals
 are about 12,288 SPC cycles, interspersed with intervals of about 10,240.
 The mean is 11,900–11,922 cycles across boards and directions. The
-replacement alternates waits of six and five timer pulses in a ratio of
-5:1. It produces the same stereo level sequence at a mean of
-11,942–11,944 cycles across both models.
+previous replacement repeated five six-pulse waits and one five-pulse
+wait. It passes the mean interval check but fails the ordering of both
+ramps on all four profiles. At 2,048 SPC clocks per pulse, the reference
+intervals in all four ramps follow an 8-bit phase step of 44. Every long
+and short interval can be predicted from one starting phase per ramp.
+The new player preserves that cadence and produces a mean of
+11,900–11,922 clocks across the four profiles. The first step's phase
+within a particular host command still differs.
 
 `--uploaded-fade` verifies the two volume registers, adjacent intervals
 and four PCM windows. Both portable profiles gave peaks 865, 0, 865, 0.
 bsnes also verified the two audible regions and the final silent tail.
+The native checker now also requires the measured five- and six-pulse
+ordering, allowing any initial phase. Both original boards' matched
+cartridge observations and all before and after reports are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/decimal/`.
+All four bsnes PCM checks and 28 adjacent native playback and startup
+checks pass. Mesen 2.1.1 restores a checkpoint during ramp-down and
+repeats all 158–160 DSP volume writes at identical SPC clocks.
+The eight viewport sequences match the decimal editor build. Both
+NTSC fade traces reproduce the native results under ASan and UBSan
+with leak detection disabled. The first sanitizer run reached the
+60-second host timeout. The successful run allows 240 seconds and
+keeps the same emulated instruction bound and assertions.
 The original effect's sound and duration differ from the authored B19
 effect. The trace establishes the master register envelope independently
 of those PCM differences. The GBB reference run uses the retail program
@@ -9999,6 +10017,29 @@ The host command changes the mixer workload without eliminating the
 large gap in the replacement's sustain duration. The authored command
 variant, exact hashes and bounded traces are in
 `paired-batch-amplifier/`.
+
+The dry and echo four- and six-voice holdouts use tempos 72, 180 and
+240. At six voices and tempo 240 the lead note lasts 131,993–134,170
+SPC clocks on the originals, compared with 105,203 on the replacement.
+Four-voice passages across the three tempos differ by at most 2.2%.
+The traces use identical authored cartridge hashes, and the difference
+persists with fixed pitch.
+
+The 44-per-pulse master-volume phase accounts for all 1,412 SGB1
+recurring service decisions after the opening batch in the two-,
+four-, six- and eight-voice controls. This comparison uses each
+observed timer-count batch, including counts above one, and starts the
+modeled phase at 32 relative to the first recorded batch. The SGB2
+steady-volume control often leaves no master-register write. Inferring
+amplifier service from the measured extra clocks agrees in the evaluable
+four-, six- and eight-voice cases. The same inferred phase misses
+some two-voice intervals. The separate reference holdouts at tempos
+118, 197 and 250 retain that distinction. These observations constrain
+the longer scheduler paths. They do not determine their full phase or
+explain the six-voice note-duration gap. Raw service observations are
+in `cadence-followup/sustain-holdout/` and
+`cadence-followup/sparse-32/decimal/amp-trial/` under
+`build-sgb-portable/slide-overlap-v1/`.
 
 ```sh
 root=build-sgb-portable/slide-overlap-v1
