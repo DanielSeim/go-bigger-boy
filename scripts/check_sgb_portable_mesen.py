@@ -401,6 +401,12 @@ def verify_counted_loop_replay(output, *, loop='suffix'):
     identical = original == restored
     pitches = []
     regs = {}
+    saved_pitch = output / 'counted-loop-pitch.txt'
+    if saved_pitch.exists():
+        low, high = map(int, saved_pitch.read_text().split(','))
+        if not 0 <= low <= 0xFF or not 0 <= high <= 0xFF:
+            raise ValueError('invalid voice 2 pitch at checkpoint')
+        regs.update({0x22: low, 0x23: high})
     for _, register, value in original:
         if register in (0x22, 0x23):
             regs[register] = value

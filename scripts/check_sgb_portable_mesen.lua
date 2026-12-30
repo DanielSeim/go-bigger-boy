@@ -168,6 +168,13 @@ if witness == "counted-loop-replay" or witness == "pitch-slide-replay" then
             local phase = assert(io.open(outputDirectory .. "/counted-loop-phase.txt", "w"))
             phase:write(string.format("%d\n", savedPhase))
             phase:close()
+            if not pitchSlide and pitchLow and pitchHigh then
+                -- A checkpoint can occur after pitch setup and before KON.
+                -- Keep the values observed at the checkpoint for both runs.
+                local pitch = assert(io.open(outputDirectory .. "/counted-loop-pitch.txt", "w"))
+                pitch:write(string.format("%d,%d\n", pitchLow, pitchHigh))
+                pitch:close()
+            end
             savedFrame = frame
             snapshot = assert(emu.createSavestate())
             startTrace("original")

@@ -216,6 +216,17 @@ class CountedLoopReplayTests(unittest.TestCase):
             restored.write_text(''.join(rows[:-1]) + '9,76,4\n')
             self.assertFalse(verify_counted_loop_replay(output)[1])
 
+            # The save boundary can fall between the first pitch and KON.
+            for path in (original, restored):
+                path.write_text(''.join(rows[2:]))
+            with self.assertRaisesRegex(ValueError, 'missing voice 2 pitch'):
+                verify_counted_loop_replay(output)
+            saved_pitch = output / 'counted-loop-pitch.txt'
+            saved_pitch.write_text('68,5\n')
+            self.assertTrue(verify_counted_loop_replay(output)[1])
+            saved_pitch.write_text('68,6\n')
+            self.assertFalse(verify_counted_loop_replay(output)[1])
+
             incomplete = ''.join(rows[:12])
             original.write_text(incomplete)
             restored.write_text(incomplete)

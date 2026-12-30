@@ -118,15 +118,15 @@ vendor_locate_sample:
     mov $53, a
     .byte $cd,$00            ; MOV X,#0
 local_find_sample_region:
-    mov a, $FF08+x
+    mov a, $5B80+x
     mov $6A, a
-    mov a, $FF09+x
+    mov a, $5B81+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
     bcc local_next_sample_region
-    mov a, $FF0A+x
+    mov a, $5B82+x
     mov $6A, a
-    mov a, $FF0B+x
+    mov a, $5B83+x
     mov $6B, a
     .byte $ba,$60,$5a,$6a
     bcc local_found_sample_region
@@ -139,9 +139,9 @@ local_next_sample_region:
     bne local_find_sample_region
     bra vendor_brr_invalid
 local_found_sample_region:
-    mov a, $FF0C+x
+    mov a, $5B84+x
     mov $68, a
-    mov a, $FF0D+x
+    mov a, $5B85+x
     mov $69, a
     .byte $80                ; SETC
     ret

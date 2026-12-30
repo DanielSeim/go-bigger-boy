@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [noise instruments](#uploaded-noise-instruments), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [32 uploaded sample ranges](#thirty-two-disjoint-uploaded-sample-ranges), [noise instruments](#uploaded-noise-instruments), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -20184,6 +20184,12 @@ starting a note. The originals can issue a silent key-on in that
 out-of-range control. Their observed behavior does not define an
 extended built-in catalog.
 
+Hosted qualification identified a second validation cartridge using
+instrument 09 as its malformed input. The reachable and unreachable
+empty-channel controls now use the same out-of-range ID 40. They keep
+the same pattern structure and expected passage counts. The earlier
+qualification reports record the extra passage when 09 became playable.
+
 The same ten cartridges fail all 20 targeted cases on the preceding
 NTSC build. The new images pass all 20 native catalog cases and all 12
 percussion cases per region. ASan and UBSan reproduce the 20-case NTSC
@@ -20240,13 +20246,74 @@ input and viewport restore on all four profiles. The before and after
 reports are under
 `build-sgb-portable/slide-overlap-v1/cadence-followup/source-zero-one/`.
 They include the failing traces and exact cartridge hashes.
-The 30-span upload table remains the limit for disjoint sample ranges.
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 python3 -B scripts/build_sgb_portable.py suite-low-source
 python3 -B scripts/check_sgb_portable_duet.py "$trace" suite-low-source \
   low-source-checks --asset-stream
+```
+
+#### Thirty-two disjoint uploaded sample ranges
+
+The local original SGB1 and SGB2 programs play all four authored
+31- and 32-range cartridges in Mesen. One input uploads its 32
+distinct nine-byte BRR blocks in descending group order and binds
+the catalog on a later screen. Another plays with the largest echo
+delay. Each control selects the first and last sources and checks
+three notes with pitches 1602, 1698 and 1800.
+
+The previous player stopped admitting new runs at 30. The
+single-screen cases could still play fallback instruments instead of
+the requested samples, while the staged case produced no key-ons.
+The host can now hold 32 records. The SPC uses the existing phrase
+history area at `$5B80` for the table during catalog validation.
+It publishes validated start and loop addresses to the DSP directory
+before score validation reuses that memory. Each catalog restart
+receives a fresh table. The packed BRR band, echo limits and startup
+upload lengths are unchanged. A trial that extended the table into
+the IPL range could play 31 ranges but failed to install the 32nd.
+Its last bytes crossed the IPL base. The firmware uses the temporary
+history area for the entire table.
+
+The native regression checks the entire packed BRR area, all source
+and loop pointers, the 31- or 32-entry table through the retained
+bytes, and the ownership of the first phrase-history byte.
+The four new inputs fail on both boards in both earlier regional builds.
+The current native catalog selection passes 20 cases per region.
+Mesen 2.1.1 and all-open bsnes each pass all 16 new playback cases.
+The older 30-range cartridges remain byte-for-byte identical.
+The full native sample-upload selection passes 68 cases per region.
+The 18-case NTSC range and fast-upload report matches under ASan and
+UBSan with leak detection disabled. All eight viewport counter sequences
+match the preceding build. A separate cartridge crosses the old end of
+phrase history, stops the looping score and rebinds the entire 32-entry
+catalog. On all four profiles the new score plays pitches 1602, 1698
+and 1800 using the republished directory.
+
+On default-RAM PAL SGB2, the counted-repeat save boundary can fall
+between the pitch writes and KON. The preceding image reproduces the
+same capture failure. The original and restored traces both contain
+3,250 identical timed DSP writes. The checker now also reads the
+pitch already observed at the checkpoint. It verifies the first
+key-on and the full repeated sequence without changing the boundary
+or filtering the timed writes.
+
+The original observations, failed boundary trials and current reports are
+under `build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/`.
+The full-suite manifest SHA-256 values are
+`216d87b404e226ad266bc2d5a400a985c9929074faf3bb116efe60843cacbea6`
+for NTSC and
+`c350fcb96e5682f97cdf1537aaac1f394a2175e805084e81efdee96fa677837e`
+for PAL.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "sample-suite-$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "sample-suite-$region" \
+    "sample-catalog-$region" --sample-catalog
+done
 ```
 
 ### Uploaded noise instruments
