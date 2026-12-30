@@ -2401,6 +2401,49 @@ void test_eor_direct_to_direct() {
           "EOR dp,dp sets zero and preserves the accumulator, carry, and direct page");
 }
 
+void test_adc_direct_to_direct() {
+    gameboy::SnesApuBus bus;
+    const gameboy::SnesApuBus::IplRom ipl{
+        0x40,              // SETP
+        0x80,              // SETC
+        0xE8, 0x5A,        // MOV A,#$5A
+        0x89, 0x20, 0x21, // ADC $21,$20 -> $80, signed and half-carry overflow
+        0x89, 0x22, 0x21, // ADC $21,$22 -> zero, carry out
+    };
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0120, 0x0F);
+    bus.spc_write(0x0121, 0x70);
+    bus.spc_write(0x0122, 0x80);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    for (unsigned index = 0; index < 3; ++index)
+        check(cpu.step().supported, "direct-to-direct ADC fixture setup");
+
+    using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
+    std::vector<Access> accessed;
+    accessed.reserve(12);
+    cpu.set_bus_cycle_observer([](void* context, std::uint64_t clock, char kind,
+                                 std::uint16_t address, std::uint8_t value) noexcept {
+        if (kind != 'T')
+            static_cast<std::vector<Access>*>(context)->emplace_back(clock, kind, address, value);
+    }, &accessed);
+    const auto start = cpu.cycles();
+    const auto first = cpu.step();
+    const std::vector<Access> expected{
+        {start + 1, 'R', 0xFFC4, 0x89}, {start + 2, 'R', 0xFFC5, 0x20},
+        {start + 3, 'R', 0x0120, 0x0F}, {start + 4, 'R', 0xFFC6, 0x21},
+        {start + 5, 'R', 0x0121, 0x70}, {start + 6, 'W', 0x0121, 0x80},
+    };
+    check(first.supported && first.cycles == 6 && accessed == expected &&
+              cpu.registers().psw == 0xE8 && cpu.registers().a == 0x5A &&
+              bus.spc_read(0x0121) == 0x80 && bus.spc_read(0x0120) == 0x0F,
+          "ADC dp,dp reads the source first and applies carry-in before the sixth-cycle write");
+    const auto second = cpu.step();
+    check(second.supported && second.cycles == 6 && bus.spc_read(0x0121) == 0 &&
+              cpu.registers().psw == 0x63 && cpu.registers().a == 0x5A,
+          "ADC dp,dp sets zero, carry and signed overflow without changing the accumulator");
+}
+
 void test_eor_a_absolute_indexed_y() {
     gameboy::SnesApuBus bus;
     const gameboy::SnesApuBus::IplRom ipl{
@@ -2663,6 +2706,7 @@ int main() {
     test_compare_direct_to_direct();
     test_eor_a_direct();
     test_eor_direct_to_direct();
+    test_adc_direct_to_direct();
     test_eor_a_absolute_indexed_y();
     test_lsr_a();
     test_ror_direct();

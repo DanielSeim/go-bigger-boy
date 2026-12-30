@@ -167,6 +167,13 @@ a rebuild from the downloaded source archive.
 The checked archives and the two regional reports are in
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52711990294/`.
 
+The [opening-chord update](#service-pending-effects-before-the-opening-key-on)
+at `78ec89b5` also has reproducible local NTSC, PAL and source
+archives in `build-sgb-portable/slide-overlap-v1/paired-initial-effect-service-exports/`.
+These three archives are byte-identical to the inputs from the
+[hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52720792162).
+All fourteen firmware images rebuild from the corresponding source.
+
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `7d3158b8a6dda758852db1386a981b33eeab28567cadc701df3c69ae98759bc8` |
@@ -9854,6 +9861,17 @@ recreated on `0d89de88` by applying
 running `build_sgb_portable.py`. It is excluded from the standalone
 archives.
 
+An isolated batch trial also uses the SPC700 direct-page memory form
+of ADC, opcode `89`. The GBB trace previously stopped on that
+opcode. The emulator now reads the source before fetching the
+destination offset and writes the result in cycle six. It preserves
+the accumulator and updates the arithmetic flags from the memory
+operands. A native contract checks the full bus sequence, incoming
+carry, direct-page selection, overflow and zero result. The contract
+passes under ASan/UBSan with leak detection disabled. The instruction
+support allows the timing experiment to run in both GBB and Mesen.
+[SPC700 bus operation table, addressing form 7a](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=2).
+
 ```sh
 root=build-sgb-portable/slide-overlap-v1
 trace=build/gameboy_snes_65c816_apu_trace
@@ -9894,6 +9912,14 @@ slide overlap cases pass. The NTSC SGB1 and PAL SGB2 latency cases
 produce the same traces under ASan/UBSan with leak detection disabled.
 The timing reports and exact image hashes are in
 `paired-initial-effect-service-*`.
+All 136 reference transfer observations match the previous images,
+including the full recorded timelines. The required 250- and
+650-field viewport checks pass on all four profiles. At the earlier
+150-field settle point, the separate NTSC SGB2 all-row witness
+reports 177 of 179 updates on both the previous and current images.
+All four open-IPL ares runs pass cold boot, eight forwarded buttons,
+viewport replay and clean quit. The four 4,095-event score runs
+reproduce the previous key-on and key-off observations exactly.
 The fixed-pitch holdouts reproduce the recurring two-path service
 intervals with tempos 64, 96, 128 and 224. The new opening service
 does not address those recurring intervals.
