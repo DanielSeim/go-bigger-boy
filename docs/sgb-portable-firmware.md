@@ -133,9 +133,13 @@ on all four profiles. ares v147 passes cold boot, all eight forwarded
 buttons, viewport restore and clean quit using the open IPL. The GBB
 serial-link replay also passes in both regions, including during
 viewport DMA. The local archives were built and checked against all
-14 images rebuilt from their source archive. They are under
-`build-sgb-portable/slide-overlap-v1/noise-latch-all-exports/`.
-[Hosted qualification for these images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52751822984).
+14 images rebuilt from their source archive. The
+[hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52751822984)
+passes all 20 jobs and 1,090 Libretro cases per region. Its aggregate
+reports identify the local suite manifests, and all three downloaded
+archives match the independently built archives byte for byte. The
+reports and archives are under
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52751822984/`.
 
 The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
 The local source archive reproduces all fourteen tested images.
@@ -10110,6 +10114,18 @@ note sequence. They bracket some of the missing scheduler work
 and show why adding DSP publications is insufficient as a general
 correction. Both are excluded from the standalone archives.
 
+A separate trial factors gain calculation away from the DSP write and
+executes only the calculation on each wrapped batch. That still closes
+the eight-voice SGB1 resident notes at 269,907 clocks at tempo 96 and
+204,084 clocks at tempo 224. The original measurements are 263,058 and
+170,890 clocks. The two-voice controls stay within 1,745 clocks. The
+gain writes account for part of the overhead in the previous trial.
+Gain computation alone produces too many multi-count reads in the
+eight-voice fast passage. The exact source patches, cartridge hashes
+and bus results are in `paired-sustain-service/` under
+`build-sgb-portable/slide-overlap-v1/`. The diagnostic uses an enlarged
+SPC upload and remains outside the packaged player.
+
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read
 moves from +10,814 to +6,142 SPC clocks, compared with +6,311 on the
@@ -19951,9 +19967,9 @@ All four 4,095-event score checks retain their note order and gate
 release clocks. The observed key-on writes move 32 or 34 SPC clocks
 later because the counter now updates before KON. The 18-case
 NTSC noise report matches native under ASan/UBSan with leak detection
-disabled. The two suite manifest hashes are
-`6c455917fdfdbc5ca6ba0fe0d8bad25158c8785e16ce15e11a1d130a6a7b3e4e`
-and `df93e7a0a011bf9048fb8a5045e05bafee472505423e929c2e005088f1546fe1`
+disabled. The two suite `manifest.json` hashes are
+`f7ad297f494a8b74abe220f05ac97391cf73162154ed5067e052557118b8935b`
+and `9f219303ceca57ca9ce3693bc7f6655e5bc9e20d7a25205d34d2cb5c220bb60b`
 in NTSC and PAL order.
 
 GBB passes all 24 cases across the two boards and regions. With the
