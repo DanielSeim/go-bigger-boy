@@ -16,9 +16,12 @@ from build_sgb_vendor_music_fixture import assets, bank, build_cartridge, payloa
 from check_sgb_portable_duet import observe
 
 
-PEERS = {2: (3,), 3: (3, 4), 5: (0, 3, 4, 5), 8: (0, 1, 3, 4, 5, 6, 7)}
+PEERS = {2: (3,), 3: (3, 4), 4: (3, 4, 5), 5: (0, 3, 4, 5),
+         6: (0, 1, 3, 4, 5), 7: (0, 1, 3, 4, 5, 6), 8: (0, 1, 3, 4, 5, 6, 7)}
+DEFAULT_VOICES = (2, 3, 5, 8)
 TEMPOS = (64, 96, 224)
 TIMER0_PERIOD_SPC_CLOCKS = 2048
+SERVICE_WINDOW = 16_000
 SLIDES = ('up', 'down', 'delayed', 'none')
 LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
                      'tests/fixtures/sgb/portable/paired-pitch-successor-latency.json')
@@ -48,7 +51,7 @@ def build(voices, tempo, catalog, *, slide='up'):
     return build_cartridge(uploads, (*commands, (35, b'\x41\0\0\0\1', None)))
 
 
-def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up'):
+def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up', service_trace=False):
     program = images / f'{model}.program.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     ipl = images / 'spc700.rom'
@@ -80,6 +83,7 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
         timer = [(event['spc_half_clock'] - 2 * onset, event['value']) for event in bus_trace['events']
                  if event['kind'] == 'R' and event['address'] == 0xfd and event['value']
                  and 2 * onset - 32000 <= event['spc_half_clock'] < 2 * end]
+        steady_dsp = []
         pitch, setup, low = [], [], 0
         with dsp.open() as stream:
             for row in csv.DictReader(stream):
@@ -88,6 +92,8 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
                 tick, register, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
                 if onset - 16000 <= tick <= onset + 330:
                     setup.append((tick - onset, register, value))
+                if service_trace and onset < tick <= min(end - 1, onset + SERVICE_WINDOW):
+                    steady_dsp.append((tick - onset, register, value))
                 if register == 0x22:
                     low = value
                 elif register == 0x23 and onset < tick < end - 3000:
@@ -102,12 +108,23 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
                 raise ValueError(f'{case}: fixed pitch changed before closing key-on')
         elif not pitch or pitch[-1][1] != target:
             raise ValueError(f'{case}: incomplete measured ramp')
-    return {'model': model, 'voices': voices, 'tempo': tempo, 'catalog': catalog,
-            'cartridge_sha256': hashlib.sha256(contents).hexdigest(),
-            'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
-                              for image in (program, boot, ipl)},
-            'keyons': notes, 'timer0_nonzero_reads_half_clocks': timer,
-            'dsp_setup_spc_clocks': setup, 'pitch_writes_spc_clocks': pitch}
+        report = {'model': model, 'voices': voices, 'tempo': tempo, 'catalog': catalog,
+                  'cartridge_sha256': hashlib.sha256(contents).hexdigest(),
+                  'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
+                                    for image in (program, boot, ipl)},
+                  'keyons': notes, 'timer0_nonzero_reads_half_clocks': timer,
+                  'dsp_setup_spc_clocks': setup, 'pitch_writes_spc_clocks': pitch}
+        if service_trace:
+            window_end = 2 * min(end - 1, onset + SERVICE_WINDOW)
+            report['service_trace'] = {
+                'dsp_writes_spc_clocks': steady_dsp,
+                'timer_reads_half_clocks': [
+                    (event['spc_half_clock'] - 2 * onset, event['address'], event['value'])
+                    for event in bus_trace['events'] if event['kind'] == 'R'
+                    and 0xfd <= event['address'] <= 0xff and 2 * onset < event['spc_half_clock'] <= window_end
+                ],
+            }
+    return report
 
 
 def measure_duration(row):
@@ -149,6 +166,8 @@ def main():
     parser.add_argument('--slide', choices=SLIDES, default='up')
     parser.add_argument('--duration-analysis', action='store_true',
                         help='count duration advances predicted by the recorded timer reads')
+    parser.add_argument('--service-trace', action='store_true',
+                        help=f'record timer reads and DSP writes for up to {SERVICE_WINDOW} SPC clocks after KON')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--verify-resident-latency', action='store_true',
                         help='check the third timer read and closing key-on for the eight-voice resident score')
@@ -167,10 +186,12 @@ def main():
             parser.error('incompatible resident latency reference')
     else:
         cases = [(model, voices, tempo, catalog) for model in models
-                 for voices in args.voices or PEERS for tempo in args.tempo or TEMPOS for catalog in (False, True)]
+                 for voices in args.voices or DEFAULT_VOICES for tempo in args.tempo or TEMPOS
+                 for catalog in (False, True)]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda case: measure(args.trace, args.images, *case,
-                                                 original=args.original, slide=args.slide), cases))
+                                                 original=args.original, slide=args.slide,
+                                                 service_trace=args.service_trace), cases))
     if args.duration_analysis:
         for row in rows:
             row['duration_analysis'] = measure_duration(row)

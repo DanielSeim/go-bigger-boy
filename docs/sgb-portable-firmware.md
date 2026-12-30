@@ -162,7 +162,8 @@ The verified archives are in
 
 The [paired-score latency qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52711990294)
 passed all 20 jobs for `ddba130e`, including 1,088 Libretro cases per
-region. All 14 downloaded firmware images match the local builds.
+region. All 14 downloaded firmware images match the local builds and
+a rebuild from the downloaded source archive.
 The checked archives and the two regional reports are in
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52711990294/`.
 
@@ -9795,6 +9796,62 @@ for shape in up down delayed none; do
     "$root/paired-duration-$shape-original.json" --original \
     --slide "$shape" --tempo 224 --duration-analysis
 done
+```
+
+#### Timer reads during a sustained chord
+
+The fixed-pitch controls also record reads which return zero. In the
+ordinary service path the originals repeat a global DSP register
+publication between Timer 0 reads, including FLG, the echo send mask,
+feedback and the two return levels. The current replacement leaves
+those registers untouched while the same chord sustains. This is a
+visible difference in scheduler work even after the initial setup.
+
+The time to the very next read separates service work from waiting for
+a nonzero counter. In the fixed-pitch cases with a steady mix, both
+originals give these two recurring intervals at tempo 224. Intervals
+with a gain update or another boundary event are longer.
+
+| Populated voices | Opening or non-wrapping batch | Wrapping batch |
+| --- | ---: | ---: |
+| 2 | 926 | 1,526 |
+| 4 | 1,148 | 2,024 |
+| 5 | 1,259 | 2,273 |
+| 6 | 1,370 | 2,522 |
+| 7 | 1,481 | 2,771 |
+| 8 | 1,592 | 3,020 |
+
+These are elapsed SPC clocks. The four-, six- and seven-voice cases
+hold out new track layouts. Each added voice contributes 111 clocks
+on the first path and 249 on the second in this experiment. No fixed
+delay is added to the replacement. The evidence still needs to
+separate publication from work that depends on the sustained voice
+state, including muted tracks and live mix changes.
+
+A separate fixed-length batch trial keeps the existing mixer pulse
+work and advances paired note durations on a final-byte wrap. It fits
+the qualified upload layout and passes nine SGB1 pan and tremolo
+checks. The eight-voice resident pitch-ramp interval at tempo 224
+increases to 128,347 clocks from about 114,000. At tempo 96, the
+closing key-on moves to 267,620 clocks on both boards, outside the
+existing two-pulse acceptance window. The patch and its reports
+remain under `paired-preserve-mixer-batch-*`. The build can be
+recreated on `0d89de88` by applying
+`paired-preserve-mixer-batch-v3.patch` in an isolated tree and
+running `build_sgb_portable.py`. It is excluded from the standalone
+archives.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" roms \
+  "$root/paired-service-holdout-original.json" --original \
+  --slide none --tempo 224 --voices 4 --voices 6 --voices 7 \
+  --duration-analysis --service-trace
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
+  "$root/paired-prefetch-due-edge-only-ntsc" "$root/paired-service-holdout-ntsc.json" \
+  --slide none --tempo 224 --voices 4 --voices 6 --voices 7 \
+  --duration-analysis --service-trace
 ```
 
 Separating the successor deadline from the opening-phase experiment
