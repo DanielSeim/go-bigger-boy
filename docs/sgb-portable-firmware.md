@@ -20938,6 +20938,56 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   suite-ntsc sgb2 rapid-catalog-check --uploaded-music asset-stream-sparse-retained-bridges-32-rapid
 ```
 
+#### Keeping two catalog screens in order
+
+Both original NTSC board programs play a split catalog sent in two
+separate screens six guest fields apart. The single-follow-up firmware
+at `41d5482c` installs the directory and misses the instrument list.
+Both boards play the slower 48-field control.
+
+The host captures the second waiting screen in the split alternate
+viewport stage. It records both completed screens in order and blocks
+further screen acquisition at capacity. On submission it copies the
+head to the upload buffer and brings the second screen forward before
+preflight borrows the alternate tail. The transfer path waits for an
+in-progress capture to complete or expire before moving the queue.
+The two-stage layout keeps the ordinary DATA_TRN and legacy capture
+destination distinct from this screen. The first prototype tried
+reusing that destination and lost the score handoff. Its failing
+traces remain in `many-moves/rapid-checks/`.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-bridges-32-split-rapid` | `cc6c8cb9f73c604a913429a55cb0b7076e3a63addcba5ad2367cffbdadaf320a` |
+| `asset-stream-sparse-retained-bridges-32-split-control` | `c8f249478572749fb07a46fbe1bf5fe06eb6ab28c8fad85bccce8d542285b8fc` |
+
+The previous and new suites use identical BRR data. The native
+checker covers the 864 packed bytes, 32 directory entries and all
+three expected notes. Both timings play on all four replacements in
+Mesen. The manifest hashes are
+`e2bc14cebf8b0163d4da5186ffdfbad93894985b2e64819d22281a304c07ad71`
+for NTSC and
+`442db9e7b2f80b2d66f0875a7815c4ba47a2e9db36aaa68748d77034dd5977a6`
+for PAL.
+
+The full native asset suite passed 144 cases per region and the
+eight selected NTSC cases passed under ASan/UBSan with leak detection
+disabled. The exact build passed all 136 pinned transfer checks.
+All eight Libretro viewport counter sequences were unchanged.
+The rapid case played on all four bsnes profiles. Mesen replay
+restored both waiting screens (8192 bytes), reproduced the 864 packed
+sample bytes, and replayed the same 70 timed DSP writes on each profile.
+
+A third six-field follow-up contains a separate nine-byte edit to
+the final instrument. Both originals play the three notes and store
+the edit at its original address. The two-screen firmware plays the
+three notes with the previous sample bytes. Both use the edited bytes
+in the delayed control. The original addresses and the replacement's
+packed addresses are compared explicitly. The short third-upload
+cartridge SHA-256 is
+`fa23cf9179be49f4cedb802b9e780899a2658290c48d844800c6961dd92df207`.
+The observations are in `many-moves/rapid-checks/catalog-three-samples.jsonl`.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

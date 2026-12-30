@@ -8,6 +8,9 @@ receive_sound_transfer:
     lda vendor_shift_needed
     beq :+
     ldx #QUEUED_SOUND_DATA
+    lda sound_queued_screen
+    beq :+
+    ldx #LAST_QUEUED_SOUND_DATA
 :
     jmp start_screen_transfer
 
@@ -262,12 +265,14 @@ external_sound_started:
     rts
 .segment "LATE_CODE"
 allow_screen_during_move:
-    ; Only a sample move still owns the preceding captured list. One
-    ; follow-up may use the viewport stage or wait in the packet buffer.
+    ; Keep at most two captured follow-ups while the move owns the
+    ; upload buffer. An ordered non-sound packet stops further intake.
     lda vendor_shift_needed
     beq sound_prefetch_not_ready
     lda sound_queued_screen
-    ora sound_deferred_packet
+    cmp #2
+    bcs sound_prefetch_not_ready
+    lda sound_deferred_packet
     ora pending_packets
     ora legacy_explicit_poll
     bne sound_prefetch_not_ready
@@ -285,11 +290,13 @@ service_sound_transfer:
     lda vendor_prefetch
     beq sound_prefetch_not_ready
 submit_sound_transfer:
+    lda sound_capture_budget
+    bne sound_prefetch_not_ready
     lda sound_queued_screen
-    beq :+
-    stz sound_queued_screen
-    ; The first list is finished. Move the queued screen to its upload
-    ; buffer and release the viewport staging area.
+    beq submit_queued_sound
+    dec sound_queued_screen
+    ; Move the oldest completed screen into the upload slot. Bring the
+    ; second forward before the preflight map borrows its buffer.
     phb
     rep #$20
     .a16
@@ -297,11 +304,27 @@ submit_sound_transfer:
     ldx #QUEUED_SOUND_DATA
     ldy #SOUND_DATA
     mvn #$7E, #$7E
+    lda sound_queued_screen
+    and #$00FF
+    beq queued_sound_copied
+    lda #HALF_FRAME - 1
+    ldx #LAST_QUEUED_SOUND_DATA
+    ldy #QUEUED_SOUND_DATA
+    mvn #$7E, #$7E
+    lda #TRANSFER_SIZE - HALF_FRAME - 1
+    ldx #ALTERNATE_TAIL
+    mvn #$7E, #$7E
+queued_sound_copied:
     plb
     sep #$20
     .a8
-:
-    jmp upload_sound_transfer
+submit_queued_sound:
+    jsr upload_sound_transfer
+    lda sound_queued_screen
+    beq sound_prefetch_not_ready
+    lda #1
+    sta sound_transfer_ready
+    rts
 sound_prefetch_not_ready:
     rts
 

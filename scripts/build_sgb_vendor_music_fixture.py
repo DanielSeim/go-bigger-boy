@@ -947,6 +947,8 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-32-rapid': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-early-sound': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-data-after': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-split-rapid': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-split-control': 'bridges-32-reverse',
     'asset-stream-sparse-retained-append-ordered': 'append-ordered',
     'asset-stream-sparse-retained-append-detached': 'append-detached',
     'asset-stream-sparse-retained-prepend-ordered': 'prepend-ordered',
@@ -1078,6 +1080,12 @@ def retained_sample_fixture(case):
     commands = [(delay if index == len(uploads) else 16, b'\x49', index)
                 for index in range(1, len(uploads) + 1)]
     observations = [()] * len(commands)
+    if case.endswith(('-split-rapid', '-split-control')):
+        spacing = 6 if case.endswith('-rapid') else 48
+        screens = (*screens[:-1], *(payload((entry,)) for entry in catalog))
+        commands[-1] = (spacing, b'\x49', len(screens) - 2)
+        commands.append((spacing, b'\x49', len(screens) - 1))
+        observations.append(())
     if case.endswith('-data-after'):
         # The follow-up catalog must commit before this command. Hold its
         # separate screen steady until the delayed consumer can capture it.

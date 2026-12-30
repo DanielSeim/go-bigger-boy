@@ -25,7 +25,10 @@ check_sound_transfer_complete:
     cpy #SOUND_DATA
     beq sound_screen_complete
     cpy #QUEUED_SOUND_DATA
+    beq mark_queued_sound_screen
+    cpy #LAST_QUEUED_SOUND_DATA
     bne check_palette_transfer_complete
+mark_queued_sound_screen:
     inc sound_queued_screen
 sound_screen_complete:
     stz sound_capture_budget
