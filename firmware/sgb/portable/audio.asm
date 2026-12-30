@@ -42,6 +42,7 @@ boot_audio:
     stz vendor_cache_pristine
     stz vendor_cache_active
     stz vendor_promoting
+    stz vendor_shift_needed
     stz vendor_boot_extension
     ldx #0
     stx vendor_bank_end
@@ -289,6 +290,11 @@ send_audio_token:
     sta APU0
     bra wait_audio_echo
 audio_offline:
+    lda vendor_shift_needed
+    beq :+
+    stz vendor_shift_needed
+    stz sound_transfer_ready
+:
     stz audio_state
     stz pending_sound
     stz vendor_ready_budget
@@ -367,3 +373,6 @@ vendor_promote_end:
 vendor_cache_cleanup:
     .incbin "vendor-cache-cleanup.bin"
 vendor_cache_cleanup_end:
+vendor_sample_shift:
+    .incbin "vendor-sample-shift.bin"
+vendor_sample_shift_end:

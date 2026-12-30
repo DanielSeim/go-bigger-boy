@@ -16,7 +16,7 @@ from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
-    FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout,
+    FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout, RETAINED_SAMPLE_CASES, retained_sample_layout,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -283,6 +283,47 @@ def verify_split_catalog_storage(path, case):
     if ram[0x5DB0:packed] != expected_samples:
         raise ValueError(f'{case}: uploaded BRR data differs at its packed address')
     return {'sparse_sample_runs': len(samples), 'packed_sample_bytes': len(expected_samples)}
+
+
+def verify_retained_sample(events, trace, path, case):
+    expected = [(4, {2: pitch}) for pitch in (1602, 1698, 1800)]
+    if [(mask, voices) for _, mask, voices in events] != expected:
+        raise ValueError(f'wrong notes after extending a retained sample: {events}')
+    registers, setups = {}, []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            registers[address] = value
+            if address == 0x4C and value & 4:
+                setups.append([registers.get(field) for field in range(0x24, 0x28)])
+    if setups != [[0x24, 0x8F, 0x6F, 0x40], [0x25, 0x8E, 0xAF, 0x60], [0x24, 0x8F, 0x6F, 0x40]]:
+        raise ValueError(f'wrong retained sample source or envelope: {setups}')
+    ((start, loop), (other, _)), uploads = retained_sample_layout(case)
+    parts = dict(block for group in uploads for block in group)
+    head = parts.pop(start)
+    intro = head + parts.pop(start + len(head))
+    repeat = parts.pop(loop)
+    remainder = bytearray()
+    while other + len(remainder) in parts:
+        remainder.extend(parts.pop(other + len(remainder)))
+    if parts:
+        raise ValueError(f'{case}: sample fixture includes unexpected fragments')
+    samples = ((start, intro), (other, remainder), (loop, repeat))
+    ram = path.read_bytes()
+    packed = 0x5DB0
+    offsets = {}
+    for index, (address, data) in enumerate(samples):
+        offsets[address] = packed
+        record_address, record = sample_region_record(address, packed, len(data), index)
+        if ram[record_address:record_address + 6] != record or ram[packed:packed + len(data)] != data:
+            raise ValueError(f'incorrect retained sample range at {address:04X}')
+        packed += len(data)
+    if ram[0x0524] != len(samples) or struct.unpack_from('<4H', ram, 0x0690) != (
+            offsets[start], offsets[loop], offsets[other], offsets[other]):
+        raise ValueError('incorrect retained-sample directory')
+    return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
 
 
 def verify_low_sample_source(events, trace, ram, *, source):
@@ -2330,7 +2371,9 @@ def main():
             full = case.startswith('asset-stream-capacity-full')
             catalog = '-sparse-' in cartridge and '-catalog' in cartridge
             instruction_limit = steps
-            if full:
+            if RETAINED_SAMPLE_CASES.get(case) == 'large':
+                instruction_limit = '11000000'
+            elif full:
                 instruction_limit = '6100000'
             elif args.pattern_leading and '-loop-' in cartridge:
                 instruction_limit = '6200000'
@@ -2344,7 +2387,7 @@ def main():
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
-            if full or catalog or case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES:
+            if full or catalog or case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES or case in RETAINED_SAMPLE_CASES:
                 command.extend(('--apu-ram-output', str(ram)))
             if data_capture:
                 wram = args.output / f'{name}.wram'
@@ -2463,6 +2506,8 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
+                elif case in RETAINED_SAMPLE_CASES:
+                    report[name].update(verify_retained_sample(events, output, ram, case))
                 elif case in LOW_SAMPLE_SOURCE_CASES:
                     report[name].update(verify_low_sample_source(events, output, ram, source=int(case[-1])))
                 elif args.asset_stream and cartridge.endswith('-only.gb'):

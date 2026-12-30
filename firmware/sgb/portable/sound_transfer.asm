@@ -37,8 +37,7 @@ start_sound_list:
     bne request_sound_ipl
     ; The IPL is still waiting for a block header. The previous list's
     ; next token is valid for another data list or an external executable.
-    ldx #0
-    jmp sound_ipl_block
+    bra sound_shift_check
 request_sound_ipl:
     lda audio_state
     cmp #1
@@ -61,6 +60,24 @@ sound_ipl_ready:
     stz audio_state
     lda #$CC
     sta sound_upload_token
+sound_shift_check:
+    lda vendor_loading
+    beq sound_shift_done
+    lda vendor_shift_needed
+    beq sound_shift_done
+    jsr shift_vendor_samples
+    bcc sound_shift_error
+    ; Keep the captured block reserved until the SPC returns to IPL.
+    lda #1
+    sta sound_transfer_ready
+    ; At most $A150 bytes, each costing fewer than 40 SPC clocks. Allow
+    ; for up to 60 fields per second while regular video/input runs.
+    lda #112
+    sta vendor_promoting
+    rts
+sound_shift_error:
+    jmp lose_sound_driver
+sound_shift_done:
     ldx #0
 sound_ipl_block:
     jsr read_sound_header
@@ -370,6 +387,8 @@ service_vendor_promotion:
     lda #$CC
     sta sound_upload_token
     stz vendor_promoting
+    lda vendor_shift_needed
+    bne resume_shifted_samples
     lda APU2
     bne vendor_promotion_paused
     inc vendor_cache_active
@@ -378,6 +397,8 @@ vendor_promotion_paused:
     inc vendor_cache_valid
     rts
 vendor_promotion_pending:
+    lda vendor_shift_needed
+    bne vendor_promotion_still_busy
     lda sound_transfer_ready
     beq vendor_promotion_still_busy
     lda vendor_yield_requested
@@ -387,6 +408,10 @@ vendor_promotion_pending:
     sta APU0
 vendor_promotion_still_busy:
     rts
+resume_shifted_samples:
+    stz vendor_shift_needed
+    stz sound_transfer_ready
+    jmp sound_shift_done
 
 validate_sound_list:
     ldx #0
@@ -443,4 +468,36 @@ read_sound_header:
     inx
     sep #$20
 .a8
+    rts
+
+.segment "LATE_CODE"
+shift_vendor_samples:
+    ; The map at $5B80 has not been sent yet. Reuse it for the move and
+    ; leave the boot cache copier at $4F00 intact.
+    ldx #VENDOR_REGION_RAM
+    stx APU2
+    jsr start_vendor_block
+    bcc shift_vendor_return
+    ldx #0
+shift_vendor_program:
+    lda f:$018000+(vendor_sample_shift-resident_spc),x
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    cpx #vendor_sample_shift_end-vendor_sample_shift
+    bne shift_vendor_program
+shift_vendor_arguments:
+    lda vendor_shift_args-(vendor_sample_shift_end-vendor_sample_shift),x
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    cpx #vendor_sample_shift_end-vendor_sample_shift+6
+    bne shift_vendor_arguments
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    ldx #VENDOR_REGION_RAM
+    stx APU2
+    jmp execute_sound_entry
+shift_vendor_return:
     rts

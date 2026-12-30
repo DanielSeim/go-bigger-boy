@@ -20528,6 +20528,56 @@ for NTSC and
 `01fc6729f4a3fd3fd8e7f56834bff5a03913f92f349043dbdfc109bf33648578`
 for PAL. Rebuild and run the split catalogs with the preceding command.
 
+#### Extending a retained sample across screen uploads
+
+When a new block is adjacent to an installed range, the host can make a
+gap by moving the packed suffix upward. The uploader checks the total
+size and overlap before touching SPC RAM. It moves the suffix backward
+so overlapping source and destination ranges are safe, adjusts the
+translations for the moved runs, and then sends the new block through
+the IPL. The catalog restart validates the resulting chain and rebuilds
+the DSP directory. A separate loop keeps its own address.
+
+The mover runs with the outgoing player stopped. It uses the working
+SPC map at `$5B80` before the new map is uploaded and preserves the
+boot-time copier at `$4F00`. The host continues its video and controller
+work while it waits for the IPL signature, with the captured screen
+reserved until then. The transfer still admits at most 64 regions and
+`$A150` sample bytes. It can open one retained gap per upload. An upload
+that needs several independent moves, or joins two already installed
+ranges with one new block, remains a separate compatibility case.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-forward` | `3083971c7e2084a2567e2dc2e0e737d1aa2f0dab497984f200ad704fd43b8065` |
+| `asset-stream-sparse-retained-reverse` | `7d159f6d081dd7a76adfc918fecb012d2f4302d5cd676e4517d69e1e97a4e586` |
+| `asset-stream-sparse-retained-reverse-separated` | `c5ffd507ae0efbe255daeab7e764798089972d6d27f763c53fc1d95303b8f25a` |
+| `asset-stream-sparse-retained-large` | `6cfb0ff987c6de20cee55277abc4a573678e9e3492f5eb609501fa6daf2fc3bb` |
+
+The first three cartridges are unchanged from the reference probe.
+They fail on both boards at `6b8c9b18`. Both original NTSC programs
+produce the three expected notes. Mesen 2.1.1 with the replacement
+passes all 20 model, region and cartridge comparisons including the
+two earlier controls. bsnes Libretro plays the reverse-separated
+cartridge on all four profiles. The native checker verifies the three
+key-on events on voice 2, both DSP directory entries, and all
+packed bytes. The large case moves 36,792 retained bytes, through the
+old driver-cache area, before playing the same notes. On all four
+profiles, restoring a Mesen snapshot taken during that copy reproduces
+all 36,819 packed bytes and all 70 timed DSP writes.
+The native asset selection passes 90 checks per region, plus the two
+large checks per region with the final fixture manifest. The six small
+NTSC additions and the large NTSC SGB1 check pass under ASan and UBSan
+with leak detection disabled.
+
+The full suite manifest hashes are
+`1460c97f5c003f3cc0c4bda4d935f934f98e5d060cb8c10a069ce62f68ac3b85`
+for NTSC and
+`9d29c449c5a655d5a8261cbc9a20fe573db071271100c8e5076bbf697920f49b`
+for PAL. Reports and pre-fix evidence are in `retained-neighbor/` under
+the preceding section's evidence directory. Run the new cases with
+`scripts/check_sgb_portable_duet.py` and `--asset-stream`.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

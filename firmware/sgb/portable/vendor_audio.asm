@@ -21,6 +21,7 @@ inspect_vendor_list:
     stx vendor_new_regions
     stx vendor_unpacked_base
     stx vendor_unpacked_offset
+    stz vendor_shift_needed
     stz vendor_retain_samples
     stz vendor_score_changed
     stz vendor_score_changed+1
@@ -1191,6 +1192,8 @@ insert_new_vendor_region:
     ldy #$FFFF
     sty vendor_merge_left
     sty vendor_merge_right
+    sty vendor_gap_left
+    sty vendor_gap_right
     ldx #0
 @find:
     cpx vendor_list_end
@@ -1200,7 +1203,10 @@ insert_new_vendor_region:
     bcc @check_right
     bne @next
     cpx vendor_unpacked_offset
-    bcc @next
+    bcs :+
+    stx vendor_gap_left
+    bra @next
+:
     stx vendor_merge_left
     bra @next
 @check_right:
@@ -1209,7 +1215,10 @@ insert_new_vendor_region:
     bcc @next
     bne @reject
     cpx vendor_unpacked_offset
-    bcc @next
+    bcs :+
+    stx vendor_gap_right
+    bra @next
+:
     stx vendor_merge_right
 @next:
     txa
@@ -1223,7 +1232,9 @@ insert_new_vendor_region:
     ldx vendor_merge_left
     bmi @no_left
     ldy vendor_merge_right
-    bmi @extend_left
+    bpl :+
+    jmp @extend_left
+:
     tyx
     lda f:vendor_region_table+2,x
     ldx vendor_merge_left
@@ -1272,7 +1283,21 @@ insert_new_vendor_region:
     bra @remove
 @try_right:
     ldx vendor_merge_right
+    bpl @extend_right
+    lda vendor_shift_needed
+    and #$00FF
+    bne @append
+    ldx vendor_gap_left
+    bmi :+
+    ldy vendor_gap_right
+    bpl @append
+    bra @make_gap
+:
+    ldx vendor_gap_right
     bmi @append
+@make_gap:
+    jmp make_vendor_sample_gap
+@extend_right:
     lda sound_block_target
     sta f:vendor_region_table,x ; Expand the range toward its new start.
     bra @finish
@@ -1353,3 +1378,59 @@ assign_vendor_region_offsets:
     .a8
 @done:
     rts
+
+.a16
+make_vendor_sample_gap:
+    ; Move the packed suffix upward before sending the new block. Start
+    ; at the end so overlapping source and destination ranges are safe.
+    lda vendor_unpacked_base
+    clc
+    adc #VENDOR_SAMPLE_STORAGE
+    sta vendor_shift_args
+    lda sound_block_length
+    sta vendor_gap_size
+    clc
+    adc vendor_shift_args
+    sta vendor_shift_args+2
+    lda vendor_gap_left
+    bmi @prepend
+    lda f:vendor_region_table+2,x
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_shift_args+4
+    lda vendor_block_end
+    sta f:vendor_region_table+2,x
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    bra @move_suffix
+@prepend:
+    ; The retained range now starts in the gap. Its old first byte, and
+    ; every subsequent retained byte, move by the length of the gap.
+    lda f:vendor_region_table,x
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_shift_args+4
+    lda sound_block_target
+    sta f:vendor_region_table,x
+@move_suffix:
+    cpx vendor_unpacked_offset
+    bcs @done
+    lda f:vendor_region_table+4,x
+    clc
+    adc vendor_gap_size
+    sta f:vendor_region_table+4,x
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    bra @move_suffix
+@done:
+    lda vendor_unpacked_base
+    clc
+    adc vendor_gap_size
+    sta vendor_unpacked_base
+    inc vendor_shift_needed
+    jmp finish_vendor_insert
+.a8

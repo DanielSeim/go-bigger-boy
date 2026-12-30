@@ -921,6 +921,12 @@ FRAGMENTED_SAMPLE_CATALOGS = {
     'asset-stream-sparse-catalog-32-split-interleaved': 'interleaved',
     'asset-stream-sparse-catalog-32-split-bridge': 'bridge',
 }
+RETAINED_SAMPLE_CASES = {
+    'asset-stream-sparse-retained-forward': 'forward-separated',
+    'asset-stream-sparse-retained-reverse': 'reverse',
+    'asset-stream-sparse-retained-reverse-separated': 'reverse-separated',
+    'asset-stream-sparse-retained-large': 'large',
+}
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
@@ -931,10 +937,52 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
                       'asset-stream-sparse-catalog-echo',
-                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS,
+                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS, *RETAINED_SAMPLE_CASES,
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full', 'asset-stream-capacity-full-rapid',
                       *FAST_SAMPLE_STREAM_CASES)
+
+
+def retained_sample_layout(case):
+    large = RETAINED_SAMPLE_CASES[case] == 'large'
+    start, loop, other = 0x4DB0, 0x4E30, 0x4E39 if large else 0x6CB0
+    head = (start, bytes.fromhex('a0 11 11 33 33 55 77 ee aa'))
+    tail = (start + 9, bytes.fromhex('a3 11 66 44 22 11 dd cc 99'))
+    repeat = (loop, tail[1])
+    sentinel = (other, bytes.fromhex('a3 22 55 77 99 bb dd ff 11'))
+    if large:
+        # Nine full SOU_TRN screens. Most bytes are never decoded, but
+        # use a pattern so the checker detects any damaged page of the move.
+        data = sentinel[1] + bytes((i * 19 + 3) & 255 for i in range(9 * 0xFF8 - 9))
+        chunks = tuple(((other + offset, data[offset:offset + 0xFF8]),)
+                       for offset in range(0, len(data), 0xFF8))
+        uploads = ((head,), *chunks, (tail, repeat))
+        return ((start, loop), (other, other)), uploads
+    uploads = {
+        'forward-separated': ((head, sentinel), (tail, repeat)),
+        'reverse': ((tail,), (head, sentinel, repeat)),
+        'reverse-separated': ((tail, sentinel), (head, repeat)),
+    }[RETAINED_SAMPLE_CASES[case]]
+    return ((start, loop), (other, other)), uploads
+
+
+def retained_sample_fixture(case):
+    pointers, uploads = retained_sample_layout(case)
+    catalog = ((0x4B00, b''.join(struct.pack('<HH', *entry) for entry in pointers)),
+               (0x4C5A, bytes((0, 0x8F, 0x6F, 0x40, 6, 0, 1, 0x8E, 0xAF, 0x60, 6, 0))))
+    score = bytearray(bank(echo=False))
+    events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
+                    16, 127, 0x98, 0xE0, 8, 0x99, 0xE0, 7, 0x9A, 0))
+    score[0x60:0x90] = events.ljust(48, b'\0')
+    large = RETAINED_SAMPLE_CASES[case] == 'large'
+    if large:
+        uploads = (*uploads[:-1], catalog + uploads[-1])
+    else:
+        uploads += (catalog,)
+    return build_cartridge((payload(((0x2B00, score),)), *(payload(group) for group in uploads)),
+                           (*((16, b'\x49', index) for index in range(1, len(uploads) + 1)),
+                            (112 if large else 52, b'\x41\0\0\0\1', None)),
+                           io_writes=(*(() for _ in uploads), ((0x80, 0x57),)))
 
 
 def split_catalog_layout(case):
@@ -1252,6 +1300,8 @@ def build(case='complete', fault=None):
         sample = (bytes((0xA0,)) + b'\x11' * 8 +
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
+            if case in RETAINED_SAMPLE_CASES:
+                return retained_sample_fixture(case)
             if case.startswith('asset-stream-capacity'):
                 full = case.startswith('asset-stream-capacity-full')
                 # Cover the full documented band in the banked witness.
