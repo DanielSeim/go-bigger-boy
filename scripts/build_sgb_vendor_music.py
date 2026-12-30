@@ -668,7 +668,7 @@ local_pitch_slide_tick_done:
                          '    .byte $BA,$20,$DA,$22\n')
         # Preserve the qualified boot upload length. The guest is released
         # after the IPL transfer, so a change here shifts the video phase.
-        extension_end = 0x5B1F  # Exclusive. Phrase histories start at $5B20.
+        extension_end = 0x5B5F  # Exclusive. Phrase histories start at $5B80.
         voice_gain = (effects / 'vendor_poly_voice_gain.asm').read_text()
         voice_gain, gain_rewind = voice_gain.split('.org $1AF1\n', 1)
         gain_rewind, voice_reassign = gain_rewind.split('.org $0FB8\n', 1)

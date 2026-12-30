@@ -57,9 +57,9 @@ local_check_channel_overlap:
     ; A previously visited channel table contains eight two-byte pointers.
     ; Its null channels cannot also serve as phrase-list terminators.
     ; Read its pointer from the already validated phrase word.
-    mov a, $5B1F+x
+    mov a, $5B7F+x
     mov $2C, a
-    mov a, $5C1E+x
+    mov a, $5C7E+x
     mov $2D, a
     .byte $8D,$00             ; MOV Y,#0
     mov a, $43
@@ -95,9 +95,9 @@ vendor_record_phrase:
     mov a, $B4
     .byte $D7,$2C             ; MOV [$2C]+Y,A.
     mov a, $E8                ; Address of the current phrase word.
-    .byte $D5,$1F,$5B         ; Phrase-list address low, $5B20–$5C1E.
+    .byte $D5,$7F,$5B         ; Phrase-list address low, $5B80–$5C7E.
     mov a, $E9
-    .byte $D5,$1E,$5C         ; Phrase-list address high, $5C1F–$5D1D.
+    .byte $D5,$7E,$5C         ; Phrase-list address high, $5C7F–$5D7D.
 local_record_phrase_done:
     ret
 
@@ -153,10 +153,10 @@ local_find_loop_target:
     .byte $F7,$2C             ; MOV A,[$2C]+Y.
     cmp a, $B4
     bne local_previous_loop_entry
-    mov a, $5C1E+x
+    mov a, $5C7E+x
     cmp a, $44
     bne local_previous_loop_entry
-    mov a, $5B1F+x
+    mov a, $5B7F+x
     cmp a, $43
     bne local_previous_loop_entry
     .byte $80                 ; SETC
@@ -361,7 +361,7 @@ vendor_update_repeat_history:
     .byte $CD,$00             ; MOV X,#0.
     mov a, #$00
 local_clear_repeat_history:
-    .byte $D5,$20,$5B,$D5,$20,$5C,$3D ; MOV !bitmap+X,A on each plane / INC X.
+    .byte $D5,$80,$5B,$D5,$80,$5C,$3D ; MOV !bitmap+X,A on each plane / INC X.
     bne local_clear_repeat_history
     ; The first wide command gets a bounded allowance for a finite
     ; traversal before a crossing can be reached or a cycle proven.
@@ -375,10 +375,10 @@ vendor_record_repeat_predecessor:
     call vendor_get_repeat_bit
     or a, $4A
     bcs local_store_high_bitmap
-    .byte $D5,$20,$5B         ; MOV !$5B20+X,A.
+    .byte $D5,$80,$5B         ; MOV !$5B80+X,A.
     ret
 local_store_high_bitmap:
-    .byte $D5,$20,$5C         ; MOV !$5C20+X,A.
+    .byte $D5,$80,$5C         ; MOV !$5C80+X,A.
     ret
 
 ; A is the byte, X is its index and C selects the upper plane. $4A
@@ -401,10 +401,10 @@ vendor_get_repeat_bit:
     or a, $4B
     mov x, a
     bcs local_read_high_bitmap
-    mov a, $5B20+x
+    mov a, $5B80+x
     ret
 local_read_high_bitmap:
-    mov a, $5C20+x
+    mov a, $5C80+x
     ret
 
 vendor_compare_prior_repeat_target:

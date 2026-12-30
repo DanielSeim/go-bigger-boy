@@ -1,23 +1,23 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; $4FF6 is the playing-mask. Each slot at $5D20+voice*16 contains
+; $4FF6 is the playing-mask. Each slot at $0100+voice*16 contains
 ; parser delay, rate and depth followed by live delay, rate, depth and phase.
 ; The upper eight bytes hold queued tempo and song gain parameters.
 vendor_parse_poly_tremolo:
     mov x, $9A
     mov a, $49
-    .byte $d5,$20,$5d
+    .byte $d5,$00,$01
     call vendor_read
     mov x, $9A
-    .byte $d5,$21,$5d
+    .byte $d5,$01,$01
     call vendor_read
     mov x, $9A
-    .byte $d5,$22,$5d
+    .byte $d5,$02,$01
     jmp vendor_track
 
 vendor_stop_poly_tremolo:
     mov x, $9A
     mov a, #$00
-    .byte $d5,$22,$5d
+    .byte $d5,$02,$01
     jmp vendor_track
 
 vendor_reset_poly_tremolo:
@@ -26,7 +26,7 @@ vendor_reset_poly_tremolo:
     .byte $cd,$00
 local_clear_tremolo_slot:
     mov a, #$00
-    .byte $d5,$22,$5d
+    .byte $d5,$02,$01
     mov a, x
     clrc
     adc a, #$10
@@ -38,20 +38,20 @@ vendor_latch_poly_tremolo:
     mov x, $9A
     mov a, $9E
     .byte $4e,$f6,$4f         ; TCLR1 !$4FF6.
-    mov a, $5D22+x
+    mov a, $0102+x
     beq local_poly_tremolo_latched
-    .byte $d5,$25,$5d
-    mov a, $5D21+x
-    .byte $d5,$24,$5d
-    mov a, $5D20+x
-    .byte $d5,$23,$5d
+    .byte $d5,$05,$01
+    mov a, $0101+x
+    .byte $d5,$04,$01
+    mov a, $0100+x
+    .byte $d5,$03,$01
     bne local_seed_delayed_tremolo
-    mov a, $5D21+x            ; Use the same opening phase already mixed at KON.
+    mov a, $0101+x            ; Use the same opening phase already mixed at KON.
     bra local_save_tremolo_phase
 local_seed_delayed_tremolo:
     mov a, #$00
 local_save_tremolo_phase:
-    .byte $d5,$26,$5d
+    .byte $d5,$06,$01
     mov a, $9E
     .byte $0e,$f6,$4f         ; TSET1 !$4FF6.
 local_poly_tremolo_latched:
@@ -65,9 +65,9 @@ local_tick_tremolo_voice:
     mov a, $4FF6
     and a, $9E
     beq local_tick_tremolo_next
-    mov a, $5D23+x
+    mov a, $0103+x
     beq local_tick_tremolo_next
-    .byte $9c,$d5,$23,$5d
+    .byte $9c,$d5,$03,$01
 local_tick_tremolo_next:
     call vendor_next_pattern_voice
     bcs local_tick_tremolo_voice
@@ -105,7 +105,7 @@ local_poly_tremolo_apply:
     or a, $A8
     and a, $9E
     bne local_poly_tremolo_plain
-    mov a, $5D23+x
+    mov a, $0103+x
     cmp a, #$02               ; Same onset step as the solo delay.
     bcs local_poly_tremolo_plain
     ; Commit the oscillator only on score carry. The last count can
@@ -114,16 +114,16 @@ local_poly_tremolo_apply:
     clrc
     adc a, $32
     .byte $fd
-    mov a, $5D24+x
+    mov a, $0104+x
     bcc local_poly_tremolo_fraction
     clrc
-    .byte $95,$26,$5d
-    .byte $d5,$26,$5d
+    .byte $95,$06,$01
+    .byte $d5,$06,$01
     bra local_poly_tremolo_pending
 local_poly_tremolo_fraction:
     .byte $cf,$dd
     clrc
-    .byte $95,$26,$5d
+    .byte $95,$06,$01
 local_poly_tremolo_pending:
     mov $4C, a                ; Render-only scratch, shared with pitch setup.
     mov a, $3e
@@ -156,7 +156,7 @@ vendor_load_poly_mix:
     ret
 
 vendor_render_poly_tremolo:
-    mov a, $5D25+x
+    mov a, $0105+x
     .byte $c5,$fc,$05
     call vendor_load_poly_mix
     mov a, $4C

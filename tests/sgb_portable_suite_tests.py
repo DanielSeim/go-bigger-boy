@@ -91,10 +91,10 @@ class VendorPlayerMemoryTests(unittest.TestCase):
 
     def test_extension_leaves_phrase_and_voice_records_clear(self):
         _, extension = build_payload(portable=True)
-        self.assertEqual(len(extension), 0x0B1F)
-        self.assertLessEqual(0x5000 + len(extension), 0x5B20)
-        self.assertLessEqual(0x5B20 + 2 * 255, 0x5D20)
-        self.assertLessEqual(0x5D20 + 8 * 16, 0x5DB0)
+        self.assertEqual(len(extension), 0x0B5F)
+        self.assertLessEqual(0x5000 + len(extension), 0x5B80)
+        self.assertLessEqual(0x5B80 + 2 * 256, 0x5DB0)
+        self.assertLessEqual(0x0100 + 8 * 16, 0x01A0)
 
 
 class CountedLoopReplayTests(unittest.TestCase):

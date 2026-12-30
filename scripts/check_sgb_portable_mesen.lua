@@ -210,7 +210,7 @@ if witness == "counted-loop-replay" or witness == "pitch-slide-replay" then
             and emu.read(0x3D, emu.memType.spcRam) ~= 0
             and pitchLow == 0xF4 and pitchHigh == 0x09 then
             local marked = 0
-            for pointer = 0x5B20, 0x5D1F do
+            for pointer = 0x5B80, 0x5D7F do
                 local bits = emu.read(pointer, emu.memType.spcRam)
                 while bits ~= 0 do
                     bits = bits & (bits - 1)
@@ -264,7 +264,7 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
         soundClock = assert(emu.getState()["memoryManager.masterClock"])
         soundRegister = emu.read(0xF2, emu.memType.spcDebug) & 0x7F
         events = assert(io.open(outputDirectory .. "/promotion-" .. label .. ".csv", "w"))
-        events:write(string.format("0,%d,%d\n", 0x4F7F, emu.read(0x4F7F, emu.memType.spcRam)))
+        events:write(string.format("0,%d,%d\n", 0x4F3F, emu.read(0x4F3F, emu.memType.spcRam)))
         count = 0
     end
     local function record(address, value)
@@ -284,7 +284,7 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
     end
     emu.addMemoryCallback(function(_, value)
         local pc = assert(emu.getState()["spc.pc"])
-        if pc < 0x4F00 or pc >= 0x4F7F then return end
+        if pc < 0x4F00 or pc >= 0x4F3F then return end
         if not suffixReplay and not armed and value == 1
                 and emu.read(0x041D, emu.memType.snesWorkRam) == 1 then armReplay() end
         record(0xF6, value)
@@ -294,8 +294,8 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
         -- overwritten page. The cursor write occurs before the copy ends.
         emu.addMemoryCallback(function(_, value)
             local pc = assert(emu.getState()["spc.pc"])
-            if not armed and value == 2 and pc >= 0x4F00 and pc < 0x4F7F then armReplay() end
-        end, emu.callbackType.write, 0x4F7F, 0x4F7F, emu.cpuType.spc, emu.memType.spcMemory)
+            if not armed and value == 2 and pc >= 0x4F00 and pc < 0x4F3F then armReplay() end
+        end, emu.callbackType.write, 0x4F3F, 0x4F3F, emu.cpuType.spc, emu.memType.spcMemory)
     end
     emu.addMemoryCallback(function(address, value)
         if address == 0xF2 then

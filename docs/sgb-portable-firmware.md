@@ -146,6 +146,10 @@ downloaded archives and four terminal-tie traces match the local
 results. The downloads and reports are under
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52604784662/`.
 
+The [DATA_SND qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52695808865)
+passed all 20 jobs on `3a902282`. The updated WRAM witness runs on both
+boards and regions as part of the Libretro inventory.
+
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `7d3158b8a6dda758852db1386a981b33eeab28567cadc701df3c69ae98759bc8` |
@@ -9588,6 +9592,81 @@ variants are outside the packaged firmware. The isolated patch,
 before/after register and clock comparisons, and the shorter
 page-copier replay evidence are linked by `paired-onset-scope-findings.md`
 in the local evidence directory.
+
+#### Paired Timer 0 startup and retriggers
+
+The full Timer 0 traces cover both key-ons for 50 authored controls.
+Both local originals read three counts after the opening KON in
+these two-track cases. The count at the later KON equals the smallest
+number of pulses that produces the requested duration plus the
+whole ticks in that opening batch. The opening batch therefore
+sets the fractional phase without consuming those whole ticks from
+the first event. This also predicts the pulse totals in the 24
+independent later-note observations. A first experiment with more
+tracks returned different opening counts. Its track pointers reached
+data appended at the wrong offset, as confirmed by the unexpected KON
+masks. That experiment cannot establish how the count scales with
+active voices.
+
+A timing trial prepares successors before the first KON and splits
+the opening pitch projection from the score countdown. It matches
+all six focused SGB1 opening trajectories and lowers the elapsed
+pitch error in each. The two-track controls qualify that change for
+the measured scores. They do not establish three counts as a general
+startup rule.
+
+Replaying the complete measured batches also explains several SGB2
+delayed and later-note trajectories. The model tests one carry per
+batch and distinguishes an opening projection from the first whole
+pitch step. It matches the ordered values covered by the timer trace
+in all 198 development and boundary records. The initial model matches
+31 of 32 further holdouts. The SGB2 tempo-59 simultaneous
+retrigger with a catalog and a three-tick delay still differs.
+Its first changed DSP pitch is 2060 at +28,092 SPC clocks.
+The reduced model begins at 2084. The adjacent slow-delay controls
+associate the extra delay tick with a fractional projection that
+reaches the next pitch step before the first score carry. Including
+that condition reproduces all 106 complete trajectories in the
+two-count, fresh and slow-delay matrices. This model takes the
+original's observed timer reads as input.
+
+The controls and source are under
+`build-sgb-portable/slide-overlap-v1/`. The relevant files are
+`paired-onset-full-timer-*.py`, the matching JSON reports, and
+`replay-paired-batch-delay-prefraction.py`. These trials
+remain separate from the packaged scheduler.
+
+#### SPC space for paired scheduling
+
+The promotion copier processes one byte per loop and still checks
+for pending host work at a complete page boundary. Its cursor moves
+to `$4F3F`. The copier uploads 64 fewer bytes and the extension
+uploads 64 more. The main player remains 10,496 bytes, and the
+builder checks the combined cold upload length. The 512-byte phrase
+history area begins at `$5B80`. Uploaded samples still start at `$5DB0`. The eight 16-byte mixer records occupy `$0100–$017F`.
+The observed SPC stack writes during promotion replay reach
+`$01E0` on all four profiles.
+
+Both boards in both regions pass promotion, counted-repeat, mixed
+pan and slide replay in Mesen. The same builds pass all 136 pinned
+transfer observations, the ares viewport and input replays, and
+the GBB serial link and live DMA replays. The 25 tooling tests pass.
+The longer sanitized history-reset witness reached its wall-clock
+timeout during concurrent testing. The layout changes the locations used by live
+SPC state. Use the same firmware build for saving and restoring a
+session. The regional builds and evidence are in
+`build-sgb-portable/slide-overlap-v1/` under `paired-copier-final-*`.
+
+```sh
+python3 -B tests/sgb_portable_suite_tests.py
+python3 -B scripts/build_sgb_portable.py build-sgb-portable/copier-layout-pal --region pal
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  build-sgb-portable/copier-layout-pal sgb2 build-sgb-portable/copier-promotion \
+  --open-ipl --promotion-replay
+python3 -B scripts/probe_sgb_transfer_window.py /path/to/Mesen \
+  build-sgb-portable/copier-layout-pal sgb2 pal build-sgb-portable/copier-data-trn.json \
+  --all-reference-cases --reference tests/fixtures/sgb/portable/data-transfer-pal.json
+```
 
 #### A zero-duration note slide preserves its pitch envelope
 

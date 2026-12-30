@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; E5 and E6 apply before the next notes' DSP gains are published.
-; Queued gain values at $5D2A/$5D2B/$5D2E/$5D2F are indexed
+; Queued gain values at $010A/$010B/$010E/$010F are indexed
 ; by the voice's 16-byte DSP register offset.
 ; With no score tick between commands, keep the last fade and the last
 ; assignment on either side of it. $4E90+x stores the three presence bits.
@@ -8,7 +8,7 @@
 vendor_queue_song_gain:
     call vendor_begin_song_gain_queue
     mov a, $49
-    .byte $d5,$2F,$5d
+    .byte $d5,$0F,$01
     mov a, $4E90+x
     or a, #$04
     .byte $d5,$90,$4e
@@ -58,14 +58,14 @@ local_queue_song_fade:
     mov $4A, a
     call vendor_begin_song_gain_queue
     mov a, $49
-    .byte $d5,$2B,$5d
+    .byte $d5,$0B,$01
     mov a, $4A
-    .byte $d5,$2A,$5d
+    .byte $d5,$0A,$01
     mov a, $4E90+x
     and a, #$04
     beq local_keep_pre_fade_gain
-    mov a, $5D2F+x
-    .byte $d5,$2E,$5d
+    mov a, $010F+x
+    .byte $d5,$0E,$01
     mov a, #$01
     bra local_queue_song_fade_flag
 local_keep_pre_fade_gain:
@@ -153,20 +153,20 @@ vendor_apply_queued_song_gain:
     mov a, $4E90+x
     and a, #$01
     beq local_apply_song_fade
-    mov a, $5D2E+x
+    mov a, $010E+x
     mov $35, a
 local_apply_song_fade:
     mov a, $4E90+x
     and a, #$02
     beq local_apply_song_gain_after
-    mov a, $5D2B+x
+    mov a, $010B+x
     mov $A3, a                ; Zero length stops a running fade.
     beq local_apply_song_gain_after
     call local_start_poly_gain
     mov a, $4E90+x
     and a, #$04
     beq local_advance_song_gain_onset
-    mov a, $5D2F+x
+    mov a, $010F+x
     mov $35, a
 local_advance_song_gain_onset:
     call vendor_step_song_fade
@@ -179,14 +179,14 @@ local_apply_song_gain_after:
     mov a, $4E90+x
     and a, #$04
     beq local_queued_song_gain_done
-    mov a, $5D2F+x
+    mov a, $010F+x
     mov $35, a
 local_queued_song_gain_done:
     ret
 
 local_start_poly_gain:
     mov $A4, a
-    mov a, $5D2A+x
+    mov a, $010A+x
     .byte $c5,$00,$4e         ; Target gain, outside score and instrument data.
     mov a, $35
     .byte $c5,$01,$4e         ; Gain at the beginning of the fade.

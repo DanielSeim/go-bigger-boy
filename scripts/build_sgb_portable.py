@@ -290,9 +290,11 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         promote = assemble((FIRMWARE / 'vendor_promote.asm').read_text(), 'spc', 0x4F00,
                            {'main_pages': len(vendor) >> 8,
                             'cache_page': cache_page,
-                            'cursor_lo': 0x7F, 'cursor_hi': 0x4F})
-        if len(promote) > 0x80:
-            raise ValueError('SPC promotion routine overlaps the vendor extension')
+                            'cursor_lo': 0x3F, 'cursor_hi': 0x4F})
+        # The extension takes the 64 bytes released by the page copier.
+        # Keep the combined cold IPL upload length and the cursor fixed.
+        if len(promote) != 0x40 or len(promote) + len(extension) != 0xB9F:
+            raise ValueError('SPC promotion and extension upload lengths changed')
         (directory / 'vendor-promote.bin').write_bytes(promote)
         cleanup = assemble((FIRMWARE / 'vendor_cache_cleanup.asm').read_text(), 'spc', 0x4F00)
         if len(cleanup) > 0x80:

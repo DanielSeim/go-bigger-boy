@@ -316,7 +316,7 @@ def verify_promotion_replay(output, *, cache_suffix=False):
         [tuple(map(int, row.split(','))) for row in (output / f'promotion-{label}.csv').read_text().splitlines()]
         for label in ('original', 'restored')
     )
-    if not original or original[0][:2] != (0, 0x4F7F) or not 0 < original[0][2] < 255:
+    if not original or original[0][:2] != (0, 0x4F3F) or not 0 < original[0][2] < 255:
         raise ValueError('missing partial page-copy checkpoint')
     ports = [value for _, address, value in original[1:] if address == 0xF6]
     registers = {}

@@ -121,7 +121,7 @@ def run(args):
                 # Narrow validation reuses the map bytes before the first wide repeat.
                 # This witness reaches a new wide repeat before the invalid target.
                 report['repeat_history'] = {'root': word(0xB5),
-                                            'size': sum(byte.bit_count() for byte in memory[0x5B20:0x5D20])}
+                                            'size': sum(byte.bit_count() for byte in memory[0x5B80:0x5D80])}
     return report
 
 

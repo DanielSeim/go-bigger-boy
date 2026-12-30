@@ -7,12 +7,12 @@ vendor_publish_pitched_volume:
     mov a, $96
     beq local_solo_onset_tremolo
     mov x, $9A
-    mov a, $5D22+x
+    mov a, $0102+x
     beq local_publish_steady_note
     .byte $fd                 ; MOV Y,A: depth.
-    mov a, $5D20+x
+    mov a, $0100+x
     bne local_publish_steady_note
-    mov a, $5D21+x
+    mov a, $0101+x
     bra local_tremolo_key_triangle
 local_solo_onset_tremolo:
     mov a, $05FA
