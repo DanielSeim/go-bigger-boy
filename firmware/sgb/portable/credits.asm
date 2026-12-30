@@ -48,6 +48,8 @@ reset_credits_sequence:
     stz credits_progress
     rts
 
+.segment "LATE_CODE"
+
 publish_credits:
     lda credits_map_pending
     beq credits_scroll

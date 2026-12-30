@@ -23,7 +23,11 @@ finish_screen_transfer:
     bra clear_screen_transfer
 check_sound_transfer_complete:
     cpy #SOUND_DATA
+    beq sound_screen_complete
+    cpy #QUEUED_SOUND_DATA
     bne check_palette_transfer_complete
+    inc sound_queued_screen
+sound_screen_complete:
     stz sound_capture_budget
     lda #1
     sta sound_transfer_ready

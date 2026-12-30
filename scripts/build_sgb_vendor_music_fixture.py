@@ -944,6 +944,9 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-17': 'bridges-17',
     'asset-stream-sparse-retained-bridges-32': 'bridges-32',
     'asset-stream-sparse-retained-bridges-32-reverse': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-rapid': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-early-sound': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-data-after': 'bridges-32-reverse',
     'asset-stream-sparse-retained-append-ordered': 'append-ordered',
     'asset-stream-sparse-retained-append-detached': 'append-detached',
     'asset-stream-sparse-retained-prepend-ordered': 'prepend-ordered',
@@ -1060,7 +1063,10 @@ def retained_sample_fixture(case):
     else:
         uploads += (catalog,)
     order = BRIDGED_SAMPLE_CASES.get(case, '')
-    if order.startswith(('bridges-', 'scratch-')):
+    rapid = case.endswith(('-rapid', '-early-sound', '-data-after'))
+    if rapid:
+        delay = 6
+    elif order.startswith(('bridges-', 'scratch-')):
         delay = 114
     elif order.startswith('gaps-'):
         delay = 92
@@ -1068,11 +1074,20 @@ def retained_sample_fixture(case):
         delay = 36
     else:
         delay = 16
-    return build_cartridge((payload(((0x2B00, score),)), *(payload(group) for group in uploads)),
-                           (*((delay if index == len(uploads) else 16, b'\x49', index)
-                              for index in range(1, len(uploads) + 1)),
-                            (112 if large else 52, b'\x41\0\0\0\1', None)),
-                           io_writes=(*(() for _ in uploads), ((0x80, 0x57),)))
+    screens = (payload(((0x2B00, score),)), *(payload(group) for group in uploads))
+    commands = [(delay if index == len(uploads) else 16, b'\x49', index)
+                for index in range(1, len(uploads) + 1)]
+    observations = [()] * len(commands)
+    if case.endswith('-data-after'):
+        # The follow-up catalog must commit before this command. Hold its
+        # separate screen steady until the delayed consumer can capture it.
+        screens += (bytes((i * 13 + 19) & 0xFF for i in range(4096)),)
+        commands.append((6, bytes((0x81, 0x00, 0x20, 0x7F)), len(screens) - 1))
+        observations.append(())
+    play_delay = 6 if case.endswith('-early-sound') else 112 if large or case.endswith('-data-after') else 52
+    commands.append((play_delay, b'\x41\0\0\0\1', None))
+    observations.append(((0x80, 0x57),))
+    return build_cartridge(screens, commands, io_writes=observations)
 
 
 def split_catalog_layout(case):

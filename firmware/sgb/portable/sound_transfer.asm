@@ -5,6 +5,10 @@ receive_sound_transfer:
     lda #CAPTURE_BUDGET        ; Bound packet backpressure if the GB stops scanout.
     sta sound_capture_budget
     ldx #SOUND_DATA
+    lda vendor_shift_needed
+    beq :+
+    ldx #QUEUED_SOUND_DATA
+:
     jmp start_screen_transfer
 
 upload_sound_transfer:
@@ -257,15 +261,46 @@ finish_ordinary_upload:
 external_sound_started:
     rts
 .segment "LATE_CODE"
+allow_screen_during_move:
+    ; Only a sample move still owns the preceding captured list. One
+    ; follow-up may use the viewport stage or wait in the packet buffer.
+    lda vendor_shift_needed
+    beq sound_prefetch_not_ready
+    lda sound_queued_screen
+    ora sound_deferred_packet
+    ora pending_packets
+    ora legacy_explicit_poll
+    bne sound_prefetch_not_ready
+    ldx transfer_dest
+    bne sound_prefetch_not_ready
+    jmp check_packet_ready
+
 service_sound_transfer:
     lda vendor_ready_budget
     ora vendor_promoting
+    ora vendor_shift_needed
     bne sound_prefetch_not_ready
     lda vendor_install_phase
     beq submit_sound_transfer
     lda vendor_prefetch
     beq sound_prefetch_not_ready
 submit_sound_transfer:
+    lda sound_queued_screen
+    beq :+
+    stz sound_queued_screen
+    ; The first list is finished. Move the queued screen to its upload
+    ; buffer and release the viewport staging area.
+    phb
+    rep #$20
+    .a16
+    lda #TRANSFER_SIZE - 1
+    ldx #QUEUED_SOUND_DATA
+    ldy #SOUND_DATA
+    mvn #$7E, #$7E
+    plb
+    sep #$20
+    .a8
+:
     jmp upload_sound_transfer
 sound_prefetch_not_ready:
     rts
@@ -414,7 +449,13 @@ resume_shifted_samples:
     jmp sound_shift_check
 :
     stz sound_transfer_ready
-    jmp sound_shift_done
+    jsr sound_shift_done
+    lda sound_queued_screen
+    beq :+
+    lda #1
+    sta sound_transfer_ready
+:
+    rts
 
 validate_sound_list:
     ldx #0

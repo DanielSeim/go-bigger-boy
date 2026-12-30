@@ -31,6 +31,9 @@ boot_audio:
     stz resident_image_valid
     stz sound_transfer_ready
     stz sound_capture_budget
+    stz sound_deferred_packet
+    stz sound_queued_screen
+    stz vendor_shift_needed
     stz pending_sound
     stz vendor_ready_budget
     stz vendor_install_phase
@@ -292,7 +295,8 @@ audio_offline:
     lda vendor_shift_needed
     beq :+
     stz vendor_shift_needed
-    stz sound_transfer_ready
+    lda sound_queued_screen
+    sta sound_transfer_ready
 :
     stz audio_state
     stz pending_sound

@@ -175,6 +175,8 @@ vendor_unpacked_base = $045C  ; Bytes already installed before this upload.
 vendor_unpacked_offset = $045E ; First record without an SPC address.
 vendor_merge_right = $0460    ; Neighboring record offset or $FFFF.
 vendor_shift_read = $0462     ; Byte cursor within the active SPC move.
+sound_deferred_packet = $0464 ; A packet accepted while an SPC move owns the first screen.
+sound_queued_screen = $0465    ; A completed second SOU_TRN owns FRAME.
 vendor_gap_size = $0466
 vendor_shift_args = $0468     ; Source end, destination end, and source start.
 vendor_shift_needed = $046E   ; A prepared SOU_TRN needs a retained-sample move.
@@ -338,6 +340,7 @@ HALF_FRAME = FRAME_SIZE / 2
 PAL_TAIL_DEADLINE = 292        ; Leave at least 19 complete PAL blank lines.
 PAL_FIRST_DEADLINE = PAL_TAIL_DEADLINE - 19
 TRANSFER_SIZE = $1000
+QUEUED_SOUND_DATA = FRAME     ; Viewport staging while a second SOU_TRN owns it.
 TRANSFER_ROWS = (TRANSFER_SIZE + ROW_BYTES - 1) / ROW_BYTES
 SYSTEM_PALETTES = $4000        ; Bank $7E, 512 palettes of four RGB555 words
 ATTRIBUTE_FILES = $5000        ; Bank $7E, 45 packed attribute maps
@@ -498,6 +501,7 @@ attr_value   = $1E              ; Palette bits in the high byte of a BG1 map ent
 attribute_pending = $1F
 
 .assert FRAME + FRAME_SIZE <= SYSTEM_PALETTES, error, "viewport staging overlaps screen transfer"
+.assert TRANSFER_SIZE <= FRAME_SIZE, error, "queued sound exceeds viewport staging"
 .assert BORDER_HIGH_DATA + 2 * TRANSFER_SIZE <= ALTERNATE_FRAME, error, "alternate viewport overlaps border staging"
 .assert ALTERNATE_FRAME + HALF_FRAME <= .loword(PAINT_UNDO_BITS), error, "alternate viewport overlaps the drawing journal"
 .assert PAINT_UNDO_BITS + MAP_SIZE / 16 <= PAINT_UNDO, error, "drawing journal bitmap overlaps the saved values"
@@ -764,6 +768,8 @@ poll_game:
 poll_active:
     ldx transfer_dest
     bne poll_capture
+    lda sound_queued_screen
+    bne poll_next
     lda mask_mode
     ora editor_still
     bne poll_next

@@ -2418,7 +2418,8 @@ def main():
             elif cartridge.endswith(('-settled.gb', f'-{ECHO_DISABLE_CATALOG}.gb')):
                 instruction_limit = '3300000'
             ram = args.output / f'{name}.ram'
-            data_capture = case in SPLIT_SAMPLE_CATALOGS and case.endswith('-data')
+            data_capture = (case in SPLIT_SAMPLE_CATALOGS and case.endswith('-data') or
+                            case == 'asset-stream-sparse-retained-bridges-32-data-after')
             command = [str(args.trace), str(program), str(firmware / 'spc700.rom'),
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
                        '--native-gb-input', '--input-script', str(inputs), '--ppu-dma-timing',
@@ -2552,6 +2553,10 @@ def main():
                         raise ValueError('published a sample map beyond the SPC capacity')
                 elif retained:
                     report[name].update(verify_retained_sample(events, output, ram, case))
+                    if data_capture:
+                        screen = rom.read_bytes()[0x8000:0x9000]
+                        if wram.read_bytes()[0x12000:0x13000] != screen:
+                            raise ValueError('DATA_TRN following the queued sound screen lost or changed its payload')
                 elif case in LOW_SAMPLE_SOURCE_CASES:
                     report[name].update(verify_low_sample_source(events, output, ram, source=int(case[-1])))
                 elif args.asset_stream and cartridge.endswith('-only.gb'):

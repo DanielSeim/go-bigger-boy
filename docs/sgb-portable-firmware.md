@@ -20865,6 +20865,79 @@ for NTSC and
 `6cd25ddba61ec906d7573568ce48a9b87f1c234eef5ac52cc59b7b4b77ea1520`
 for PAL.
 
+#### Capturing the catalog while retained samples move
+
+Both original NTSC board programs play the uploaded instrument when a
+directory arrives six guest fields after a 64-move retained upload.
+They also play the delayed 114-field control. At `c4850f4c`, both NTSC
+replacement boards play the built-in instrument in the six-field case.
+The SPC is still moving samples when the cartridge presents the catalog
+screen. The host resumes reading the ICD latch only after the move and
+then captures later screen data.
+
+The replacement can reserve one more screen while the original upload
+owns its buffer. The second capture uses the first viewport stage in
+bank `$7E`. That stage remains reserved until the host submits the
+captured bytes to the SPC. The alternate viewport tail remains available
+to the existing preflight scratch and `DATA_TRN` paths. If the next
+packet is a different command, the receiver holds it until the earlier
+sound upload completes. This preserves the order of an early
+`SOUND` and of ordered RAM transfers. The helper uses the same SPC
+move queue and IPL protocol.
+
+A separate batched-SPC experiment plays the 48-field case but still
+misses the 24-field catalog. An early capture experiment stores the
+catalog in the alternate viewport tail and loses its bytes when
+viewport capture resumes. Their checked source patches and observations
+are in `retained-neighbor/many-moves/` under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/decimal/fragmented-sample/`.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-bridges-32-rapid` | `09ebeb1ca5f96937005ee5d4f932aaa7474fdf239a659782ac46d4f83024c57d` |
+| `asset-stream-sparse-retained-bridges-32-early-sound` | `66e3d98d7b57ec0af2154e9dc5d62355662a0584e73adbbf0bf16094a545dbcc` |
+| `asset-stream-sparse-retained-bridges-32-data-after` | `2a0ee57fbeea428c537b862ed766ba48647cd9593512deba8f4182646cb6aae1` |
+
+The native checks require all three uploaded pitches, all 864 sample
+bytes and all 32 directory entries. The RAM-transfer control also checks
+all 4,096 bytes at the requested destination. The existing delayed
+cartridge retains its hash. Splitting the catalog across two consecutive
+six-field uploads still loses the second screen on the replacement.
+Both originals accept both, and the 48-field split control plays
+on both replacement boards. The six-field split cartridge hashes to
+`cc6c8cb9f73c604a913429a55cb0b7076e3a63addcba5ad2367cffbdadaf320a`.
+The cart, generator and measurements are in `many-moves/rapid-checks/`.
+
+The complete native `--asset-stream` selection passes 140 cases per
+region. The six new NTSC native cases pass under ASan and UBSan with leak
+detection disabled. All 24 original and replacement Mesen runs play
+the three authored score notes. All 136 pinned `DATA_TRN` cases pass
+with the same captured rows and value edges. Their packet cycle
+timestamps shift with the changed polling path.
+
+Mesen replays a save taken with the catalog waiting behind the move on
+all four profiles. The restored catalog has all 4,096 bytes, and replay
+produces the same packed samples and 70 timed DSP writes. bsnes plays the
+six-field cartridge in all four profiles. The eight viewport comparisons
+retain their numbers of displayed frames and distributions of frame
+advances. The four NTSC counter sequences are exact. PAL SGB1 changes
+two and three frame selections at the two settle points. PAL SGB2
+selects guest frames three or four counts later.
+
+The default regional suite manifests are
+`47cdc6818bb0bca1f33ecda3e84a58ac63ed71f0b7cb10293d1f653ad35184e5`
+for NTSC and
+`7b8ad11b7cb49040a43d40ac253aedd16e05a3c30e48f2d3520fbb6ac8331c8e`
+for PAL.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py suite-ntsc --region ntsc
+python3 -B scripts/check_sgb_portable_duet.py "$trace" suite-ntsc assets-ntsc --asset-stream
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  suite-ntsc sgb2 rapid-catalog-check --uploaded-music asset-stream-sparse-retained-bridges-32-rapid
+```
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

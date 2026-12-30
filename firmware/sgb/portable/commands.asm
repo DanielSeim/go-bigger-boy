@@ -4,13 +4,19 @@
 receive_packet:
     lda data_packet_pending
     bne packet_receiver_busy
-    lda sound_transfer_ready
-    ora pending_sound
+    lda pending_sound
     ora sound_capture_budget  ; Keep SOUND behind its earlier screen upload.
     ora data_capture_budget   ; Keep later commands behind an accepted DATA_TRN.
+    ora attribute_pending
     bne packet_receiver_busy
-    lda attribute_pending
+    lda sound_transfer_ready
+    beq check_deferred_packet
+    jmp allow_screen_during_move
+check_deferred_packet:
+    lda sound_deferred_packet
     beq check_packet_ready
+    stz sound_deferred_packet
+    bra qualify_received_packet
 packet_receiver_busy:
     rts
 check_packet_ready:
@@ -33,6 +39,14 @@ read_packet_byte:
     cpy #16
     bne read_packet_byte
     stx command_bytes
+    lda sound_transfer_ready
+    beq qualify_received_packet
+    lda packet
+    cmp #$49
+    beq qualify_received_packet
+    inc sound_deferred_packet
+    rts
+qualify_received_packet:
     jsr stage_data_packet
     bcs packet_receiver_busy
 dispatch_received_packet:
