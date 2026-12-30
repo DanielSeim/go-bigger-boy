@@ -7,18 +7,12 @@ vendor_single_note_event:
     bne local_single_play_event
     mov a, $42
     cmp a, #$C9
-    beq local_single_rest
+    beq local_single_continuation
     cmp a, #$C8
-    beq local_single_tie
-    mov $AF, #$01
+    beq local_single_continuation
     call vendor_prepare_pitch_slide
     jmp vendor_track
-local_single_rest:
-    mov $AF, #$00
-    jmp vendor_validate_continuation_slide
-local_single_tie:
-    mov a, $AF
-    beq vendor_bad
+local_single_continuation:
     jmp vendor_validate_continuation_slide
 local_single_play_event:
     call vendor_peek_solo_tie
@@ -53,12 +47,14 @@ vendor_convert_leading_tie:
 
 .org $0690
 vendor_poly_leading_tie:
-    ; A tie after a rest inside the pattern still fails validation.
+    ; A tie after a rest consumes time without reviving that voice.
     mov a, $A5
     and a, $9E
-    bne vendor_bad
+    bne local_poly_silent_tie
     call vendor_convert_leading_tie
     jmp poly_note_non_tie
+local_poly_silent_tie:
+    jmp vendor_prefetch_poly_slide
 
 .org $11EE
 vendor_convert_wide_leading_tie:

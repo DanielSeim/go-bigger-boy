@@ -13344,8 +13344,9 @@ Single-track scores can now use `C8` to extend the sounding note without
 starting it again. The silent pass marks every event followed by a tie,
 including ties reached through finite calls, so playback can suppress the
 preceding gate before it expires. The final tie has its own duration and
-gate. A first-pattern tie or a tie after a rest in the same pattern fails
-validation. Later pattern entries follow the behavior described below.
+gate. The initial validation rejected a tie at the opening of a score
+or after a rest. Later patterned and silent continuations follow the
+rules described below.
 [N-SPC tie and rest format](https://sneslab.net/wiki/N-SPC_Engine#Tie_(VCMD_$C8)).
 
 Against both original programs, the owned note/rest control released the
@@ -15242,6 +15243,49 @@ in all-open bsnes v115 with both boards in NTSC and PAL. The prior build
 also passes 36 regional controls for the finite forms, invalid ties and
 pattern handoff. The final Libretro runs keep their reports under
 `build-sgb-portable/opening-tie-v2-bsnes/`.
+
+#### Silent ties after a rest
+
+Both original board programs accept a tie after a rest within the
+same track. The tie consumes its duration without starting a note or
+reviving the preceding gate. A paired track keeps playing its held
+peer. With a preceding lead note, the first key-off occurs before
+the rest and tie finish. Replacing the tie with another rest preserves
+the observed key-on sequence and spacing. The original programs can
+publish additional KOF writes during the rest control.
+
+The previous portable validator rejected the whole score. The solo
+validator now checks the continuation operands for both ties and
+rests. The paired parser allows a tie after a prior event while keeping
+its voice unavailable as a sounding note. This uses the existing
+rest release and tied-duration handling. The original
+`tie-invalid` and `poly-tie-invalid` cases still exercise rejection
+of a tie at the opening of a score.
+
+The [pinned observations](../tests/fixtures/sgb/portable/silent-ties.json)
+cover eight authored cartridges on both original programs. They
+check the complete relevant DSP key-on sequence, spacing within one
+Timer 0 period, and release before the silent interval ends. Both
+programs continue into the final pitched note. On the prior NTSC
+build, all eight valid tie cases are silent and the eight rest
+controls pass. The original observations and held-peer, prior-note,
+and no-prior-note controls use identical cartridge hashes. The
+corrected images pass all 16 cases in each region. Mesen 2.1.1
+independently checks 36 runs of selected ties and rest controls on
+the original and both replacement regions. Each reaches the same
+ordered lead notes. The largest difference in closing key-on
+spacing against the corresponding original board is 1,779 SPC
+clocks. The Mesen bus traces and exact-image qualification reports
+are under `build-sgb-portable/slide-overlap-v1/cadence-followup/`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/check_sgb_portable_silent_ties.py "$trace" \
+  /path/to/portable-pal silent-ties-pal.json
+# Record separate observations using local caller-owned references.
+python3 -B scripts/check_sgb_portable_silent_ties.py "$trace" \
+  /path/to/reference-images silent-ties-reference.json --original
+```
 
 #### Carry sounding voices across pattern changes
 
