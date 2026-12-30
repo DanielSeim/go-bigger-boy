@@ -16,6 +16,7 @@ from build_sgb_noise_fixture import CASES, build
 
 REFERENCE = (Path(__file__).resolve().parents[1] /
              'tests/fixtures/sgb/portable/uploaded-noise.json')
+PAIRED_RATE_CASES = ('paired-switch', 'paired-rates')
 
 
 def observe(path):
@@ -107,14 +108,22 @@ def main():
         reference = json.loads(REFERENCE.read_text())
         if reference['format'] != 'gbb-sgb-uploaded-noise-v1' or reference['cases'].keys() != observed.keys():
             raise ValueError('invalid uploaded noise reference inventory')
+        expected_delay = reference['paired_rate_write_delay']
         errors = []
         for key, result in observed.items():
             fixture = reference['cases'][key]
-            cart = key.split('-', 1)[1] + '.gb'
+            case = key.split('-', 1)[1]
+            cart = case + '.gb'
             if result['sha256'][cart] != fixture['sha256'][cart] or observable_onsets(result) != fixture['onsets']:
-                errors.append(key)
+                errors.append(f'{key}: different cartridge hash or DSP onset state')
+                continue
+            if case not in PAIRED_RATE_CASES:
+                continue
+            delays = [onset.get('rate_write_delay') for onset in result['onsets']]
+            if any(delay != expected_delay for delay in delays):
+                errors.append(f'{key}: expected {expected_delay} SPC clocks, observed {delays}')
         if errors:
-            print('Different cartridge hash or DSP onset state for ' + ', '.join(errors))
+            print('\n'.join(errors))
             return 1
     print(f'{len(observed)} SGB uploaded instrument noise observations recorded')
     return 0

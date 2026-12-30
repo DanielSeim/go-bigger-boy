@@ -313,13 +313,16 @@ poly_not_keyed:
     .byte $dd                 ; MOV A,Y
     and a, $A8
     mov $A8, a
+    ; Consume the pending chord before the key writes so the noise rate
+    ; can follow KON without another bookkeeping operation.
+    mov x, $9B
+    mov $9B, #$00
     mov $f2, #$5c
     mov $f3, a
     mov $f2, #$4c
-    mov a, $9B
+    mov a, x
     mov $f3, a
 poly_key_ready:
-    mov $9B, #$00
     jmp vendor_commit_noise_rate
 
 vendor_tick_poly_pattern:

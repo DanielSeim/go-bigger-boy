@@ -9882,6 +9882,22 @@ The measurements use the same test cartridge hashes on the reference
 and replacement, with both resident and uploaded instrument controls.
 See `paired-diagnostic-steady-service-echo-{original,current}.json`.
 
+The longer fixed-pitch trace separates periodic master-volume service
+from ordinary score work. With two or eight populated voices at tempos
+96 and 224, the SGB1 original's extra 462-clock intervals contain a
+master-volume write to each channel. SGB2 has corresponding 415-clock
+intervals with neither write. Both effects recur roughly every six
+Timer 0 periods even when a read returns two counts. Sending mute four
+guest fields after requesting the score makes both boards write a
+descending volume step and take 466 extra clocks on the same path.
+An occasional voice-boundary write still adds its own work. The
+eight-track tempo-224 note lasts 170,890 and 170,360 clocks with normal
+volume and 170,894 and 170,929 after mute, in original board order.
+The host command changes the mixer workload without eliminating the
+large gap in the replacement's sustain duration. The authored command
+variant, exact hashes and bounded traces are in
+`paired-batch-amplifier/`.
+
 ```sh
 root=build-sgb-portable/slide-overlap-v1
 trace=build/gameboy_snes_65c816_apu_trace
@@ -10022,6 +10038,18 @@ tempo-224 control's second nonzero read moved from +6,165 to +1,714.
 The closing key-on still arrives about 55,000 clocks early compared
 with the original. The parser-only trial remains in
 `paired-prefetch-at-deadline/` alongside its patch and observations.
+
+Combining that trial with one duration step per wrapped read yields
+a similar result. The eight-voice fixed-pitch tempo-224 control
+closes at +117,249 clocks, compared with +170,890 on the SGB1
+original. Early reads continue to return one count. The tempo-96
+pitch-ramp control reaches +266,709 on SGB1 and exceeds its existing
+two-pulse tolerance. The trial keeps the good opening poll at +219.
+The change is excluded from packaged firmware. The isolated patch,
+image hashes and same-cartridge runs are in
+`paired-read-batches-deadline/`. The observations show why advancing
+the countdown on a batch wrap alone cannot recover the measured
+sustain when the reads keep returning individual timer counts.
 
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read
@@ -19823,9 +19851,27 @@ include both original program hashes, all six authored cartridge
 hashes, the key-on mask, pitch and source registers, and the noise
 mask and clock rate before and after each onset. Both originals latch
 the new clock 42 SPC clocks after KON. The replacement latches it
-after 55 clocks for a solo note and 105 for a paired onset. These are
-measured ordering and register matches, with the subfield latch delay
-still different.
+after 55 clocks for a solo note. The first paired implementation used
+105 clocks. Moving note accounting before the key writes reduced it
+to 47 clocks. Consuming the queued chord mask before either key write
+removes the remaining five-clock delay after KON. The register checks
+now also require the original 42-clock spacing for both paired cases.
+Both previous NTSC images fail that requirement on every paired onset.
+The solo cases retain their existing checks and measured delay.
+
+Mesen 2.1.1 measures the same 42 clocks on all 36 paired onsets
+across the two privately supplied originals and four replacement
+profiles. Its observer uses SPC time and checks all three rate values
+on each authored cartridge. The native regression passes all 36
+instrument cases across the replacement profiles. Both regions
+retain the pinned paired pitch startup check and the eight all-row
+Libretro viewport counter sequences. Input hashes and reproduction
+reports are under `build-sgb-portable/slide-overlap-v1/noise-latch-order/`.
+ASan/UBSan reproduces the 18-case NTSC report byte for byte with leak
+detection disabled. A separate solo trial moves note counting before
+key-on and reduces its latch delay from 55 to 50. It passes the
+11-case solo startup check and leaves eight clocks of the solo gap
+unresolved. Its patch and report stay outside the packaged build.
 
 GBB passes all 24 cases across the two boards and regions. With the
 same cartridge bytes the preceding build plays the four PCM controls
