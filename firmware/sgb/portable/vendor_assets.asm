@@ -9,14 +9,9 @@ local_validate_source:
     mov a, $51
     .byte $1c,$1c,$5d        ; ASL A / ASL A / MOV X,A
     mov $58, a
-    mov a, $4B00+x
-    mov $60, a
-    mov a, $4B01+x
-    mov $61, a
-    mov a, $4B02+x
-    mov $62, a
-    mov a, $4B03+x
-    mov $63, a
+    ; Read the two words into adjacent direct-page pairs.
+    .byte $f5,$01,$4b,$fd,$f5,$00,$4b,$da,$60
+    .byte $f5,$03,$4b,$fd,$f5,$02,$4b,$da,$62
     call vendor_locate_sample
     bcc local_invalid_catalog
     ; Relocate the start using its admitted run. Try the same delta for the
@@ -65,10 +60,7 @@ vendor_asset_unvisited_loop:
     ; another supplied run. Keep the initial start and validate the
     ; alternate decode path from the directory's original loop word.
     mov x, $58
-    mov a, $4B02+x
-    mov $60, a
-    mov a, $4B03+x
-    mov $61, a
+    .byte $f5,$03,$4b,$fd,$f5,$02,$4b,$da,$60
     call vendor_locate_sample
     bcc local_bad_loop
     .byte $ba,$6a,$7a,$68,$da,$6a
@@ -113,51 +105,49 @@ vendor_compare_mask:
     ret
 
 vendor_locate_sample:
-    mov a, $0524
+    .byte $e9,$24,$05        ; MOV X,!$0524
     beq local_legacy_sample
-    mov $53, a
-    .byte $cd,$00            ; MOV X,#0
+    mov a, #$80
+    .byte $8d,$5b,$da,$70    ; MOV Y,#$5B / MOVW $70,YA
 local_find_sample_region:
-    mov a, $5B80+x
-    mov $6A, a
-    mov a, $5B81+x
+    ; Read high then low, since CMPW will replace Y with the pointer high byte.
+    .byte $8d,$01,$f7,$70   ; MOV Y,#1 / MOV A,[$70]+Y
     mov $6B, a
-    .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
+    .byte $dc,$f7,$70       ; DEC Y / MOV A,[$70]+Y
+    mov $6A, a
+    .byte $ba,$60,$5a,$6a   ; MOVW YA,$60 / CMPW YA,$6A
     bcc local_next_sample_region
-    mov a, $5B82+x
-    mov $6A, a
-    mov a, $5B83+x
+    .byte $8d,$03,$f7,$70
     mov $6B, a
+    .byte $dc,$f7,$70
+    mov $6A, a
     .byte $ba,$60,$5a,$6a
     bcc local_found_sample_region
 local_next_sample_region:
-    mov a, x
-    clrc
-    adc a, #$06
-    mov x, a
-    dec $53
+    mov a, #$06
+    .byte $8d,$00,$7a,$70,$da,$70 ; MOV Y,#0 / ADDW YA,$70 / MOVW $70,YA
+    .byte $1d                ; DEC X
     bne local_find_sample_region
-    bra vendor_brr_invalid
+    clrc
+    ret
 local_found_sample_region:
-    mov a, $5B84+x
+    .byte $8d,$04,$f7,$70,$fc ; MOV Y,#4 / MOV A,[$70]+Y / INC Y
     mov $68, a
-    mov a, $5B85+x
+    .byte $f7,$70
     mov $69, a
     .byte $80                ; SETC
     ret
 local_legacy_sample:
-    mov $68, #$00
-    mov $69, #$00
+    ; X is zero from the missing region count.
+    .byte $d8,$68,$d8,$69    ; MOV $68,X / MOV $69,X
+    .byte $ec,$23,$05        ; MOV Y,!$0523
     mov a, $0522
-    mov $6A, a
-    mov a, $0523
-    mov $6B, a
+    .byte $da,$6a            ; MOVW $6A,YA
     .byte $ba,$60,$5a,$6a     ; MOVW YA,$60 / CMPW YA,$6A
     bcc local_invalid_sample
+    .byte $ec,$14,$05        ; MOV Y,!$0514
     mov a, $0513
-    mov $6A, a
-    mov a, $0514
-    mov $6B, a
+    .byte $da,$6a
     .byte $ba,$60,$5a,$6a
     bcs local_invalid_sample
     .byte $80                ; SETC
@@ -173,7 +163,7 @@ vendor_invalid_catalog:
     mov a, $0512
     bpl local_reject_catalog
     mov a, #$00
-    .byte $c5,$12,$05         ; Do not use any of the partly validated catalog.
+    .byte $c5,$12,$05         ; Clear the descriptor without using a partial catalog.
     ret
 local_reject_catalog:
     jmp vendor_bad

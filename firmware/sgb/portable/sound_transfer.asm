@@ -147,9 +147,9 @@ locate_vendor_upload_region:
     cpx vendor_upload_region
     beq vendor_upload_region_missing
 next_vendor_upload_region:
-    cmp vendor_region_table,x
+    cmp f:vendor_region_table,x
     bcc skip_vendor_upload_region
-    cmp vendor_region_table+2,x
+    cmp f:vendor_region_table+2,x
     bcc vendor_upload_region_found
 skip_vendor_upload_region:
     txa
@@ -165,7 +165,7 @@ vendor_upload_region_missing:
     rts
 vendor_upload_region_found:
     clc
-    adc vendor_region_table+4,x
+    adc f:vendor_region_table+4,x
     plx
     sec
     rts
@@ -212,8 +212,14 @@ finish_installed_vendor_list:
     lda vendor_install_phase
     bne sound_transfer_done
 vendor_driver_starting:
-    ; Bound the post-IPL handshake, including SPC-side asset validation.
+    ; A split directory can walk two disjoint ranges per sample. Keep
+    ; the short budget for ordinary uploads and allow the wider walk.
+    lda vendor_new_regions
+    cmp #33
     lda #8
+    bcc :+
+    lda #16
+:
     sta vendor_ready_budget
     bra complete_sound_upload
 finish_ordinary_upload:
@@ -347,7 +353,8 @@ deferred_cache_promote:
     jmp promote_vendor_cache
 start_promoted_vendor:
     stz vendor_cache_active
-    jsr send_vendor_descriptor
+    lda #4
+    jsr vendor_reload_launch_map
     bcc lose_sound_driver
     jmp vendor_driver_starting
 

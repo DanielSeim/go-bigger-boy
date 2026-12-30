@@ -86,7 +86,11 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None, lea
         if not isinstance(command, (tuple, list)) or len(command) != 3:
             raise ValueError('command requires delay, packet and optional payload index')
         delay, values, index = command
-        if type(delay) is not int or not 1 <= delay <= 128 or (values is not None and (not isinstance(values, bytes) or not 1 <= len(values) <= 16 or values[0] not in (0x41, 0x49))):
+        if type(delay) is not int or not 1 <= delay <= 128:
+            raise ValueError('invalid command delay')
+        # SOUND, SOU_TRN and DATA_TRN all use one packet in these fixtures.
+        if (values is not None and
+                (not isinstance(values, bytes) or not 1 <= len(values) <= 16 or values[0] not in (0x41, 0x49, 0x81))):
             raise ValueError('invalid command')
         if index is not None and (type(index) is not int or not 0 <= index < len(payloads)):
             raise ValueError('invalid payload index')

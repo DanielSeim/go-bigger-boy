@@ -906,6 +906,13 @@ WIDE_SAMPLE_CATALOGS = {
     'asset-stream-sparse-staged-catalog-32': (32, True, False),
     'asset-stream-sparse-catalog-32-echo': (32, False, True),
 }
+SPLIT_SAMPLE_CATALOGS = {
+    'asset-stream-sparse-catalog-one-split': (32, 1, False),
+    'asset-stream-sparse-catalog-22-split': (22, 22, False),
+    'asset-stream-sparse-catalog-32-split': (32, 32, False),
+    'asset-stream-sparse-staged-catalog-32-split': (32, 32, True),
+    'asset-stream-sparse-catalog-32-split-data': (32, 32, False),
+}
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
@@ -916,10 +923,51 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
                       'asset-stream-sparse-catalog-echo',
-                      *WIDE_SAMPLE_CATALOGS,
+                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS,
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full', 'asset-stream-capacity-full-rapid',
                       *FAST_SAMPLE_STREAM_CASES)
+
+
+def split_catalog_layout(case):
+    count, split, staged = SPLIT_SAMPLE_CATALOGS[case]
+    starts = [0x4DB0 + index * 0x200 for index in range(count)]
+    loops = [start + (0x80 if index >= count - split else 0)
+             for index, start in enumerate(starts)]
+    intro = bytes((0xA3,)) + b'\x11' * 8
+    loop = bytes((0xA3, 0x22)) + b'\x55' * 7
+    starts_data = tuple((start, intro) for start in starts)
+    loops_data = tuple((end, loop) for start, end in zip(starts, loops) if start != end)
+    blocks = (loops_data, starts_data) if staged else (starts_data + loops_data,)
+    return tuple(zip(starts, loops)), blocks
+
+
+def split_sample_catalog_fixture(case):
+    pointers, blocks = split_catalog_layout(case)
+    directory = b''.join(struct.pack('<HH', *entry) for entry in pointers)
+    catalog = ((0x4B00, directory),
+               (0x4C5A, bytes((0, 0x8F, 0x6F, 0x40, 6, 0,
+                               len(pointers) - 1, 0x8E, 0xAF, 0x60, 6, 0))))
+    if len(blocks) == 1:
+        blocks = (catalog + blocks[0],)
+    else:
+        blocks += (catalog,)
+    score = bytearray(bank(echo=False))
+    events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                    0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))
+    score[0x60:0x90] = events.ljust(48, b'\0')
+    commands = tuple((16, b'\x49', index) for index in range(1, len(blocks) + 1))
+    if case.endswith('-data'):
+        # Capture the same screen in cartridge WRAM while the player waits
+        # for SOUND. The temporary host relocation map lies in its tail.
+        commands += ((16, b'\x81\0\x20\x7f', None),)
+    return build_cartridge(
+        (payload(((0x2B00, score),)), *(payload(group) for group in blocks)),
+        (*commands, (52, b'\x41\0\0\0\1', None)),
+        io_writes=(*(() for _ in commands), ((0x80, 0x57),)),
+    )
+
+
 TRANSPOSE_OWNER_CASES = tuple(f'transpose-owner-{voice}-{phase}'
                               for voice in (2, 3) for phase in ('initial', 'later'))
 TRANSPOSE_TAIL_CASES = tuple(f'transpose-tail-{case}' for case in ('control', 'clipped', 'end', 'first'))
@@ -1211,6 +1259,8 @@ def build(case='complete', fault=None):
             if case.startswith('asset-stream-sparse-'):
                 start = 0x4DB0
                 if '-catalog' in case:
+                    if case in SPLIT_SAMPLE_CATALOGS:
+                        return split_sample_catalog_fixture(case)
                     wide = case in WIDE_SAMPLE_CATALOGS
                     count, staged, enable_echo = WIDE_SAMPLE_CATALOGS.get(
                         case, (30, case == 'asset-stream-sparse-staged-catalog', case.endswith('-echo')))

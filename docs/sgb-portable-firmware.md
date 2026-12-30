@@ -165,6 +165,12 @@ The two manifest hashes and the three archives match the local results.
 The verified downloads are in `ipl-yield-hosted-52771689399/` under
 the same directory.
 
+The [32-range firmware](#thirty-two-disjoint-uploaded-sample-ranges) is
+available in `build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/exports/`.
+The source archive at `ab793172` reconstructs all fourteen tested images.
+The [branch run](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52787396074)
+records qualification of that exact commit.
+
 The [built-in instrument catalog](#built-in-instruments-in-uploaded-scores)
 adds all 64 instrument selectors for cartridge-uploaded scores.
 The local archives in `resident-catalog/exports/` contain the full
@@ -20313,6 +20319,72 @@ for region in ntsc pal; do
   python3 -B scripts/build_sgb_portable.py "sample-suite-$region" --region "$region"
   python3 -B scripts/check_sgb_portable_duet.py "$trace" "sample-suite-$region" \
     "sample-catalog-$region" --sample-catalog
+done
+```
+
+#### Separate start and loop ranges for every sample
+
+The DSP directory defines a start and a loop address for each source.
+A score can therefore use more uploaded ranges than directory entries.
+Both supplied original NTSC programs play authored catalogs with 33,
+44 and 64 disjoint ranges. They also play the 64-range case when the
+cartridge uploads loops, starts and directory on separate screens.
+The 32-range replacement plays the unsplit control and falls back to
+the built-in tones on the larger one-screen catalogs.
+
+The host now admits up to 64 ranges and retains their full bounds and
+translations. The working map lies just beyond the alternate viewport
+in the DATA_TRN staging bank. Deferred launches reconstruct it from
+the saved map, including when a cartridge requests DATA_TRN before
+SOUND. The saved map fits in `$0D00–0E7F` and leaves 384 bytes below
+the native stack top. The SPC walks the temporary map through a 16-bit
+pointer. The record counter stays eight-bit. Both SPC code transfers
+keep their existing lengths.
+
+The complete 64-range validation can finish after the old eight-field
+host handshake deadline. The host now allows sixteen fields above 32
+ranges, keeping the eight-field deadline for smaller maps. The native
+regression checks all DSP directory entries, both independent pointers
+and every byte in each packed sample. It also checks the surviving
+region records and both elapsed phrase-history writes at `$5B80` and
+`$5C7F`. The interleaved case requires all 4,096 bytes of DATA_TRN at
+the requested cartridge destination as well as the expected notes.
+Mesen restores a checkpoint with the working map overwritten and the
+saved map intact on all four profiles. Each replay reconstructs the
+same map, plays the three expected notes and reproduces all 70 DSP
+writes. The native split selection passes ten cases per region.
+Mesen plays all five split controls on both supplied original NTSC
+programs and on the four replacement profiles. The 64-range combined
+case also passes in all four bsnes profiles. The complete asset
+selection passes 76 previous and new cases per region plus the new
+two-board DATA_TRN checks. All ten NTSC split cases reproduce the native
+report under ASan and UBSan with leak detection disabled. All eight
+viewport counter sequences and pixels match the preceding images.
+Ares v147 passes cold boot, eight forwarded buttons and viewport
+restore with the open IPL on all four profiles.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-catalog-one-split` | `ce71a7e53679d01581871168065aa6cbde243b6f2f7fa7666076ed6df4a9ffd8` |
+| `asset-stream-sparse-catalog-22-split` | `a57f89a99eb74db4bb0edd1147f3ea37dae044f3a5ff4a5b587e4c36f04291b5` |
+| `asset-stream-sparse-catalog-32-split` | `b2a7e147d7f0748fd03cfae79448237d5fecfc2b0d57b084ea029efeeb0b9982` |
+| `asset-stream-sparse-staged-catalog-32-split` | `47a736d22fc3643627a941fd5adcf80ca19601534b70300318167e8a475e5070` |
+| `asset-stream-sparse-catalog-32-split-data` | `c81f4e2e482a4c8cdaf1d61b294d6b075e21eddb89c45d25755a6cb8317ab10d` |
+
+The exact suites and earlier failures are in
+`build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/split-loops/`.
+The full-suite manifest SHA-256 values are
+`a63ccead1338bea4888b58f9d6e9c7613de51d148dd172508cc3065cb37e2678`
+for NTSC and
+`f0178fe8ad0478cb8e7cbaecff9f3b4d31dd00dc54d5f2c2b1274daab4ee075f`
+for PAL.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "split-suite-$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "split-suite-$region" \
+    "split-catalog-$region" --sample-catalog split
 done
 ```
 

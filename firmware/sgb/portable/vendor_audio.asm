@@ -167,10 +167,10 @@ check_vendor_region_overlap:
         dex
     .endrepeat
     lda sound_block_target
-    cmp vendor_region_table+2,x
+    cmp f:vendor_region_table+2,x
     bcs next_vendor_region_overlap
     lda vendor_block_end
-    cmp vendor_region_table,x
+    cmp f:vendor_region_table,x
     beq next_vendor_region_overlap
     bcs reject_vendor_region_end
 next_vendor_region_overlap:
@@ -180,7 +180,7 @@ next_vendor_region_overlap:
     dec a
     jsr vendor_region_index
     lda sound_block_target
-    cmp vendor_region_table+2,x
+    cmp f:vendor_region_table+2,x
     beq extend_last_region
     lda vendor_new_regions
 append_vendor_region:
@@ -188,17 +188,17 @@ append_vendor_region:
     bcs reject_vendor_region_end
     jsr vendor_region_index
     lda sound_block_target
-    sta vendor_region_table,x
+    sta f:vendor_region_table,x
     lda vendor_region_bytes
     clc
     adc #VENDOR_SAMPLE_STORAGE
     sec
     sbc sound_block_target
-    sta vendor_region_table+4,x
+    sta f:vendor_region_table+4,x
     inc vendor_new_regions
 extend_last_region:
     lda vendor_block_end
-    sta vendor_region_table+2,x
+    sta f:vendor_region_table+2,x
     pla
     sta vendor_region_bytes
     plx
@@ -426,7 +426,7 @@ restore_region_word:
     dex
     dex
     lda vendor_saved_regions,x
-    sta vendor_region_table,x
+    sta f:vendor_region_table,x
 restore_region_test:
     cpx #0
     bne restore_region_word
@@ -750,7 +750,7 @@ upload_retired_cache_code:
     ora #1
     sta sound_upload_token
     lda #>VENDOR_CACHE_CLEANUP
-    jmp vendor_set_launch_page
+    bra vendor_reload_launch_map
 retired_cache_upload_done:
     rts
 .segment "CODE"
@@ -832,7 +832,7 @@ descriptor_block_done:
     bcc vendor_descriptor_done
     ldx #0
 upload_vendor_regions:
-    lda vendor_region_table,x
+    lda f:vendor_region_table,x
     sta APU1
     txa
     sta APU0
@@ -858,6 +858,16 @@ launch_vendor_descriptor:
 vendor_descriptor_done:
     rts
 .segment "LATE_CODE"
+vendor_reload_launch_map:
+    ; DATA_TRN can reuse the working map while the driver installs.
+    pha
+    rep #$20
+    .a16
+    jsr restore_vendor_regions_wide
+    sep #$20
+    .a8
+    pla
+    jmp vendor_set_launch_page
 upload_retired_cache_range:
     rep #$20
     .a16
@@ -911,7 +921,7 @@ remember_vendor_extents:
 save_region_word:
     dex
     dex
-    lda vendor_region_table,x
+    lda f:vendor_region_table,x
     sta vendor_saved_regions,x
 save_region_test:
     cpx #0

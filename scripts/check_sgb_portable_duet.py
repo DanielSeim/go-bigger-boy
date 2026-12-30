@@ -15,7 +15,7 @@ from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
-    LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS,
+    LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS, split_catalog_layout,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -209,6 +209,16 @@ def verify_asset_redirect(events, trace, *, second_source=None, extended=False, 
     return {'voice_setups': setups}
 
 
+def sample_region_record(start, packed, size, index):
+    offset = 0x5B80 + 6 * index
+    expected = bytearray(struct.pack('<3H', start, start + size, (packed - start) & 0xFFFF))
+    # These short scores record the first phrase address after asset validation.
+    for address, value in ((0x5B80, 0x10), (0x5C7F, 0x2B)):
+        if offset <= address < offset + len(expected):
+            expected[address - offset] = value
+    return offset, expected
+
+
 def verify_sparse_catalog_storage(path, *, count, staged, first_source):
     ram = path.read_bytes()
     middle = count // 2
@@ -216,26 +226,45 @@ def verify_sparse_catalog_storage(path, *, count, staged, first_source):
     if len(ram) != 0x10000 or ram[0x0524] != count:
         raise ValueError(f'sparse catalog did not admit all {count} sample regions')
     expected = bytearray()
-    # These short scores only write the first phrase-history entry.
-    # Check every remaining record as well as all physical samples.
     for slot, sample in enumerate(order):
         packed = 0x5DB0 + 9 * slot
         source = first_source + sample
         dsp_slot = 0x24 + source if source < 2 else source
         directory = struct.unpack_from('<2H', ram, 0x0600 + 4 * dsp_slot)
         start = 0x4DB0 + 0x100 * sample
-        wanted = struct.pack('<3H', start, start + 9, (packed - start) & 0xFFFF)
-        region_offset = 0x5B80 + 6 * slot
-        actual = ram[region_offset:region_offset + 6]
-        # A first phrase word at $2B10 replaces byte 0 with its low byte.
-        if slot == 0:
-            wanted = b'\x10' + wanted[1:]
-        if directory != (packed, packed) or actual != wanted:
+        offset, wanted = sample_region_record(start, packed, 9, slot)
+        if directory != (packed, packed) or ram[offset:offset + 6] != wanted:
             raise ValueError(f'wrong packed sample extent or DSP directory for sample {source}')
         expected.extend(bytes((0xA3, sample + 1)) + b'\x11' * 7)
     if ram[0x5DB0:0x5DB0 + len(expected)] != expected:
         raise ValueError('one or more packed sample blocks differ from the upload')
     return {'sparse_sample_runs': len(order), 'packed_sample_bytes': len(expected)}
+
+
+def verify_split_catalog_storage(path, case):
+    ram = path.read_bytes()
+    directory, groups = split_catalog_layout(case)
+    samples = [(start, data) for group in groups for start, data in group if start >= 0x4DB0]
+    if len(ram) != 0x10000 or ram[0x0524] != len(samples):
+        raise ValueError(f'{case}: expected {len(samples)} separate BRR regions')
+    packed = 0x5DB0
+    expected_samples = bytearray()
+    relocated = {}
+    for index, (start, data) in enumerate(samples):
+        offset, record = sample_region_record(start, packed, len(data), index)
+        if ram[offset:offset + 6] != record:
+            raise ValueError(f'{case}: incorrect region record {index}')
+        relocated[start] = packed
+        expected_samples.extend(data)
+        packed += len(data)
+    for source, (start, loop) in enumerate(directory):
+        slot = 0x24 + source if source < 2 else source
+        entry = struct.unpack_from('<2H', ram, 0x0600 + 4 * slot)
+        if entry != (relocated[start], relocated[loop]):
+            raise ValueError(f'{case}: incorrect start or loop for source {source}')
+    if ram[0x5DB0:packed] != expected_samples:
+        raise ValueError(f'{case}: uploaded BRR data differs at its packed address')
+    return {'sparse_sample_runs': len(samples), 'packed_sample_bytes': len(expected_samples)}
 
 
 def verify_low_sample_source(events, trace, ram, *, source):
@@ -2091,8 +2120,8 @@ def main():
     selection.add_argument('--resident-catalog', action='store_true', help='check built-in pitched and percussion instruments')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
     selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
-    selection.add_argument('--sample-catalog', action='store_true',
-                           help='check built-in and uploaded sample slots and all populated directory entries')
+    selection.add_argument('--sample-catalog', nargs='?', const='all', choices=('all', 'split'),
+                           help='check all sample catalogs or only the split start and loop catalogs')
     selection.add_argument('--fast-sample-stream', action='store_true', help='check complete three-field sample uploads')
     selection.add_argument('--score-range', action='store_true', help='check the upper score bank and bounds')
     selection.add_argument('--effect-allocation', action='store_true',
@@ -2118,7 +2147,8 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
     elif args.sample_catalog:
         cases = tuple(case for case in ASSET_STREAM_CASES if '-sparse-' in case and '-catalog' in case)
-        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases + LOW_SAMPLE_SOURCE_CASES]
+        cases = tuple(SPLIT_SAMPLE_CATALOGS) if args.sample_catalog == 'split' else cases + LOW_SAMPLE_SOURCE_CASES
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases]
     elif args.asset_stream or args.fast_sample_stream:
         cases = FAST_SAMPLE_STREAM_CASES if args.fast_sample_stream else ASSET_STREAM_CASES + LOW_SAMPLE_SOURCE_CASES
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases]
@@ -2289,6 +2319,7 @@ def main():
             elif cartridge.endswith(('-settled.gb', f'-{ECHO_DISABLE_CATALOG}.gb')):
                 instruction_limit = '3300000'
             ram = args.output / f'{name}.ram'
+            data_capture = case in SPLIT_SAMPLE_CATALOGS and case.endswith('-data')
             command = [str(args.trace), str(program), str(firmware / 'spc700.rom'),
                        f'--sync-gb-{model}', str(rom), str(firmware / f'{model}.boot.rom'),
                        '--native-gb-input', '--input-script', str(inputs), '--ppu-dma-timing',
@@ -2297,6 +2328,9 @@ def main():
                        '--sound-event-trace-output', str(output)]
             if full or catalog or case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES:
                 command.extend(('--apu-ram-output', str(ram)))
+            if data_capture:
+                wram = args.output / f'{name}.wram'
+                command.extend(('--host-wram-output', str(wram)))
             if args.pattern_final:
                 command.append('--voice-envelope-trace')
             result = subprocess.run(command, capture_output=True, timeout=180)
@@ -2426,17 +2460,29 @@ def main():
                     capacity = '-capacity' in cartridge
                     catalog_sources = None
                     if catalog:
-                        count, staged, _ = WIDE_SAMPLE_CATALOGS.get(
-                            case, (30, cartridge.endswith('-staged-catalog.gb'), False))
-                        first_source = 0 if case in WIDE_SAMPLE_CATALOGS else 2
+                        if case in SPLIT_SAMPLE_CATALOGS:
+                            count, _, staged = SPLIT_SAMPLE_CATALOGS[case]
+                            first_source = 0
+                        else:
+                            count, staged, _ = WIDE_SAMPLE_CATALOGS.get(
+                                case, (30, cartridge.endswith('-staged-catalog.gb'), False))
+                            first_source = 0 if case in WIDE_SAMPLE_CATALOGS else 2
                         catalog_sources = (0x24 if first_source == 0 else first_source, first_source + count - 1)
                     report[name].update(verify_asset_redirect(
                         events, output, second_source=second_source,
                         extended=cartridge == 'uploaded-music-asset-extended.gb',
                         sparse='-sparse-' in cartridge or capacity, catalog=catalog_sources))
                     if catalog:
-                        report[name].update(verify_sparse_catalog_storage(
-                            ram, count=count, staged=staged, first_source=first_source))
+                        if case in SPLIT_SAMPLE_CATALOGS:
+                            report[name].update(verify_split_catalog_storage(ram, case))
+                            if data_capture:
+                                captured = wram.read_bytes()[0x12000:0x13000]
+                                if captured != rom.read_bytes()[0x5000:0x6000]:
+                                    raise ValueError('interleaved DATA_TRN did not copy the full screen')
+                                report[name]['data_transfer_sha256'] = hashlib.sha256(captured).hexdigest()
+                        else:
+                            report[name].update(verify_sparse_catalog_storage(
+                                ram, count=count, staged=staged, first_source=first_source))
                     if capacity or (catalog and cartridge.endswith('-echo.gb')):
                         if catalog:
                             expected = (0x87, 15)
