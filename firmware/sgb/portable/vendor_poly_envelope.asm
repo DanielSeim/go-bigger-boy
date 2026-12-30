@@ -142,6 +142,12 @@ local_prefetch_no_time:
     .byte $80                ; SETC: $A9 identifies ready events.
     ret
 
+vendor_key_after_effect_clock:
+    ; Finish pending Timer 2 effects and echo work before publishing KON.
+    ; The first Timer 0 poll then has no backlog from chord preparation.
+    call vendor_effect_clock
+    jmp vendor_key_with_tempo
+
 ; SAVE_POLY_ENVELOPE
 vendor_save_poly_envelope:
     mov x, $9A

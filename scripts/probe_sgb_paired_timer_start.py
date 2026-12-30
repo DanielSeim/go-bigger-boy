@@ -158,6 +158,9 @@ def verify_resident_latency(row, reference):
     if row['cartridge_sha256'] != reference['cartridge_sha256']:
         raise ValueError('cartridge differs from the original witness')
     reads = [tick for tick, _ in row['timer0_nonzero_reads_half_clocks'] if tick >= 0]
+    opening = reference['first_three_timer_reads_half_clocks'][0][0]
+    if not reads or abs(reads[0] - opening) > TIMER0_PERIOD_SPC_CLOCKS // 2:
+        raise ValueError(f'{row["model"]}: opening timer read outside a quarter pulse of {opening}: {reads[:1]}')
     expected = reference['first_three_timer_reads_half_clocks'][2][0]
     # Keep the third read within one Timer 0 period. Startup occupancy
     # and projection still differ and are recorded separately.
@@ -186,7 +189,7 @@ def main():
                         help=f'record timer reads and DSP writes for up to {SERVICE_WINDOW} SPC clocks after KON')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--verify-resident-latency', action='store_true',
-                        help='check the third timer read and closing key-on for the eight-voice resident score')
+                        help='check the first and third timer reads and closing eight-voice key-on')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('specify at least one job')

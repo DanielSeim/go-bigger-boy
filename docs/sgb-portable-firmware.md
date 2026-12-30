@@ -9867,6 +9867,37 @@ python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
   --duration-analysis --service-trace
 ```
 
+#### Service pending effects before the opening key-on
+
+The replacement originally services pending Timer 2 effects and echo
+work on its first trip through the paired score loop. Moving that
+existing service to just before the opening KON reduces the work
+between KON and the first Timer 0 poll. The code still services the
+host and effects in the regular loop. It moves the first visit to
+that work without adjusting timer periods or fabricating elapsed
+Timer 0 counts.
+
+On the pinned eight-voice resident pitch-ramp cartridge at tempo 96,
+the first poll improves from +1,146 to +382 SPC clocks. Both
+originals read at +279. The first changed pitch moves from +2,457 to
++1,693 clocks. Its register value and the opening timer count still
+differ from the originals. The third read occurs at +5,378, and the
+closing key-on remains within the existing tolerance on all four
+replacement profiles. The latency regression now also checks the
+first poll within a quarter Timer 0 period. The preceding image
+fails that new check on both boards.
+
+The regional builds pass the 20 paired echo, 12 paired tempo and
+12 tremolo tests, the 18 focused paired pan/mixed cadence checks
+and four Mesen pitch-slide save-state replays. The 64 continuation
+slide overlap cases pass. The NTSC SGB1 and PAL SGB2 latency cases
+produce the same traces under ASan/UBSan with leak detection disabled.
+The timing reports and exact image hashes are in
+`paired-initial-effect-service-*`.
+The fixed-pitch holdouts reproduce the recurring two-path service
+intervals with tempos 64, 96, 128 and 224. The new opening service
+does not address those recurring intervals.
+
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read
 moves from +10,814 to +6,142 SPC clocks, compared with +6,311 on the

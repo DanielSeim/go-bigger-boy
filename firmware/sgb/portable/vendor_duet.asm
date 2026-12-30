@@ -55,7 +55,7 @@ local_duet_play:
     mov a, $96
     mov $A9, a
     call vendor_prepare_poly_startup
-    call vendor_key_with_tempo
+    call vendor_key_after_effect_clock
 poly_clock_wait:
     call vendor_service
     mov a, $3e

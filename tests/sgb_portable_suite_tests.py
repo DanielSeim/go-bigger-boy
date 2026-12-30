@@ -24,7 +24,9 @@ from check_sgb_portable_mesen import (
 )
 from probe_sgb_echo_order import read_ring_state
 from probe_sgb_four_counted_repeats import build as build_four_repeats, verify as verify_four_repeats
-from probe_sgb_paired_timer_start import LATENCY_REFERENCE, build as build_paired_timer, measure_duration
+from probe_sgb_paired_timer_start import (
+    LATENCY_REFERENCE, build as build_paired_timer, measure_duration, verify_resident_latency,
+)
 from probe_sgb_transfer_window import reference_cases, reference_phases, verify_reference
 import prepare_sgb_portable_ares as ares
 
@@ -94,6 +96,16 @@ class PairedTimerTests(unittest.TestCase):
         # Opening leaves phase 128. Two counts preserve it, one wraps
         # it to zero, then three counts leave 128 again.
         self.assertEqual(measure_duration(report), {'timer_ticks': 3, 'wrapped_batches': 1})
+
+    def test_latency_checks_the_opening_read_independently_of_the_third(self):
+        reference = json.loads(LATENCY_REFERENCE.read_text())['models']['sgb1']
+        row = {'model': 'sgb1', 'cartridge_sha256': reference['cartridge_sha256'],
+               'timer0_nonzero_reads_half_clocks': [[764, 1], [4488, 1], [10756, 1]],
+               'keyons': [[1000, 0xff, {}], [261678, 4, {}]]}
+        verify_resident_latency(row, reference)
+        row['timer0_nonzero_reads_half_clocks'][0][0] = 2292
+        with self.assertRaisesRegex(ValueError, 'opening timer read'):
+            verify_resident_latency(row, reference)
 
 
 class VendorPlayerMemoryTests(unittest.TestCase):
