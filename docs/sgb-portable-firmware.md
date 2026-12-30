@@ -20696,6 +20696,15 @@ for NTSC and
 `173c36aa839dcc9987878e56a0ac901bd8a4febd03aa8c41ba7f5902ac0bae2f`
 for PAL.
 
+The [hosted `c900d937` check](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52813899190)
+also exposed a short observation window for the earlier 36,792-byte
+move. That witness uploads nine full sample screens and then waits 112
+guest frames before sending `SOUND`. The first measured score audio on
+the exact hosted core and images occurs between PCM frames 405,793 and
+418,026 across the four profiles. The 340-host-frame window ends
+earlier. The 560-frame window includes all three notes in every profile
+with the same audibility assertion and unchanged cartridge binary.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently
