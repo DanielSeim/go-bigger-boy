@@ -1239,6 +1239,20 @@ insert_new_vendor_region:
 @reject:
     jmp reject_vendor_region_end
 @merge:
+    ; A new range on one side and an installed range on the other can
+    ; share the installed range's translation after a single gap move.
+    ldx vendor_gap_left
+    bmi @check_mixed_left
+    ldx vendor_merge_right
+    bmi @check_mixed_left
+    jmp merge_mixed_vendor_right
+@check_mixed_left:
+    ldx vendor_gap_right
+    bmi @merge_unpacked
+    ldx vendor_merge_left
+    bmi @merge_unpacked
+    jmp merge_mixed_vendor_left
+@merge_unpacked:
     ldx vendor_merge_left
     bmi @no_left
     ldy vendor_merge_right
@@ -1343,6 +1357,9 @@ append_vendor_region:
 @reject:
     jmp reject_vendor_region_end
 remove_vendor_region:
+    jsr erase_vendor_region_record
+    bra finish_vendor_region_change
+erase_vendor_region_record:
     txa
     clc
     adc #VENDOR_REGION_SIZE
@@ -1357,7 +1374,46 @@ remove_vendor_region:
     bra @shift
 @removed:
     dec vendor_new_regions
+    rts
 finish_vendor_region_change:
+    jmp finish_vendor_insert
+
+merge_mixed_vendor_right:
+    ; The detached right fragment belongs to the same transfer. Extend
+    ; the gap to its far edge or keep the two ranges separate if full.
+    lda #VENDOR_SHIFT_SIZE
+    jsr reserve_vendor_sample_moves
+    bcc extend_detached_vendor_right
+    lda f:vendor_region_table+2,x
+    sta vendor_block_end
+    ldy vendor_gap_left
+    bra extend_mixed_vendor_sample
+extend_detached_vendor_right:
+    lda sound_block_target
+    sta f:vendor_region_table,x
+    jmp finish_vendor_insert
+merge_mixed_vendor_left:
+    lda #VENDOR_SHIFT_SIZE
+    jsr reserve_vendor_sample_moves
+    bcc extend_detached_vendor_left
+    lda f:vendor_region_table,x
+    sta sound_block_target
+    ldy vendor_gap_right
+    bra extend_mixed_vendor_sample
+extend_detached_vendor_left:
+    lda vendor_block_end
+    sta f:vendor_region_table+2,x
+    jmp finish_vendor_insert
+extend_mixed_vendor_sample:
+    lda vendor_block_end
+    sec
+    sbc sound_block_target
+    sta vendor_gap_size
+    phx
+    tyx
+    jsr prepare_vendor_sample_gap_with_length
+    plx
+    jsr erase_vendor_region_record
     jmp finish_vendor_insert
 
 .a8
@@ -1410,12 +1466,14 @@ make_vendor_sample_gap:
 prepare_vendor_sample_gap:
     ; Move the packed suffix upward before sending the new block. Start
     ; at the end so overlapping source and destination ranges are safe.
+    lda sound_block_length
+    sta vendor_gap_size
+prepare_vendor_sample_gap_with_length:
     lda vendor_unpacked_base
     clc
     adc #VENDOR_SAMPLE_STORAGE
     sta vendor_shift_args
-    lda sound_block_length
-    sta vendor_gap_size
+    lda vendor_gap_size
     clc
     adc vendor_shift_args
     sta vendor_shift_args+2

@@ -10041,6 +10041,33 @@ in `cadence-followup/sustain-holdout/` and
 `cadence-followup/sparse-32/decimal/amp-trial/` under
 `build-sgb-portable/slide-overlap-v1/`.
 
+The follow-up at tempos 118, 197 and 250 tests three, five and seven
+tracks on both originals, with and without echo. All 36 of those runs
+and all 24 four- and six-track controls give 48 advances with a zero
+opening phase and one advance when `(phase + tempo * count) & 255`
+is strictly below the old phase. Counting every whole carry predicts
+a different duration once multi-count reads become frequent. All 16
+additional held, resting and late-entry peer controls at tempo 250
+also give 48 advances with the same rule.
+
+| Seven-track control at tempo 250, echo disabled | Original SGB1 / SGB2 in SPC clocks | Replacement SGB1 / SGB2 in SPC clocks |
+| --- | --- | --- |
+| All seven tracks sounding | 142,696 / 142,268 | 100,952 / 100,890 |
+| Five tracks resting throughout | 142,530 / 141,717 | 101,210 / 101,210 |
+| Five tracks start after 24 score ticks | 148,606 / 148,042 | 101,295 / 101,295 |
+
+The two-track controls differ by at most 845 clocks. The seven-track
+rest cases still have 20 multi-count reads on each original and one
+on each replacement. The number of populated tracks remains relevant
+when they are silent. Late onsets add another boundary cost. The
+same-cartridge measurements and phase tally are in
+`score-sustain-followup/`. A batch-wrap prototype keeps the correct
+opening read but still closes the seven-track tempo-250 control near
+103,000 clocks. It also exceeds the existing SGB1 tempo-96 closing
+latency bound. Adding steady global register writes has negligible
+effect on that prototype. Both trials remain outside the packaged
+player.
+
 ```sh
 root=build-sgb-portable/slide-overlap-v1
 trace=build/gameboy_snes_65c816_apu_trace
@@ -20749,6 +20776,48 @@ region. The full suite manifest hashes are
 `43c8c2fb4a87d5fb99f453dfc8007677c8b81b9a074ab180890d7436a586b7f4`
 for NTSC and
 `75f6eca5528b97513c7ceb15be77389344836f14b3024ad1185208ce6dd71384`
+for PAL.
+
+#### Joining new and retained fragments in either order
+
+Both original NTSC programs play the same authored BRR introduction
+when its new far fragment arrives one block before the connector in
+the second upload. They also play the ordered controls, with the
+connector first. Both portable boards at `1c062d84` play the ordered
+controls and reject the detached variants. Preflight merges the
+connector into the new fragment and leaves its installed neighbor in
+a different SPC range even though the source addresses are contiguous.
+
+If the connector has one installed and one new neighbor, the host now
+opens a gap for both incoming fragments and gives them the installed
+range's translation. The earlier admitted fragment's bytes remain in
+the captured upload until the SPC move completes. The byte limit still
+counts each incoming block once. The existing queue and scratch-space
+checks apply to the widened gap. The tests verify that the unrelated
+sample and the independent loop still have their original bytes.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-append-ordered` | `7c33031a0a8555688c8b32b4c25ca4650bb2bce0a40bc521ff81953765185098` |
+| `asset-stream-sparse-retained-append-detached` | `33fc1418c79d0a576503eede5d3c0c051ee565c3cfed3b0d97b6579ca4cdded1` |
+| `asset-stream-sparse-retained-prepend-ordered` | `c72c03cf87d7c11c51456cdb43f1e7199f30c96150feb0c0b0d2153e194b58d4` |
+| `asset-stream-sparse-retained-prepend-detached` | `127e4972eb9e3d354e19779e88480c56ec5da2372e406924920dcf1e75b1a02b` |
+
+The original and replacement measurements are in
+`retained-neighbor/many-moves/`. The cases run under `--asset-stream`
+and the Libretro qualification runner in both regions. All 24 Mesen
+reference and replacement cases play their three notes. The detached
+append plays in bsnes on all four profiles. The native and sanitized
+checkers compare every packed byte and both directory entries. The
+first checker used a different order for the two retained trailing
+ranges. The saved captures match the authored order, and all eight
+NTSC sanitizer cases pass with the corrected verifier, with leak
+detection disabled. Rechecking the same captures brings the full
+native selection to 128 passes per region. The eight viewport counter sequences agree with
+`1c062d84`. The suite manifest hashes are
+`b8a9d3da0d89425c89eeb5ac7fe0fba93ef2f8c2bc3e91ec492b121a5bbac977`
+for NTSC and
+`7398cc0dca46dddc0094161b39b705d523bad1ff4e66e525e3e6ae7da947a8c8`
 for PAL.
 
 ### Uploaded noise instruments

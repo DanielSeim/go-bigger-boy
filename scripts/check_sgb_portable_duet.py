@@ -315,7 +315,8 @@ def verify_retained_sample(events, trace, path, case):
     # The large witness's loop ends immediately before source 1. Its
     # bytes can join that retained range once the first gap is open.
     large = RETAINED_SAMPLE_CASES.get(case) == 'large'
-    if large or layout.startswith('bridges-'):
+    inline_loops = layout.startswith('bridges-')
+    if large or inline_loops or layout.startswith(('append-', 'prepend-')):
         order = dict.fromkeys(address for pair in pointers for address in pair)
     else:
         order = dict.fromkeys(starts)
@@ -327,7 +328,7 @@ def verify_retained_sample(events, trace, path, case):
         data = bytearray(parts.pop(address))
         while address + len(data) in parts:
             next_address = address + len(data)
-            if next_address in order and not (large or layout.startswith('bridges-')):
+            if next_address in order and not (large or inline_loops):
                 break
             data.extend(parts.pop(address + len(data)))
         samples.append((address, data))
@@ -2406,6 +2407,8 @@ def main():
                 instruction_limit = '5750000'
             elif BRIDGED_SAMPLE_CASES.get(case, '').startswith('bridges-'):
                 instruction_limit = '6600000'
+            elif BRIDGED_SAMPLE_CASES.get(case, '').startswith(('append-', 'prepend-')):
+                instruction_limit = '4000000'
             elif full:
                 instruction_limit = '6100000'
             elif args.pattern_leading and '-loop-' in cartridge:

@@ -944,6 +944,10 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-17': 'bridges-17',
     'asset-stream-sparse-retained-bridges-32': 'bridges-32',
     'asset-stream-sparse-retained-bridges-32-reverse': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-append-ordered': 'append-ordered',
+    'asset-stream-sparse-retained-append-detached': 'append-detached',
+    'asset-stream-sparse-retained-prepend-ordered': 'prepend-ordered',
+    'asset-stream-sparse-retained-prepend-detached': 'prepend-detached',
 }
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
@@ -1004,6 +1008,14 @@ def bridged_sample_layout(order):
         retained = ends + heads if order.endswith('-reverse') else heads + ends
         return tuple(zip(starts, loops)), (retained, tuple((start + 9, middle) for start in starts))
     first, first_loop, second, second_loop = 0x4DB0, 0x4E30, 0x6CB0, 0x6D30
+    if order.startswith(('append-', 'prepend-')):
+        head = (first, bytes.fromhex('a0 11 11 33 33 55 77 ee aa'))
+        center = (first + 9, bytes.fromhex('a0 33 55 77 99 bb dd ff 11'))
+        tail = (first + 18, bytes.fromhex('a3 11 66 44 22 11 dd cc 99'))
+        repeats = (first_loop, tail[1]), (second, bytes.fromhex('a3 22 55 77 99 bb dd ff 11'))
+        resident, incoming = (head, tail) if order.startswith('append-') else (tail, head)
+        new = (incoming, center) if order.endswith('-detached') else (center, incoming)
+        return ((first, first_loop), (second, second)), ((resident, *repeats), new)
     heads = ((first, bytes.fromhex('a0 11 11 33 33 55 77 ee aa')),
              (second, bytes.fromhex('a0 22 22 55 55 33 88 dd ff')))
     tails = ((first + 9, bytes.fromhex('a3 11 66 44 22 11 dd cc 99')),
@@ -1034,7 +1046,14 @@ def retained_sample_fixture(case):
     else:
         uploads += (catalog,)
     order = BRIDGED_SAMPLE_CASES.get(case, '')
-    delay = 114 if order.startswith('bridges-') else 92 if order.startswith('gaps-') else 16
+    if order.startswith('bridges-'):
+        delay = 114
+    elif order.startswith('gaps-'):
+        delay = 92
+    elif order.startswith(('append-', 'prepend-')):
+        delay = 36
+    else:
+        delay = 16
     return build_cartridge((payload(((0x2B00, score),)), *(payload(group) for group in uploads)),
                            (*((delay if index == len(uploads) else 16, b'\x49', index)
                               for index in range(1, len(uploads) + 1)),
