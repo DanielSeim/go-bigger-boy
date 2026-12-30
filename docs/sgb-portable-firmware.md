@@ -153,6 +153,13 @@ All three downloaded archives passed their SHA-256 manifest. The
 verified copies are in
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52695808865/`.
 
+The [SPC workspace qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52705025553)
+passed all 20 jobs for `b1020ff3`. The downloaded source and both
+regional archives match their SHA-256 manifest. All seven ROM and
+SFC files in each region match the corresponding local suite.
+The verified archives are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52705025553/`.
+
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `7d3158b8a6dda758852db1386a981b33eeab28567cadc701df3c69ae98759bc8` |
@@ -9616,8 +9623,11 @@ and pitch leaves three counts for two voices, four for three voices,
 and six for five voices. The eight-voice controls return ten with
 resident instruments and nine with the uploaded catalog. The results
 agree across both original programs at the tested tempos 64, 96 and
-224. All read Timer 0 at +279 SPC clocks. The two- and five-voice
-traces show the last pre-KON timer read about 6,300–6,700 and
+224. All 48 original measurements read Timer 0 at +279 SPC clocks.
+The 48 replacement cases in each region use the same cartridge
+hashes. All reach their expected key-ons and pitch endpoint, while
+the distinct pitch sequence still differs in every case. The two- and
+five-voice traces show the last pre-KON timer read about 6,300–6,700 and
 6,500–6,800 SPC clocks before KON, respectively, and the next
 read after KON. In the two-voice control the last clear precedes the
 first individual voice's DSP writes. These measurements expose the
@@ -9684,6 +9694,32 @@ two and four for the same arrangements. The patches and reports stay in
 the research directory. Next changes must account for both work before
 KON and the timer read after it, including echo controls that must remain
 associated with the event being keyed.
+
+A two-voice holdout inserts 1, 6 or 12 redundant pan assignments in
+the second voice. With 12 assignments before its opening note, both
+original programs read four counts. With up to 12 of the same
+assignments after its opening note, both still read three. These are
+emulated bus observations with the local original programs. The
+inputs and reports are `paired-timer-extra-controls.py` and
+`paired-timer-{original,ntsc}-{opening,successor}-*.json`.
+
+Combining an opening batch with a deadline for successor preparation
+reduces the long early polls in the replacement. For example, the
+eight-voice catalog score's second poll moves from +21,557 clocks
+and ten counts to +3,023 clocks and two counts. The SGB1 original
+reads one count at +2,395. The trial's first two-voice resident pitch
+is still 1140 at +1,340 rather than the original 1080 at +1,030.
+The bounded reports are `paired-raw-phase-prefetch-due-edge*.json`.
+
+Separating the successor deadline from the opening-phase experiment
+also improves a resident eight-voice ramp. Its third nonzero read
+moves from +10,814 to +6,142 SPC clocks, compared with +6,311 on the
+SGB1 original. Its first pitch still arrives at +2,457, compared with
++1,252. The other voices keep sounding, the same closing KON is
+reached, and the ramp still reaches its target. The two regional
+experiments agree in SPC clocks in these controls. See
+`paired-prefetch-due-edge-only-{ntsc,pal}.json` for all 16 comparisons
+per region, including the uploaded catalog cases.
 
 #### SPC space for paired scheduling
 
