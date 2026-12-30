@@ -28,6 +28,9 @@ NOTE_MASKS = (12, 4, 8, 0)
 PITCHES = {2: 1068, 3: 1132}
 TIE_SLIDE_REFERENCE = (Path(__file__).resolve().parents[1] /
                        'tests/fixtures/sgb/portable/pitch-slide-tie-boundary.json')
+LEADING_TIE_REFERENCE = (Path(__file__).resolve().parents[1] /
+                         'tests/fixtures/sgb/portable/leading-score-ties.json')
+LEADING_TIE_CASES = ('tie-invalid', 'poly-tie-invalid')
 
 
 def observe(path, *, mask_only=0):
@@ -44,6 +47,25 @@ def observe(path, *, mask_only=0):
                           for voice in range(8) if (value & ~mask_only) & (1 << voice)}
                 events.append((int(row['spc_cycle']), value, voices))
     return events
+
+
+def verify_leading_tie(events, model, cartridge):
+    case = cartridge.stem.removeprefix('uploaded-music-')
+    reference = json.loads(LEADING_TIE_REFERENCE.read_text())
+    if reference['format'] != 'gbb-sgb-leading-score-ties-v1':
+        raise ValueError('incompatible leading tie reference')
+    expected = reference['models'][model]['cases'][case]
+    if hashlib.sha256(cartridge.read_bytes()).hexdigest() != expected['cartridge_sha256']:
+        raise ValueError('cartridge differs from the original leading tie witness')
+    onsets = expected['keyons_spc_clocks']
+    if [(mask, {str(voice): pitch for voice, pitch in notes.items()})
+            for _, mask, notes in events] != [(mask, notes) for _, mask, notes in onsets]:
+        raise ValueError(f'leading tie produced the wrong note sequence: {events}')
+    # The existing paired scheduler qualification allows two Timer 0
+    # periods for note spacing. The exact notes and masks are required.
+    if any(abs(actual[0] - events[0][0] - ref[0]) > 4096
+           for actual, ref in zip(events, onsets, strict=True)):
+        raise ValueError(f'leading tie produced the wrong note intervals: {events}')
 
 
 def verify_phrase(events, first_mask):
@@ -2214,9 +2236,11 @@ def main():
                 elif args.boundary_controls:
                     case = rom.stem.removeprefix('uploaded-music-boundary-')
                     report[name].update(verify_boundary_control(events, output, case))
-                elif args.tie and cartridge != 'uploaded-music-tie-invalid.gb':
+                elif (args.tie or args.poly_tie) and rom.stem.removeprefix('uploaded-music-') in LEADING_TIE_CASES:
+                    verify_leading_tie(events, model, rom)
+                elif args.tie:
                     report[name].update(verify_tie(events, output, rest=cartridge.endswith('-rest.gb')))
-                elif args.poly_tie and cartridge != 'uploaded-music-poly-tie-invalid.gb':
+                elif args.poly_tie:
                     report[name].update(verify_poly_tie(events, output, rest=cartridge.endswith('-rest.gb')))
                 elif args.tremolo:
                     if case in PAIRED_TREMOLO_CASES:

@@ -3412,8 +3412,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     active = [index for index, peak in intervals if peak >= 32]
     with (output / 'uploaded-music.pcm').open('wb') as stream:
         samples.tofile(stream)
-    if variant in ('invalid', 'multi-invalid', 'tie-invalid', 'poly-invalid', 'call-recursive-invalid',
-                   'long-form-invalid', *LONG_SCORE_REJECTIONS, 'poly-tie-invalid', 'repeat-invalid',
+    if variant in ('invalid', 'multi-invalid', 'poly-invalid', 'call-recursive-invalid',
+                   'long-form-invalid', *LONG_SCORE_REJECTIONS, 'repeat-invalid',
                    'branch-target-invalid', 'branch-odd-invalid', 'branch-command-loop-invalid',
                    'loop-offset-empty-invalid',
                    'asset-redirect-invalid', 'asset-pair-invalid', 'asset-packed-invalid', 'pitch-slide-invalid',

@@ -13354,7 +13354,7 @@ short first gate at 35,028–35,071 SPC cycles. Changing only the rest opcode
 to a tie delayed the first release to 123,089–123,139 cycles, with two
 KON writes separated by 173,872–173,918 cycles. The portable profiles
 release at 44,525–44,533 and 130,478–130,486 cycles for the two cases.
-Both preserve two onsets and reject a first-event tie before audio.
+Both preserve two onsets. That build rejected first-event ties.
 The portable timing still uses its approximate articulation curve.
 
 ```sh
@@ -15258,9 +15258,8 @@ The previous portable validator rejected the whole score. The solo
 validator now checks the continuation operands for both ties and
 rests. The paired parser allows a tie after a prior event while keeping
 its voice unavailable as a sounding note. This uses the existing
-rest release and tied-duration handling. The original
-`tie-invalid` and `poly-tie-invalid` cases still exercise rejection
-of a tie at the opening of a score.
+rest release and tied-duration handling. The opening-tie case
+uses the same silent-slot behavior described below.
 
 The [pinned observations](../tests/fixtures/sgb/portable/silent-ties.json)
 cover eight authored cartridges on both original programs. They
@@ -15285,6 +15284,41 @@ python3 -B scripts/check_sgb_portable_silent_ties.py "$trace" \
 # Record separate observations using local caller-owned references.
 python3 -B scripts/check_sgb_portable_silent_ties.py "$trace" \
   /path/to/reference-images silent-ties-reference.json --original
+```
+
+#### A tie can open a score
+
+The original board programs also admit a tie at the opening of a
+score. Both existing cartridges historically named `tie-invalid`
+and `poly-tie-invalid` start with a silent lead voice and play the
+later lead note. In the paired case the peer starts two notes
+before the two voices key on together. Initializing a score has
+already cleared the old gates, so a first-event tie can use the
+same silent slot as a leading tie in later patterns.
+
+The [pinned startup observations](../tests/fixtures/sgb/portable/leading-score-ties.json)
+record the unchanged cartridge hashes and all note masks and
+pitches from both original programs. The paired checks retain a
+two-Timer-0-period window for the note intervals. The preceding
+portable firmware produces no notes on these cartridges. The new
+assertions retain the same input files and require the complete
+audible sequence. Malformed commands, calls and ranges still use
+their separate rejection checks.
+
+All eight Libretro runs produce audible output on the two unchanged
+cartridges across both boards and regions. Mesen 2.1.1 reproduces the
+same expected note masks and pitches in all twelve original and
+replacement runs. In the paired case the replacement's final KON
+arrives at +177,224 SPC clocks, compared with +173,653 and +173,689
+in the two original Mesen runs. The trace and PCM reports are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for mode in tie poly-tie; do
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" \
+    /path/to/portable-pal "pal-$mode" --"$mode"
+done
 ```
 
 #### Carry sounding voices across pattern changes

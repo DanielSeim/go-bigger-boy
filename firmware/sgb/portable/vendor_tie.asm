@@ -58,14 +58,5 @@ local_poly_silent_tie:
 
 .org $11EE
 vendor_convert_wide_leading_tie:
-    mov a, $AE
-    bne local_wide_leading_tie
-    mov a, $45
-    or a, $B3                 ; Bit 1 is set after the loop budget renews.
-    lsr a                     ; The first phrase has only bit 0 set.
-    beq local_wide_leading_bad
-local_wide_leading_tie:
     mov $42, #$C9
     ret
-local_wide_leading_bad:
-    jmp vendor_bad
