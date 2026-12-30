@@ -97,24 +97,37 @@ sound_ipl_target:
 sound_upload_error:
     jmp lose_sound_driver
 sound_block_started:
-    stz sound_block_index
-    stz sound_block_index+1
+    ; X runs from the first source byte to the exclusive end. The
+    ; independent IPL token wraps at 256 in the hidden accumulator byte.
+    rep #$20
+    .a16
+    txa
+    clc
+    adc sound_block_length
+    sta sound_block_end
+    sep #$20
+    .a8
+    lda #0
+    xba
 sound_ipl_byte:
     lda f:$7E0000+SOUND_DATA,x
     sta APU1
-    lda sound_block_index
+    xba
     sta APU0
-    jsr wait_audio_echo
-    bcc sound_upload_error
+    ldy #$FFFF
+sound_ipl_echo:
+    cmp APU0
+    beq sound_ipl_advance
+    dey
+    bne sound_ipl_echo
+    jmp lose_sound_driver
+sound_ipl_advance:
+    inc a
+    xba
     inx
-    inc sound_block_index
-    bne check_sound_block_length
-    inc sound_block_index+1
-check_sound_block_length:
-    ldy sound_block_index
-    cpy sound_block_length
+    cpx sound_block_end
     bne sound_ipl_byte
-    lda sound_block_index
+    xba
     clc
     adc #2
     ora #1

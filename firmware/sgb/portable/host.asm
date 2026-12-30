@@ -426,7 +426,7 @@ sound_capture_budget = $D9    ; VBlanks left to acquire an armed SOU_TRN image.
 sound_block_length = $DA      ; Word
 sound_block_target = $DC      ; Word
 sound_upload_token = $DE
-sound_block_index = $E0       ; Word
+sound_block_end = $E0         ; Exclusive WRAM offset for the current data block.
 menu_open = $E2                ; Zero, port 1 pad, port 2 pad, or port 2 mouse.
 MENU_PORT1 = 1
 MENU_PORT2 = 2
@@ -762,6 +762,12 @@ poll_next:
     lda vendor_promoting
     beq poll_vendor_install_ready
     jsr service_vendor_promotion
+    ; A pending screen requested this yield. Upload it as soon as the
+    ; IPL is ready, without waiting for the next controller read.
+    lda sound_transfer_ready
+    beq :+
+    jsr service_sound_transfer
+:
     bra poll_next_packet
 poll_vendor_install_ready:
     lda vendor_install_phase

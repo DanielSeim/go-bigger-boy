@@ -13,7 +13,7 @@ from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS
 from build_sgb_vendor_music_fixture import (
-    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS,
+    ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
@@ -227,20 +227,23 @@ def verify_sparse_catalog_storage(path, *, staged):
     return {'sparse_sample_runs': len(order), 'packed_sample_bytes': len(expected)}
 
 
-def verify_full_sample_storage(path):
+def verify_contiguous_sample_storage(path, *, full=True):
     ram = path.read_bytes()
     if len(ram) != 0x10000:
         raise ValueError('incomplete SPC RAM snapshot')
     # One admitted region must cover the whole caller span. A partial set
     # could still key on the same samples if a rejected chunk contained zeros.
     region = struct.unpack_from('<3H', ram, 0xFF08)
-    if (ram[0x0524] != 1 or region != (0x4DB0, 0xEF00, 0x1000) or
-            struct.unpack_from('<4H', ram, 0x0610) != (0x5DB0, 0x5DB0, 0xFEF7, 0xFEF7)):
-        raise ValueError('full sample upload did not preserve the complete contiguous region')
+    length = 0xA150 if full else 0x2C00
+    end = 0x5DB0 + length
+    last_sample = end - 9
+    if (ram[0x0524] != 1 or region != (0x4DB0, end - 0x1000, 0x1000) or
+            struct.unpack_from('<4H', ram, 0x0610) != (0x5DB0, 0x5DB0, last_sample, last_sample)):
+        raise ValueError('sample upload did not preserve the complete contiguous region')
     first = bytes.fromhex('a3 33 33 33 33 dd dd dd dd')
     last = bytes.fromhex('a3 55 ff 55 ff 55 ff 55 ff')
-    expected = first + bytes(0xA150 - len(first) - len(last)) + last
-    if ram[0x5DB0:0xFF00] != expected:
+    expected = first + bytes(length - len(first) - len(last)) + last
+    if ram[0x5DB0:end] != expected:
         raise ValueError('complete packed BRR span differs from the uploaded bytes')
     return {'relocated_sample_bytes': len(expected), 'original_sample_range': list(region[:2])}
 
@@ -2008,6 +2011,7 @@ def main():
     selection.add_argument('--asset-tuning', action='store_true', help='check fractional and wrapped tuning')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
     selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
+    selection.add_argument('--fast-sample-stream', action='store_true', help='check complete three-field sample uploads')
     selection.add_argument('--score-range', action='store_true', help='check the upper score bank and bounds')
     selection.add_argument('--effect-allocation', action='store_true',
                            help='check effects sharing the DSP with an uploaded score')
@@ -2028,8 +2032,9 @@ def main():
         witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
     elif args.asset_relocation:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
-    elif args.asset_stream:
-        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_STREAM_CASES]
+    elif args.asset_stream or args.fast_sample_stream:
+        cases = FAST_SAMPLE_STREAM_CASES if args.fast_sample_stream else ASSET_STREAM_CASES
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases]
     elif args.pattern_boundary:
         witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
     elif args.pattern_tail_pan:
@@ -2174,7 +2179,7 @@ def main():
     # Long upload fixtures need time for the first SPC install and all notes.
     if args.repeat:
         steps = '6200000'
-    elif args.directory or args.score_range or args.asset_stream:
+    elif args.directory or args.score_range or args.asset_stream or args.fast_sample_stream:
         steps = '3300000'
     else:
         steps = '2300000'
@@ -2185,8 +2190,7 @@ def main():
             case = rom.stem.removeprefix('uploaded-music-')
             name = f'{model}-{case}'
             output = args.output / f'{name}.csv'
-            full = cartridge in ('uploaded-music-asset-stream-capacity-full.gb',
-                                 'uploaded-music-asset-stream-capacity-full-rapid.gb')
+            full = case.startswith('asset-stream-capacity-full')
             catalog = '-sparse-' in cartridge and '-catalog' in cartridge
             instruction_limit = steps
             if full:
@@ -2202,7 +2206,7 @@ def main():
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
-            if full or catalog:
+            if full or catalog or case in FAST_SAMPLE_STREAM_CASES:
                 command.extend(('--apu-ram-output', str(ram)))
             if args.pattern_final:
                 command.append('--voice-envelope-trace')
@@ -2322,7 +2326,8 @@ def main():
                         if any(row['kind'] == 'D' and int(row['address']) == 0x24 and
                                int(row['value']) == 4 for row in csv.DictReader(stream)):
                             raise ValueError('incomplete catalog selected the uploaded sample')
-                elif (args.asset_redirect or args.asset_relocation or args.asset_stream) and not cartridge.endswith('-invalid.gb'):
+                elif (args.asset_redirect or args.asset_relocation or args.asset_stream or
+                      args.fast_sample_stream) and not cartridge.endswith('-invalid.gb'):
                     second_source = {'uploaded-music-asset-pair.gb': 14,
                                      'uploaded-music-asset-packed.gb': 5}.get(cartridge)
                     capacity = '-capacity' in cartridge
@@ -2346,8 +2351,8 @@ def main():
                                     echo_regs[address] = int(row['value'])
                         if tuple(echo_regs.get(address) for address in (0x6D, 0x7D)) != expected:
                             raise ValueError(f'wrong echo capacity settings: {echo_regs}')
-                    if full:
-                        report[name].update(verify_full_sample_storage(ram))
+                    if full or case in FAST_SAMPLE_STREAM_CASES:
+                        report[name].update(verify_contiguous_sample_storage(ram, full=full))
                 else:
                     verify(events)
             except ValueError as error:

@@ -311,7 +311,7 @@ def verify_echo_replay(output, phase):
                             'order_verified': passed}}, passed
 
 
-def verify_promotion_replay(output, *, cache_suffix=False):
+def verify_promotion_replay(output, *, cache_suffix=False, expected_statuses=(1, 1, 0)):
     original, restored = (
         [tuple(map(int, row.split(','))) for row in (output / f'promotion-{label}.csv').read_text().splitlines()]
         for label in ('original', 'restored')
@@ -331,7 +331,7 @@ def verify_promotion_replay(output, *, cache_suffix=False):
         passed = identical and original[0][2] == 2 and ports == [0] and notes == [
             (1068, 0), (1132, 0), (1200, 0)] * 2
     else:
-        passed = identical and ports == [1, 1, 0] and notes == [(1602, 4), (1698, 5), (1800, 5)]
+        passed = identical and ports == list(expected_statuses) and notes == [(1602, 4), (1698, 5), (1800, 5)]
     return {'promotion_replay': {'page_cursor': original[0][2], 'writes': len(original) - 1,
                                  'remaining_statuses': ports, 'voice_2_notes': notes,
                                  'identical_timed_writes': identical}}, passed
@@ -492,6 +492,8 @@ def main():
                          help='restore the old-buffer guard or the new-buffer mixer wait')
     witness.add_argument('--promotion-replay', action='store_true',
                          help='restore between a page-copy yield and the next sound upload')
+    parser.add_argument('--promotion-yields', type=int, choices=(1, 2), default=2,
+                        help='exact number of further yields before promotion completes')
     witness.add_argument('--cache-suffix-replay', action='store_true',
                          help='restore during a retained cache copy after a large sample preload')
     witness.add_argument('--counted-loop-replay', nargs='?', const='suffix',
@@ -516,6 +518,8 @@ def main():
     parser.add_argument('--timeout', type=int, default=120,
                         help='Mesen runner wall-clock limit in seconds (default: 120)')
     args = parser.parse_args()
+    if args.promotion_yields != 2 and not args.promotion_replay:
+        parser.error('--promotion-yields requires --promotion-replay')
     if not 1 <= args.min_updates <= 179:
         parser.error('--min-updates must be between 1 and 179')
     if args.settle_frames is not None and (not args.all_rows or not 1 <= args.settle_frames <= 3000):
@@ -695,7 +699,9 @@ def main():
                 evidence, passed = {'echo_replay_error': str(error)}, False
         elif args.promotion_replay or args.cache_suffix_replay:
             try:
-                evidence, passed = verify_promotion_replay(Path(captures), cache_suffix=args.cache_suffix_replay)
+                expected_statuses = (1,) * args.promotion_yields + (0,)
+                evidence, passed = verify_promotion_replay(
+                    Path(captures), cache_suffix=args.cache_suffix_replay, expected_statuses=expected_statuses)
             except (OSError, ValueError, KeyError) as error:
                 evidence, passed = {'promotion_replay_error': str(error)}, False
         elif args.pitch_slide_replay:

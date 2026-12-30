@@ -149,6 +149,12 @@ All eight Libretro viewport counter sequences match the leading-tie
 build. The native and independent-emulator reports are under
 `build-sgb-portable/slide-overlap-v1/cadence-followup/upload-cadence/`.
 
+The [three-field sample upload](#three-field-transfers-for-short-and-full-sample-banks)
+preserves the full 41,296-byte band on both boards in NTSC and PAL.
+The corresponding local archives are in `ipl-yield-exports/` under
+the same directory. The source archive rebuilds all 14 images from
+the qualified regional suites.
+
 The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
 The local source archive reproduces all fourteen tested images.
 The 14 native solo checks pass per region. Both ASan/UBSan reports
@@ -14500,6 +14506,92 @@ uses the same seven firmware images. Suite manifest SHA-256 values are
 for NTSC and
 `cf8bf250a33add0d5277c7fdc85f7a5d1de7b506a701bff7c282b045c142c2a8`
 for PAL.
+
+##### Three-field transfers for short and full sample banks
+
+The three-field cartridges use the same authored BRR bytes and
+metadata as the six-field controls. Each screen still includes its
+LCD restart and two-field settle. In Mesen 2.1.1 both local original
+programs retain the final BRR block and issue the three expected
+key-ons, using pitches 1602, 1698 and 1800 from sources 4, 5 and 5.
+At a one-field wait the originals retain the two sample endpoints
+but do not play this score. That shorter schedule remains open.
+
+On the earlier replacement NTSC SGB1, the bus trace writes the first
+packed block at `$5DB0` and captures the final catalog twice. It
+never uploads the preceding screen. The short case starts the first
+4,088-byte sample block at SNES field 76 and the next captured list
+at field 91. The corresponding six-field control starts the sample
+blocks at fields 79 and 90 and retains both. A test that checks only
+key-ons misses the missing BRR data.
+
+The host now keeps the byte token in the hidden accumulator byte and
+uses the source pointer to check the exclusive block end. Each byte
+still updates the data port before the counter port, with the same
+bounded wait for its acknowledgment. This restores both NTSC controls.
+In PAL SGB1, the full-band case still skips the block beginning at
+`$BD78` in original address space. The loop starts the preceding packed
+block at field 105, then asks the promotion copier to yield. Servicing
+the buffered screen when the copier returns to IPL restores the
+missing block without waiting for the controller service point.
+Before narrowing the change, polling for all completed sound screens
+on the active path caused the NTSC SGB2 DATA_TRN `stamp-delay-1725`
+case to capture stamp 2 instead of 1. The targeted yield path passes
+that unchanged check. The host retains the existing command order
+and promotion-yield handshake.
+
+The focused checks require every packed byte, the contiguous region
+record, the DSP directory, and all key-ons on both boards and regions.
+The earlier implementation fails three of four NTSC cases and the
+faster byte loop alone still fails PAL SGB1's full-bank case. With both
+changes all eight native cases pass. Mesen also observes the correct
+endpoints, pitches and sources in every three- and six-field case.
+The timed promotion replay now observes one further yield and completion
+instead of two further yields. All four replayed sequences reproduce
+the 92 observed writes exactly.
+
+All 136 pinned DATA_TRN cases retain their complete bus and readback
+records. The eight Libretro cadence samples retain 179/178 updates in
+NTSC and 179/179 in PAL across 179 intervals, in board order. All 20
+bsnes sound checks pass, covering the short and full three-field
+uploads, the six-field full-band control, split assets and STOP.
+The eight selected ASan/UBSan traces match native byte for byte with
+leak detection disabled. All six native CPU, IPL, APU, firmware and
+host contracts pass, as do the 28 suite and 14 palette unit tests.
+Ares v147 passes cold boot, eight forwarded buttons and viewport
+replay with the open IPL on all four profiles. GBB reproduces both
+serial clock directions, including replay during viewport DMA.
+
+The 1,100-case regional inventories have manifest SHA-256 values
+`9f6d685e4e78bca0780a8afa917ad9038bcb6fa27861b91bcd4523f2384deb02`
+and `2314a3a632c4b5917867915aa2b154b39e98ea672a7df510d5a4ef012de727fa`
+in NTSC and PAL order. The focused run reports use the `ipl-yield-`
+prefix under the same evidence directory.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-capacity-three-field` | `78e305c2b11ebd9cc081f6bb1898b6b2615cb8e4a4e8946cec2d86ec3c5f0f1f` |
+| `asset-stream-capacity-full-three-field` | `84fc7ab58a62391a76792017dde74921d13ff5aaa061e680483a3969009bf24f` |
+
+GBB's first native comparison on the original SGB2 stops on previously
+unsupported indexed SPC700 instructions. The trace core now supports
+ASL, OR and EOR with their documented indexing clock and direct-page
+wrap. The native original short three-field control then retains the
+BRR bytes but reports one authored key-on instead of the three that
+Mesen observes. The agreement on data is independent of that observer
+difference. The before/after fields, bus reports, and rejected timing
+trials are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/upload-cadence/`.
+[SPC700 bus operation table](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=3).
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/check_sgb_portable_duet.py "$trace" \
+  /path/to/portable-pal pal-three-field --fast-sample-stream
+python3 -B scripts/check_sgb_portable_mesen.py /path/to/Mesen \
+  /path/to/portable-pal sgb1 pal-three-field-replay \
+  --open-ipl --promotion-replay --promotion-yields 1
+```
 
 ##### Installing the score extension at boot
 
