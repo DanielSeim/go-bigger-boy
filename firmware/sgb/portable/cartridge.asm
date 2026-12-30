@@ -4,13 +4,7 @@ startup_progress = $05D8      ; Number of validated header chunks drawn.
 .assert border_pattern < startup_progress, error, "startup progress overlaps border state"
 .assert startup_progress < LEGACY_PACKET, error, "startup progress overlaps packet storage"
 
-; Larger optional palette builds need more room before the fixed ROM
-; entry points. Keep startup code in the later bank-zero segment there.
-.ifdef LOCAL_PALETTE_PASSWORDS
-.segment "LATE_CODE"
-.else
 .segment "CODE"
-.endif
 prepare_cartridge_startup:
     ldx #STARTUP_MAP
     stx VMADD

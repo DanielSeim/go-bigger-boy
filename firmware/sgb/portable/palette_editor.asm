@@ -296,7 +296,8 @@ show_editor_code_or_rgb:
 show_rgb_editor_map:
     inc editor_cursor_dirty
     ldx #editor_tilemap
-    jmp publish_panel_map
+    lda #1
+    jmp publish_editor_panel
 
 draw_editor_selection:
     lda palette_chart_open
@@ -385,6 +386,7 @@ component_steps:
     .word $0001,$0020,$0400
 component_masks:
     .word $001F,$03E0,$7C00
+.segment "EDITOR_DATA"
 editor_tilemap:
     .res 8 * 32 * 2, 0
     menu_label_row "CUSTOM PALETTE"

@@ -28,8 +28,8 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [32 uploaded sample ranges](#thirty-two-disjoint-uploaded-sample-ranges), [noise instruments](#uploaded-noise-instruments), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
-| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [local decimal passwords](#local-decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). The decimal panel uses explicitly supplied mappings. Dense one-pixel drawings can reach the character limit. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [64 separate sample and loop ranges](#separate-start-and-loop-ranges-for-every-sample), [noise instruments](#uploaded-noise-instruments), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [decimal passwords](#decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
 | Cartridge battery saves | Verified across fresh launches | [Battery-backed cartridge checks](#cartridge-battery-saves) pass in all-open bsnes and ares v147 on both boards and region builds. |
@@ -169,7 +169,14 @@ The [32-range firmware](#thirty-two-disjoint-uploaded-sample-ranges) is
 available in `build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/exports/`.
 The source archive at `ab793172` reconstructs all fourteen tested images.
 The [branch run](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52787396074)
-records qualification of that exact commit.
+passed all 20 jobs and 1,136 Libretro checks per region. Its three
+downloaded archives and checksums match the local exports.
+
+The [64-range firmware](#separate-start-and-loop-ranges-for-every-sample)
+and its reproducible source archive at `c10c7127` are in
+`build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/split-loops/exports/`.
+The [branch run](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52793262733)
+records hosted qualification for that commit.
 
 The [built-in instrument catalog](#built-in-instruments-in-uploaded-scores)
 adds all 64 instrument selectors for cartridge-uploaded scores.
@@ -18722,7 +18729,43 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   --palette-code
 ```
 
-### Local decimal palette passwords
+### Decimal palette passwords
+
+The standard archives support a twelve-digit code with four
+three-digit color indices. Press L in the RGB editor, then R to switch
+to decimal. The three digits for each shade select red, green and
+blue at one of ten levels per channel. All 1,000 indices are
+available in each shade. For example, `0012-5670-4999` sets
+`0C00-5627-3818-7FFF`. Press X to generate a matching code from
+a palette on the built-in grid. Use RGB555 codes for exact export of
+colors between grid levels.
+
+The built-in grid is an independently authored palette. A decimal
+code from Nintendo's firmware can select different colors on this
+grid. Install a locally measured shade table to share those mappings.
+
+The automated editor check imports the black, white and mixed codes,
+reads their exact RGB555 exports, and verifies that the generated
+decimal code reimports the mixed colors. The palette unit test
+round-trips every index. All four bsnes profiles pass the 257
+checkpoints. The closed-list and partial-table builds also pass
+their 98 and 206 editor checkpoints, including rejection and
+override precedence. To check a standard build in bsnes, use
+
+```sh
+python3 -B scripts/check_sgb_portable_local_passwords.py /path/to/bsnes_libretro.so \
+  /path/to/portable-ntsc sgb1 - decimal-ntsc-sgb1.json --check-export
+```
+
+The viewport maps stay in bank zero for both standard and customized
+builds. The RGB editor map uses bank one so the expanded editor fits
+without changing the startup map copy. All eight viewport counter
+sequences at 250 and 650 fields match the preceding 64-range build.
+Four native paired-score startup latency cases pass on the same
+images. Reports and manifests are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/decimal/`.
+
+#### Local decimal palette passwords
 
 The optional decimal panel accepts codes from a mapping file supplied
 when building the program. Each line contains a twelve-digit password
@@ -18767,8 +18810,9 @@ edits. Select in the RGB editor restores the complete previous palette
 after a successful import. For a PAL export, add `--region pal`.
 
 The installed images can look up those passwords without the original
-firmware or a separate table file. The ordinary firmware export uses
-the four-word RGB555 panel. The firmware ships with no retail color table.
+firmware or a separate table file. The ordinary firmware export opens
+the four-word RGB555 panel first and uses its authored grid in decimal
+mode. The firmware ships with no retail color table.
 Press X in the decimal panel to export the current custom palette.
 When several exact password mappings describe the same palette, the
 panel uses the first in digit order. It otherwise searches the local

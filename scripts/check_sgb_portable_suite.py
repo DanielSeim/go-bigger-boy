@@ -42,7 +42,7 @@ WITNESSES = ((), ('--startup',), ('--commands',), ('--attributes',), ('--attribu
              ('--attribute-divider',), ('--transfers',), ('--masked-palettes',),
              ('--attribute-files',), ('--attribute-only',), ('--borders',), ('--multiplayer',),
              ('--menu',), ('--menu-commands',), ('--menu-port2',), ('--credits',), ('--palette-editor',), ('--palette-code',),
-             ('--palette-chart',), ('--palette-presets',),
+             ('--palette-code-standard',), ('--palette-chart',), ('--palette-presets',),
              ('--palette-still',), ('--mouse',),
              ('--paint',), ('--paint-brush',), ('--paint-detail',), ('--paint-pixel',), ('--paint-capacity',),
              ('--paint-recovery',), ('--paint-sharing',), ('--paint-collisions',),

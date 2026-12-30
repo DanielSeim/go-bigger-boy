@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Shareable GBB color codes represent four RGB555 words as four hex groups.
 ; Edit a temporary copy and commit it on A or discard it on B.
-.segment "CODE"
+.segment "PAINT_CODE"
 
 open_palette_code:
     lda #1
@@ -17,6 +17,7 @@ copy_palette_to_code:
     bpl copy_palette_to_code
     rts
 
+.segment "CODE"
 read_palette_code:
 .ifdef LOCAL_PALETTE_PASSWORDS
     lda menu_pad_edges
@@ -150,6 +151,7 @@ palette_code_field:
     stx palette_code_cursor_byte
     rts
 
+.segment "LATE_CODE"
 palette_code_nibble:
     jsr palette_code_field
     lda palette_code_words,x
@@ -218,6 +220,7 @@ palette_code_write_cursor:
 .ifdef LOCAL_PALETTE_PASSWORDS
 ; The panel reuses its temporary RGB storage for the three BCD words.
 ; Byte 6 contains the invalid-code indicator while in decimal mode.
+.segment "CODE"
 toggle_palette_code_format:
     lda palette_code_open
     cmp #2
@@ -249,7 +252,9 @@ decimal_code_check_apply:
 :
 .endif
     lda menu_pad_edges
-    bmi apply_decimal_palette_code
+    bpl :+
+    jmp apply_decimal_palette_code
+:
     lda menu_pad_edges+1
     and #$0F
     beq decimal_code_done
@@ -302,6 +307,7 @@ decimal_code_insert:
 decimal_code_done:
     rts
 
+.segment "CODE"
 apply_decimal_palette_code:
 .ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
     ldx #0

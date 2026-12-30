@@ -46,6 +46,7 @@ FIRMWARE = ROOT / 'firmware/sgb/portable'
 FIXTURE = ROOT / 'tests/fixtures/sgb/portable/viewport.asm'
 ROM_SIZES = {'sgb1': 0x40000, 'sgb2': 0x80000}
 REGION_CODES = {'ntsc': 0, 'pal': 2}
+DECIMAL_SHADE_LEVELS = (0, 3, 7, 10, 14, 17, 21, 24, 28, 31)
 
 
 def run(*args):
@@ -114,6 +115,14 @@ def read_palette_indices(path):
     return bytes(table), len(entries)
 
 
+def standard_palette_indices():
+    """Build the authored 10×10×10 RGB555 grid used by standalone decimal codes."""
+    colors = [red | (green << 5) | (blue << 10)
+              for red in DECIMAL_SHADE_LEVELS for green in DECIMAL_SHADE_LEVELS
+              for blue in DECIMAL_SHADE_LEVELS]
+    return struct.pack('<1000H', *colors) * 4
+
+
 def palette_index_aliases(table):
     """Link matching color offsets in ascending order within each shade."""
     links = bytearray(b'\xFF\xFF' * 4000)
@@ -178,8 +187,7 @@ def build_program(directory, model, tools, region, *, vendor_cache_page, custom_
     run(tools.ca65, '--bin-include-dir', directory, *defines, '-o', obj, FIRMWARE / 'host.asm')
     run(tools.ld65, '-C', FIRMWARE / 'lorom.cfg', '-o', linked, obj)
     rom = bytearray(linked.read_bytes())
-    linked_size = 0x19000 if palette_passwords or palette_indices else 0x18000
-    if len(rom) != linked_size or any(rom[0x7FDC:0x7FE0]):
+    if len(rom) != 0x18000 or any(rom[0x7FDC:0x7FE0]):
         raise ValueError('unexpected linked ROM layout or checksum placeholders')
     rom.extend(bytes(ROM_SIZES[model] - len(rom)))
     checksum = (sum(rom) + 0x1FE) & 0xFFFF
@@ -501,7 +509,7 @@ def main():
     parser.add_argument('--palette-passwords', type=Path,
                         help='enable local decimal palette codes using a caller-supplied mapping file')
     parser.add_argument('--palette-indices', type=Path,
-                        help='compose decimal palette codes from caller-supplied per-shade RGB555 values')
+                        help='replace the authored decimal color grid with caller-supplied per-shade RGB555 values')
     parser.add_argument('--palette-presets', type=Path,
                         help='load all 32 user presets from rows 704–735 of a local decimal index table')
     for tool in ('ca65', 'ld65', 'rgbasm', 'rgblink'):
@@ -511,7 +519,13 @@ def main():
         parser.error('output directory already exists')
     try:
         passwords = read_palette_passwords(args.palette_passwords) if args.palette_passwords else None
-        indices, index_count = read_palette_indices(args.palette_indices) if args.palette_indices else (None, 0)
+        if args.palette_indices:
+            indices, index_count = read_palette_indices(args.palette_indices)
+        elif passwords is not None:
+            # A build with an explicit password list can still use a closed list.
+            indices, index_count = None, 0
+        else:
+            indices, index_count = standard_palette_indices(), 1000
         presets = read_palette_presets(args.palette_presets) if args.palette_presets else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
@@ -531,6 +545,8 @@ def main():
                                          'sha256': hashlib.sha256(passwords).hexdigest()}
     if indices is not None:
         manifest['palette_indices'] = {'entries': index_count, 'sha256': hashlib.sha256(indices).hexdigest()}
+        if args.palette_indices is None:
+            manifest['palette_indices']['source'] = 'authored-rgb-grid'
     if presets is not None:
         manifest['palette_presets'] = {'entries': 32, 'sha256': hashlib.sha256(presets).hexdigest()}
     args.output.mkdir(parents=True, exist_ok=False)

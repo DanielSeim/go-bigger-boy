@@ -13,8 +13,11 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from build_sgb_portable import palette_index_aliases, read_palette_indices, read_palette_passwords, read_palette_presets
-from check_sgb_portable_local_passwords import canonical_password, expected_export
+from build_sgb_portable import (
+    palette_index_aliases, read_palette_indices, read_palette_passwords, read_palette_presets,
+    standard_palette_indices,
+)
+from check_sgb_portable_libretro import canonical_password, expected_export
 import migrate_sgb_palette_password as migration
 from migrate_sgb_palette_password import index_selection, read_passwords
 
@@ -36,6 +39,18 @@ class PalettePasswordTests(unittest.TestCase):
         converted = self.parse(f'{blue}\n# comment\n{red} # comment\n')
         self.assertEqual(converted, self.parse(f'{red}\n{blue}\n'))
         self.assertEqual(converted.hex(), '0000000001001f00e003007cff7f999999999999007c1f00e0030000')
+
+    def test_authored_grid_covers_every_index_and_round_trips_passwords(self):
+        table = standard_palette_indices()
+        self.assertEqual(len(table), 8000)
+        code = '0012-5670-4999'
+        self.assertEqual(expected_export(table, code), '0C00-5627-3818-7FFF')
+        for index in range(1000):
+            digits = f'{index:03}' * 4
+            password = '-'.join(digits[start:start + 4] for start in range(0, 12, 4))
+            self.assertEqual(canonical_password(table, expected_export(table, password)), password)
+        self.assertEqual(expected_export(table, '0000-0000-0000'), '0000-0000-0000-0000')
+        self.assertEqual(expected_export(table, '9999-9999-9999'), '7FFF-7FFF-7FFF-7FFF')
 
     def test_rejects_malformed_and_duplicate_mappings(self):
         code = '0000-0000-0000'

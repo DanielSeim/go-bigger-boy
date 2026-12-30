@@ -8,9 +8,11 @@ import ctypes as C
 import hashlib
 import json
 from pathlib import Path
+import struct
 import sys
 import wave
 from gb_hardware_rom import checksums
+from build_sgb_portable import standard_palette_indices
 from build_sgb_noise_fixture import CASES as NOISE_CASES
 from build_sgb_slide_context_fixture import (
     CASES as SLIDE_CONTEXT_CASES, OVERLAP_CASES as SLIDE_OVERLAP_CASES,
@@ -698,6 +700,8 @@ def add_witness_options(parser, *, libretro=False):
                                dest='witness', help='validate decimal mode using the authored local mappings')
         selection.add_argument('--palette-code-indices', action='store_const', const='palette-code-indices',
                                dest='witness', help='verify per-shade imports and whole-password overrides')
+        selection.add_argument('--palette-code-standard', action='store_const', const='palette-code-standard',
+                               dest='witness', help='verify standalone decimal import and export')
         selection.add_argument('--palette-chart', action='store_const', const='palette-chart',
                                dest='witness', help='check the two color chart pages and shade editing')
         selection.add_argument('--attraction', action='store_const', const='attraction',
@@ -1488,6 +1492,41 @@ def exercise_palette_chart(harness, output, boot_model):
     harness.core.retro_reset()
     harness.exercise(output, boot_model, 'reset', 150)
     return {'distinct_swatches': 52, 'applied_color': picked_color, 'shade': 1}
+
+
+DECIMAL_TEST_PASSWORDS = ('0000-0000-0000', '0012-5670-4999', '9999-9999-9999')
+
+
+def expected_export(table, password):
+    digits = password.replace('-', '')
+    indices = [int(digits[start:start + 3]) for start in range(0, 12, 3)]
+    words = [struct.unpack_from('<H', table, 2 * (shade * 1000 + index))[0]
+             for shade, index in enumerate(indices)]
+    return '-'.join(f'{word:04X}' for word in words)
+
+
+def canonical_password(table, rgb555):
+    indices = []
+    for shade, word in enumerate(rgb555.split('-')):
+        color = int(word, 16)
+        index = next((index for index in range(1000)
+                      if struct.unpack_from('<H', table, 2 * (shade * 1000 + index))[0] == color), None)
+        if index is None:
+            return None
+        indices.append(f'{index:03}')
+    digits = ''.join(indices)
+    return '-'.join(digits[start:start + 4] for start in range(0, 12, 4))
+
+
+def verify_passwords(harness, output, model, table, *, check_export=False):
+    codes = tuple((password, expected_export(table, password)) for password in DECIMAL_TEST_PASSWORDS)
+    local_export = None
+    if check_export:
+        exported = canonical_password(table, codes[1][1])
+        if exported is None or exported == DECIMAL_TEST_PASSWORDS[0]:
+            raise ValueError('the export witness requires a nonzero canonical password')
+        local_export = codes[1][1], exported
+    return exercise_palette_code(harness, output, model, local_codes=codes, local_export=local_export)
 
 
 def exercise_palette_code(harness, output, boot_model, initial_palette=None, *, decimal=False,
@@ -3596,7 +3635,7 @@ def witness_cartridge(witness):
                    'palette-presets': 'viewport',
                    'credits': 'viewport', 'border-banks': 'viewport', 'default-border': 'attraction',
                    'palette-editor': 'viewport', 'palette-code': 'viewport', 'palette-code-decimal': 'viewport',
-                   'palette-code-indices': 'viewport',
+                   'palette-code-indices': 'viewport', 'palette-code-standard': 'viewport',
                    'palette-chart': 'viewport', 'replay': 'audio',
                    'palette-still': 'lcd', 'mouse': 'viewport', 'mouse-decimal': 'viewport',
                    'paint': 'viewport',
@@ -3700,6 +3739,11 @@ def main():
                 multiplayer_steps = []
                 audio_results = {}
                 menu_steps = exercise_palette_editor(harness, output, boot_model)
+            elif args.witness == 'palette-code-standard':
+                multiplayer_steps = []
+                audio_results = {}
+                menu_steps = verify_passwords(harness, output, boot_model, standard_palette_indices(),
+                                              check_export=True)
             elif args.witness in ('palette-code', 'palette-code-decimal', 'palette-code-indices'):
                 multiplayer_steps = []
                 audio_results = {}
