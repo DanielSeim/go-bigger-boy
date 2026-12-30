@@ -160,6 +160,12 @@ SFC files in each region match the corresponding local suite.
 The verified archives are in
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52705025553/`.
 
+The [paired-score latency qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52711990294)
+passed all 20 jobs for `ddba130e`, including 1,088 Libretro cases per
+region. All 14 downloaded firmware images match the local builds.
+The checked archives and the two regional reports are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52711990294/`.
+
 | Archive | SHA-256 |
 | --- | --- |
 | `sgb-firmware-ntsc.tar.gz` | `7d3158b8a6dda758852db1386a981b33eeab28567cadc701df3c69ae98759bc8` |
@@ -9711,7 +9717,7 @@ reads one count at +2,395. The trial's first two-voice resident pitch
 is still 1140 at +1,340 rather than the original 1080 at +1,030.
 The bounded reports are `paired-raw-phase-prefetch-due-edge*.json`.
 
-#### Timer batch projection at higher tempos
+#### Timer batch projection and score duration
 
 With sixteen extra tempo and voice combinations around the high bit,
 the first-count model reproduces the five-voice tempo-128 ramps but
@@ -9723,11 +9729,12 @@ from the first count alone would have skipped that pitch. SGB2 can
 still make a fractional write on a read that leaves the phase unchanged.
 
 For this family of authored opening ramps, the data support one
-advance per serviced batch. Below tempo 128 a batch with a carry can
-advance the ramp. At tempo 128 and above, a multi-count batch advances
-only when the final fractional byte is lower than the preceding byte.
-A single-count batch uses its ordinary carry. The opening batch sets
-the fraction without advancing the ramp. The SGB2 fractional offsets
+advance when the final fractional byte is lower than the preceding
+byte. The high bit of the tempo helps expose the difference because
+multi-count batches can carry in the product without wrapping its
+observed fractional phase. The same unsigned comparison also explains
+the tested lower tempos. The opening batch sets the fraction without
+advancing the ramp. The SGB2 fractional offsets
 of 22 and 4 fit the two-voice resident and catalog controls. Offsets
 of 8 and 3 fit the wider resident and catalog arrangements. These are
 constraints from the measured scores. They have not yet been shown
@@ -9741,6 +9748,54 @@ The local reproduction is `replay-paired-wide-voice-batches.py` with
 `paired-timer-{start,tempo-boundary,tempo-holdout}-original.json` and
 the opening/successor controls. The results are in
 `paired-wide-voice-batch-unique-with-holdouts.json`.
+
+Thirty-six descending and 24 delayed opening ramps also reproduce the
+original pitch sequences. A separate duration check includes those
+cases and 20 controls with silent or later-starting peers. Across the
+264 distinct traces, the same wrap rule advances the 48-tick opening
+duration exactly 48 times before its next KON. Counting every whole
+tick in the accumulated hardware periods predicts that duration in
+166 cases. For SGB1's eight-voice resident score at tempo 224, the
+original takes 175,274 SPC clocks between KON writes. The raw counts
+would advance 73 whole ticks in that interval. Both patterns with
+silent peers and those with a late peer onset keep the projection
+offset associated with the populated track arrangement in the measured
+controls. The read count itself can change when a track starts with a
+rest.
+
+The duration records are in `paired-wide-voice-batch-wrapped-duration.json`.
+The scoped `paired-due-edge-model-score-batch` trial applies the rule
+to the score clock as well as pitch. It increases the same eight-voice
+interval from roughly 114,000 to 130,438 clocks. The original still
+waits longer because the two implementations accumulate different
+timer batches. The trial uses an expanded SPC upload and does not
+qualify as a firmware change.
+
+Twelve fixed-pitch holdouts on the originals also reach 48 wraps
+between the key-ons. In the eight-voice resident SGB1 control at
+tempo 224, the original needs 170,890 clocks even with a fixed pitch.
+The packaged replacement takes 113,925 clocks and the expanded
+batch trial takes 118,770. The original still services two-count
+batches after the ramp would have ended. This isolates a continuing
+per-voice scheduling difference from the pitch trajectory. See
+`paired-diagnostic-none-original-fast.json`,
+`paired-diagnostic-no-slide-ntsc-fast.json`, and
+`paired-diagnostic-no-slide-expanded-fast.json`.
+
+The bounded diagnostic accepts `--slide up`, `--slide down`,
+`--slide delayed` and `--slide none`. It can report the duration counts
+under both timer interpretations without changing the trace or the
+cartridge. `--tempo` accepts explicit test values from 1 through 255.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for shape in up down delayed none; do
+  python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" roms \
+    "$root/paired-duration-$shape-original.json" --original \
+    --slide "$shape" --tempo 224 --duration-analysis
+done
+```
 
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read

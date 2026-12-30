@@ -24,6 +24,7 @@ from check_sgb_portable_mesen import (
 )
 from probe_sgb_echo_order import read_ring_state
 from probe_sgb_four_counted_repeats import build as build_four_repeats, verify as verify_four_repeats
+from probe_sgb_paired_timer_start import LATENCY_REFERENCE, build as build_paired_timer, measure_duration
 from probe_sgb_transfer_window import reference_cases, reference_phases, verify_reference
 import prepare_sgb_portable_ares as ares
 
@@ -78,6 +79,21 @@ class ScreenTransferReferenceTests(unittest.TestCase):
         rows[12] = {0: 256}
         with self.assertRaisesRegex(ValueError, 'coherent stamp'):
             verify_reference(report, path)
+
+
+class PairedTimerTests(unittest.TestCase):
+    def test_existing_latency_fixture_keeps_its_cartridge(self):
+        fixture = json.loads(LATENCY_REFERENCE.read_text())
+        digest = hashlib.sha256(build_paired_timer(8, 96, False)).hexdigest()
+        self.assertEqual({row['cartridge_sha256'] for row in fixture['models'].values()}, {digest})
+
+    def test_duration_advances_on_fraction_wrap_after_the_opening_batch(self):
+        report = {'tempo': 128, 'timer0_nonzero_reads_half_clocks': [
+            [-8192, 1], [558, 3], [4790, 2], [12622, 1], [20900, 3],
+        ]}
+        # Opening leaves phase 128. Two counts preserve it, one wraps
+        # it to zero, then three counts leave 128 again.
+        self.assertEqual(measure_duration(report), {'timer_ticks': 3, 'wrapped_batches': 1})
 
 
 class VendorPlayerMemoryTests(unittest.TestCase):

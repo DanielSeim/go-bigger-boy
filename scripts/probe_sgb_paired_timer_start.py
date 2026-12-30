@@ -19,15 +19,18 @@ from check_sgb_portable_duet import observe
 PEERS = {2: (3,), 3: (3, 4), 5: (0, 3, 4, 5), 8: (0, 1, 3, 4, 5, 6, 7)}
 TEMPOS = (64, 96, 224)
 TIMER0_PERIOD_SPC_CLOCKS = 2048
+SLIDES = ('up', 'down', 'delayed', 'none')
 LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
                      'tests/fixtures/sgb/portable/paired-pitch-successor-latency.json')
 
 
-def build(voices, tempo, catalog):
+def build(voices, tempo, catalog, *, slide='up'):
     score = bytearray(bank(echo=False))
     score[0x60:0xd0] = bytes(0x70)
     setup = (0xe0, 2, 0xe1, 10, 0xe5, 160, 0xed, 127, 0xe7, tempo)
-    lead = bytes((*setup, 48, 127, 0x98, 0xf9, 0, 8, 0xa4, 8, 127, 0x9a, 0))
+    start, target = (0xa4, 0x98) if slide == 'down' else (0x98, 0xa4)
+    ramp = () if slide == 'none' else (0xf9, 2 if slide == 'delayed' else 0, 8, target)
+    lead = bytes((*setup, 48, 127, start, *ramp, 8, 127, 0x9a, 0))
     peer = bytes((*setup, 112, 127, 0xa0, 0))
     score[0x60:0x60 + len(lead)] = lead
     score[0xa0:0xa0 + len(peer)] = peer
@@ -45,11 +48,11 @@ def build(voices, tempo, catalog):
     return build_cartridge(uploads, (*commands, (35, b'\x41\0\0\0\1', None)))
 
 
-def measure(trace, images, model, voices, tempo, catalog, *, original):
+def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up'):
     program = images / f'{model}.program.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     ipl = images / 'spc700.rom'
-    contents = build(voices, tempo, catalog)
+    contents = build(voices, tempo, catalog, slide=slide)
     with TemporaryDirectory(prefix='gbb-sgb-paired-timer-') as name:
         work = Path(name)
         cart, inputs, dsp, bus = (work / f for f in ('score.gb', 'input.txt', 'dsp.csv', 'bus.json'))
@@ -66,7 +69,8 @@ def measure(trace, images, model, voices, tempo, catalog, *, original):
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
             raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incomplete trace: {result.stderr[-500:]!r}')
         notes = observe(dsp)
-        opening = {2: 1068, **{voice: 1700 for voice in PEERS[voices]}}
+        start, target = (2140, 1068) if slide == 'down' else (1068, 2140)
+        opening = {2: start, **{voice: 1700 for voice in PEERS[voices]}}
         if len(notes) != 2 or notes[0][2] != opening or notes[1][2] != {2: 1200}:
             raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incorrect key-ons: {notes}')
         onset, end = (entry[0] for entry in notes)
@@ -90,14 +94,33 @@ def measure(trace, images, model, voices, tempo, catalog, *, original):
                     position = low | value << 8
                     if not pitch or pitch[-1][1] != position:
                         pitch.append((tick - onset, position))
-        if not any(tick >= 0 for tick, _ in timer) or not pitch or pitch[-1][1] != 2140:
-            raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incomplete measured ramp')
+        case = f'{model}/{voices}/{tempo}/{catalog}/{slide}'
+        if not any(tick >= 0 for tick, _ in timer):
+            raise ValueError(f'{case}: no timer reads after onset')
+        if slide == 'none':
+            if any(value != start for _, value in pitch):
+                raise ValueError(f'{case}: fixed pitch changed before closing key-on')
+        elif not pitch or pitch[-1][1] != target:
+            raise ValueError(f'{case}: incomplete measured ramp')
     return {'model': model, 'voices': voices, 'tempo': tempo, 'catalog': catalog,
             'cartridge_sha256': hashlib.sha256(contents).hexdigest(),
             'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                               for image in (program, boot, ipl)},
             'keyons': notes, 'timer0_nonzero_reads_half_clocks': timer,
             'dsp_setup_spc_clocks': setup, 'pitch_writes_spc_clocks': pitch}
+
+
+def measure_duration(row):
+    """Count committed score ticks with two interpretations of Timer 0 batches."""
+    phase = timer_ticks = batch_ticks = 0
+    reads = [count for tick, count in row['timer0_nonzero_reads_half_clocks'] if tick >= 0]
+    for index, count in enumerate(reads):
+        previous = phase
+        whole, phase = divmod(phase + count * row['tempo'], 256)
+        if index:
+            timer_ticks += whole
+            batch_ticks += phase < previous
+    return {'timer_ticks': timer_ticks, 'wrapped_batches': batch_ticks}
 
 
 def verify_resident_latency(row, reference):
@@ -122,7 +145,10 @@ def main():
     parser.add_argument('--original', action='store_true', help='use local original program and boot images')
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), action='append')
     parser.add_argument('--voices', choices=tuple(PEERS), type=int, action='append')
-    parser.add_argument('--tempo', choices=TEMPOS, type=int, action='append')
+    parser.add_argument('--tempo', choices=range(1, 256), metavar='1–255', type=int, action='append')
+    parser.add_argument('--slide', choices=SLIDES, default='up')
+    parser.add_argument('--duration-analysis', action='store_true',
+                        help='count duration advances predicted by the recorded timer reads')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--verify-resident-latency', action='store_true',
                         help='check the third timer read and closing key-on for the eight-voice resident score')
@@ -133,7 +159,7 @@ def main():
         parser.error('output must be a new file')
     models = args.model or ('sgb1', 'sgb2')
     if args.verify_resident_latency:
-        if args.original or args.voices or args.tempo:
+        if args.original or args.voices or args.tempo or args.slide != 'up':
             parser.error('resident latency verification selects its own replacement cartridge')
         cases = [(model, 8, 96, False) for model in models]
         reference = json.loads(LATENCY_REFERENCE.read_text())
@@ -143,7 +169,11 @@ def main():
         cases = [(model, voices, tempo, catalog) for model in models
                  for voices in args.voices or PEERS for tempo in args.tempo or TEMPOS for catalog in (False, True)]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        rows = list(pool.map(lambda case: measure(args.trace, args.images, *case, original=args.original), cases))
+        rows = list(pool.map(lambda case: measure(args.trace, args.images, *case,
+                                                 original=args.original, slide=args.slide), cases))
+    if args.duration_analysis:
+        for row in rows:
+            row['duration_analysis'] = measure_duration(row)
     failures = []
     if args.verify_resident_latency:
         for row in rows:
@@ -151,9 +181,11 @@ def main():
                 verify_resident_latency(row, reference['models'][row['model']])
             except ValueError as error:
                 failures.append(str(error))
+    report = {'format': 'gbb-sgb-paired-timer-start-v1', 'original': args.original, 'cases': rows}
+    if args.slide != 'up':
+        report['slide'] = args.slide
     with args.output.open('x') as output:
-        json.dump({'format': 'gbb-sgb-paired-timer-start-v1', 'original': args.original, 'cases': rows},
-                  output, indent=2)
+        json.dump(report, output, indent=2)
         output.write('\n')
     for row in rows:
         first = next(event for event in row['timer0_nonzero_reads_half_clocks'] if event[0] >= 0)
