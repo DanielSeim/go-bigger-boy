@@ -119,6 +119,24 @@ builds, including all 14 images rebuilt from source. The downloaded
 archives and aggregate reports are under
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52740534536/`.
 
+The [paired key-on qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52746171871)
+passed all 20 jobs at `a34b7eaf`. Both 1,090-case aggregate reports
+identify the same manifests as the local suites. The three hosted
+archives match the independently rebuilt local images and source
+archive byte for byte. The checked downloads are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52746171871/`.
+
+The two [noise-rate updates](#uploaded-noise-instruments) at `9b9e720b`
+preserve all 136 pinned transfer observations and all eight viewport
+counter sequences. Mesen repeats timed pitch-slide writes after restore
+on all four profiles. ares v147 passes cold boot, all eight forwarded
+buttons, viewport restore and clean quit using the open IPL. The GBB
+serial-link replay also passes in both regions, including during
+viewport DMA. The local archives were built and checked against all
+14 images rebuilt from their source archive. They are under
+`build-sgb-portable/slide-overlap-v1/noise-latch-all-exports/`.
+[Hosted qualification for these images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52751822984).
+
 The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
 The local source archive reproduces all fourteen tested images.
 The 14 native solo checks pass per region. Both ASan/UBSan reports
