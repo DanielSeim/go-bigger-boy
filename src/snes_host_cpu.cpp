@@ -368,6 +368,7 @@ unsigned SnesHostCpu::instruction_cycles(
     case 0x91: return 6 + m + dp;
     case 0xA7: return 6 + m + dp;
     case 0x0F: case 0x5F: case 0x7F: case 0x8F: case 0x9F: case 0xAF: case 0xBF:
+    case 0xDF:
         return 5 + m;
     case 0x2E: return 6 + 2 * m;
     case 0x06: case 0x26: case 0x46: return 5 + 2 * m + dp;
@@ -1193,6 +1194,23 @@ SnesHostCpu::StepResult SnesHostCpu::step() noexcept {
         const auto address = static_cast<std::uint16_t>(base + r_.y);
         indexed_extra_ = !index_8() || ((base ^ address) & 0xFF00U) != 0;
         cmp(accumulator_8() ? read8(r_.db, address) : read16(r_.db, address));
+        break;
+    }
+    case 0xDF: { // CMP long,X
+        const auto offset = fetch16();
+        const auto operand_bank = fetch8();
+        const auto address = ((static_cast<std::uint32_t>(operand_bank) << 16 | offset) +
+                              r_.x) & 0xFFFFFFU;
+        const auto low = read8(static_cast<std::uint8_t>(address >> 16),
+                               static_cast<std::uint16_t>(address));
+        if (memory8) {
+            cmp(low);
+        } else {
+            const auto next = (address + 1U) & 0xFFFFFFU;
+            const auto high = read8(static_cast<std::uint8_t>(next >> 16),
+                                    static_cast<std::uint16_t>(next));
+            cmp(static_cast<std::uint16_t>(low | (static_cast<unsigned>(high) << 8)));
+        }
         break;
     }
     case 0x04: case 0x0C: case 0x14: case 0x1C: { // TSB/TRB dp and abs

@@ -755,6 +755,39 @@ void test_compare_absolute_indexed_y() {
           "CMP abs,Y compares indexed data and preserves A");
 }
 
+void test_compare_long_indexed_x() {
+    const auto rom = program({
+        0x18, 0xFB, 0xC2, 0x30,   // Native, 16-bit A and X.
+        0xA9, 0x55, 0x99,
+        0x8F, 0xFF, 0xFF, 0x7E,   // Low operand byte at the bank boundary.
+        0xA9, 0x91, 0x42,
+        0x8F, 0x00, 0x00, 0x7F,   // High operand byte and 8-bit test data.
+        0xA2, 0xFF, 0x01,
+        0xA9, 0x55, 0x91,
+        0xDF, 0x00, 0xFE, 0x7E,   // CMP $7EFE00,X reads $7EFFFF and $7F0000.
+        0xE2, 0x20, 0xE8, 0xA9, 0x90,
+        0xDF, 0x00, 0xFE, 0x7E,   // CMP $7EFE00,X reads $7F0000 only.
+    });
+    gameboy::SnesApuBus apu;
+    sgb_test::Snes65c816TraceCpu cpu(rom, apu);
+    for (unsigned i = 0; i < 9; ++i)
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "CMP long,X setup executes");
+    auto start = cpu.timing().clocks();
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              cpu.registers().a == 0x9155 && (cpu.registers().p & 0x83U) == 0x03 &&
+              cpu.timing().clocks() - start == 48,
+          "16-bit CMP long,X reads across banks and preserves A in six bus cycles");
+    for (unsigned i = 0; i < 3; ++i)
+        check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none,
+              "CMP long,X switches to an 8-bit accumulator");
+    start = cpu.timing().clocks();
+    check(cpu.step().error == sgb_test::Snes65c816TraceCpu::Error::none &&
+              cpu.registers().a == 0x9190 && (cpu.registers().p & 0x83U) == 0x80 &&
+              cpu.timing().clocks() - start == 40,
+          "8-bit CMP long,X carries the index across banks and preserves B in five bus cycles");
+}
+
 void test_and_absolute_indexed(bool use_y) {
     // Bank $7E deliberately contains a different word at the wrapped
     // address from bank $7F. Exercise both effective-address carries.
@@ -1794,6 +1827,7 @@ int main(int argc, char** argv) {
     test_compare_index_absolute(true);
     test_compare_absolute_indexed_x();
     test_compare_absolute_indexed_y();
+    test_compare_long_indexed_x();
     test_and_absolute_indexed(true);
     test_and_absolute_indexed(false);
     test_test_and_set_direct();
