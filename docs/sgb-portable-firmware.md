@@ -9862,6 +9862,10 @@ counts. The eight-track intervals become 1,457 and 2,885, compared
 with 1,592 and 3,020 in the dry cases. The tests also retain 48
 final-fraction wraps per lead note. This separates recurring echo
 publication from the much larger cost that grows with track count.
+Mesen 2.1.1 reproduces the opening ten-count read at +144 clocks
+and both service intervals on the eight-track resident control with
+the same cartridge binary. The observations are in
+`paired-diagnostic-steady-service-mesen-echo/*-checked.csv`.
 
 At tempo 224 the eight-track resident echo control closes after
 168,853 and 167,797 SPC clocks on the original SGB1 and SGB2. The
@@ -19671,6 +19675,17 @@ The reports use the `paint-shared-collisions-*` prefix in the same
 directory. The preceding image's failure is in
 `paint-collisions-before-v2-ntsc-sgb2.log` and the matching capture directory.
 The GBB input script and native traces are in `paint-shared-collisions-native/`.
+
+Both regions pass the distinct-capacity recovery and edit isolation
+checks on SGB1 and SGB2. All eight viewport and border runs match the
+preceding qualification's complete frame-counter sequence. The four
+battery-save runs pass all 16 fresh-process stages, and all four
+profiles pass the cartridge ABI's null NMI control. The three
+reproducible archives under `paint-shared-collisions-exports/` match
+the inputs for the [hosted drawing qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52740534536).
+The source archive reproduces all 14 regional ROM and SFC files.
+All 136 pinned Mesen `DATA_TRN` cases match the preceding reports,
+including packet and transfer timestamps and the copied bytes.
 
 #### Smaller brushes
 
