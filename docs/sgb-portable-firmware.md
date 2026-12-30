@@ -20473,6 +20473,61 @@ for region in ntsc pal; do
 done
 ```
 
+#### Joining fragments within one sample upload
+
+Both supplied NTSC programs can play a catalog whose neighboring BRR
+blocks arrive in reverse order, separated by a loop upload, or with a
+third block bridging two earlier fragments. The previous replacement
+fell back to its built-in sounds in all six board/case combinations.
+A two-source reverse control also failed, including in an experiment
+that increased the region capacity from 64 to 92.
+
+The host now checks each incoming block against the complete relocation
+map for overlap. It merges adjacent ranges from the current `SOU_TRN`
+before assigning their SPC addresses. It preserves the upload order on
+the wire and the packed addresses of all earlier transfers. The decoder
+sees a contiguous address range even if the corresponding records
+arrived in a different order. The 64-region and sample-byte limits
+still apply during validation. An upload that temporarily exceeds 64
+ranges can still be rejected. The last installed region can grow at its
+packed end as before. Other neighbors that require relocating already
+installed data still fail validation when a BRR chain crosses them.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-catalog-32-split-reverse` | `68dd70acca9318b3203ef988ecd85b67cf0b389a0d9aa23834e8780f2521bc17` |
+| `asset-stream-sparse-catalog-32-split-interleaved` | `3ac8f4589d278a87b9f2e72ff67b6309b5890213a704f8e88debaa4f090f4d06` |
+| `asset-stream-sparse-catalog-32-split-bridge` | `dc5c72d8d5f30c3f9b27a89d4443e3e21066ee4f77e7a5ea036dc81fabd5b15d` |
+
+The reverse and interleaved catalogs pack 96 input blocks into 64
+ranges. The bridge case packs 128 into 64. Tests verify all 32 starts,
+all 32 loops, every packed sample byte, and the score events. Mesen 2.1.1
+passes all 18 model and region comparisons including the two original
+NTSC programs. bsnes Libretro plays the bridge case on all four profiles.
+The full native asset selection passes 84 cases per region. A preliminary
+build missed contiguous continuations across screens and failed 12 cases
+per region, including prior capacity and rapid-upload checks. Preserving
+in-place growth at the packed end restores all 12.
+All eight viewport captures keep their exact counter sequences.
+
+A separate two-source test isolates cross-screen adjacency. Both original
+boards play pitches 1602/1698/1800 when the two blocks arrive on one
+screen, when the head is sent first on its own screen, and when the tail
+arrives first or a second sample separates the two blocks in packed
+storage. The replacement passes the one-screen and head-first cases
+when the second block can append in place. It produces no key-ons in
+the other six board/case combinations. The authored setup and scalar
+measurements are in the `retained-neighbor/` subdirectory of the evidence
+below. The missing behavior is allocation across retained runs.
+
+The captured evidence is under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/sparse-32/decimal/fragmented-sample/`.
+The suite manifest hashes are
+`c931732f7f5bae453fff958b002a29423a02d9743c1f8f94b5d560c130d85634`
+for NTSC and
+`01fc6729f4a3fd3fd8e7f56834bff5a03913f92f349043dbdfc109bf33648578`
+for PAL. Rebuild and run the split catalogs with the preceding command.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

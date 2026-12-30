@@ -912,6 +912,14 @@ SPLIT_SAMPLE_CATALOGS = {
     'asset-stream-sparse-catalog-32-split': (32, 32, False),
     'asset-stream-sparse-staged-catalog-32-split': (32, 32, True),
     'asset-stream-sparse-catalog-32-split-data': (32, 32, False),
+    'asset-stream-sparse-catalog-32-split-reverse': (32, 32, False),
+    'asset-stream-sparse-catalog-32-split-interleaved': (32, 32, False),
+    'asset-stream-sparse-catalog-32-split-bridge': (32, 32, False),
+}
+FRAGMENTED_SAMPLE_CATALOGS = {
+    'asset-stream-sparse-catalog-32-split-reverse': 'reverse',
+    'asset-stream-sparse-catalog-32-split-interleaved': 'interleaved',
+    'asset-stream-sparse-catalog-32-split-bridge': 'bridge',
 }
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
@@ -936,6 +944,25 @@ def split_catalog_layout(case):
              for index, start in enumerate(starts)]
     intro = bytes((0xA3,)) + b'\x11' * 8
     loop = bytes((0xA3, 0x22)) + b'\x55' * 7
+    order = FRAGMENTED_SAMPLE_CATALOGS.get(case)
+    if order:
+        head = bytes.fromhex('a0 11 11 33 33 55 77 ee aa')
+        tail = bytes.fromhex('a3 11 66 44 22 11 dd cc 99')
+        # A three-block bridge reaches both neighbors in the same upload.
+        middle = bytes.fromhex('a0 33 55 77 99 bb dd ff 11')
+        samples = []
+        for start, repeat in zip(starts, loops):
+            if order == 'reverse':
+                samples.extend(((start + 9, tail), (start, head), (repeat, tail)))
+            elif order == 'interleaved':
+                samples.extend(((start, head), (repeat, tail), (start + 9, tail)))
+            else:
+                # Alternate which neighbor appears first in the map.
+                ends = ((start, head), (start + 18, tail))
+                if (start - starts[0]) & 0x200:
+                    ends = ends[::-1]
+                samples.extend((*ends, (start + 9, middle), (repeat, tail)))
+        return tuple(zip(starts, loops)), (tuple(samples),)
     starts_data = tuple((start, intro) for start in starts)
     loops_data = tuple((end, loop) for start, end in zip(starts, loops) if start != end)
     blocks = (loops_data, starts_data) if staged else (starts_data + loops_data,)

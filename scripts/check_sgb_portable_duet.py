@@ -15,7 +15,8 @@ from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
-    LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS, split_catalog_layout,
+    LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
+    FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -245,6 +246,23 @@ def verify_split_catalog_storage(path, case):
     ram = path.read_bytes()
     directory, groups = split_catalog_layout(case)
     samples = [(start, data) for group in groups for start, data in group if start >= 0x4DB0]
+    if case in FRAGMENTED_SAMPLE_CATALOGS:
+        # Source-address continuity is independent of upload list order.
+        # The complete intro of each sound precedes its disjoint loop in
+        # the packed catalog, including where both neighbors are merged.
+        samples_by_address = dict(samples)
+        regions = []
+        for start, loop in directory:
+            data = bytearray()
+            pointer = start
+            while pointer in samples_by_address:
+                block = samples_by_address.pop(pointer)
+                data.extend(block)
+                pointer += len(block)
+            regions.extend(((start, bytes(data)), (loop, samples_by_address.pop(loop))))
+        if samples_by_address:
+            raise ValueError(f'{case}: sample fixture includes unexpected fragments')
+        samples = regions
     if len(ram) != 0x10000 or ram[0x0524] != len(samples):
         raise ValueError(f'{case}: expected {len(samples)} separate BRR regions')
     packed = 0x5DB0

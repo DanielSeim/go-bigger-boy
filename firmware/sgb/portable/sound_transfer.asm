@@ -22,6 +22,7 @@ sound_list_valid:
     bne start_sound_list
     jsr interrupt_vendor_prefetch
 start_sound_list:
+    jsr assign_vendor_region_offsets
     rep #$20
     .a16
     lda vendor_new_regions

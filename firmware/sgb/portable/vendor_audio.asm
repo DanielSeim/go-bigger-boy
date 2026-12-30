@@ -19,6 +19,8 @@ inspect_vendor_list:
     stx vendor_descriptor+20
     stx vendor_region_bytes
     stx vendor_new_regions
+    stx vendor_unpacked_base
+    stx vendor_unpacked_offset
     stz vendor_retain_samples
     stz vendor_score_changed
     stz vendor_score_changed+1
@@ -146,8 +148,8 @@ save_vendor_sample_end:
     lda #VENDOR_ASSET_SAMPLES
     jmp mark_vendor_asset
 
-; Pack only supplied bytes in arrival order. Reject overlap with every
-; admitted run before extending the latest run or creating a new one.
+; Merge adjacent uncommitted ranges before assigning any SPC addresses.
+; Existing samples keep the same packed addresses across later uploads.
 ; A = exclusive original end, X = offset of the block's data.
 .a16
 extend_vendor_region:
@@ -159,46 +161,8 @@ extend_vendor_region:
     cmp #(VENDOR_SAMPLE_STORAGE_END - VENDOR_SAMPLE_STORAGE) + 1
     bcs reject_vendor_region
     pha
-    lda vendor_new_regions
-    beq append_vendor_region
-    jsr vendor_region_index
-check_vendor_region_overlap:
-    .repeat VENDOR_REGION_SIZE
-        dex
-    .endrepeat
-    lda sound_block_target
-    cmp f:vendor_region_table+2,x
-    bcs next_vendor_region_overlap
-    lda vendor_block_end
-    cmp f:vendor_region_table,x
-    beq next_vendor_region_overlap
-    bcs reject_vendor_region_end
-next_vendor_region_overlap:
-    cpx #0
-    bne check_vendor_region_overlap
-    lda vendor_new_regions
-    dec a
-    jsr vendor_region_index
-    lda sound_block_target
-    cmp f:vendor_region_table+2,x
-    beq extend_last_region
-    lda vendor_new_regions
-append_vendor_region:
-    cmp #VENDOR_MAX_REGIONS
-    bcs reject_vendor_region_end
-    jsr vendor_region_index
-    lda sound_block_target
-    sta f:vendor_region_table,x
-    lda vendor_region_bytes
-    clc
-    adc #VENDOR_SAMPLE_STORAGE
-    sec
-    sbc sound_block_target
-    sta f:vendor_region_table+4,x
-    inc vendor_new_regions
-extend_last_region:
-    lda vendor_block_end
-    sta f:vendor_region_table+2,x
+    jmp insert_new_vendor_region
+finish_vendor_insert:
     pla
     sta vendor_region_bytes
     plx
@@ -421,6 +385,9 @@ restore_vendor_regions_wide:
     lda vendor_sample_regions
     sta vendor_new_regions
     jsr vendor_region_index
+    stx vendor_unpacked_offset
+    lda vendor_saved_bytes
+    sta vendor_unpacked_base
     bra restore_region_test
 restore_region_word:
     dex
@@ -1213,3 +1180,176 @@ return_retained_sample_map:
     .a16
     rts
 .a8
+
+; Check the whole map before mutating it. Only regions from this upload
+; can merge. A retained neighbor already has an SPC address.
+.a16
+insert_new_vendor_region:
+    lda vendor_new_regions
+    jsr vendor_region_index
+    stx vendor_list_end
+    ldy #$FFFF
+    sty vendor_merge_left
+    sty vendor_merge_right
+    ldx #0
+@find:
+    cpx vendor_list_end
+    beq @merge
+    lda sound_block_target
+    cmp f:vendor_region_table+2,x
+    bcc @check_right
+    bne @next
+    cpx vendor_unpacked_offset
+    bcc @next
+    stx vendor_merge_left
+    bra @next
+@check_right:
+    lda vendor_block_end
+    cmp f:vendor_region_table,x
+    bcc @next
+    bne @reject
+    cpx vendor_unpacked_offset
+    bcc @next
+    stx vendor_merge_right
+@next:
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    bra @find
+@reject:
+    jmp reject_vendor_region_end
+@merge:
+    ldx vendor_merge_left
+    bmi @no_left
+    ldy vendor_merge_right
+    bmi @extend_left
+    tyx
+    lda f:vendor_region_table+2,x
+    ldx vendor_merge_left
+    sta f:vendor_region_table+2,x
+    tyx
+    ; The left range can precede or follow the removed record.
+    ; Its new end has already been saved, so carry it when shifting.
+    jmp @remove
+@no_left:
+    ; A retained run at the packed end can grow without moving any of
+    ; its installed bytes. Preserve this across contiguous screens.
+    lda vendor_unpacked_offset
+    beq @try_right
+    sec
+    sbc #VENDOR_REGION_SIZE
+    tax
+    lda sound_block_target
+    cmp f:vendor_region_table+2,x
+    bne @try_right
+    lda vendor_block_end
+    sec
+    sbc sound_block_target
+    clc
+    adc vendor_unpacked_base
+    sta vendor_unpacked_base
+    ldy vendor_merge_right
+    bmi @extend_left
+    ; Pull a newly uploaded right neighbor into the end of the run.
+    tyx
+    lda f:vendor_region_table,x
+    sta vendor_merge_left
+    lda f:vendor_region_table+2,x
+    pha
+    sec
+    sbc vendor_merge_left
+    clc
+    adc vendor_unpacked_base
+    sta vendor_unpacked_base
+    lda vendor_unpacked_offset
+    sec
+    sbc #VENDOR_REGION_SIZE
+    tax
+    pla
+    sta f:vendor_region_table+2,x
+    tyx
+    bra @remove
+@try_right:
+    ldx vendor_merge_right
+    bmi @append
+    lda sound_block_target
+    sta f:vendor_region_table,x ; Expand the range toward its new start.
+    bra @finish
+@extend_left:
+    lda vendor_block_end
+    sta f:vendor_region_table+2,x
+    bra @finish
+@append:
+    lda vendor_new_regions
+    cmp #VENDOR_MAX_REGIONS
+    bcc :+
+    jmp reject_vendor_region_end
+:
+    ldx vendor_list_end
+    lda sound_block_target
+    sta f:vendor_region_table,x
+    lda vendor_block_end
+    sta f:vendor_region_table+2,x
+    inc vendor_new_regions
+    bra @finish
+@remove:
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+@shift:
+    cpx vendor_list_end
+    bcs @removed
+    lda f:vendor_region_table,x
+    sta f:vendor_region_table-VENDOR_REGION_SIZE,x
+    inx
+    inx
+    bra @shift
+@removed:
+    dec vendor_new_regions
+@finish:
+    jmp finish_vendor_insert
+
+.a8
+
+; Assign only the new suffix. The original SOU_TRN block order stays
+; intact, and each block's target is translated by its merged range.
+assign_vendor_region_offsets:
+    lda vendor_loading
+    beq @done
+    rep #$20
+    .a16
+    lda vendor_new_regions
+    jsr vendor_region_index
+    stx vendor_list_end
+    ldx vendor_unpacked_offset
+    lda vendor_unpacked_base
+    clc
+    adc #VENDOR_SAMPLE_STORAGE
+    sta vendor_pack_cursor
+@next:
+    cpx vendor_list_end
+    bcs @end
+    lda f:vendor_region_table,x
+    sta vendor_merge_left
+    lda vendor_pack_cursor
+    sec
+    sbc vendor_merge_left
+    sta f:vendor_region_table+4,x
+    lda f:vendor_region_table+2,x
+    sta vendor_merge_left
+    lda f:vendor_region_table+4,x
+    clc
+    adc vendor_merge_left
+    sta vendor_pack_cursor
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    bra @next
+@end:
+    sep #$20
+    .a8
+@done:
+    rts
