@@ -20988,6 +20988,76 @@ cartridge SHA-256 is
 `fa23cf9179be49f4cedb802b9e780899a2658290c48d844800c6961dd92df207`.
 The observations are in `many-moves/rapid-checks/catalog-three-samples.jsonl`.
 
+#### Packing short waiting sound lists
+
+The host can keep several short follow-ups in the first viewport
+buffer. It scans the block lengths through the terminating address
+and saves each list with a two-byte length. The regular uploader still
+checks the addresses and entry point. The queue preserves the capture
+order across subsequent SOUND and DATA_TRN packets.
+
+The first stage has 4 KiB for packed lists or one complete screen.
+When an additional list does not fit, the split alternate stage
+retains that whole screen and the receiver stops accepting further
+packets while a move is active. The synchronous preflight map now
+uses the unused tail of the first viewport after the queue. Cartridge
+work RAM and the system palette table retain their storage.
+
+The native checker verifies the final stored samples, directory and
+three note setups. The eight-screen case adds six distinct edits, and
+the two-full-screen case has two 4,088-byte blocks with different
+patterns. The spanning case splits a list across the two halves of
+the alternate stage. The malformed case deliberately supplies an
+out-of-bounds block length and checks that the previously admitted
+catalog still plays. This is a replacement safety check. The original
+programs did not play the uploaded phrase in that control.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `third-rapid` | `fa23cf9179be49f4cedb802b9e780899a2658290c48d844800c6961dd92df207` |
+| `third-control` | `9703ac36ba21070184e592f883cf91848c8ff5eae0908a5f1f05ae73561b275a` |
+| `queue-eight` | `1dbc28d7ce8d356326c040d3ed04d8dc962502b46270a9e90173d61b5af72bb8` |
+| `queue-full` | `44cf715c24156d2aafcb7d28457be24b1528839bbf701f155ca2f9245b2447e4` |
+| `queue-two-full` | `646891c8b1e826e04d4d1a0cfb77407a59fbdf830195efda2358a7443f5bc495` |
+| `queue-spanning` | `b24bf9a97d2df2b4312d47d1b48e5120f6f90015b47c490f352aab07c23f18c9` |
+| `queue-malformed` | `8aee7cf920779b167d573e9a7e37a3899dcfb1ff9596d65f3e0094e1c3bc88fb` |
+
+These are all `uploaded-music-asset-stream-sparse-retained-bridges-32-*.gb`.
+The reports use `many-moves/rapid-checks/compact-*` in the same evidence
+directory. The exact regional suite manifest hashes are
+`bbc9c920e75c4489c3aac10dfb93818885127cae2a7fe4529fb863088786ed39`
+and `353b2ec83a5797fb69764a0bfd86c52d137e7f3a3e9794124cba7c344cc8de11`
+in NTSC and PAL order. Eight Libretro viewport samples retain all
+the preceding counters. In Mesen, four replays restore the two
+packed lists and the alternate 4 KiB screen, install the same
+4,952 sample bytes, and replay the same 70 timed DSP writes.
+The native asset suite passes 158 cases per region and all 136
+pinned transfer cases pass in Mesen. The final images pass 18
+original/replacement Mesen comparisons for the rapid edit, eight
+waiting lists and two full screens. Twelve all-open bsnes runs
+verify audible playback and completion for those cases. The
+14 selected NTSC ASan/UBSan contracts pass with leak detection
+disabled.
+The optional decimal-password build places its preset table in bank
+two. This leaves bank-zero space for the override search and passes
+eight bsnes preset and decimal-entry runs. The standard
+firmware-only images reproduce all fourteen checked files.
+
+The original programs also install three full-size follow-ups at
+six-field spacing. The packed queue receives two and misses the third.
+Both recover the third block in the 48-field control. The rapid
+cartridge SHA-256 is
+`3341834a99c82270d2f4a9c2101e1e58b08be5de4867fc901099ceb956f518c0`.
+The observed 24-byte markers at `$C000` in the originals and `$8100`
+in the replacement are in
+`many-moves/rapid-checks/compact-three-full-reference.jsonl`.
+
+```sh
+python3 -B scripts/build_sgb_portable.py /path/to/compact-ntsc --region ntsc
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/compact-ntsc /path/to/compact-native-ntsc --asset-stream
+```
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

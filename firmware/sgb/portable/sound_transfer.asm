@@ -7,10 +7,10 @@ receive_sound_transfer:
     ldx #SOUND_DATA
     lda vendor_shift_needed
     beq :+
-    ldx #QUEUED_SOUND_DATA
-    lda sound_queued_screen
-    beq :+
-    ldx #LAST_QUEUED_SOUND_DATA
+    ; This capture invalidates both viewport stages. Discard a pending
+    ; recovery from the earlier frame before either stage is reserved.
+    stz viewport_recover
+    ldx #QUEUED_SOUND_CAPTURE
 :
     jmp start_screen_transfer
 
@@ -265,13 +265,18 @@ external_sound_started:
     rts
 .segment "LATE_CODE"
 allow_screen_during_move:
-    ; Keep at most two captured follow-ups while the move owns the
-    ; upload buffer. An ordered non-sound packet stops further intake.
+    ; A move owns the upload buffer. The queue accepts further screens
+    ; until one must keep the entire alternate capture stage.
     lda vendor_shift_needed
     beq sound_prefetch_not_ready
     lda sound_queued_screen
-    cmp #2
+    beq queued_sound_space
+    cmp #$FF
+    beq sound_prefetch_not_ready
+    lda sound_queue_full_screens
+    lsr a
     bcs sound_prefetch_not_ready
+queued_sound_space:
     lda sound_deferred_packet
     ora pending_packets
     ora legacy_explicit_poll
@@ -294,30 +299,7 @@ submit_sound_transfer:
     bne sound_prefetch_not_ready
     lda sound_queued_screen
     beq submit_queued_sound
-    dec sound_queued_screen
-    ; Move the oldest completed screen into the upload slot. Bring the
-    ; second forward before the preflight map borrows its buffer.
-    phb
-    rep #$20
-    .a16
-    lda #TRANSFER_SIZE - 1
-    ldx #QUEUED_SOUND_DATA
-    ldy #SOUND_DATA
-    mvn #$7E, #$7E
-    lda sound_queued_screen
-    and #$00FF
-    beq queued_sound_copied
-    lda #HALF_FRAME - 1
-    ldx #LAST_QUEUED_SOUND_DATA
-    ldy #QUEUED_SOUND_DATA
-    mvn #$7E, #$7E
-    lda #TRANSFER_SIZE - HALF_FRAME - 1
-    ldx #ALTERNATE_TAIL
-    mvn #$7E, #$7E
-queued_sound_copied:
-    plb
-    sep #$20
-    .a8
+    jsr dequeue_sound_screen
 submit_queued_sound:
     jsr upload_sound_transfer
     lda sound_queued_screen
@@ -327,6 +309,186 @@ submit_queued_sound:
     rts
 sound_prefetch_not_ready:
     rts
+
+; Scan only block lengths through the terminating address. The original
+; validator still checks destination spans and entry points when dequeued.
+; A full or malformed first list can occupy the whole first stage. A
+; later list that cannot fit behind it keeps the alternate stage.
+append_queued_sound_screen:
+    phx
+    phy
+    lda sound_queued_screen
+    bne existing_sound_queue
+    ldx #0
+    stx sound_queue_head
+    stx sound_queue_end
+    stz sound_queue_full_screens
+existing_sound_queue:
+    inc sound_queued_screen
+    rep #$20
+    .a16
+    ldx #0
+queued_sound_header:
+    cpx #TRANSFER_SIZE - 3
+    bcs retain_full_sound_screen
+    jsr queued_sound_byte
+    sta sound_queue_length
+    inx
+    jsr queued_sound_byte
+    xba
+    ora sound_queue_length
+    inx
+    inx
+    inx
+    cmp #0
+    beq pack_sound_screen
+    sta sound_queue_length
+    txa
+    clc
+    adc sound_queue_length
+    bcs retain_full_sound_screen
+    tax
+    bra queued_sound_header
+pack_sound_screen:
+    stx sound_queue_length
+    txa
+    clc
+    adc sound_queue_end
+    cmp #TRANSFER_SIZE - 1
+    bcs retain_full_sound_screen
+    ldx sound_queue_end
+    adc #2                    ; Carry is clear from the capacity check.
+    sta sound_queue_end
+    lda sound_queue_length
+    sta f:$7E0000+QUEUED_SOUND_DATA,x
+    txa
+    clc
+    adc #QUEUED_SOUND_DATA + 2
+    tay
+    jsr copy_queued_sound_bytes
+    bra queued_sound_packed
+retain_full_sound_screen:
+    ldx sound_queue_end
+    bne retain_alternate_sound_screen
+    ldy #QUEUED_SOUND_DATA
+    jsr copy_full_sound_screen
+    ldx #TRANSFER_SIZE
+    stx sound_queue_end
+    sep #$20
+    .a8
+    lda #$80
+    sta sound_queue_full_screens
+    bra restore_sound_capture_indices
+.a16
+retain_alternate_sound_screen:
+    sep #$20
+    .a8
+    inc sound_queue_full_screens
+    bra restore_sound_capture_indices
+.a16
+queued_sound_packed:
+    sep #$20
+    .a8
+restore_sound_capture_indices:
+    ply
+    plx
+    rts
+
+.a16
+queued_sound_byte:
+    cpx #HALF_FRAME
+    bcs queued_sound_tail_byte
+    lda f:$7E0000+QUEUED_SOUND_CAPTURE,x
+    bra mask_queued_sound_byte
+queued_sound_tail_byte:
+    lda f:$7E0000+ALTERNATE_TAIL-HALF_FRAME,x
+mask_queued_sound_byte:
+    and #$00FF
+    rts
+
+.a8
+dequeue_sound_screen:
+    dec sound_queued_screen
+    lda sound_queue_full_screens
+    bmi dequeue_first_full_screen
+    rep #$20
+    .a16
+    ldx sound_queue_head
+    cpx sound_queue_end
+    beq dequeue_full_sound_screen
+    lda f:$7E0000+QUEUED_SOUND_DATA,x
+    inx
+    inx
+    sta sound_queue_length
+    txa
+    clc
+    adc sound_queue_length
+    sta sound_queue_head
+    txa
+    clc
+    adc #QUEUED_SOUND_DATA
+    tax
+    ldy #SOUND_DATA
+    lda sound_queue_length
+    dec a
+    phb
+    mvn #$7E, #$7E
+    plb
+    lda sound_queue_head
+    cmp sound_queue_end
+    bne end_sound_dequeue
+    bra clear_sound_queue_offsets
+.a8
+dequeue_first_full_screen:
+    and #$01
+    sta sound_queue_full_screens
+    rep #$20
+    .a16
+    phb
+    lda #TRANSFER_SIZE - 1
+    ldx #QUEUED_SOUND_DATA
+    ldy #SOUND_DATA
+    mvn #$7E, #$7E
+    plb
+    bra clear_sound_queue_offsets
+dequeue_full_sound_screen:
+    ldy #SOUND_DATA
+    jsr copy_full_sound_screen
+    sep #$20
+    .a8
+    stz sound_queue_full_screens
+    rep #$20
+    .a16
+clear_sound_queue_offsets:
+    stz sound_queue_head
+    stz sound_queue_end
+end_sound_dequeue:
+    sep #$20
+    .a8
+    rts
+
+.a16
+copy_full_sound_screen:
+    lda #TRANSFER_SIZE
+    sta sound_queue_length
+copy_queued_sound_bytes:
+    phb
+    lda sound_queue_length
+    ldx #QUEUED_SOUND_CAPTURE
+    cmp #HALF_FRAME + 1
+    bcc queued_sound_copy_last
+    lda #HALF_FRAME - 1
+    mvn #$7E, #$7E
+    lda sound_queue_length
+    sec
+    sbc #HALF_FRAME
+    ldx #ALTERNATE_TAIL
+queued_sound_copy_last:
+    dec a
+    mvn #$7E, #$7E
+    plb
+    rts
+.a8
 
 restart_resident_sound:
     ; The packed samples and admitted catalog are outside the

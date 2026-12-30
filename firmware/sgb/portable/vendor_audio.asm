@@ -388,8 +388,8 @@ restore_vendor_regions_wide:
     jsr load_vendor_region_extents
     bra copy_saved_vendor_regions
 initialize_vendor_region_map:
-    ; SOU_TRN already discarded the alternate viewport. This map is
-    ; used only until preflight returns and ordinary row capture resumes.
+    ; SOU_TRN discarded the previous viewport. The scratch lies after
+    ; the packed sound queue and is released before row capture resumes.
     jsr load_vendor_region_extents
     phx
     phy

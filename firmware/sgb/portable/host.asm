@@ -176,7 +176,7 @@ vendor_unpacked_offset = $045E ; First record without an SPC address.
 vendor_merge_right = $0460    ; Neighboring record offset or $FFFF.
 vendor_shift_read = $0462     ; Byte cursor within the active SPC move.
 sound_deferred_packet = $0464 ; A packet accepted while an SPC move owns the first screen.
-sound_queued_screen = $0465    ; 0..2 completed SOU_TRN screens queued in order.
+sound_queued_screen = $0465    ; Completed SOU_TRN screens waiting in order.
 vendor_gap_size = $0466
 vendor_shift_args = $0468     ; Source end, destination end, and source start.
 vendor_shift_needed = $046E   ; A prepared SOU_TRN needs a retained-sample move.
@@ -192,6 +192,10 @@ vendor_bridge_end = $047C
 vendor_bridge_source = $047E
 vendor_bridge_length = $0480
 vendor_bridge_packed = $0482
+sound_queue_end = $0484       ; End of length-prefixed lists in the first viewport.
+sound_queue_head = $0486      ; Offset of the oldest waiting list.
+sound_queue_length = $0488    ; Byte count while copying a list.
+sound_queue_full_screens = $048A ; Bit 7 for the first stage, bit 0 for the alternate.
 paint_mouse_steps = $0516     ; Signed Y and X movement in cells.
 paint_mouse_magnitude = $0518  ; Absolute Y and X movement.
 paint_mouse_direction = $051A  ; Direction bits for each mouse axis.
@@ -332,7 +336,7 @@ HOST_STACK_TOP = $0FFF
 HOST_STACK_FLOOR = $0E80
 vendor_saved_regions = $0D00  ; Previous transaction's records, below the native stack.
 vendor_region_table = $7EFB40 ; Admitted relocation map, outside row staging.
-vendor_preflight_table = $7E0000 + ALTERNATE_TAIL ; Synchronous scratch after a SOU_TRN capture.
+vendor_preflight_table = $7E0000 + QUEUED_SOUND_DATA + TRANSFER_SIZE
 VENDOR_WORK_BYTES = $10000 - .loword(vendor_region_table)
 MAP_SIZE   = 32 * 32 * 2
 FRAME_SIZE = ROWS * ROW_BYTES
@@ -340,7 +344,7 @@ HALF_FRAME = FRAME_SIZE / 2
 PAL_TAIL_DEADLINE = 292        ; Leave at least 19 complete PAL blank lines.
 PAL_FIRST_DEADLINE = PAL_TAIL_DEADLINE - 19
 TRANSFER_SIZE = $1000
-QUEUED_SOUND_DATA = FRAME     ; Viewport staging while a second SOU_TRN owns it.
+QUEUED_SOUND_DATA = FRAME     ; Packed waiting lists in the first viewport.
 TRANSFER_ROWS = (TRANSFER_SIZE + ROW_BYTES - 1) / ROW_BYTES
 SYSTEM_PALETTES = $4000        ; Bank $7E, 512 palettes of four RGB555 words
 ATTRIBUTE_FILES = $5000        ; Bank $7E, 45 packed attribute maps
@@ -359,7 +363,7 @@ BORDER_PCT_USED_BYTES = BORDER_PCT_PALETTE_OFFSET + BORDER_PCT_PALETTE_BYTES
 WRAM_TRANSFER = $F000          ; Staging bank for DATA_TRN
 ALTERNATE_FRAME = $A000        ; First half of the second viewport stage
 ALTERNATE_TAIL = WRAM_TRANSFER ; Second half, only while no screen transfer owns it
-LAST_QUEUED_SOUND_DATA = ALTERNATE_FRAME
+QUEUED_SOUND_CAPTURE = ALTERNATE_FRAME ; New screen, split across the alternate stage.
 SECOND_TILES = $1000           ; VRAM word address for the inactive tile set
 SECOND_BASE  = SECOND_TILES / $1000
 MAP        = $7C00             ; SNES VRAM word address
@@ -522,6 +526,8 @@ attribute_pending = $1F
 .assert .loword(PAINT_PIXEL_UNDO_HIGH_TAIL) + PAINT_PIXEL_UNDO_TAIL <= LEGACY_ROW_DATA, error, "pixel Undo overlaps cartridge ABI"
 .assert $7E0000 + ALTERNATE_TAIL + HALF_FRAME <= vendor_region_table, error, "active sample regions overlap alternate viewport"
 .assert VENDOR_PREFLIGHT_REGIONS * VENDOR_REGION_SIZE <= HALF_FRAME, error, "temporary sample regions exceed the inactive viewport"
+.assert vendor_preflight_table + VENDOR_PREFLIGHT_REGIONS * VENDOR_REGION_SIZE <= $7E0000 + FRAME + FRAME_SIZE, error, "sample preflight overlaps other work RAM"
+.assert sound_queue_full_screens < paint_mouse_steps, error, "sound queue overlaps drawing state"
 .assert VENDOR_REGION_BYTES + VENDOR_SHIFT_MAX * VENDOR_SHIFT_SIZE <= VENDOR_WORK_BYTES, error, "sample moves overlap retained regions"
 .assert $7F0000 <= $7E0000 + WRAM_TRANSFER + TRANSFER_SIZE, error, "SPC sample moves exceed transfer scratch"
 .assert vendor_saved_regions + VENDOR_REGION_BYTES <= HOST_STACK_FLOOR, error, "saved sample regions overlap stack"
@@ -1294,8 +1300,8 @@ alternate_row_address:
     bra row_address_ready
 transfer_row_address:
     lda row_offsets,x
-    ; A second queued screen follows the alternate viewport row layout.
-    cpy #LAST_QUEUED_SOUND_DATA
+    ; A waiting sound screen follows the alternate viewport row layout.
+    cpy #QUEUED_SOUND_CAPTURE
     bne ordinary_transfer_row
     cmp #HALF_FRAME
     bcc ordinary_transfer_row

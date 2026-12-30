@@ -949,6 +949,13 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-32-data-after': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-split-rapid': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-split-control': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-third-rapid': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-third-control': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-eight': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-full': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-two-full': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-spanning': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-malformed': 'bridges-32-reverse',
     'asset-stream-sparse-retained-append-ordered': 'append-ordered',
     'asset-stream-sparse-retained-append-detached': 'append-detached',
     'asset-stream-sparse-retained-prepend-ordered': 'prepend-ordered',
@@ -1051,6 +1058,22 @@ def bridged_sample_layout(order):
     return ((first, first_loop), (second, second_loop)), uploads
 
 
+def retained_queue_blocks(case, pointers):
+    """Original sample data sent after the split catalog."""
+    if '-third-' in case:
+        return (((pointers[-1][0], bytes.fromhex('a0 33 33 22 22 55 77 ee aa')),),)
+    if case.endswith('-queue-eight'):
+        return tuple(((start, bytes((0xA0, 0x33, 0x33, 0x22, 0x22, 0x55, 0x77, 0xEE, index))),)
+                     for index, (start, _) in enumerate(pointers[-6:], 0xA1))
+    if case.endswith(('-queue-full', '-queue-spanning')):
+        length = 0xFF8 if case.endswith('-queue-full') else 0xBF0
+        return (((0xA000, bytes((index * 19 + 3) & 255 for index in range(length))),),)
+    if case.endswith('-queue-two-full'):
+        return tuple(((address, bytes((index * 19 + seed) & 255 for index in range(0xFF8))),)
+                     for address, seed in ((0xA000, 3), (0xB000, 17)))
+    return ()
+
+
 def retained_sample_fixture(case):
     pointers, uploads = retained_sample_layout(case)
     catalog = ((0x4B00, b''.join(struct.pack('<HH', *entry) for entry in pointers)),
@@ -1080,12 +1103,21 @@ def retained_sample_fixture(case):
     commands = [(delay if index == len(uploads) else 16, b'\x49', index)
                 for index in range(1, len(uploads) + 1)]
     observations = [()] * len(commands)
-    if case.endswith(('-split-rapid', '-split-control')):
-        spacing = 6 if case.endswith('-rapid') else 48
-        screens = (*screens[:-1], *(payload((entry,)) for entry in catalog))
-        commands[-1] = (spacing, b'\x49', len(screens) - 2)
-        commands.append((spacing, b'\x49', len(screens) - 1))
-        observations.append(())
+    if '-split-' in case or '-third-' in case or '-queue-' in case:
+        spacing = 48 if case.endswith('-control') else 6
+        waiting = tuple(payload((entry,)) for entry in catalog)
+        if case.endswith('-queue-two-full'):
+            # Install the directory and instruments with the bridge so
+            # the two full-size follow-ups test the queue without a catalog.
+            screens = (*screens[:-2], payload(uploads[-2] + catalog), screens[-1])
+            waiting = ()
+        waiting += tuple(payload(group) for group in retained_queue_blocks(case, pointers))
+        if case.endswith('-queue-malformed'):
+            waiting += (bytes.fromhex('ffffb04d').ljust(4096, b'\0'),)
+        first = len(screens) - 1
+        screens = (*screens[:-1], *waiting)
+        commands[-1:] = [(spacing, b'\x49', index) for index in range(first, len(screens))]
+        observations.extend([()] * (len(waiting) - 1))
     if case.endswith('-data-after'):
         # The follow-up catalog must commit before this command. Hold its
         # separate screen steady until the delayed consumer can capture it.

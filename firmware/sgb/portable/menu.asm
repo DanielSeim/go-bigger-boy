@@ -426,7 +426,11 @@ apply_preset_palette:
 publish_user_palette:
     phx
     .repeat 8
-        lda user_palettes,x
+        .if .defined(LOCAL_PALETTE_PASSWORD_OVERRIDES)
+            lda f:$020000+user_palettes,x
+        .else
+            lda user_palettes,x
+        .endif
         sta CGDATA
         inx
     .endrepeat
@@ -460,7 +464,12 @@ write_cursor_cell:
     stz menu_dirty
     rts
 
+; Optional decimal overrides need room for their search code in bank zero.
+.if .defined(LOCAL_PALETTE_PASSWORD_OVERRIDES)
+.segment "CHART_DATA"
+.else
 .segment "RODATA"
+.endif
 user_palettes:
 .if .defined(LOCAL_PALETTE_PRESETS)
     .incbin "palette-presets.bin"
@@ -499,6 +508,7 @@ user_palettes:
     .word $7FFB,$6FD6,$4D0A,$2883
 .endif
 .assert * - user_palettes = USER_PALETTE_COUNT * 8, error, "preset table size"
+.segment "RODATA"
 menu_cursor_addresses:
     .repeat 4, item
         .word MENU_MAP + (10 + 2 * item) * 32 + 8

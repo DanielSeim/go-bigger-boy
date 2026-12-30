@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
     FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout, RETAINED_SAMPLE_CASES, BRIDGED_SAMPLE_CASES, retained_sample_layout,
-    SAMPLE_PREFLIGHT_OVERFLOW,
+    SAMPLE_PREFLIGHT_OVERFLOW, retained_queue_blocks,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -308,6 +308,9 @@ def verify_retained_sample(events, trace, path, case):
     if setups != [first_setup, [last_source, 0x8E, 0xAF, 0x60], first_setup]:
         raise ValueError(f'wrong retained sample source or envelope: {setups}')
     parts = dict(block for group in uploads for block in group)
+    followups = dict(block for group in retained_queue_blocks(case, pointers) for block in group)
+    extra_regions = followups.keys() - parts.keys()
+    parts.update(followups)
     starts = [start for start, _ in pointers]
     layout = BRIDGED_SAMPLE_CASES.get(case, '')
     if layout == 'bridge-reverse':
@@ -323,6 +326,7 @@ def verify_retained_sample(events, trace, path, case):
         order.update(dict.fromkeys(loop for _, loop in pointers))
     if layout.startswith('scratch-'):
         order.update(dict.fromkeys(start + 0x40 for start in starts))
+    order.update(dict.fromkeys(sorted(extra_regions)))
     samples = []
     for address in order:
         if address not in parts:
