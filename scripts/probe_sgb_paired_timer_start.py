@@ -21,6 +21,7 @@ PEERS = {2: (3,), 3: (3, 4), 4: (3, 4, 5), 5: (0, 3, 4, 5),
 DEFAULT_VOICES = (2, 3, 5, 8)
 TEMPOS = (64, 96, 224)
 TIMER0_PERIOD_SPC_CLOCKS = 2048
+OPENING_READ_TOLERANCE_SPC_CLOCKS = 64
 SERVICE_WINDOW = 16_000
 SLIDES = ('up', 'down', 'delayed', 'none')
 LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
@@ -160,8 +161,8 @@ def verify_resident_latency(row, reference):
         raise ValueError('cartridge differs from the original witness')
     reads = [tick for tick, _ in row['timer0_nonzero_reads_half_clocks'] if tick >= 0]
     opening = reference['first_three_timer_reads_half_clocks'][0][0]
-    if not reads or abs(reads[0] - opening) > TIMER0_PERIOD_SPC_CLOCKS // 2:
-        raise ValueError(f'{row["model"]}: opening timer read outside a quarter pulse of {opening}: {reads[:1]}')
+    if not reads or abs(reads[0] - opening) > 2 * OPENING_READ_TOLERANCE_SPC_CLOCKS:
+        raise ValueError(f'{row["model"]}: opening timer read too far from {opening}: {reads[:1]}')
     expected = reference['first_three_timer_reads_half_clocks'][2][0]
     # Keep the third read within one Timer 0 period. Startup occupancy
     # and projection still differ and are recorded separately.

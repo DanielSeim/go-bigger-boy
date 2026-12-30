@@ -112,6 +112,13 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The [drawing qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52740534536)
+passed all 20 jobs at `9b37d2d2`, including 1,090 Libretro cases per
+region. The verified source and both regional archives match the local
+builds, including all 14 images rebuilt from source. The downloaded
+archives and aggregate reports are under
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52740534536/`.
+
 The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
 The local source archive reproduces all fourteen tested images.
 The 14 native solo checks pass per region. Both ASan/UBSan reports
@@ -9970,6 +9977,51 @@ reproduce the previous key-on and key-off observations exactly.
 The fixed-pitch holdouts reproduce the recurring two-path service
 intervals with tempos 64, 96, 128 and 224. The new opening service
 does not address those recurring intervals.
+
+#### Complete note accounting before the DSP key writes
+
+The paired driver now updates its 16-bit note counter before sending the
+adjacent KOF and KON writes. The counter still advances once for every
+set bit in the shared key-on mask. KOF still precedes KON by 12 SPC
+clocks. The shorter work after KON leaves room for the first Timer 0
+read and pitch update.
+
+On the pinned eight-voice resident pitch ramp, all four replacement
+profiles perform the opening poll at +224 SPC clocks, down from +382.
+Both original board programs read at +279. The first changed pitch
+arrives at +1,535, down from +1,693, and the third timer read moves from
++5,378 to +5,220. The opening count and pitch still differ. The
+regression now requires the opening read within 64 SPC clocks of the
+pinned observations. Both previous NTSC images fail the tighter guard.
+The third-read and closing-note checks retain their existing bounds.
+
+The two regional builds pass all 20 paired echo, 64 continuation-slide
+and 76 paired pan, tremolo and retrigger observations. All four
+4,095-event score observations match their preceding traces. Four ares v147
+launches pass cold boot, eight buttons, viewport replay and clean quit.
+All eight Libretro cadence reports preserve the preceding images'
+complete counter sequences. The focused NTSC SGB1 and PAL SGB2 traces
+match native under ASan/UBSan with leak detection disabled. The exact
+images and reports are under `build-sgb-portable/slide-overlap-v1/`
+with the `paired-keywrites-` prefix.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="$root/paired-keywrites-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" "$suite" \
+    "$root/paired-keywrites-$region-regression.json" --verify-resident-latency
+done
+```
+
+In a separate trial, deferring successor parsing for fixed-pitch scores
+removed their first long parsing pause. The NTSC eight-voice resident
+tempo-224 control's second nonzero read moved from +6,165 to +1,714.
+The closing key-on still arrives about 55,000 clocks early compared
+with the original. The parser-only trial remains in
+`paired-prefetch-at-deadline/` alongside its patch and observations.
 
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read

@@ -100,10 +100,10 @@ class PairedTimerTests(unittest.TestCase):
     def test_latency_checks_the_opening_read_independently_of_the_third(self):
         reference = json.loads(LATENCY_REFERENCE.read_text())['models']['sgb1']
         row = {'model': 'sgb1', 'cartridge_sha256': reference['cartridge_sha256'],
-               'timer0_nonzero_reads_half_clocks': [[764, 1], [4488, 1], [10756, 1]],
+               'timer0_nonzero_reads_half_clocks': [[448, 1], [4172, 1], [10440, 1]],
                'keyons': [[1000, 0xff, {}], [261678, 4, {}]]}
         verify_resident_latency(row, reference)
-        row['timer0_nonzero_reads_half_clocks'][0][0] = 2292
+        row['timer0_nonzero_reads_half_clocks'][0][0] = 764
         with self.assertRaisesRegex(ValueError, 'opening timer read'):
             verify_resident_latency(row, reference)
 

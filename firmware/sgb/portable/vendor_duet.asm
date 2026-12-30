@@ -292,6 +292,16 @@ vendor_echo_mask:
 vendor_duet_key_pending:
     mov a, $9B
     beq poly_key_ready
+    ; Finish note accounting before the adjacent DSP key writes.
+poly_count_key:
+    lsr a
+    bcc poly_not_keyed
+    .byte $fd                 ; MOV Y,A
+    .byte $3a,$d7             ; INCW $D7.
+    .byte $dd                 ; MOV A,Y
+poly_not_keyed:
+    bne poly_count_key
+    mov a, $9B
     or a, $8F
     mov $8F, a
     mov a, $9B
@@ -308,18 +318,6 @@ vendor_duet_key_pending:
     mov $f2, #$4c
     mov a, $9B
     mov $f3, a
-    ; Inline count updates while Y holds the rest of the KON mask.
-poly_count_key:
-    lsr a
-    bcc poly_not_keyed
-    .byte $fd                 ; MOV Y,A
-    inc $d7
-    bne poly_counted_key
-    inc $d8
-poly_counted_key:
-    .byte $dd                 ; MOV A,Y
-poly_not_keyed:
-    bne poly_count_key
 poly_key_ready:
     mov $9B, #$00
     jmp vendor_commit_noise_rate
