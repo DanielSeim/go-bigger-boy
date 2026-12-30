@@ -388,6 +388,21 @@ retain_full_sound_screen:
     bra restore_sound_capture_indices
 .a16
 retain_alternate_sound_screen:
+    ; Border commands wait behind the sound queue. Its inactive tile
+    ; capture bank is available until the queue drains.
+    lda sound_queue_full_screens
+    bit #$0002
+    bne pin_waiting_sound_capture
+    jsr inactive_border_sound_screen
+    jsr copy_full_sound_screen
+    sep #$20
+    .a8
+    lda sound_queue_full_screens
+    ora #$02
+    sta sound_queue_full_screens
+    bra restore_sound_capture_indices
+.a16
+pin_waiting_sound_capture:
     sep #$20
     .a8
     inc sound_queue_full_screens
@@ -447,7 +462,7 @@ dequeue_sound_screen:
     bra clear_sound_queue_offsets
 .a8
 dequeue_first_full_screen:
-    and #$01
+    and #$7F
     sta sound_queue_full_screens
     rep #$20
     .a16
@@ -459,6 +474,24 @@ dequeue_first_full_screen:
     plb
     bra clear_sound_queue_offsets
 dequeue_full_sound_screen:
+    lda sound_queue_full_screens
+    bit #$0002
+    beq dequeue_alternate_sound_screen
+    and #$FFFD
+    sep #$20
+    .a8
+    sta sound_queue_full_screens
+    rep #$20
+    .a16
+    jsr inactive_border_sound_screen
+    tyx
+    ldy #SOUND_DATA
+    phb
+    lda #TRANSFER_SIZE - 1
+    mvn #$7E, #$7E
+    plb
+    bra clear_sound_queue_offsets
+dequeue_alternate_sound_screen:
     ldy #SOUND_DATA
     jsr copy_full_sound_screen
     sep #$20
@@ -475,6 +508,14 @@ end_sound_dequeue:
     rts
 
 .a16
+inactive_border_sound_screen:
+    ldy #BORDER_LOW_DATA
+    cpy border_low_data
+    bne :+
+    ldy #BORDER_LOW_DATA + TRANSFER_SIZE
+:
+    rts
+
 copy_full_sound_screen:
     lda #TRANSFER_SIZE
     sta sound_queue_length

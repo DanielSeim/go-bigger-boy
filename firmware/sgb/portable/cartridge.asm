@@ -176,11 +176,7 @@ copy_automatic_colors:
     rep #$20
 .a16
     .repeat 4, shade
-        .if .defined(LOCAL_PALETTE_PASSWORD_OVERRIDES)
-            lda f:$020000+user_palettes + shade * 2,x
-        .else
-            lda user_palettes + shade * 2,x
-        .endif
+        lda f:$020000+user_palettes + shade * 2,x
         .repeat 4, group
             sta palettes + group * 8 + shade * 2
         .endrepeat

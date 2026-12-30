@@ -21143,6 +21143,70 @@ for PAL. Local replay and timing evidence is in
 `many-moves/rapid-checks/move-batch-progress-*` and
 `many-moves/rapid-checks/move-progress-*`.
 
+#### Keeping a third waiting screen in the inactive border bank
+
+A waiting full screen can use the unused half of the two lower
+border tile buffers. The active lower tile buffer is selected by
+`border_low_data` and remains available to the video publisher. Border
+packets wait in the established command order until the sound queue
+has drained. The alternate viewport can then capture one more screen
+while the active SPC relocation continues. The regular uploader
+consumes the saved lists before the alternate screen and the deferred
+packet. The preset table now lives in ROM bank two in every build,
+leaving room for the buffer selection code.
+
+The four-full-screen case passes at both six- and 48-field spacing on
+all four replacements. Native tests verify all 17,216 packed bytes,
+the directory and the three expected notes. Four Mesen replays restore
+12,288 queued bytes and reproduce the same 70 timed DSP writes. Eight
+Mesen cases switch between the two published lower border buffers and
+compare all 4,096 live bytes with their authored uploads. Each case
+also checks all 4,088 bytes of the final sample block. The eight bsnes
+border runs compare eight captured borders each, and the eight
+viewport counter sequences agree with the preceding milestone.
+All four bsnes profiles play the rapid case. The full native asset
+suite passes 166 cases in each region. Eight NTSC ASan/UBSan checks
+pass with leak detection disabled. All fifteen palette tests and the
+28 suite-tool tests pass. All 136 pinned DATA_TRN cases retain their
+captured rows and value edges.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `queue-four-full` | `60df2953e31caba86f0527e30dd29930b56c5bf3ae3262ffb5b52594691b7cd6` |
+| `queue-four-full-control` | `02b77bcc5a9260cb0286930da4ddffacfaddc68d5f28462a0fc6a11925d5626f` |
+
+The exact manifests are
+`e4c57261c191f04fdbbbdaee4d1e1fc64f594dc059c8219aaab333ab93af3a01`
+for NTSC and
+`0f841dfa29a767e25d1d20355f9dcb5905c4a4ccc022901b2ec2ddd99eb82a05`
+for PAL. Local evidence is in `many-moves/rapid-checks/inactive-border-*`
+and `catalog-four-full-inactive-border.jsonl`.
+
+The five-screen cartridge with all addresses inside the admitted range
+still misses its final marker at six-field spacing on all four
+replacements. The 48-field control installs the marker, and the
+NTSC observation window is too short to judge every note in that
+control. Both original boards install the last marker in the
+six-screen test at six and 48 fields. The replacement misses it in
+both cases. The original upper-address controls also admit some short
+uploads that end above `$EF00`. Other addresses then change during
+playback, so the final RAM contents do not establish which writes the
+original admitted. Those open comparisons are in
+`catalog-five-full-bounded.jsonl`, `catalog-six-full-bounded.jsonl`
+and `catalog-end-marker-reference.jsonl`.
+
+The six- and eight-screen stress cases partly overlap earlier sample
+regions. The replacement captures the final list with the queue
+empty in the 60-field eight-screen control, then rejects the partial
+overlap during preflight. A separate densely packed, nonoverlapping
+eight-screen cartridge installs its final marker at 48 and 72 fields
+on the replacement. It still misses the marker at six fields. The
+five-screen partial-overlap control fails at both spacings on the
+replacement and succeeds on both originals. These are separate
+admission and throughput gaps. The reproductions are in
+`catalog-eight-full-nonoverlap.jsonl`, `catalog-eight-full-slow.jsonl`
+and `catalog-five-full-overlap.jsonl`.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently
