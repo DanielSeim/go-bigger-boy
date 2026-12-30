@@ -10090,6 +10090,26 @@ can create the missed wraps, but does not establish a correct
 scheduler. The isolated `voice-scan-fast.json` report and the patch
 remain in the same research directory.
 
+Two smaller variants publish the existing KOF mask each carry.
+One verifies the mask against the populated slots. The other walks
+those slots through the ordinary voice iterator and updates their
+gate and duration counters. They close the same eight-voice
+tempo-224 control at +117,739 and +117,505 clocks respectively. The
+early reads still return one count. The extra recurring global DSP
+writes and the choice of voice iterator are insufficient to explain
+the longer timer intervals. See `reconcile-short-fast.json` and
+`rebuild-gate-mask-fast.json` in the same directory.
+
+Keeping the ordinary successor path with the batch clock closes
+the eight-voice tempo-96 control at +260,573 and the tempo-224
+control at +117,183 clocks. Reusing the existing sounding-gain
+publisher on every wrapped batch moves the same endpoints to
++270,044 and +231,280. The latter also writes gains the original
+leaves alone. These last two controls retain the opening KON and
+note sequence. They bracket some of the missing scheduler work
+and show why adding DSP publications is insufficient as a general
+correction. Both are excluded from the standalone archives.
+
 Separating the successor deadline from the opening-phase experiment
 also improves a resident eight-voice ramp. Its third nonzero read
 moves from +10,814 to +6,142 SPC clocks, compared with +6,311 on the
@@ -19889,14 +19909,14 @@ The pinned [DSP observations](../tests/fixtures/sgb/portable/uploaded-noise.json
 include both original program hashes, all six authored cartridge
 hashes, the key-on mask, pitch and source registers, and the noise
 mask and clock rate before and after each onset. Both originals latch
-the new clock 42 SPC clocks after KON. The replacement latches it
-after 55 clocks for a solo note. The first paired implementation used
+the new clock 42 SPC clocks after KON. The earlier portable solo
+path took 55 clocks. The first paired implementation used
 105 clocks. Moving note accounting before the key writes reduced it
 to 47 clocks. Consuming the queued chord mask before either key write
 removes the remaining five-clock delay after KON. The register checks
 now also require the original 42-clock spacing for both paired cases.
 Both previous NTSC images fail that requirement on every paired onset.
-The solo cases retain their existing checks and measured delay.
+That milestone retained the existing solo checks and delay.
 
 Mesen 2.1.1 measures the same 42 clocks on all 36 paired onsets
 across the two privately supplied originals and four replacement
