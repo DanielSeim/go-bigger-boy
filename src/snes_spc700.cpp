@@ -22,7 +22,7 @@ unsigned SnesSpc700::write_cycle_offset() const noexcept {
     case 0xC4: case 0xC6: case 0xD8: case 0xCB: case 0xAF: case 0x6E:
         return 4;
     case 0x18: case 0x38: case 0x98: case 0x8F: case 0xD4: case 0xFA:
-    case 0x7B: case 0x9B: case 0xBB: case 0xC5: case 0xC9: case 0xCC:
+    case 0x1B: case 0x7B: case 0x9B: case 0xBB: case 0xC5: case 0xC9: case 0xCC:
     case 0x2C: case 0x4C: case 0x8C: return 5;
     case 0x09: case 0x29: case 0x49: case 0x89:
     case 0x0E: case 0x4E: case 0xD5: case 0xD6: return 6;
@@ -119,8 +119,8 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
         // internal clocks between their operand accesses, not at the tail.
         if (instruction_cycle_ == 2) {
             switch (opcode_) {
-            case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x34: case 0x94: case 0xB4:
-            case 0x17: case 0x7B: case 0x9B: case 0xBB: case 0xD4: case 0xDE: idle_cycle(); break;
+            case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x14: case 0x34: case 0x94: case 0xB4:
+            case 0x17: case 0x1B: case 0x7B: case 0x9B: case 0xBB: case 0xD4: case 0xDE: idle_cycle(); break;
             default: break;
             }
         } else if (instruction_cycle_ == 3) {
@@ -554,8 +554,14 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     }
     case 0x08: registers_.a |= fetch(); set_nz8(registers_.a);
                cycles = 2; break; // OR A,#imm
-    case 0x04: registers_.a |= read_direct(fetch()); set_nz8(registers_.a);
-               cycles = 3; break; // OR A,dp
+    case 0x04: case 0x14: { // OR A,dp / dp+X
+        auto offset = fetch();
+        if (opcode == 0x14) offset = static_cast<std::uint8_t>(offset + registers_.x);
+        registers_.a |= read_direct(offset);
+        set_nz8(registers_.a);
+        cycles = opcode == 0x04 ? 3 : 4;
+        break;
+    }
     case 0x06: registers_.a |= read_direct(registers_.x); set_nz8(registers_.a);
                cycles = 3; break; // OR A,(X)
     case 0x17: { // OR A,[dp]+Y
@@ -754,15 +760,16 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
         set_nz8(registers_.a);
         cycles = 5;
         break;
-    case 0x0B: { // ASL dp
-        const auto offset = fetch();
+    case 0x0B: case 0x1B: { // ASL dp / dp+X
+        auto offset = fetch();
+        if (opcode == 0x1B) offset = static_cast<std::uint8_t>(offset + registers_.x);
         const auto old = read_direct(offset);
         registers_.psw = static_cast<std::uint8_t>(
             (registers_.psw & ~carry) | ((old & 0x80U) != 0 ? carry : 0));
         const auto value = static_cast<std::uint8_t>(old << 1);
         write_direct(offset, value);
         set_nz8(value);
-        cycles = 4;
+        cycles = opcode == 0x0B ? 4 : 5;
         break;
     }
     case 0x0E: { // TSET1 !abs: N/Z from A - old memory, then set bits

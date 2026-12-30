@@ -1088,6 +1088,33 @@ void test_shift_direct_left() {
           "ASL dp shifts RAM and sets C/Z from the result");
 }
 
+void test_shift_indexed_direct_left() {
+    gameboy::SnesApuBus bus;
+    gameboy::SnesApuBus::IplRom ipl{0x40, 0xCD, 0x30, 0x1B, 0xF0}; // SETP; MOV X,#$30; ASL $f0+X.
+    bus.install_ipl(ipl);
+    bus.spc_write(0x0120, 0x10);
+    gameboy::SnesSpc700 cpu(bus);
+    cpu.set_cycle_bus_enabled(true);
+    check(cpu.step().supported && cpu.step().supported, "initialize indexed ASL fixture");
+
+    for (unsigned clock = 1; clock <= 3; ++clock) {
+        const auto result = cpu.clock();
+        check(result.instruction.supported && !result.completed && bus.spc_read(0x0120) == 0x10,
+              "ASL dp+X leaves RAM untouched while fetching and indexing");
+    }
+    bus.spc_write(0x0120, 0xC0);
+    const auto latched = cpu.clock();
+    check(latched.instruction.supported && !latched.completed && bus.spc_read(0x0120) == 0xC0,
+          "ASL dp+X reads on the fourth clock and writes on the fifth");
+    bus.spc_write(0x0120, 0x40);
+    const auto shifted = cpu.clock();
+    check(shifted.completed && shifted.instruction.cycles == 5 && cpu.cycles() == 9 &&
+              cpu.registers().pc == 0xFFC5 && cpu.registers().x == 0x30 &&
+              cpu.registers().psw == 0xA1 && bus.spc_read(0x0120) == 0x80 &&
+              bus.spc_read(0x0020) == 0 && bus.spc_read(0x0220) == 0,
+          "ASL dp+X wraps within page one and writes the byte latched on clock four");
+}
+
 void test_test_and_set_absolute() {
     gameboy::SnesApuBus bus;
     gameboy::SnesApuBus::IplRom ipl{};
@@ -1390,6 +1417,7 @@ void test_accumulator_logic_indexed_direct_page() {
         0xE8, 0x01,       // MOV A,#$01
         0x06,             // OR A,(X)
         0x34, 0xF0,       // AND A,$F0+X (wraps to $20 on page one)
+        0x14, 0xF0,       // OR A,$F0+X
     };
     bus.install_ipl(ipl);
     bus.spc_write(0x0130, 0x80);
@@ -1402,7 +1430,7 @@ void test_accumulator_logic_indexed_direct_page() {
 
     using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
     std::vector<Access> accesses;
-    accesses.reserve(7);
+    accesses.reserve(11);
     cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
                                    std::uint16_t address, std::uint8_t value) noexcept {
         if (kind == 'R' || kind == 'I')
@@ -1416,10 +1444,16 @@ void test_accumulator_logic_indexed_direct_page() {
     check(and_result.supported && and_result.cycles == 4 && cpu.registers().pc == 0xFFC9 &&
               cpu.registers().a == 0 && cpu.registers().psw == 0x23,
           "AND A,dp+X wraps within the selected direct page and sets zero");
+    const auto indexed_or = cpu.step();
+    check(indexed_or.supported && indexed_or.cycles == 4 && cpu.registers().pc == 0xFFCB &&
+              cpu.registers().a == 6 && cpu.registers().psw == 0x21,
+          "OR A,dp+X wraps within the selected direct page and preserves carry");
     check(accesses == std::vector<Access>{
               {9, 'R', 0xFFC6, 0x06}, {10, 'R', 0xFFC7, 0x34}, {11, 'R', 0x0130, 0x80},
               {12, 'R', 0xFFC7, 0x34}, {13, 'R', 0xFFC8, 0xF0},
-              {14, 'I', 0, 0}, {15, 'R', 0x0120, 0x06}},
+              {14, 'I', 0, 0}, {15, 'R', 0x0120, 0x06},
+              {16, 'R', 0xFFC9, 0x14}, {17, 'R', 0xFFCA, 0xF0},
+              {18, 'I', 0, 0}, {19, 'R', 0x0120, 0x06}},
           "indexed logic places the dummy read and indexing idle before the data reads");
 }
 
@@ -2680,6 +2714,7 @@ int main() {
     test_pop_y();
     test_load_a_direct_indexed_x();
     test_shift_direct_left();
+    test_shift_indexed_direct_left();
     test_test_and_set_absolute();
     test_or_direct_immediate();
     test_decrement_direct_and_branch();
