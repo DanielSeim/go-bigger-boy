@@ -23,7 +23,6 @@ inspect_vendor_list:
     stx vendor_unpacked_offset
     stz vendor_shift_needed
     ldx #VENDOR_WORK_BYTES
-    stx vendor_shift_index
     stx vendor_shift_end
     stz vendor_retain_samples
     stz vendor_score_changed

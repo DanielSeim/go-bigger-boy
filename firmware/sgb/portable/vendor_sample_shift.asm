@@ -1,22 +1,33 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Move a packed suffix upward, copying backward for overlap safety.
-; The host sends three addresses followed by an operation word. An
-; upward move takes source end, destination end and source start.
-; A rotation takes the start, split point and end of adjacent ranges.
-    mov a, $5C66
-    bne rotate_ranges
-    mov a, $5C60
-    mov $00, a
-    mov a, $5C61
-    mov $01, a
-    mov a, $5C62
-    mov $02, a
-    mov a, $5C63
-    mov $03, a
-    mov a, $5C64
-    mov $04, a
-    mov a, $5C65
-    mov $05, a
+; The host writes an operation count and the record table's exclusive
+; end at $5C20. Consume records from the end to retain host order.
+; A move takes source end, destination end and source start (<= source
+; end). A rotation takes the start, split point and end (> start).
+    mov a, $5C20
+    mov $06, a
+    mov a, $5C22
+    mov $08, a
+    mov a, $5C23
+    mov $09, a
+next_move:
+    mov a, $08
+    .byte $80
+    .byte $A8,$06
+    mov $08, a
+    bcs local_record_page
+    dec $09
+local_record_page:
+    .byte $8D,$00             ; MOV Y,#0.
+local_copy_record:
+    .byte $F7,$08             ; MOV A,[$08]+Y.
+    .byte $D6,$0A,$00         ; MOV !$000A+Y,A.
+    .byte $FC,$AD,$06         ; INC Y / CMP Y,#6.
+    bne local_copy_record
+    .byte $BA,$0E,$5A,$0A     ; MOVW YA,$0E / CMPW YA,$0A.
+    beq move_interval
+    bcs rotate_ranges
+move_interval:
+    .byte $BA,$0A,$DA,$00,$BA,$0C,$DA,$02,$BA,$0E,$DA,$04
 shift_test:
     .byte $ba,$00,$5a,$04   ; MOVW YA,$00 / CMPW YA,$04
     beq shift_done
@@ -24,35 +35,17 @@ shift_test:
     .byte $8d,$00,$f7,$00,$d7,$02 ; MOV Y,#0 / read and write indirect
     bra shift_test
 shift_done:
+    dec $06
+    .byte $FA,$06,$F6       ; MOV $F6,$06: report remaining records to the host.
+    mov a, $06
+    bne next_move
     jmp $FFC0
 rotate_ranges:
-    ; Reverse the two adjacent ranges separately, then reverse both.
-    mov a, $5C60
-    mov $00, a
-    mov a, $5C61
-    mov $01, a
-    mov a, $5C62
-    mov $02, a
-    mov a, $5C63
-    mov $03, a
+    .byte $BA,$0A,$DA,$00,$BA,$0C,$DA,$02
     call reverse_range
-    mov a, $5C62
-    mov $00, a
-    mov a, $5C63
-    mov $01, a
-    mov a, $5C64
-    mov $02, a
-    mov a, $5C65
-    mov $03, a
+    .byte $BA,$0C,$DA,$00,$BA,$0E,$DA,$02
     call reverse_range
-    mov a, $5C60
-    mov $00, a
-    mov a, $5C61
-    mov $01, a
-    mov a, $5C64
-    mov $02, a
-    mov a, $5C65
-    mov $03, a
+    .byte $BA,$0A,$DA,$00,$BA,$0E,$DA,$02
     call reverse_range
     bra shift_done
 reverse_range:
@@ -65,5 +58,3 @@ reverse_test:
     bra reverse_test
 reverse_done:
     ret
-.org $5C60
-    .byte $00,$00,$00,$00,$00,$00,$00,$00

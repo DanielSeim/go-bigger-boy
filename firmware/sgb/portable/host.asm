@@ -179,10 +179,10 @@ sound_deferred_packet = $0464 ; A packet accepted while an SPC move owns the fir
 sound_queued_screen = $0465    ; Completed SOU_TRN screens waiting in order.
 vendor_gap_size = $0466
 vendor_shift_args = $0468     ; Source end, destination end, and source start.
-vendor_shift_needed = $046E   ; A prepared SOU_TRN needs a retained-sample move.
+vendor_shift_needed = $046E   ; Number of moves in a prepared SOU_TRN.
 vendor_gap_left = $0470
 vendor_gap_right = $0472
-vendor_shift_index = $0474    ; Exclusive end of the next SPC move.
+vendor_shift_progress = $0474 ; Last SPC progress count seen by the move watchdog.
 vendor_shift_end = $0476      ; Offset of the lowest queued record.
 VENDOR_SHIFT_MAX = 64
 VENDOR_SHIFT_SIZE = 8
@@ -253,6 +253,10 @@ VENDOR_REGION_SIZE = 6
 VENDOR_REGION_BYTES = VENDOR_MAX_REGIONS * VENDOR_REGION_SIZE
 VENDOR_REGION_RAM = $5B80     ; Temporary map validated before score history reuses it.
 VENDOR_SAMPLE_LEGACY = $3B00
+VENDOR_MOVER_RAM = VENDOR_REGION_RAM
+VENDOR_MOVE_HEADER = VENDOR_MOVER_RAM + $A0
+VENDOR_MOVE_ARGUMENTS = VENDOR_MOVE_HEADER + 4
+VENDOR_MOVE_RECORD = 6       ; The SPC can distinguish moves by their address order.
 VENDOR_SCORE_BASE = $2B00
 VENDOR_SCORE_END = $4B00
 VENDOR_SAMPLE_DOCUMENTED = $4DB0
@@ -265,6 +269,8 @@ VENDOR_CACHE_CLEANUP = $4F00
 VENDOR_CACHE_CURSOR = $4F3F   ; Last byte of the boot-time page copier.
 .assert VENDOR_CACHE_START >= VENDOR_SAMPLE_STORAGE, error, "SPC cache overlaps installed code"
 .assert VENDOR_CACHE_END <= VENDOR_SAMPLE_STORAGE_END, error, "SPC cache overlaps reserved high RAM"
+.assert VENDOR_MOVER_RAM + vendor_sample_shift_end - vendor_sample_shift <= VENDOR_MOVE_HEADER, error, "SPC mover overlaps its arguments"
+.assert VENDOR_MOVE_ARGUMENTS + VENDOR_SHIFT_MAX * VENDOR_MOVE_RECORD <= VENDOR_SAMPLE_STORAGE, error, "SPC move arguments overlap samples"
 .assert VENDOR_REGION_RAM >= $5B80, error, "SPC region table overlaps installed extension"
 .assert VENDOR_REGION_RAM + VENDOR_REGION_BYTES <= VENDOR_SAMPLE_STORAGE, error, "SPC region table overlaps samples"
 VENDOR_ASSET_SAMPLES = 1
@@ -822,6 +828,7 @@ begin_vblank:
     jsr check_capture_budgets
     lda vendor_promoting
     beq check_driver_signature
+    jsr watch_vendor_move
     dec vendor_promoting
     bne check_driver_signature
     jsr audio_offline

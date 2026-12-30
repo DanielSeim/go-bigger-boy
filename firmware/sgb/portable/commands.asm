@@ -24,6 +24,8 @@ check_packet_ready:
     and #1
     bne begin_packet
     rts
+read_deferred_sound_packet:
+    inc sound_deferred_packet
 begin_packet:
     ldx #0
     lda pending_packets
@@ -41,6 +43,8 @@ read_packet_byte:
     stx command_bytes
     lda sound_transfer_ready
     beq qualify_received_packet
+    lda sound_deferred_packet
+    bne packet_receiver_busy
     lda packet
     cmp #$49
     beq qualify_received_packet

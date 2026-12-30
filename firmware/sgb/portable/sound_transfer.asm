@@ -77,9 +77,9 @@ sound_shift_check:
     ; Keep the captured block reserved until the SPC returns to IPL.
     lda #1
     sta sound_transfer_ready
-    ; A move visits each byte once. An in-place rotation visits each
-    ; byte twice and takes up to about 136 fields at 60 Hz.
-    lda #180
+    lda APU2
+    sta vendor_shift_progress
+    lda #MOVE_STALL_BUDGET
     sta vendor_promoting
     rts
 sound_shift_error:
@@ -269,20 +269,27 @@ allow_screen_during_move:
     ; until one must keep the entire alternate capture stage.
     lda vendor_shift_needed
     beq sound_prefetch_not_ready
-    lda sound_queued_screen
-    beq queued_sound_space
-    cmp #$FF
-    beq sound_prefetch_not_ready
-    lda sound_queue_full_screens
-    lsr a
-    bcs sound_prefetch_not_ready
-queued_sound_space:
     lda sound_deferred_packet
     ora pending_packets
     ora legacy_explicit_poll
     bne sound_prefetch_not_ready
     ldx transfer_dest
     bne sound_prefetch_not_ready
+    lda sound_queued_screen
+    beq queued_sound_space
+    cmp #$FF
+    beq :+
+    lda sound_queue_full_screens
+    lsr a
+    bcc queued_sound_space
+:
+    ; Hold one packet alongside the full screens. Delay dispatch
+    ; until an earlier upload releases the capture buffer.
+    lda PACKET_READY
+    and #1
+    beq sound_prefetch_not_ready
+    jmp read_deferred_sound_packet
+queued_sound_space:
     jmp check_packet_ready
 
 service_sound_transfer:
@@ -629,10 +636,7 @@ vendor_promotion_pending:
 vendor_promotion_still_busy:
     rts
 resume_shifted_samples:
-    dec vendor_shift_needed
-    beq :+
-    jmp sound_shift_check
-:
+    stz vendor_shift_needed
     stz sound_transfer_ready
     jsr sound_shift_done
     lda sound_queued_screen
@@ -699,49 +703,117 @@ read_sound_header:
 .a8
     rts
 
+.segment "CODE"
+MOVE_STALL_BUDGET = 180        ; A single rotation can take up to about 136 fields.
+watch_vendor_move:
+    lda vendor_shift_needed
+    beq move_progress_unchanged
+    lda APU2
+    cmp vendor_shift_progress
+    beq move_progress_unchanged
+    sta vendor_shift_progress
+    lda #MOVE_STALL_BUDGET
+    sta vendor_promoting
+move_progress_unchanged:
+    rts
+
 .segment "LATE_CODE"
 shift_vendor_samples:
-    ; The map at $5B80 has not been sent yet. Reuse it for the move and
-    ; leave the boot cache copier at $4F00 intact.
-    ldx #VENDOR_REGION_RAM
+    ; The SPC can visit all qualified moves before returning to IPL.
+    ; Reuse the map and repeat-history work area for the mover and its
+    ; arguments. The driver, uploaded score and packed samples stay intact.
+    ldx #VENDOR_MOVER_RAM
     stx APU2
     jsr start_vendor_block
-    bcc shift_vendor_return
-    rep #$20
-    .a16
-    lda vendor_shift_index
-    sec
-    sbc #VENDOR_SHIFT_SIZE
-    sta vendor_shift_index
-    sta vendor_shift_read
-    sep #$20
-    .a8
+    bcs :+
+    rts
+:
     ldx #0
 shift_vendor_program:
     lda f:$018000+(vendor_sample_shift-resident_spc),x
     jsr send_vendor_program_byte
-    bcc shift_vendor_return
+    bcs :+
+    rts
+:
     cpx #vendor_sample_shift_end-vendor_sample_shift
     bne shift_vendor_program
-shift_vendor_arguments:
-    phx
-    ldx vendor_shift_read
-    lda f:vendor_region_table,x
-    inc vendor_shift_read
-    bne :+
-    inc vendor_shift_read+1
+    txa
+    clc
+    adc #2
+    ora #1
+    sta sound_upload_token
+    ldx #VENDOR_MOVE_HEADER
+    stx APU2
+    jsr start_vendor_block
+    bcs :+
+    rts
 :
-    plx
+    ldx #0
+    lda vendor_shift_needed
+    stz vendor_shift_read+1
+    sta vendor_shift_read
     jsr send_vendor_program_byte
     bcc shift_vendor_return
-    cpx #vendor_sample_shift_end-vendor_sample_shift+VENDOR_SHIFT_SIZE
+    lda #0
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    rep #$20
+    .a16
+    lda vendor_shift_read
+    asl a
+    sta vendor_shift_read
+    asl a
+    clc
+    adc vendor_shift_read
+    adc #VENDOR_MOVE_ARGUMENTS
+    sta vendor_shift_read
+    sep #$20
+    .a8
+    lda vendor_shift_read
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    lda vendor_shift_read+1
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    ldy vendor_shift_end
+shift_vendor_arguments:
+    phx
+    tyx
+    lda f:vendor_region_table,x
+    plx
+    sta APU1
+    txa
+    sta APU0
+    ; The normal byte helper uses Y for its timeout. Keep the
+    ; current queue cursor while the IPL acknowledges this index.
+    phx
+    ldx #$FFFF
+wait_shift_argument:
+    cmp APU0
+    beq shift_argument_sent
+    dex
+    bne wait_shift_argument
+    plx
+    clc
+    rts
+shift_argument_sent:
+    plx
+    inx
+    iny
+    tya
+    and #VENDOR_SHIFT_SIZE - 1
+    cmp #VENDOR_MOVE_RECORD
+    bne shift_vendor_arguments
+    iny                      ; Skip the host's operation word.
+    iny
+    cpy #VENDOR_WORK_BYTES
     bne shift_vendor_arguments
     txa
     clc
     adc #2
     ora #1
     sta sound_upload_token
-    ldx #VENDOR_REGION_RAM
+    ldx #VENDOR_MOVER_RAM
     stx APU2
     jmp execute_sound_entry
 shift_vendor_return:

@@ -307,7 +307,11 @@ decimal_code_insert:
 decimal_code_done:
     rts
 
+.ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
+.segment "OVERLAY_CODE"
+.else
 .segment "CODE"
+.endif
 apply_decimal_palette_code:
 .ifdef LOCAL_PALETTE_PASSWORD_OVERRIDES
     ldx #0

@@ -10068,6 +10068,31 @@ latency bound. Adding steady global register writes has negligible
 effect on that prototype. Both trials remain outside the packaged
 player.
 
+The fixed-pitch tempo-197 service trace separates work before and
+after the first recurring key-off write. In the dry two-, five- and
+eight-track controls the common read-to-next-read intervals are
+926/1,526, 1,259/2,273 and 1,592/3,020 SPC clocks, in non-wrap/wrap
+order. The common path reaches the first key-off after 491/1,091,
+824/1,838 and 1,157/2,585 clocks respectively. The tail after that
+write is 435 clocks in all six cases. It publishes KOF, PMON, NON,
+KOF, KON, FLG, EON, EFB, EVOLR and EVOLL in that order. A master
+volume refresh adds 462 clocks on SGB1 and 415 on SGB2 in the
+corresponding steady controls. Some echo paths publish only the five
+voice-mask writes.
+
+The tempo-197 eight-track lead lasts 187,734 and 186,846 clocks on
+the original SGB1 and SGB2 and 127,334 clocks on both replacements.
+The elapsed original and replacement durations for the eight-track
+echo control are 185,658/184,380 and 127,520/127,458 clocks.
+Every measured timer read, including zero, is consistent with the
+2048-clock divider period in sixteen further reference runs. For the
+dry eight-track tempo-197 control, the divider phase relative to key-on
+is constrained to half-clock offsets 431–440 and 513–518. This
+narrows the phase independently of the duration comparison. The
+recurring mask publication alone leaves the track-dependent work
+unexplained. Service traces and the divider-phase calculation are in
+`cadence-followup/sparse-32/decimal/fragmented-sample/retained-neighbor/many-moves/rapid-checks/score-service-*`.
+
 ```sh
 root=build-sgb-portable/slide-overlap-v1
 trace=build/gameboy_snes_65c816_apu_trace
@@ -21057,6 +21082,66 @@ python3 -B scripts/build_sgb_portable.py /path/to/compact-ntsc --region ntsc
 python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
   /path/to/compact-ntsc /path/to/compact-native-ntsc --asset-stream
 ```
+
+#### Relocating retained samples in one SPC pass
+
+The host sends the qualified relocation plan in one IPL transaction
+and lets the SPC finish the moves in order. Six bytes per record leave
+room for the mover and all 64 records between `$5B80` and `$5DA4`.
+The end addresses distinguish a rotation from a backward copy.
+The map and repeat-history storage are rebuilt before playback.
+The driver, score and packed samples retain their separate ranges.
+The SPC reports its remaining record count through port 2 after each
+move so the host can expire a stalled job without limiting the total
+duration of a sequence with ongoing progress.
+
+A full queue can retain the next packet while the active list
+and both waiting screens are committed. The packet occupies the
+existing command buffer. The receiver waits to dispatch it until the
+preceding uploads release the capture path.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `queue-three-full` | `3341834a99c82270d2f4a9c2101e1e58b08be5de4867fc901099ceb956f518c0` |
+| `queue-three-full-control` | `6a134b7fef1540dbea8cf5b5055363534b9087db814522343c26365b4fc77a36` |
+
+Both use three 4,088-byte blocks with distinct markers. The native
+check compares all 13,128 packed bytes, the 32 directory entries and
+the three expected notes. Four save-state checks restore two complete
+screens and the deferred SOU_TRN packet, then reproduce all the sample
+bytes and 70 timed DSP writes. The twelve Mesen comparisons verify the
+last block's marker at both spacings on the two reference boards and
+four replacements. All four bsnes profiles play the rapid case.
+The eight viewport counter sequences agree with the preceding mover
+trial. All 136 pinned DATA_TRN cases reproduce the captured rows and
+value edges. The native focused selection passes 20 checks across both
+regions, including the eight waiting lists and ordered DATA_TRN.
+The full native asset suite passes 162 cases in each region.
+Eight NTSC ASan/UBSan checks pass with leak detection disabled. The
+earlier batch trial timed out on the 36,792-byte retained move in
+NTSC. With progress-based renewal, both NTSC boards finish that move
+and play the three expected notes. The PAL case also passes.
+
+The optional decimal override handler uses a separate ROM segment to
+stay clear of the fixed cartridge-callable entry points. All fifteen
+palette contracts pass. The standard fourteen firmware files are
+byte-for-byte identical with and without that layout change.
+
+The four-full-screen control leaves the final block unwritten on all
+four profiles at six-field spacing. Both reference boards install its
+24-byte marker, and all four replacements install the same marker in
+the 48-field control. The rapid witness hashes to
+`60df2953e31caba86f0527e30dd29930b56c5bf3ae3262ffb5b52594691b7cd6`.
+The original and replacement observations are in
+`many-moves/rapid-checks/catalog-four-full-reference.jsonl`.
+
+The regional full-suite manifest hashes are
+`84c7065eb3a2d6a16d9a74506e1c081592ada4889526428954cdea2068852d4c`
+for NTSC and
+`a1f90cca80228c5b7dc99768707998099b7162f17588b58c5573304b7ebc97b7`
+for PAL. Local replay and timing evidence is in
+`many-moves/rapid-checks/move-batch-progress-*` and
+`many-moves/rapid-checks/move-progress-*`.
 
 ### Uploaded noise instruments
 
