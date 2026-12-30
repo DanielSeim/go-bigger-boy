@@ -27,22 +27,27 @@ LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
                      'tests/fixtures/sgb/portable/paired-pitch-successor-latency.json')
 
 
-def build(voices, tempo, catalog, *, slide='up'):
+def build(voices, tempo, catalog, *, slide='up', peer='held'):
     score = bytearray(bank(echo=False))
     score[0x60:0xd0] = bytes(0x70)
     setup = (0xe0, 2, 0xe1, 10, 0xe5, 160, 0xed, 127, 0xe7, tempo)
     start, target = (0xa4, 0x98) if slide == 'down' else (0x98, 0xa4)
     ramp = () if slide == 'none' else (0xf9, 2 if slide == 'delayed' else 0, 8, target)
     lead = bytes((*setup, 48, 127, start, *ramp, 8, 127, 0x9a, 0))
-    peer = bytes((*setup, 112, 127, 0xa0, 0))
+    held = bytes((*setup, 112, 127, 0xa0, 0))
     score[0x60:0x60 + len(lead)] = lead
-    score[0xa0:0xa0 + len(peer)] = peer
+    score[0xa0:0xa0 + len(held)] = held
     if voices > 2:
         score.extend(bytes(0x200 - len(score)))
     for voice in PEERS[voices]:
         offset = 0xa0 if voice == 3 else 0x100 + voice * 0x20
         struct.pack_into('<H', score, 0x20 + 2 * voice, 0x2b00 + offset)
-        score[offset:offset + len(peer)] = peer
+        track = held
+        if voice != 3 and peer == 'rest':
+            track = bytes((*setup, 112, 127, 0xc9, 0))
+        if voice != 3 and peer == 'late':
+            track = bytes((*setup, 24, 127, 0xc9, 88, 127, 0xa0, 0))
+        score[offset:offset + len(track)] = track
     uploads = (payload(((0x2b00, score),)),)
     commands = ()
     if catalog:
@@ -51,11 +56,12 @@ def build(voices, tempo, catalog, *, slide='up'):
     return build_cartridge(uploads, (*commands, (35, b'\x41\0\0\0\1', None)))
 
 
-def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up', service_trace=False):
+def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up',
+            peer='held', service_trace=False):
     program = images / f'{model}.program.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     ipl = images / 'spc700.rom'
-    contents = build(voices, tempo, catalog, slide=slide)
+    contents = build(voices, tempo, catalog, slide=slide, peer=peer)
     with TemporaryDirectory(prefix='gbb-sgb-paired-timer-') as name:
         work = Path(name)
         cart, inputs, dsp, bus = (work / f for f in ('score.gb', 'input.txt', 'dsp.csv', 'bus.json'))
@@ -73,10 +79,16 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
             raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incomplete trace: {result.stderr[-500:]!r}')
         notes = observe(dsp)
         start, target = (2140, 1068) if slide == 'down' else (1068, 2140)
-        opening = {2: start, **{voice: 1700 for voice in PEERS[voices]}}
-        if len(notes) != 2 or notes[0][2] != opening or notes[1][2] != {2: 1200}:
+        sounding_peers = PEERS[voices] if peer == 'held' else (3,)
+        opening = {2: start, **dict.fromkeys(sounding_peers, 1700)}
+        lead_notes = [event for event in notes if event[1] & 4]
+        peer_notes = [event for event in notes if not event[1] & 4]
+        extra_peers = {voice: 1700 for voice in PEERS[voices] if voice != 3}
+        expected_late_onsets = [extra_peers] if peer == 'late' and extra_peers else []
+        if (len(lead_notes) != 2 or lead_notes[0][2] != opening or lead_notes[1][2] != {2: 1200}
+                or [pitches for _, _, pitches in peer_notes] != expected_late_onsets):
             raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incorrect key-ons: {notes}')
-        onset, end = (entry[0] for entry in notes)
+        onset, end = (entry[0] for entry in lead_notes)
         bus_trace = json.loads(bus.read_text())
         if bus_trace['format'] != 'gbb-apu-bus-v2':
             raise ValueError('incompatible APU timer trace')
@@ -112,8 +124,10 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
                   'cartridge_sha256': hashlib.sha256(contents).hexdigest(),
                   'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                                     for image in (program, boot, ipl)},
-                  'keyons': notes, 'timer0_nonzero_reads_half_clocks': timer,
+                  'keyons': lead_notes, 'timer0_nonzero_reads_half_clocks': timer,
                   'dsp_setup_spc_clocks': setup, 'pitch_writes_spc_clocks': pitch}
+        if peer_notes:
+            report['peer_keyons'] = peer_notes
         if service_trace:
             window_end = 2 * min(end - 1, onset + SERVICE_WINDOW)
             report['service_trace'] = {
@@ -164,6 +178,8 @@ def main():
     parser.add_argument('--voices', choices=tuple(PEERS), type=int, action='append')
     parser.add_argument('--tempo', choices=range(1, 256), metavar='1–255', type=int, action='append')
     parser.add_argument('--slide', choices=SLIDES, default='up')
+    parser.add_argument('--peer', choices=('held', 'rest', 'late'), default='held',
+                        help='set what every voice except 2 and 3 plays')
     parser.add_argument('--duration-analysis', action='store_true',
                         help='count duration advances predicted by the recorded timer reads')
     parser.add_argument('--service-trace', action='store_true',
@@ -178,7 +194,7 @@ def main():
         parser.error('output must be a new file')
     models = args.model or ('sgb1', 'sgb2')
     if args.verify_resident_latency:
-        if args.original or args.voices or args.tempo or args.slide != 'up':
+        if args.original or args.voices or args.tempo or args.slide != 'up' or args.peer != 'held':
             parser.error('resident latency verification selects its own replacement cartridge')
         cases = [(model, 8, 96, False) for model in models]
         reference = json.loads(LATENCY_REFERENCE.read_text())
@@ -191,7 +207,7 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda case: measure(args.trace, args.images, *case,
                                                  original=args.original, slide=args.slide,
-                                                 service_trace=args.service_trace), cases))
+                                                 peer=args.peer, service_trace=args.service_trace), cases))
     if args.duration_analysis:
         for row in rows:
             row['duration_analysis'] = measure_duration(row)
@@ -205,6 +221,8 @@ def main():
     report = {'format': 'gbb-sgb-paired-timer-start-v1', 'original': args.original, 'cases': rows}
     if args.slide != 'up':
         report['slide'] = args.slide
+    if args.peer != 'held':
+        report['peer'] = args.peer
     with args.output.open('x') as output:
         json.dump(report, output, indent=2)
         output.write('\n')

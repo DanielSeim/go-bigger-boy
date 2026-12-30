@@ -9826,7 +9826,20 @@ hold out new track layouts. Each added voice contributes 111 clocks
 on the first path and 249 on the second in this experiment. No fixed
 delay is added to the replacement. The evidence still needs to
 separate publication from work that depends on the sustained voice
-state, including muted tracks and live mix changes.
+state, including live mix changes. In the rest and late-entry
+controls only two voices key on at the start. With eight populated
+tracks the same two intervals remain 1,592 and 3,020 clocks. The
+timed path includes the populated slots even while they rest.
+
+Mesen 2.1.1 independently reproduces the global DSP writes and the
+1,592- and 3,020-clock intervals for both original programs on the
+same eight-track fixed-pitch cartridge. Its `spc.cycle` observations
+use two counts per SPC clock. The SNES master clock can stay constant
+across many SPC callbacks and cannot time the individual events in
+this probe. Neither qualified open firmware image writes those
+global registers during the same observed sustain window in Mesen.
+The cartridge digest, observer and four reports are under
+`paired-diagnostic-steady-service-mesen-*`.
 
 A separate fixed-length batch trial keeps the existing mixer pulse
 work and advances paired note durations on a final-byte wrap. It fits
