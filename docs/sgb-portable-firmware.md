@@ -6289,9 +6289,10 @@ deferred score with a bound packed catalog. It appends disjoint new
 ranges and writes patches within old ranges at their existing offsets.
 The host merges the catalog masks after preflight. The SPC validates the
 resulting catalog again, and the host keeps the original RAM and region
-limits. The portable overlap control rejects a block that starts inside
-an older range and runs past its end. Both earlier playback and admitted
-sample bytes survive that rejection.
+limits. This milestone rejected a block that started inside an older
+range and ran past its end. The later
+[overlap investigation](#overwriting-retained-sample-ranges) checks the
+same cartridge against both original programs.
 
 An intermediate implementation clobbered the register holding the old
 sample end during catalog-flag calculation. The near-capacity rejection
@@ -6306,7 +6307,7 @@ remain in `regression.log`, `rejected-catalog-state.json` and
 | `sample-append-before-play` | `55c58fa29de8b4fc8a633665bfcc5fc81f518258e172a369c36aa69c42303732` |
 | `sample-append-live` | `79e036119f2e857679d9ded72bf9b2f134762fc8a93bc1b1eedaacfee9a8bc4c` |
 | `sample-append-and-patch` | `f4a3a9763bbb5c2e63d6c781b145cefc5e1728acaa6916b026590fb7bde513ba` |
-| `sample-append-overlap-invalid` | `928871cd9a2b7fba211240f6fce270968671e64a3229d66c6ed4f8f5c70b10d5` |
+| `sample-append-overlap` (originally named `sample-append-overlap-invalid`) | `928871cd9a2b7fba211240f6fce270968671e64a3229d66c6ed4f8f5c70b10d5` |
 
 The four new cartridges fail on each of the four preceding GBB profiles.
 Both local reference boards pass the three well-formed cartridges. The
@@ -6346,7 +6347,8 @@ The exact-image reports are in `qualify-83a9d2d2-ntsc/` and
 python3 -B scripts/probe_sgb_asset_order.py "$suite" append-sample.json \
   --trace "$trace" --model sgb2 --order sample-append-before-play \
   --order sample-append-live --order sample-append-and-patch \
-  --order sample-append-overlap-invalid --order rejected-preload-catalog --require-match
+  --order sample-append-overlap --order sample-append-malformed \
+  --order rejected-preload-catalog --require-match
 ctest --test-dir build -R '^gameboy_sgb_portable_(appended_sample|rejected_preload)_' \
   --output-on-failure
 ```
@@ -21218,6 +21220,77 @@ replacement and succeeds on both originals. These are separate
 admission and throughput gaps. The reproductions are in
 `catalog-eight-full-nonoverlap.jsonl`, `catalog-eight-full-slow.jsonl`
 and `catalog-five-full-overlap.jsonl`.
+
+#### Overwriting retained sample ranges
+
+The original SGB1 and SGB2 programs both apply a block that overlaps
+part of a bound sample range. The 48-field five-screen witness writes
+a new prefix and replaces part of the existing block, while preserving
+its final eight bytes. The earlier portable receiver rejects that list
+and leaves 4,088 of the 16,400 expected bytes unwritten or stale. The
+new preflight walks the admitted ranges, charges only previously
+unmapped bytes and uses the existing relocation planner to join
+adjacent regions. A block that crosses several translated regions uses
+one IPL fragment for each region. Source byte order, bounds checks,
+and the full-list preflight before any write are preserved.
+
+Four shorter cases select a BRR chain and loop after prepending,
+appending, joining two retained ranges, or overwriting an existing
+range. Both originals play the three requested voice-2 notes and
+leave the same 27 sample bytes at `$9000`. The native contract checks
+all three notes, their source selection, the entire translated chain,
+the loop pointer and the untouched control sample.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-retained-overlap-prepend` | `db2ebbcb5222a219826a56c0d18e7b04dab57c8b4324344f37d3ed1671c93fd7` |
+| `asset-stream-retained-overlap-append` | `bb17235b17b986df6f6b1aca4ce353abfe750dbb7e393d9f2a136ca0f9241812` |
+| `asset-stream-retained-overlap-bridge` | `b80795814d927d0a97493d9ca7af6baecedd90a2f45662de07f38b42278a9b62` |
+| `asset-stream-retained-overlap-overwrite` | `5db23b0ab084f588e1623dcdb0d851bd842be6aa3c2dce66845294e393821385` |
+
+Both original programs also accept the unmodified historical
+`sample-append-overlap-invalid` cartridge. At `$7200` they retain
+the initial `A3` byte and write the following nine bytes from the
+overlapping block. At `$6300` they install the new sample. The second
+passage uses source slots 4, 5 and 4, where the original rejection
+contract expected 4, 4 and 4. The renamed cartridge preserves its ROM
+hash and now asserts the observed sample bytes and source selections.
+A separate malformed framing case checks rejection before either
+sample or score changes. Its cartridge SHA-256 is
+`594c65359f4dc34ddd2c3003f9a28564236f79ef8cc214810f582a082da46a3a`.
+Earlier rejection results remain in the history and in the local
+before/after reports.
+
+The LoROM linker places the static boot mask map in an additional
+bank inside the existing padded ROM sizes. This preserves the fixed
+cartridge-callable entries and accommodates the optional full palette
+mapping. Both regions use the same map data and DMA transfer count.
+The final images pass 24 bsnes checks for the overlap cases and
+malformed control, plus 16 Mesen checks of the updated directory and
+BRR chain. Four Mesen replays restore an active overlap relocation,
+recover all 16,400 observed sample bytes and reproduce the same 70
+timed DSP writes. All eight bsnes all-row cadence and border checks
+pass. The nine appended-sample, asset-order and palette CTests pass.
+Ares v147 passes cold boot, input and viewport replay on all four
+profiles with the open IPL. The final NTSC and PAL full-suite manifests hash to
+`803a2e06b6bdc97120558e92a58b104c4840b5de3c3709a12cc8de2c8cef8817`
+and `4a6fcc532d8186d7976496565724f84de662bb10878a3df56cf73f0af7b0e7b3`.
+
+Local observations are in `many-moves/rapid-checks/`, including
+`catalog-overlap-playback-original-extended.jsonl`,
+`overlap-old-append-full-reference.json` and `overlap-full-final5/`.
+The 48-field case agrees byte for byte on all four profiles.
+The closely spaced case still exposes an independent screen-capacity
+limit. Its last overlapping block writes correctly, but a preceding
+4,088-byte screen can be lost when five full blocks arrive during the
+transfer window.
+
+```sh
+python3 -B scripts/build_sgb_portable.py /path/to/overlap-ntsc --region ntsc
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/overlap-ntsc /path/to/overlap-native --asset-stream
+ctest --test-dir build --output-on-failure -R '^gameboy_sgb_portable_(appended_sample|asset_order)_'
+```
 
 ### Uploaded noise instruments
 

@@ -308,7 +308,8 @@ APPENDED_SAMPLE_CASES = {
     'sample-append-before-play': ('assets-and-score', 'score-and-new-sample', 'play'),
     'sample-append-live': ('assets-and-score', 'play', 'score-and-new-sample', 'play'),
     'sample-append-and-patch': ('assets-and-score', 'play', 'score-new-sample-and-patch', 'play'),
-    'sample-append-overlap-invalid': ('assets-and-score', 'play', 'score-and-partial-overlap', 'play'),
+    'sample-append-overlap': ('assets-and-score', 'play', 'score-and-partial-overlap', 'play'),
+    'sample-append-malformed': ('assets-and-score', 'play', 'malformed-update', 'play'),
 }
 
 
@@ -324,13 +325,19 @@ def appended_sample_fixture(case):
                 (0x4C6C, bytes((5, 0x8E, 0xAF, 0x60, 6, 0))), (second, REPLACEMENT_BRR))
     if case == 'sample-append-and-patch':
         addition += ((first + 1, bytes.fromhex('55443322eeddbbaa')),)
-    if case == 'sample-append-overlap-invalid':
+    if case == 'sample-append-overlap':
         addition += ((first + 1, REPLACEMENT_BRR),)
+    if case == 'sample-append-malformed':
+        # A nonempty next block would extend beyond the captured screen.
+        update = b''.join(struct.pack('<HH', len(data), address) + data for address, data in addition)
+        update = (update + struct.pack('<HH', 4096, first + 1)).ljust(4096, b'\0')
+    else:
+        update = payload(addition)
     play = (96, bytes((0x41, 0, 0, 0, 1)), None)
     marker = ((0x80, 0x57),)
     commands = () if case == 'sample-append-before-play' else (play,)
     markers = (marker,) * len(commands)
-    return build_cartridge((payload(prior), payload(addition)), commands + ((30, b'\x49', 1), play),
+    return build_cartridge((payload(prior), update), commands + ((30, b'\x49', 1), play),
                            lead_frames=4, io_writes=markers + ((), marker))
 
 
@@ -932,6 +939,8 @@ RETAINED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-reverse-separated': 'reverse-separated',
     'asset-stream-sparse-retained-large': 'large',
 }
+RETAINED_OVERLAP_CASES = tuple(f'asset-stream-retained-overlap-{edge}'
+                               for edge in ('prepend', 'append', 'bridge', 'overwrite'))
 BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-two-gaps': 'two',
     'asset-stream-sparse-retained-two-prepends': 'reverse-two',
@@ -978,7 +987,8 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
                       'asset-stream-sparse-catalog-echo',
-                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS, *RETAINED_SAMPLE_CASES, *BRIDGED_SAMPLE_CASES,
+                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS, *RETAINED_SAMPLE_CASES,
+                      *RETAINED_OVERLAP_CASES, *BRIDGED_SAMPLE_CASES,
                       SAMPLE_PREFLIGHT_OVERFLOW,
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full', 'asset-stream-capacity-full-rapid',
@@ -1008,6 +1018,37 @@ def retained_sample_layout(case):
         'reverse-separated': ((tail, sentinel), (head, repeat)),
     }[RETAINED_SAMPLE_CASES[case]]
     return ((start, loop), (other, other)), uploads
+
+
+def retained_overlap_layout(case):
+    start = 0x9000
+    head = bytes.fromhex('a0 33 33 55 77 99 bb dd ff')
+    middle = bytes.fromhex('a0 55 33 11 ee cc aa 88 66')
+    old_loop = bytes.fromhex('a3 11 22 33 44 55 66 77 88')
+    new_loop = bytes.fromhex('a3 22 55 77 99 bb dd ff 11')
+    edge = case.rsplit('-', 1)[1]
+    return {
+        'prepend': (((start + 18, old_loop),), (start, head + middle + new_loop[:4])),
+        'append': (((start, head + old_loop),), (start + 9, middle + new_loop)),
+        'bridge': (((start, head), (start + 18, old_loop)), (start + 4, head[4:] + middle + new_loop[:4])),
+        'overwrite': (((start, head + middle + old_loop),), (start + 18, new_loop)),
+    }[edge]
+
+
+def retained_overlap_fixture(case):
+    resident, update = retained_overlap_layout(case)
+    anchor, sample = 0x6000, bytes.fromhex('a3 11 22 33 44 55 66 77 88')
+    instrument = (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0)))
+    directory = (0x4B10, struct.pack('<HH', anchor, anchor))
+    revised_directory = (0x4B10, struct.pack('<HH', 0x9000, 0x9012))
+    score = bytearray(bank(echo=False))
+    notes = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                   0xE7, 96, 16, 127, 0x98, 0x99, 0x9A, 0))
+    score[0x60:0x90] = notes.ljust(48, b'\0')
+    screens = (payload(((0x2B00, score), directory, instrument, (anchor, sample), *resident)),
+               payload((update, revised_directory, instrument)))
+    return build_cartridge(screens, ((64, b'\x49', 1), (60, b'\x41\0\0\0\x01', None)),
+                           io_writes=((), ((0x80, 0x57),)))
 
 
 def bridged_sample_layout(order):
@@ -1485,6 +1526,8 @@ def build(case='complete', fault=None):
                                        io_writes=((), ((0x80, 0x57),)))
             if case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES:
                 return retained_sample_fixture(case)
+            if case in RETAINED_OVERLAP_CASES:
+                return retained_overlap_fixture(case)
             if case.startswith('asset-stream-capacity'):
                 full = case.startswith('asset-stream-capacity-full')
                 # Cover the full documented band in the banked witness.

@@ -17,7 +17,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
     FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout, RETAINED_SAMPLE_CASES, BRIDGED_SAMPLE_CASES, retained_sample_layout,
-    SAMPLE_PREFLIGHT_OVERFLOW, retained_queue_blocks,
+    SAMPLE_PREFLIGHT_OVERFLOW, retained_queue_blocks, RETAINED_OVERLAP_CASES, retained_overlap_layout,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -359,6 +359,33 @@ def verify_retained_sample(events, trace, path, case):
         if struct.unpack_from('<2H', ram, 0x0600 + 4 * slot) != directory[2 * source:2 * source + 2]:
             raise ValueError(f'incorrect retained sample directory for source {source}')
     return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
+
+
+def verify_retained_overlap(events, trace, path, case):
+    expected_notes = [(4, {2: pitch}) for pitch in (1602, 1698, 1800)]
+    if [(mask, voices) for _, mask, voices in events] != expected_notes:
+        raise ValueError(f'{case}: wrong notes after the sample overlay: {events}')
+    registers = {}
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address == 0x24:
+                registers[0x24] = value
+            if address == 0x4C and value & 4 and registers.get(0x24) != 4:
+                raise ValueError(f'{case}: the updated catalog did not select source 4')
+    resident, update = retained_overlap_layout(case)
+    sample = bytearray(27)
+    for address, data in (*resident, update):
+        offset = address - 0x9000
+        sample[offset:offset + len(data)] = data
+    ram = path.read_bytes()
+    start, loop = struct.unpack_from('<HH', ram, 0x0610)
+    if (loop != start + 18 or ram[start:start + len(sample)] != sample or
+            ram[0x5DB0:0x5DB9] != bytes.fromhex('a3 11 22 33 44 55 66 77 88')):
+        raise ValueError(f'{case}: wrong BRR data, directory pointers or retained control sample')
+    return {'directory': [start, loop], 'sample': sample.hex()}
 
 
 def verify_low_sample_source(events, trace, ram, *, source):
@@ -2415,6 +2442,8 @@ def main():
                 instruction_limit = '6600000'
             elif BRIDGED_SAMPLE_CASES.get(case, '').startswith(('append-', 'prepend-')):
                 instruction_limit = '4000000'
+            elif case in RETAINED_OVERLAP_CASES:
+                instruction_limit = '4500000'
             elif full:
                 instruction_limit = '6100000'
             elif args.pattern_leading and '-loop-' in cartridge:
@@ -2431,7 +2460,7 @@ def main():
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
             retained = case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES
-            if (full or catalog or retained or case == SAMPLE_PREFLIGHT_OVERFLOW or
+            if (full or catalog or retained or case in RETAINED_OVERLAP_CASES or case == SAMPLE_PREFLIGHT_OVERFLOW or
                     case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES):
                 command.extend(('--apu-ram-output', str(ram)))
             if data_capture:
@@ -2555,6 +2584,8 @@ def main():
                     verify_upper_score(events)
                     if ram.read_bytes()[0x0524]:
                         raise ValueError('published a sample map beyond the SPC capacity')
+                elif case in RETAINED_OVERLAP_CASES:
+                    report[name].update(verify_retained_overlap(events, output, ram, case))
                 elif retained:
                     report[name].update(verify_retained_sample(events, output, ram, case))
                     if data_capture:

@@ -257,7 +257,8 @@ def run(args, order, work):
         expected_directory = (ram_start + original_start - original_base,
                               ram_start + original_loop - original_base)
     elif order in APPENDED_SAMPLE_CASES:
-        ram_start, ram_size = ((0x6300, 0xF00 + 9) if args.original else (0x5DB0, 18))
+        old_size = 10 if order == 'sample-append-overlap' else 9
+        ram_start, ram_size = ((0x6300, 0xF00 + old_size) if args.original else (0x5DB0, old_size + 9))
     if args.mesen:
         fields = OBSERVATION_FIELDS
         if not args.original and order in (*ACTIVE_CATALOG_ORDERS, *BOUND_ASSET_UPDATES,
@@ -373,13 +374,15 @@ def run(args, order, work):
         opening = [(1602, 4), (1698, 4), (3210, 4)]
         updated = [(1602, 4), (1698, 5), (3210, 4)]
         prior_brr = bytes.fromhex('a355443322eeddbbaa') if order == 'sample-append-and-patch' else INITIAL_BRR
-        if order == 'sample-append-overlap-invalid':
+        if order == 'sample-append-malformed':
             expected, added_brr = [opening, opening], bytes(9)
         else:
             expected = [opening, updated] if order in TWO_PLAYS else [updated]
             added_brr = REPLACEMENT_BRR
+        if order == 'sample-append-overlap':
+            prior_brr = INITIAL_BRR[:1] + REPLACEMENT_BRR
         if args.original:
-            samples = sample_bytes[-9:] + sample_bytes[:9]
+            samples = sample_bytes[-len(prior_brr):] + sample_bytes[:9]
         else:
             samples = sample_bytes
         matched = score_requested and passages == expected and samples == prior_brr + added_brr
@@ -506,8 +509,8 @@ def main():
         parser.error('the malformed catalog rejection control applies to the portable player')
     if args.original and any(order in BRR_CASES and order.endswith('-invalid') for order in args.order or ()):
         parser.error('the malformed sample rejection controls apply to the portable player')
-    if args.original and 'sample-append-overlap-invalid' in (args.order or ()):
-        parser.error('the overlapping sample rejection control applies to the portable player')
+    if args.original and 'sample-append-malformed' in (args.order or ()):
+        parser.error('the malformed sample rejection control applies to the portable player')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')

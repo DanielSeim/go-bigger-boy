@@ -196,6 +196,10 @@ sound_queue_end = $0484       ; End of length-prefixed lists in the first viewpo
 sound_queue_head = $0486      ; Offset of the oldest waiting list.
 sound_queue_length = $0488    ; Byte count while copying a list.
 sound_queue_full_screens = $048A ; Bits 7, 1, 0 for first, border, alternate stages.
+vendor_overlap_start = $0490 ; Original start of the current list block.
+vendor_overlap_end = $0492   ; Original exclusive end of the current list block.
+vendor_overlap_limit = $0494 ; Next boundary while qualifying a fragmented overwrite.
+vendor_overlap_pending = $0496 ; An IPL block continues in another packed range.
 paint_mouse_steps = $0516     ; Signed Y and X movement in cells.
 paint_mouse_magnitude = $0518  ; Absolute Y and X movement.
 paint_mouse_direction = $051A  ; Direction bits for each mouse axis.
@@ -533,7 +537,8 @@ attribute_pending = $1F
 .assert $7E0000 + ALTERNATE_TAIL + HALF_FRAME <= vendor_region_table, error, "active sample regions overlap alternate viewport"
 .assert VENDOR_PREFLIGHT_REGIONS * VENDOR_REGION_SIZE <= HALF_FRAME, error, "temporary sample regions exceed the inactive viewport"
 .assert vendor_preflight_table + VENDOR_PREFLIGHT_REGIONS * VENDOR_REGION_SIZE <= $7E0000 + FRAME + FRAME_SIZE, error, "sample preflight overlaps other work RAM"
-.assert sound_queue_full_screens < paint_mouse_steps, error, "sound queue overlaps drawing state"
+.assert sound_queue_full_screens < vendor_overlap_start, error, "sound queue overlaps sample upload state"
+.assert vendor_overlap_pending < paint_mouse_steps, error, "sample upload state overlaps drawing state"
 .assert VENDOR_REGION_BYTES + VENDOR_SHIFT_MAX * VENDOR_SHIFT_SIZE <= VENDOR_WORK_BYTES, error, "sample moves overlap retained regions"
 .assert $7F0000 <= $7E0000 + WRAM_TRANSFER + TRANSFER_SIZE, error, "SPC sample moves exceed transfer scratch"
 .assert vendor_saved_regions + VENDOR_REGION_BYTES <= HOST_STACK_FLOOR, error, "saved sample regions overlap stack"
@@ -720,8 +725,7 @@ copy_initial_map:
     stx A1T
     ldx #MAP_SIZE
     stx DAS
-    stz A1B
-    jsr copy_vram
+    jsr copy_boot_mask_map
     jsr reset_border
     jsr reset_user_border
     jsr reset_menu
@@ -1893,6 +1897,15 @@ tilemap:
         .endrepeat
     .endrepeat
 
+.segment "LATE_CODE"
+copy_boot_mask_map:
+    lda #3
+    sta A1B
+    jsr copy_vram
+    stz A1B
+    rts
+
+.segment "BOOT_MAPS"
 mask_tilemap:
     .repeat 32, row
         .repeat 32, column

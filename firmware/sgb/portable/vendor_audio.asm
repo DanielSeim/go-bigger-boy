@@ -1002,7 +1002,7 @@ admit_extended_sample:
     sta vendor_block_end
     lda vendor_retain_samples
     and #$00FF
-    beq admit_new_sample
+    beq admit_direct_sample
     phx
     lda vendor_sample_regions
     jsr vendor_region_index
@@ -1021,7 +1021,32 @@ retained_sample_patch_continue:
     cpx #0
     bne retained_sample_patch_next
     plx
-admit_new_sample:
+
+    ; Charge only new bytes. Keep the existing gap mover so a BRR chain
+    ; that crosses the old boundary has contiguous data in SPC RAM.
+    lda vendor_block_end
+    sta vendor_overlap_end
+    lda sound_block_target
+    sta vendor_overlap_start
+    phx
+    jsl $020000 + find_partial_vendor_overlap
+    plx
+    bcc admit_direct_sample
+    lda sound_block_length
+    pha
+    phx
+    jsl $020000 + admit_overlapping_vendor_regions
+    plx
+    pla
+    sta sound_block_length
+    bcc reject_overlapping_vendor_regions
+    lda vendor_overlap_start
+    sta sound_block_target
+    lda vendor_overlap_end
+    jmp save_vendor_sample_end
+reject_overlapping_vendor_regions:
+    jmp invalid_vendor_region
+admit_direct_sample:
     lda vendor_block_end
     jsr extend_vendor_region
     bcs admit_sample_end
@@ -1713,3 +1738,101 @@ commit_vendor_region_map:
     sep #$20
     .a8
     rts
+
+.a16
+extend_vendor_overlap_gap:
+    jsr extend_vendor_region
+    rtl
+.a8
+
+.segment "BANKED_AUDIO"
+.a16
+find_partial_vendor_overlap:
+    jsr measure_overlap_map
+    ldx #0
+find_partial_vendor_region:
+    cpx vendor_list_end
+    bcs no_partial_vendor_overlap
+    lda vendor_overlap_start
+    cmp f:vendor_preflight_table+2,x
+    bcs next_partial_vendor_region
+    lda vendor_overlap_end
+    cmp f:vendor_preflight_table,x
+    bcc next_partial_vendor_region
+    beq next_partial_vendor_region
+    sec
+    rtl
+next_partial_vendor_region:
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    bra find_partial_vendor_region
+no_partial_vendor_overlap:
+    clc
+    rtl
+
+admit_overlapping_vendor_regions:
+    lda vendor_overlap_start
+    sta sound_block_target
+next_vendor_overlap_segment:
+    lda vendor_overlap_end
+    cmp sound_block_target
+    bne :+
+    jmp vendor_overlap_complete
+:
+    sta vendor_overlap_limit
+    jsr measure_overlap_map
+    ldx #0
+find_vendor_overlap:
+    cpx vendor_list_end
+    bcs admit_vendor_overlap_gap
+    lda sound_block_target
+    cmp f:vendor_preflight_table+2,x
+    bcs next_vendor_overlap_range
+    cmp f:vendor_preflight_table,x
+    bcc shorten_vendor_overlap_gap
+    lda f:vendor_preflight_table+2,x
+    cmp vendor_overlap_end
+    bcs vendor_overlap_complete
+    sta sound_block_target
+    bra next_vendor_overlap_segment
+shorten_vendor_overlap_gap:
+    lda f:vendor_preflight_table,x
+    cmp vendor_overlap_limit
+    bcs next_vendor_overlap_range
+    sta vendor_overlap_limit
+next_vendor_overlap_range:
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    bra find_vendor_overlap
+admit_vendor_overlap_gap:
+    lda vendor_overlap_limit
+    sec
+    sbc sound_block_target
+    sta sound_block_length
+    lda vendor_overlap_limit
+    jsl $800000 + extend_vendor_overlap_gap
+    bcc reject_vendor_overlap_gap
+    lda vendor_overlap_limit
+    sta sound_block_target
+    jmp next_vendor_overlap_segment
+reject_vendor_overlap_gap:
+    clc
+    rtl
+vendor_overlap_complete:
+    sec
+    rtl
+
+measure_overlap_map:
+    lda vendor_new_regions
+    asl a
+    sta vendor_index_temp
+    asl a
+    clc
+    adc vendor_index_temp
+    sta vendor_list_end
+    rts
+.a8

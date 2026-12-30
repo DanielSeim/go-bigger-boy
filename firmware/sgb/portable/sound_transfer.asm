@@ -85,6 +85,7 @@ sound_shift_check:
 sound_shift_error:
     jmp lose_sound_driver
 sound_shift_done:
+    stz vendor_overlap_pending
     ldx #0
 sound_ipl_block:
     jsr read_sound_header
@@ -100,9 +101,7 @@ sound_ipl_vendor_block:
     lda sound_block_target
     cmp #VENDOR_SAMPLE_DOCUMENTED
     bcc sound_ipl_keep_target
-    jsr locate_vendor_upload_region
-    bcc sound_region_missing
-    sta sound_block_target
+    jmp prepare_packed_sound_block
 sound_ipl_keep_target:
     sep #$20
     .a8
@@ -112,7 +111,9 @@ sound_ipl_target:
     lda sound_block_target+1
     sta APU3
     ldy sound_block_length
-    beq finish_sound_upload
+    bne :+
+    jmp finish_sound_upload
+:
     lda #1
     sta APU1
     lda sound_upload_token
@@ -157,7 +158,11 @@ sound_ipl_advance:
     adc #2
     ora #1
     sta sound_upload_token
+    lda vendor_overlap_pending
+    bne :+
     jmp sound_ipl_block
+:
+    jmp next_fragmented_vendor_block
 sound_region_missing:
     sep #$20
     .a8
@@ -189,6 +194,10 @@ vendor_upload_region_missing:
     clc
     rts
 vendor_upload_region_found:
+    pha
+    lda f:vendor_region_table+2,x
+    sta vendor_overlap_limit
+    pla
     clc
     adc f:vendor_region_table+4,x
     plx
@@ -859,3 +868,70 @@ shift_argument_sent:
     jmp execute_sound_entry
 shift_vendor_return:
     rts
+
+.segment "LATE_CODE"
+.a16
+prepare_packed_sound_block:
+    jsr locate_vendor_upload_region
+    bcs :+
+    jmp sound_region_missing
+:
+    pha
+    lda sound_block_target
+    clc
+    adc sound_block_length
+    cmp vendor_overlap_limit
+    bcc :+
+    beq :+
+    pla
+    lda sound_block_target
+    bra upload_fragmented_vendor_block
+:
+    pla
+    sta sound_block_target
+    sep #$20
+    .a8
+    jmp sound_ipl_target
+
+; Source bytes are contiguous in the captured screen. Split an IPL
+; write only when the translated addresses cross a region boundary.
+.a16
+upload_fragmented_vendor_block:
+    sta vendor_overlap_start
+    clc
+    adc sound_block_length
+    sta vendor_overlap_end
+    sep #$20
+    .a8
+    inc vendor_overlap_pending
+next_fragmented_vendor_block:
+    rep #$20
+    .a16
+    lda vendor_overlap_start
+    cmp vendor_overlap_end
+    bne :+
+    sep #$20
+    .a8
+    stz vendor_overlap_pending
+    jmp sound_ipl_block
+:
+    .a16
+    sta sound_block_target
+    jsr locate_vendor_upload_region
+    bcs :+
+    jmp sound_region_missing
+:
+    sta sound_block_target
+    lda vendor_overlap_limit
+    cmp vendor_overlap_end
+    bcc :+
+    lda vendor_overlap_end
+:
+    tay
+    sec
+    sbc vendor_overlap_start
+    sta sound_block_length
+    sty vendor_overlap_start
+    sep #$20
+    .a8
+    jmp sound_ipl_target
