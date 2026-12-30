@@ -21170,6 +21170,18 @@ pass with leak detection disabled. All fifteen palette tests and the
 28 suite-tool tests pass. All 136 pinned DATA_TRN cases retain their
 captured rows and value edges.
 
+The earlier hosted compact-queue run failed the NTSC SGB1 and SGB2
+`third-control` PCM checks. The unchanged 48-field fixture
+(`9703ac36ba21070184e592f883cf91848c8ff5eae0908a5f1f05ae73561b275a`)
+still has audible score output at the old 340-field cutoff. In bsnes
+115 the four-screen images finish the last audible sample at 268,935
+on SGB1 and 273,592 on SGB2. At 370 fields the final 12,000 stereo
+frames have a peak of 1 in both runs. The checker captures 380 fields
+for this control and keeps its existing PCM activity and trailing
+silence checks. The same fixture passes those assertions on both
+boards in NTSC and PAL. Its cartridge and the firmware images are
+unchanged by the checker adjustment.
+
 | Authored cartridge suffix | SHA-256 |
 | --- | --- |
 | `queue-four-full` | `60df2953e31caba86f0527e30dd29930b56c5bf3ae3262ffb5b52594691b7cd6` |

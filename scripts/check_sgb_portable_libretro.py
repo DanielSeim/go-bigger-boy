@@ -3401,6 +3401,9 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'asset-stream-capacity-full-rapid': 500,
                   # Nine screen uploads and the guest's wait for the SPC move.
                   'asset-stream-sparse-retained-large': 560,
+                  # The 48-field upload control reaches its last note after
+                  # field 340 in NTSC. Keep the same trailing-silence check.
+                  'asset-stream-sparse-retained-bridges-32-third-control': 380,
                   **dict.fromkeys(FAST_SAMPLE_STREAM_CASES, 500),
                   **dict.fromkeys(APPENDED_SAMPLE_CASES, 550),
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
