@@ -20666,6 +20666,36 @@ for NTSC and
 `2bfe6974f8ddc8779dc66a03753d963dc85fee9965353edfb4c64bf93e688640`
 for PAL.
 
+#### Extending every retained sample in a catalog
+
+Both original NTSC programs play authored catalogs with 16, 17 and
+32 introductions extended in a later `SOU_TRN`. Each introduction has
+a separately retained loop. At `c900d937`, both replacement boards
+play the 16-source control and fall silent on the two larger catalogs.
+The host runs out of move records even though the completed sample map
+fits. The queue now uses all 256 bytes after the temporary map and can
+open 32 separate gaps in one screen.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-gaps-16` | `d60cb9e9fe6432587117545848648d7c50fa08746750ea27cb9ac4b51e32a492` |
+| `asset-stream-sparse-retained-gaps-17` | `659fcf60b4a5c3d941bad863abf1564f21f58520bcc36269698095c482f88372` |
+| `asset-stream-sparse-retained-gaps-32` | `5c75ed453d710af34ef3c892967dec5afe574dc0210602a378b0b52e9c4dded9` |
+
+The native `--asset-stream` checker validates the map, the complete
+start and loop directory, each packed byte and the three played notes.
+Both regional selections pass 112 cases. The six new checks per region
+were rerun after increasing their observation bound to include the
+cartridge's relocation wait. The original short runs are retained in
+`retained-neighbor/many-moves/`. Mesen plays all 18 original and
+replacement cases, and bsnes plays the 32-source cartridge on all four
+profiles. All six focused NTSC checks pass under ASan and UBSan with
+leak detection disabled. The full suite manifest hashes are
+`ec251774480d7f2a2ca19c7ab75102f51136bd3f1a41eae19ee9b7fb8f5c652b`
+for NTSC and
+`173c36aa839dcc9987878e56a0ac901bd8a4febd03aa8c41ba7f5902ac0bae2f`
+for PAL.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

@@ -302,9 +302,11 @@ def verify_retained_sample(events, trace, path, case):
             registers[address] = value
             if address == 0x4C and value & 4:
                 setups.append([registers.get(field) for field in range(0x24, 0x28)])
-    if setups != [[0x24, 0x8F, 0x6F, 0x40], [0x25, 0x8E, 0xAF, 0x60], [0x24, 0x8F, 0x6F, 0x40]]:
-        raise ValueError(f'wrong retained sample source or envelope: {setups}')
     pointers, uploads = retained_sample_layout(case)
+    last_source = 0x25 if len(pointers) == 2 else len(pointers) - 1
+    first_setup = [0x24, 0x8F, 0x6F, 0x40]
+    if setups != [first_setup, [last_source, 0x8E, 0xAF, 0x60], first_setup]:
+        raise ValueError(f'wrong retained sample source or envelope: {setups}')
     parts = dict(block for group in uploads for block in group)
     starts = [start for start, _ in pointers]
     if BRIDGED_SAMPLE_CASES.get(case) == 'bridge-reverse':
@@ -342,8 +344,12 @@ def verify_retained_sample(events, trace, path, case):
             raise ValueError(f'incorrect retained sample range at {address:04X}')
         packed += len(data)
     directory = tuple(offsets[address] for pair in pointers for address in pair)
-    if ram[0x0524] != len(samples) or struct.unpack_from('<4H', ram, 0x0690) != directory:
-        raise ValueError('incorrect retained-sample directory')
+    if ram[0x0524] != len(samples):
+        raise ValueError('incorrect retained-sample map size')
+    for source in range(len(pointers)):
+        slot = 0x24 + source if source < 2 else source
+        if struct.unpack_from('<2H', ram, 0x0600 + 4 * slot) != directory[2 * source:2 * source + 2]:
+            raise ValueError(f'incorrect retained sample directory for source {source}')
     return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
 
 
@@ -2394,6 +2400,9 @@ def main():
             instruction_limit = steps
             if RETAINED_SAMPLE_CASES.get(case) == 'large':
                 instruction_limit = '11000000'
+            elif BRIDGED_SAMPLE_CASES.get(case, '').startswith('gaps-'):
+                # The guest leaves 92 frames for relocation before its catalog.
+                instruction_limit = '5750000'
             elif full:
                 instruction_limit = '6100000'
             elif args.pattern_leading and '-loop-' in cartridge:
