@@ -149,6 +149,9 @@ results. The downloads and reports are under
 The [DATA_SND qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52695808865)
 passed all 20 jobs on `3a902282`. The updated WRAM witness runs on both
 boards and regions as part of the Libretro inventory.
+All three downloaded archives passed their SHA-256 manifest. The
+verified copies are in
+`build-sgb-portable/slide-overlap-v1/hosted-qualification-52695808865/`.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -9608,6 +9611,19 @@ data appended at the wrong offset, as confirmed by the unexpected KON
 masks. That experiment cannot establish how the count scales with
 active voices.
 
+Correcting the track offsets and checking every voice's opening mask
+and pitch leaves three counts for two voices, four for three voices,
+and six for five voices. The eight-voice controls return ten with
+resident instruments and nine with the uploaded catalog. The results
+agree across both original programs at the tested tempos 64, 96 and
+224. All read Timer 0 at +279 SPC clocks. The two- and five-voice
+traces show the last pre-KON timer read about 6,300–6,700 and
+6,500–6,800 SPC clocks before KON, respectively, and the next
+read after KON. In the two-voice control the last clear precedes the
+first individual voice's DSP writes. These measurements expose the
+counter reads. The firmware still needs a scheduling boundary that
+reproduces them across different scores.
+
 A timing trial prepares successors before the first KON and splits
 the opening pitch projection from the score countdown. It matches
 all six focused SGB1 opening trajectories and lowers the elapsed
@@ -9627,14 +9643,47 @@ The reduced model begins at 2084. The adjacent slow-delay controls
 associate the extra delay tick with a fractional projection that
 reaches the next pitch step before the first score carry. Including
 that condition reproduces all 106 complete trajectories in the
-two-count, fresh and slow-delay matrices. This model takes the
-original's observed timer reads as input.
+two-count, fresh and slow-delay matrices. Expanding the read window
+for the earlier two-voice sets brings the full-sequence comparison to
+216 of 216. This model takes the original's observed timer reads as
+input. The wider voice arrangements still differ, including an SGB2
+resident three-voice projection smaller than the two-voice model predicts.
 
 The controls and source are under
 `build-sgb-portable/slide-overlap-v1/`. The relevant files are
 `paired-onset-full-timer-*.py`, the matching JSON reports, and
 `replay-paired-batch-delay-prefraction.py`. These trials
 remain separate from the packaged scheduler.
+
+`scripts/probe_sgb_paired_timer_start.py` rebuilds the checked
+two-, three-, five- and eight-voice cartridges. It records the ROM
+hashes, opening and closing KON, setup writes, nonzero Timer 0
+reads and the lead's distinct pitch writes. It checks every opening
+voice, including the held peers, before accepting a trace. Use separate
+reports for the originals and firmware under test.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" roms \
+  "$root/paired-timer-start-original.json" --original
+for region in ntsc pal; do
+  python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
+    "$root/paired-copier-final-$region" "$root/paired-timer-start-$region.json"
+done
+```
+
+In `paired-raw-phase-before-key.patch`, moving successor preparation
+ahead of KON brings the resident two- and three-voice counts to three
+and four. At five and eight voices it reads seven and eleven, and the
+catalog adds another count on each tested arrangement. The original
+counts are six and ten for the two wider resident arrangements. A clear
+at the first due voice changes the resident counts to two, three, five
+and eight. A clear immediately before successor parsing gives one, one,
+two and four for the same arrangements. The patches and reports stay in
+the research directory. Next changes must account for both work before
+KON and the timer read after it, including echo controls that must remain
+associated with the event being keyed.
 
 #### SPC space for paired scheduling
 
@@ -9651,10 +9700,12 @@ Both boards in both regions pass promotion, counted-repeat, mixed
 pan and slide replay in Mesen. The same builds pass all 136 pinned
 transfer observations, the ares viewport and input replays, and
 the GBB serial link and live DMA replays. The 25 tooling tests pass.
+A focused SGB1 NTSC paired-slide trace matches the native report
+byte for byte under ASan and UBSan with leak detection disabled.
 The longer sanitized history-reset witness reached its wall-clock
-timeout during concurrent testing. The layout changes the locations used by live
-SPC state. Use the same firmware build for saving and restoring a
-session. The regional builds and evidence are in
+timeout during concurrent testing. The layout changes the locations
+used by live SPC state. Save and restore a session with the same
+firmware build. The regional builds and evidence are in
 `build-sgb-portable/slide-overlap-v1/` under `paired-copier-final-*`.
 
 ```sh

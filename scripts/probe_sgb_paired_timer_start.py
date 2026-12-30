@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Measure the opening Timer 0 batch for independently authored multivoice scores."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import csv
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+
+from build_sgb_vendor_music_fixture import assets, bank, build_cartridge, payload
+from check_sgb_portable_duet import observe
+
+
+PEERS = {2: (3,), 3: (3, 4), 5: (0, 3, 4, 5), 8: (0, 1, 3, 4, 5, 6, 7)}
+TEMPOS = (64, 96, 224)
+
+
+def build(voices, tempo, catalog):
+    score = bytearray(bank(echo=False))
+    score[0x60:0xd0] = bytes(0x70)
+    setup = (0xe0, 2, 0xe1, 10, 0xe5, 160, 0xed, 127, 0xe7, tempo)
+    lead = bytes((*setup, 48, 127, 0x98, 0xf9, 0, 8, 0xa4, 8, 127, 0x9a, 0))
+    peer = bytes((*setup, 112, 127, 0xa0, 0))
+    score[0x60:0x60 + len(lead)] = lead
+    score[0xa0:0xa0 + len(peer)] = peer
+    if voices > 2:
+        score.extend(bytes(0x200 - len(score)))
+    for voice in PEERS[voices]:
+        offset = 0xa0 if voice == 3 else 0x100 + voice * 0x20
+        struct.pack_into('<H', score, 0x20 + 2 * voice, 0x2b00 + offset)
+        score[offset:offset + len(peer)] = peer
+    uploads = (payload(((0x2b00, score),)),)
+    commands = ()
+    if catalog:
+        uploads += (payload(assets(descriptor=(2, 255, 224, 184, 4, 0))),)
+        commands = ((6, b'\x49', 1),)
+    return build_cartridge(uploads, (*commands, (35, b'\x41\0\0\0\1', None)))
+
+
+def measure(trace, images, model, voices, tempo, catalog, *, original):
+    program = images / f'{model}.program.rom'
+    boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
+    ipl = images / 'spc700.rom'
+    contents = build(voices, tempo, catalog)
+    with TemporaryDirectory(prefix='gbb-sgb-paired-timer-') as name:
+        work = Path(name)
+        cart, inputs, dsp, bus = (work / f for f in ('score.gb', 'input.txt', 'dsp.csv', 'bus.json'))
+        cart.write_bytes(contents)
+        inputs.write_text('GBB SGB input v1\n0 none\n')
+        command = [trace, program, ipl, f'--sync-gb-{model}', cart, boot,
+                   '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
+                   '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
+                   '10500000' if original else '3500000', '--sound-event-trace-output', dsp,
+                   '--timer-poll-trace', '--apu-bus-output', bus]
+        if original and model == 'sgb1':
+            command.extend(('--apu-clock-hz', '1025280'))
+        result = subprocess.run(command, capture_output=True, timeout=420, check=False)
+        if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
+            raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incomplete trace: {result.stderr[-500:]!r}')
+        notes = observe(dsp)
+        opening = {2: 1068, **{voice: 1700 for voice in PEERS[voices]}}
+        if len(notes) != 2 or notes[0][2] != opening or notes[1][2] != {2: 1200}:
+            raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incorrect key-ons: {notes}')
+        onset, end = (entry[0] for entry in notes)
+        bus_trace = json.loads(bus.read_text())
+        if bus_trace['format'] != 'gbb-apu-bus-v2':
+            raise ValueError('incompatible APU timer trace')
+        timer = [(event['spc_half_clock'] - 2 * onset, event['value']) for event in bus_trace['events']
+                 if event['kind'] == 'R' and event['address'] == 0xfd and event['value']
+                 and 2 * onset - 32000 <= event['spc_half_clock'] < 2 * end]
+        pitch, setup, low = [], [], 0
+        with dsp.open() as stream:
+            for row in csv.DictReader(stream):
+                if row['kind'] != 'D':
+                    continue
+                tick, register, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
+                if onset - 16000 <= tick <= onset + 330:
+                    setup.append((tick - onset, register, value))
+                if register == 0x22:
+                    low = value
+                elif register == 0x23 and onset < tick < end - 3000:
+                    position = low | value << 8
+                    if not pitch or pitch[-1][1] != position:
+                        pitch.append((tick - onset, position))
+        if not any(tick >= 0 for tick, _ in timer) or not pitch or pitch[-1][1] != 2140:
+            raise ValueError(f'{model}/{voices}/{tempo}/{catalog}: incomplete measured ramp')
+    return {'model': model, 'voices': voices, 'tempo': tempo, 'catalog': catalog,
+            'cartridge_sha256': hashlib.sha256(contents).hexdigest(),
+            'images_sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
+                              for image in (program, boot, ipl)},
+            'keyons': notes, 'timer0_nonzero_reads_half_clocks': timer,
+            'dsp_setup_spc_clocks': setup, 'pitch_writes_spc_clocks': pitch}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('trace', type=lambda path: Path(path).resolve())
+    parser.add_argument('images', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--original', action='store_true', help='use local original program and boot images')
+    parser.add_argument('--model', choices=('sgb1', 'sgb2'), action='append')
+    parser.add_argument('--voices', choices=tuple(PEERS), type=int, action='append')
+    parser.add_argument('--tempo', choices=TEMPOS, type=int, action='append')
+    parser.add_argument('--jobs', type=int, default=2)
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error('specify at least one job')
+    if args.output.exists():
+        parser.error('output must be a new file')
+    cases = [(model, voices, tempo, catalog) for model in args.model or ('sgb1', 'sgb2')
+             for voices in args.voices or PEERS for tempo in args.tempo or TEMPOS for catalog in (False, True)]
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        rows = list(pool.map(lambda case: measure(args.trace, args.images, *case, original=args.original), cases))
+    with args.output.open('x') as output:
+        json.dump({'format': 'gbb-sgb-paired-timer-start-v1', 'original': args.original, 'cases': rows},
+                  output, indent=2)
+        output.write('\n')
+    for row in rows:
+        first = next(event for event in row['timer0_nonzero_reads_half_clocks'] if event[0] >= 0)
+        print(row['model'], row['voices'], row['tempo'], row['catalog'], *first)
+
+
+if __name__ == '__main__':
+    main()
