@@ -96,10 +96,9 @@ local_no_voice_fades:
     beq poly_steady_gain
     call vendor_tick_song_fade
 poly_steady_gain:
-    ; Finish the mixer pulse before looking ahead. The successor must
-    ; still be available before a gate or duration reaches zero.
-    call vendor_duet_prefetch
-    call vendor_tick_poly_pattern
+    ; Only inspect the due mask when it identifies ready events.
+    call vendor_prefetch_on_due_edge
+    bcc poly_clock_pulse
     mov a, $A9
     beq poly_clock_pulse
     and a, $A0

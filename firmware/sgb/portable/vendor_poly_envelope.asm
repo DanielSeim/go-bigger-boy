@@ -113,6 +113,35 @@ local_load_envelope_byte:
     bne local_load_envelope_byte
     ret
 
+; Leave room to service live pitch ramps between score carries. A
+; duration expiry needs the next event and a gate expiry needs to know
+; whether the next event ties the current note. Check every populated
+; slot so events due together still reach the same key-on.
+vendor_prefetch_on_due_edge:
+    mov a, $A9
+    beq local_prefetch_no_time
+    mov a, $4F87
+    beq local_prefetch_carry_batch
+    call vendor_rewind_voices
+local_seek_carry_deadline:
+    mov a, $268D+x
+    cmp a, #$02
+    bcc local_prefetch_carry_batch
+    mov a, $268E+x
+    cmp a, #$01
+    beq local_prefetch_carry_batch
+    call vendor_next_pattern_voice
+    bcs local_seek_carry_deadline
+    call vendor_tick_poly_pattern
+    clrc                     ; $A9 still identifies unparsed successors.
+    ret
+local_prefetch_carry_batch:
+    call vendor_duet_prefetch
+local_prefetch_no_time:
+    call vendor_tick_poly_pattern
+    .byte $80                ; SETC: $A9 identifies ready events.
+    ret
+
 ; SAVE_POLY_ENVELOPE
 vendor_save_poly_envelope:
     mov x, $9A

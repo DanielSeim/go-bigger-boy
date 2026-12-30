@@ -18,6 +18,9 @@ from check_sgb_portable_duet import observe
 
 PEERS = {2: (3,), 3: (3, 4), 5: (0, 3, 4, 5), 8: (0, 1, 3, 4, 5, 6, 7)}
 TEMPOS = (64, 96, 224)
+TIMER0_PERIOD_SPC_CLOCKS = 2048
+LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
+                     'tests/fixtures/sgb/portable/paired-pitch-successor-latency.json')
 
 
 def build(voices, tempo, catalog):
@@ -97,6 +100,20 @@ def measure(trace, images, model, voices, tempo, catalog, *, original):
             'dsp_setup_spc_clocks': setup, 'pitch_writes_spc_clocks': pitch}
 
 
+def verify_resident_latency(row, reference):
+    if row['cartridge_sha256'] != reference['cartridge_sha256']:
+        raise ValueError('cartridge differs from the original witness')
+    reads = [tick for tick, _ in row['timer0_nonzero_reads_half_clocks'] if tick >= 0]
+    expected = reference['first_three_timer_reads_half_clocks'][2][0]
+    # Keep the third read within one Timer 0 period. Startup occupancy
+    # and projection still differ and are recorded separately.
+    if len(reads) < 3 or abs(reads[2] - expected) > 2 * TIMER0_PERIOD_SPC_CLOCKS:
+        raise ValueError(f'{row["model"]}: third timer read outside one pulse of {expected}: {reads[:3]}')
+    first, last = (event[0] for event in row['keyons'])
+    if abs(last - first - reference['next_note_spc_clocks']) > 2 * TIMER0_PERIOD_SPC_CLOCKS:
+        raise ValueError(f'{row["model"]}: closing key-on outside two pulses: {last - first}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=lambda path: Path(path).resolve())
@@ -107,15 +124,33 @@ def main():
     parser.add_argument('--voices', choices=tuple(PEERS), type=int, action='append')
     parser.add_argument('--tempo', choices=TEMPOS, type=int, action='append')
     parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--verify-resident-latency', action='store_true',
+                        help='check the third timer read and closing key-on for the eight-voice resident score')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('specify at least one job')
     if args.output.exists():
         parser.error('output must be a new file')
-    cases = [(model, voices, tempo, catalog) for model in args.model or ('sgb1', 'sgb2')
-             for voices in args.voices or PEERS for tempo in args.tempo or TEMPOS for catalog in (False, True)]
+    models = args.model or ('sgb1', 'sgb2')
+    if args.verify_resident_latency:
+        if args.original or args.voices or args.tempo:
+            parser.error('resident latency verification selects its own replacement cartridge')
+        cases = [(model, 8, 96, False) for model in models]
+        reference = json.loads(LATENCY_REFERENCE.read_text())
+        if reference['format'] != 'gbb-sgb-paired-pitch-successor-latency-v1':
+            parser.error('incompatible resident latency reference')
+    else:
+        cases = [(model, voices, tempo, catalog) for model in models
+                 for voices in args.voices or PEERS for tempo in args.tempo or TEMPOS for catalog in (False, True)]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda case: measure(args.trace, args.images, *case, original=args.original), cases))
+    failures = []
+    if args.verify_resident_latency:
+        for row in rows:
+            try:
+                verify_resident_latency(row, reference['models'][row['model']])
+            except ValueError as error:
+                failures.append(str(error))
     with args.output.open('x') as output:
         json.dump({'format': 'gbb-sgb-paired-timer-start-v1', 'original': args.original, 'cases': rows},
                   output, indent=2)
@@ -123,6 +158,8 @@ def main():
     for row in rows:
         first = next(event for event in row['timer0_nonzero_reads_half_clocks'] if event[0] >= 0)
         print(row['model'], row['voices'], row['tempo'], row['catalog'], *first)
+    if failures:
+        raise SystemExit('\n'.join(failures))
 
 
 if __name__ == '__main__':

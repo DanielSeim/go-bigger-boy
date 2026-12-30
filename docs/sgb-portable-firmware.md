@@ -9721,6 +9721,37 @@ experiments agree in SPC clocks in these controls. See
 `paired-prefetch-due-edge-only-{ntsc,pal}.json` for all 16 comparisons
 per region, including the uploaded catalog cases.
 
+With a live pitch ramp, the shorter path now leaves successor parsing
+pending until a populated slot approaches a gate or duration expiry.
+Only then does it read the successors and tick the pattern with ready
+events. This preserves tie suppression and the shared key-on for events
+that expire together. Patterns without a live ramp still prepare their
+successors on the first carry. The opening clock and per-board pitch
+projection remain separate issues.
+
+The qualification workflow now compares the third read and the closing
+KON with both [original runs](../tests/fixtures/sgb/portable/paired-pitch-successor-latency.json).
+The read must be within one hardware timer period and the closing KON
+within two periods. The preceding image fails the third-read check on
+both boards. The fixture still requires the authored cartridge hash,
+the initial pitch of all eight voices and the lead's pitch endpoint.
+The focused SGB1 NTSC and SGB2 PAL runs give the same reports in the
+native and ASan/UBSan builds with leak detection disabled. Both
+regions also pass the slide overlap, release, shape and pan timing
+checks. All four Mesen profiles restore timed writes during a slide
+overlap and an extended counted repeat. The 4,095-event key-ons and
+gate releases agree with the workspace build in all four profiles.
+
+```sh
+root=build-sgb-portable/slide-overlap-v1
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
+    "$root/paired-prefetch-due-edge-only-$region" \
+    "$root/paired-pitch-successor-latency-$region.json" --verify-resident-latency
+done
+```
+
 #### SPC space for paired scheduling
 
 The promotion copier processes one byte per loop and still checks
