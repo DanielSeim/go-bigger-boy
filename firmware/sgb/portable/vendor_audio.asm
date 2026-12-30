@@ -315,7 +315,7 @@ reject_vendor_catalog:
 
 .a16
 classify_vendor_metadata:
-    cmp #$4B08
+    cmp #$4B00
     bcc ordinary_sound_list
     cmp #$4B80
     bcc vendor_directory_allowed

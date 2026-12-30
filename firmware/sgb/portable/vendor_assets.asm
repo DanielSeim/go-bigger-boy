@@ -2,7 +2,7 @@
 ; The host hands over the exact directory and instrument slots uploaded.
 ; Validate the complete catalog and every referenced BRR chain at restart.
 vendor_load_asset:
-    mov $51, #$02            ; First nonresident sample slot
+    mov $51, #$00            ; First cartridge sample slot
 local_validate_source:
     call vendor_source_available
     bcc local_next_source
@@ -81,6 +81,12 @@ local_bad_loop:
 
 vendor_copy_asset_directory:
     mov x, $58
+    cmp x, #$08
+    bcs local_write_asset_directory
+    ; Keep our built-in waveforms at 0/1. Publish cartridge entries
+    ; for those IDs in the spare DSP directory slots $24/$25.
+    .byte $7D,$08,$90,$5D     ; MOV A,X / OR A,#$90 / MOV X,A.
+local_write_asset_directory:
     ; $6C retains the relocated start while the header walk advances $60.
     mov a, $6C
     .byte $d5,$00,$06         ; MOV !$0600+X,A
@@ -95,8 +101,6 @@ vendor_copy_asset_directory:
 
 vendor_source_available:
     mov a, $51
-    cmp a, #$02
-    bcc local_asset_unmatched
     cmp a, #$20
     bcs local_asset_unmatched
     mov $53, a

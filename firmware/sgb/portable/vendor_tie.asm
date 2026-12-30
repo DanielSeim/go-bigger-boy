@@ -45,7 +45,7 @@ vendor_convert_leading_tie:
     ; A tie at the opening of a later pattern consumes a silent slot.
     jmp vendor_convert_wide_leading_tie
 
-.org $0690
+.org $0700
 vendor_poly_leading_tie:
     ; A tie after a rest consumes time without reviving that voice.
     mov a, $A5

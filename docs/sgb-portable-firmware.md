@@ -20211,6 +20211,44 @@ python3 -B scripts/check_sgb_portable_duet.py "$trace" suite-pal \
   mixed-percussion-pal --percussion
 ```
 
+#### Cartridge samples in directory slots zero and one
+
+The cartridge can upload a sample directory record at `$4B00` or
+`$4B04` and select that waveform through an uploaded instrument.
+Both caller-owned original programs play an authored BRR block this way
+in Mesen 2.1.1. Each fixture plays the uploaded note, then selects the
+two built-in instruments. A third cartridge uploads source 2 as a
+control. The preceding replacement plays the control and produces no
+score key-ons when the cartridge names source 0 or 1.
+
+The host accepts both directory records and the SPC validates their
+sample and loop pointers with the existing BRR checks. The replacement
+stores the cartridge entries in DSP slots `24` and `25` and maps
+uploaded instruments to those slots. Its own instruments keep the
+existing square and triangle at slots 0 and 1. The built-in waveforms
+share the identical BRR data already used by the effects, freeing
+room for the moved tie handler. The main and extension uploads keep
+their established lengths.
+
+The native cases go from two of six to six of six in each region.
+They check the authored waveform bytes, relocated start and loop,
+and all three pitches and source selections. Mesen 2.1.1 and all-open
+bsnes each pass all 12 cases. ASan and UBSan reproduce the NTSC native
+report byte for byte with leak detection disabled. All eight viewport
+counter sequences are unchanged, and ares v147 passes cold boot,
+input and viewport restore on all four profiles. The before and after
+reports are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/source-zero-one/`.
+They include the failing traces and exact cartridge hashes.
+The 30-span upload table remains the limit for disjoint sample ranges.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py suite-low-source
+python3 -B scripts/check_sgb_portable_duet.py "$trace" suite-low-source \
+  low-source-checks --asset-stream
+```
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

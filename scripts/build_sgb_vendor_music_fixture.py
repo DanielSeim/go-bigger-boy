@@ -40,6 +40,32 @@ def resident_catalog_fixture(case):
     return build_cartridge((payload(((0x2B00, score),)),), ((64, b'\x41\0\0\0\1', None),))
 
 
+LOW_SAMPLE_SOURCE_CASES = tuple(f'asset-low-source-{source}' for source in (0, 1, 2))
+LOW_SOURCE_SAMPLE = bytes.fromhex('a3 44 66 77 ff bb 88 44 33')
+
+
+def low_sample_source_fixture(case):
+    source = int(case[-1])
+    score = bytearray(bank(echo=False))
+    score[0x60:0xd0] = bytes(0x70)
+    track = bytes((
+        0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 16, 127, 0x98,
+        0xE0, 2, 0xA0, 0xE0, 10, 0xA0, 0,
+    ))
+    score[0x60:0x60 + len(track)] = track
+    address = 0x4DB0
+    uploaded = (
+        (0x4B00 + 4 * source, struct.pack('<HH', address, address)),
+        (0x4C5A, bytes((source, 0x8E, 0x77, 0x55, 6, 0))),
+        (address, LOW_SOURCE_SAMPLE),
+    )
+    return build_cartridge(
+        (payload(((0x2B00, score),)), payload(uploaded)),
+        ((20, b'\x49', 1), (64, b'\x41\0\0\0\1', None)),
+        io_writes=((), ((0x80, 0x57),)),
+    )
+
+
 def bank(*, fault=None, echo=True):
     data = bytearray(256)
     struct.pack_into('<3H', data, 0, 0x2B10, 0x2B14, 0x2B18)
@@ -999,6 +1025,8 @@ def bound_asset_fixture(case):
 def build(case='complete', fault=None):
     if case in RESIDENT_CATALOG_CASES:
         return resident_catalog_fixture(case)
+    if case in LOW_SAMPLE_SOURCE_CASES:
+        return low_sample_source_fixture(case)
     if case in APPENDED_SAMPLE_CASES:
         return appended_sample_fixture(case)
     if case in BRR_SPLIT_CASES:

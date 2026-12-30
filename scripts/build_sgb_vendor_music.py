@@ -183,6 +183,13 @@ def build_payload(*, selection_wait=False, portable=False):
         source = replace(source, '.org $0700\n',
                          '.org $0680\n.byte $20,$07,$20,$07,$29,$07,$29,$07,'
                          '$32,$07,$32,$07,$3b,$07,$3b,$07\n.org $0700\n')
+        # Share the square and triangle BRR with the effect directory.
+        # Their old bytes can hold the leading-tie handler. Leave the two
+        # new caller directory entries empty until a matching upload.
+        source = replace(source, '.byte $00,$07,$00,$07,$09,$07,$09,$07\n',
+                         '.byte $20,$07,$20,$07,$29,$07,$29,$07\n')
+        source = replace(source, '.org $0700\n.byte $a3,$33,$33,$33,$33,$dd,$dd,$dd,$dd\n'
+                         '.byte $a3,$01,$23,$43,$21,$0f,$ed,$cd,$ef\n', '.org $0700\n')
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
         source = replace(source, '.org $0800\n', '.org $0720\n' + authored_samples + '\n.org $0800\n')
         gain = (effects / 'vendor_poly_gain.asm').read_text()
@@ -394,8 +401,11 @@ def build_payload(*, selection_wait=False, portable=False):
                        '    mov a, $54\n    beq vendor_resident_pitch\n'
                        '    call vendor_is_uploaded_instrument\n    bcc vendor_resident_pitch\n')
         body = replace(body, '    mov $f3, #$02\n    mov a, #$25\n',
-                       '    mov a, $59\n    bpl local_pcm_srcn\n'
-                       '    mov a, #$00\nlocal_pcm_srcn:\n    mov $f3, a\n    mov a, #$25\n')
+                       '    mov a, $59\n    bmi local_noise_srcn\n'
+                       '    cmp a, #$02\n    bcs local_write_pcm_srcn\n'
+                       '    or a, #$24\n    bra local_write_pcm_srcn\n'
+                       'local_noise_srcn:\n    mov a, #$00\n'
+                       'local_write_pcm_srcn:\n    mov $f3, a\n    mov a, #$25\n')
         for old, address in (('4c3d', '4c31'), ('4c3e', '4c32'), ('4c3f', '4c33')):
             high_address = f'{int(address, 16) + 256:04x}'
             body = replace(body, f'    mov a, ${old}\n',
@@ -614,12 +624,12 @@ local_pitch_slide_tick_done:
         tie, count_events = tie.split('\n.org $1400\n', 1)
         count_events, solo_entry = count_events.split('\n.org $0E3A\n', 1)
         solo_entry, convert_entry = solo_entry.split('\n.org $0712\n', 1)
-        convert_entry, poly_entry = convert_entry.split('\n.org $0690\n', 1)
+        convert_entry, poly_entry = convert_entry.split('\n.org $0700\n', 1)
         poly_entry, wide_tie = poly_entry.split('\n.org $11EE\n', 1)
         source = replace(source, '.org $0E4C\n', '.org $0E3A\n' + solo_entry + '\n.org $0E4C\n')
         source = replace(source, '.org $0E3A\n', solo_voice_origin + '\n.org $0E3A\n')
         source = replace(source, '.org $0720\n', '.org $0712\n' + convert_entry + '\n.org $0720\n')
-        source = replace(source, '.org $06A0\n', '.org $0690\n' + poly_entry + '\n.org $06A0\n')
+        source = replace(source, '.org $0700\n', '.org $0700\n' + poly_entry + '\n')
         source += '\n.org $2230\n' + tie
         source = replace(source, '.org $1440\n', '.org $1400\n' + count_events + '\n.org $1409\n'
                          + check_wide_terminal + '\n.org $1440\n')
@@ -872,7 +882,7 @@ vendor_store_solo_track:
         source = replace(source, 'vendor_effect_pitch:\n', note_code['SOLO_PHASE'] + 'vendor_effect_pitch:\n')
         source = replace(source, '.org $11EE\n', 'vendor_copy_asset_directory:\n' +
                          asset_copy + '\nvendor_asset_unvisited_loop:\n' +
-                         asset_directories + '\n.org $11FA\n')
+                         asset_directories + '\n.org $11FB\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'
@@ -896,6 +906,8 @@ vendor_store_solo_track:
             raise ValueError('portable vendor code overlaps the solo vibrato and tremolo state')
         if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
             raise ValueError('portable vendor code overlaps the uploaded sample directory')
+        if any(combined[0x0690 - 0x0200:0x0698 - 0x0200]):
+            raise ValueError('portable vendor code overlaps the relocated sample directory')
         if any(combined[0x2680 - 0x0200:0x2780 - 0x0200]):
             raise ValueError('portable vendor code overlaps the score voice records')
         if any(combined[0x2900:echo_address - 0x0200]):

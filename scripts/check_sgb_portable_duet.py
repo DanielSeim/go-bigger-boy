@@ -15,6 +15,7 @@ from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
+    LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -225,6 +226,39 @@ def verify_sparse_catalog_storage(path, *, staged):
     if ram[0x5DB0:0x5DB0 + len(expected)] != expected:
         raise ValueError('one or more packed sample blocks differ from the upload')
     return {'sparse_sample_runs': len(order), 'packed_sample_bytes': len(expected)}
+
+
+def verify_low_sample_source(events, trace, ram, *, source):
+    if [(mask, voices) for _, mask, voices in events] != [
+            (4, {2: pitch}) for pitch in (1602, 1700, 1700)]:
+        raise ValueError(f'wrong notes after uploading sample slot {source}: {events}')
+    slot = 0x24 + source if source < 2 else source
+    fields = range(0x24, 0x28)
+    registers, onsets = dict.fromkeys(fields, 0), []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address in registers:
+                registers[address] = value
+            if address == 0x4C and value & 4:
+                onsets.append(tuple(registers[field] for field in fields))
+    expected = [(slot, 0x8E, 0x77, 0x55), (0, 0x8F, 0x6F, 0x55), (1, 0x8E, 0xAF, 0x55)]
+    if onsets != expected:
+        raise ValueError(f'wrong uploaded or built-in sample selection: {onsets}')
+    memory = ram.read_bytes()
+    if len(memory) != 0x10000:
+        raise ValueError('incomplete SPC RAM snapshot')
+    directory = struct.unpack_from('<2H', memory, 0x0600 + 4 * slot)
+    if directory != (0x5DB0, 0x5DB0) or memory[0x5DB0:0x5DB9] != LOW_SOURCE_SAMPLE:
+        raise ValueError('the uploaded waveform was not installed at its relocated DSP address')
+    square, square_loop, triangle, triangle_loop = struct.unpack_from('<4H', memory, 0x0600)
+    if (square != square_loop or triangle != triangle_loop
+            or memory[square:square + 9] != bytes.fromhex('a3 33 33 33 33 dd dd dd dd')
+            or memory[triangle:triangle + 9] != bytes.fromhex('a3 01 23 43 21 0f ed cd ef')):
+        raise ValueError('the upload displaced a built-in waveform')
+    return {'voice_setups': onsets, 'uploaded_directory': directory, 'built_in_samples': [square, triangle]}
 
 
 def verify_contiguous_sample_storage(path, *, full=True):
@@ -2071,7 +2105,7 @@ def main():
     elif args.asset_relocation:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
     elif args.asset_stream or args.fast_sample_stream:
-        cases = FAST_SAMPLE_STREAM_CASES if args.fast_sample_stream else ASSET_STREAM_CASES
+        cases = FAST_SAMPLE_STREAM_CASES if args.fast_sample_stream else ASSET_STREAM_CASES + LOW_SAMPLE_SOURCE_CASES
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases]
     elif args.pattern_boundary:
         witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
@@ -2246,7 +2280,7 @@ def main():
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
-            if full or catalog or case in FAST_SAMPLE_STREAM_CASES:
+            if full or catalog or case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES:
                 command.extend(('--apu-ram-output', str(ram)))
             if args.pattern_final:
                 command.append('--voice-envelope-trace')
@@ -2362,6 +2396,8 @@ def main():
                 elif args.inherit:
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
+                elif case in LOW_SAMPLE_SOURCE_CASES:
+                    report[name].update(verify_low_sample_source(events, output, ram, source=int(case[-1])))
                 elif args.asset_stream and cartridge.endswith('-only.gb'):
                     verify_upper_score(events)
                     with output.open() as stream:
