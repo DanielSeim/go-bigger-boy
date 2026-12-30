@@ -20578,6 +20578,54 @@ for PAL. Reports and pre-fix evidence are in `retained-neighbor/` under
 the preceding section's evidence directory. Run the new cases with
 `scripts/check_sgb_portable_duet.py` and `--asset-stream`.
 
+#### Multiple retained ranges in one upload
+
+Two authored catalogs extend separate introductions in a single
+`SOU_TRN`. One appends both tails. The other prepends both heads in
+reverse order. The bridge controls join two retained pieces of one
+introduction while extending the second. They store the old bridge
+pieces in each packed order, separated by the unrelated sample. The
+single-gap replacement leaves the constructed sample chains incomplete.
+
+The host now prepares a queue of up to 16 moves in WRAM after the
+relocation map. Nothing moves until validation of the whole upload
+finishes. Each successful SPC return starts the next queued operation.
+The original list is sent once after all moves complete. For a bridge,
+the SPC brings the two retained pieces together with an in-place
+rotation of the intervening bytes. It preserves the other runs' order
+and the full sample capacity. No second sample buffer is needed.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-two-gaps` | `c1a9a2858f7b145e635f970f521c311ab5deabeff5f18804cfc10078dd488ede` |
+| `asset-stream-sparse-retained-two-prepends` | `82dc5b67cc7de766e168c7a78aba56f6690ebe7cc645aff08b739ae2284c4a80` |
+| `asset-stream-sparse-retained-bridge` | `9fbee573bd68a047aaeee88d116f71bd187028c168565b24c22273d2798d2571` |
+| `asset-stream-sparse-retained-bridge-reverse` | `a56a0a4b527ab50dd406d792d3ab6708ba6d1992a7fb83d772bf03bf1fb148f3` |
+
+The verifier checks both starts, both loop pointers, every packed byte,
+and the expected voice's three key-ons and envelope selections. Mesen
+passes all 24 comparisons across the four replacement profiles and
+the two original NTSC programs. Removing redundant initialization of
+the move flag restores the exact viewport counter sequences from
+`6b8c9b18` at both delays and all four profiles. The flag is initialized
+when validating a new list and cleared on completion or failure. The
+original and experimental scalar observations are under
+`retained-neighbor/` beside the preceding comparison. The regional
+suite manifest SHA-256 values are
+`e16c394ae9a8b408bd5d3c9c13f2a033fe6d9012d9af0bc875d2af7983af98c4`
+for NTSC and
+`11dcea58a9365b38fbee59564bbdb023dc554c8cb1462d34bbec31eb1c76a60c`
+for PAL. Use the same `--asset-stream` command for this suite.
+
+The native asset selection passes 100 cases per region with the final
+memory verifier. The initial checker reported 98 per region because it
+assumed the large witness's loop had its own region. The upgraded
+allocator can join it at the start of the neighboring retained run.
+Rechecking the four saved native captures verifies every byte in the
+merged range and resolves both post-capture assertions per region.
+All eight focused NTSC bridge cases pass under ASan/UBSan with leak
+detection disabled.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

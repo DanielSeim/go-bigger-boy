@@ -70,9 +70,9 @@ sound_shift_check:
     ; Keep the captured block reserved until the SPC returns to IPL.
     lda #1
     sta sound_transfer_ready
-    ; At most $A150 bytes, each costing fewer than 40 SPC clocks. Allow
-    ; for up to 60 fields per second while regular video/input runs.
-    lda #112
+    ; A move visits each byte once. An in-place rotation visits each
+    ; byte twice and takes up to about 136 fields at 60 Hz.
+    lda #180
     sta vendor_promoting
     rts
 sound_shift_error:
@@ -409,7 +409,10 @@ vendor_promotion_pending:
 vendor_promotion_still_busy:
     rts
 resume_shifted_samples:
-    stz vendor_shift_needed
+    dec vendor_shift_needed
+    beq :+
+    jmp sound_shift_check
+:
     stz sound_transfer_ready
     jmp sound_shift_done
 
@@ -486,10 +489,17 @@ shift_vendor_program:
     cpx #vendor_sample_shift_end-vendor_sample_shift
     bne shift_vendor_program
 shift_vendor_arguments:
-    lda vendor_shift_args-(vendor_sample_shift_end-vendor_sample_shift),x
+    phx
+    ldx vendor_shift_index
+    lda f:vendor_shift_moves,x
+    inc vendor_shift_index
+    bne :+
+    inc vendor_shift_index+1
+:
+    plx
     jsr send_vendor_program_byte
     bcc shift_vendor_return
-    cpx #vendor_sample_shift_end-vendor_sample_shift+6
+    cpx #vendor_sample_shift_end-vendor_sample_shift+8
     bne shift_vendor_arguments
     txa
     clc

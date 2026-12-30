@@ -927,6 +927,12 @@ RETAINED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-reverse-separated': 'reverse-separated',
     'asset-stream-sparse-retained-large': 'large',
 }
+BRIDGED_SAMPLE_CASES = {
+    'asset-stream-sparse-retained-two-gaps': 'two',
+    'asset-stream-sparse-retained-two-prepends': 'reverse-two',
+    'asset-stream-sparse-retained-bridge': 'bridge',
+    'asset-stream-sparse-retained-bridge-reverse': 'bridge-reverse',
+}
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
@@ -937,13 +943,15 @@ ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
                       'asset-stream-sparse-catalog-echo',
-                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS, *RETAINED_SAMPLE_CASES,
+                      *WIDE_SAMPLE_CATALOGS, *SPLIT_SAMPLE_CATALOGS, *RETAINED_SAMPLE_CASES, *BRIDGED_SAMPLE_CASES,
                       'asset-stream-capacity', 'asset-stream-capacity-rapid', 'asset-stream-capacity-echo',
                       'asset-stream-capacity-full', 'asset-stream-capacity-full-rapid',
                       *FAST_SAMPLE_STREAM_CASES)
 
 
 def retained_sample_layout(case):
+    if case in BRIDGED_SAMPLE_CASES:
+        return bridged_sample_layout(BRIDGED_SAMPLE_CASES[case])
     large = RETAINED_SAMPLE_CASES[case] == 'large'
     start, loop, other = 0x4DB0, 0x4E30, 0x4E39 if large else 0x6CB0
     head = (start, bytes.fromhex('a0 11 11 33 33 55 77 ee aa'))
@@ -966,6 +974,24 @@ def retained_sample_layout(case):
     return ((start, loop), (other, other)), uploads
 
 
+def bridged_sample_layout(order):
+    first, first_loop, second, second_loop = 0x4DB0, 0x4E30, 0x6CB0, 0x6D30
+    heads = ((first, bytes.fromhex('a0 11 11 33 33 55 77 ee aa')),
+             (second, bytes.fromhex('a0 22 22 55 55 33 88 dd ff')))
+    tails = ((first + 9, bytes.fromhex('a3 11 66 44 22 11 dd cc 99')),
+             (second + 9, bytes.fromhex('a3 22 55 77 99 bb dd ff 11')))
+    loops = ((first_loop, tails[0][1]), (second_loop, tails[1][1]))
+    uploads = {
+        'two': (heads + loops, tails),
+        'reverse-two': (tails + loops, heads[::-1]),
+        'bridge': (heads + ((first + 18, tails[0][1]),) + loops,
+                   ((first + 9, heads[0][1]), tails[1])),
+        'bridge-reverse': (((first + 18, tails[0][1]),) + heads[::-1] + loops,
+                           ((first + 9, heads[0][1]), tails[1])),
+    }[order]
+    return ((first, first_loop), (second, second_loop)), uploads
+
+
 def retained_sample_fixture(case):
     pointers, uploads = retained_sample_layout(case)
     catalog = ((0x4B00, b''.join(struct.pack('<HH', *entry) for entry in pointers)),
@@ -974,7 +1000,7 @@ def retained_sample_fixture(case):
     events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96,
                     16, 127, 0x98, 0xE0, 8, 0x99, 0xE0, 7, 0x9A, 0))
     score[0x60:0x90] = events.ljust(48, b'\0')
-    large = RETAINED_SAMPLE_CASES[case] == 'large'
+    large = RETAINED_SAMPLE_CASES.get(case) == 'large'
     if large:
         uploads = (*uploads[:-1], catalog + uploads[-1])
     else:
@@ -1300,7 +1326,7 @@ def build(case='complete', fault=None):
         sample = (bytes((0xA0,)) + b'\x11' * 8 +
                   bytes((0xA3, 0x33, 0x33, 0x33, 0x33, 0xDD, 0xDD, 0xDD, 0xDD)))
         if case in ASSET_STREAM_CASES:
-            if case in RETAINED_SAMPLE_CASES:
+            if case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES:
                 return retained_sample_fixture(case)
             if case.startswith('asset-stream-capacity'):
                 full = case.startswith('asset-stream-capacity-full')

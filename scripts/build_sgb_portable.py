@@ -310,9 +310,9 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
             raise ValueError('SPC cache cleanup overlaps the vendor extension')
         (directory / 'vendor-cache-cleanup.bin').write_bytes(cleanup)
         shift = assemble((FIRMWARE / 'vendor_sample_shift.asm').read_text(), 'spc', 0x5B80)
-        if len(shift) != 0x66:
+        if len(shift) != 0xE8:
             raise ValueError('SPC sample shift arguments moved')
-        (directory / 'vendor-sample-shift.bin').write_bytes(shift[:-6])
+        (directory / 'vendor-sample-shift.bin').write_bytes(shift[:-8])
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         if custom_palette is not None:
             code = parse_palette_code(custom_palette)

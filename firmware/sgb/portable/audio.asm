@@ -42,7 +42,6 @@ boot_audio:
     stz vendor_cache_pristine
     stz vendor_cache_active
     stz vendor_promoting
-    stz vendor_shift_needed
     stz vendor_boot_extension
     ldx #0
     stx vendor_bank_end

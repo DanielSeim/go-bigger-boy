@@ -22,6 +22,8 @@ inspect_vendor_list:
     stx vendor_unpacked_base
     stx vendor_unpacked_offset
     stz vendor_shift_needed
+    stz vendor_shift_index
+    stz vendor_shift_index+1
     stz vendor_retain_samples
     stz vendor_score_changed
     stz vendor_score_changed+1
@@ -1242,7 +1244,7 @@ insert_new_vendor_region:
     tyx
     ; The left range can precede or follow the removed record.
     ; Its new end has already been saved, so carry it when shifting.
-    jmp @remove
+    jmp remove_vendor_region
 @no_left:
     ; A retained run at the packed end can grow without moving any of
     ; its installed bytes. Preserve this across contiguous screens.
@@ -1280,32 +1282,33 @@ insert_new_vendor_region:
     pla
     sta f:vendor_region_table+2,x
     tyx
-    bra @remove
+    bra remove_vendor_region
 @try_right:
     ldx vendor_merge_right
     bpl @extend_right
     lda vendor_shift_needed
     and #$00FF
-    bne @append
+    cmp #VENDOR_SHIFT_MAX
+    bcs append_vendor_region
     ldx vendor_gap_left
     bmi :+
     ldy vendor_gap_right
-    bpl @append
-    bra @make_gap
+    bmi @make_gap
+    jmp bridge_adjacent_vendor_samples
 :
     ldx vendor_gap_right
-    bmi @append
+    bmi append_vendor_region
 @make_gap:
     jmp make_vendor_sample_gap
 @extend_right:
     lda sound_block_target
     sta f:vendor_region_table,x ; Expand the range toward its new start.
-    bra @finish
+    bra finish_vendor_region_change
 @extend_left:
     lda vendor_block_end
     sta f:vendor_region_table+2,x
-    bra @finish
-@append:
+    bra finish_vendor_region_change
+append_vendor_region:
     lda vendor_new_regions
     cmp #VENDOR_MAX_REGIONS
     bcc :+
@@ -1317,8 +1320,8 @@ insert_new_vendor_region:
     lda vendor_block_end
     sta f:vendor_region_table+2,x
     inc vendor_new_regions
-    bra @finish
-@remove:
+    bra finish_vendor_region_change
+remove_vendor_region:
     txa
     clc
     adc #VENDOR_REGION_SIZE
@@ -1333,7 +1336,7 @@ insert_new_vendor_region:
     bra @shift
 @removed:
     dec vendor_new_regions
-@finish:
+finish_vendor_region_change:
     jmp finish_vendor_insert
 
 .a8
@@ -1381,6 +1384,9 @@ assign_vendor_region_offsets:
 
 .a16
 make_vendor_sample_gap:
+    jsr prepare_vendor_sample_gap
+    jmp finish_vendor_insert
+prepare_vendor_sample_gap:
     ; Move the packed suffix upward before sending the new block. Start
     ; at the end so overlapping source and destination ranges are safe.
     lda vendor_unpacked_base
@@ -1431,6 +1437,153 @@ make_vendor_sample_gap:
     clc
     adc vendor_gap_size
     sta vendor_unpacked_base
+    lda #0
+    bra queue_vendor_sample_move
+
+; A = operation. The three address words have already been qualified.
+queue_vendor_sample_move:
+    pha
+    lda vendor_shift_needed
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    tax
+    lda vendor_shift_args
+    sta f:vendor_shift_moves,x
+    lda vendor_shift_args+2
+    sta f:vendor_shift_moves+2,x
+    lda vendor_shift_args+4
+    sta f:vendor_shift_moves+4,x
+    pla
+    sta f:vendor_shift_moves+6,x
     inc vendor_shift_needed
-    jmp finish_vendor_insert
+    rts
+.a8
+
+.a16
+bridge_adjacent_vendor_samples:
+    ; Keep the left run's original-address order. Rotate the packed
+    ; intervening bytes out of the way if the right run is displaced.
+    stx vendor_bridge_left
+    sty vendor_bridge_right
+    cpx vendor_bridge_right
+    bcc :+
+    jmp bridge_vendor_right_first
+:
+    lda f:vendor_region_table+2,x
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_bridge_end
+    tyx
+    lda f:vendor_region_table,x
+    sta vendor_bridge_source
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_bridge_packed
+    cmp vendor_bridge_end
+    bne bridge_vendor_with_middle
+    lda f:vendor_region_table+2,x
+    pha
+    ldx vendor_bridge_left
+    jsr prepare_vendor_sample_gap
+    jmp bridge_vendor_finish
+bridge_vendor_with_middle:
+    ; Start with the shared normal gap. A second move rotates the
+    ; middle and right runs, using an in-place three-reversal helper.
+    lda vendor_shift_needed
+    and #$00FF
+    cmp #VENDOR_SHIFT_MAX-1
+    bcc :+
+    jmp append_vendor_region
+:
+    lda f:vendor_region_table+2,x
+    pha
+    sec
+    sbc vendor_bridge_source
+    sta vendor_bridge_length
+    ldx vendor_bridge_left
+    jsr prepare_vendor_sample_gap
+    lda vendor_bridge_end
+    clc
+    adc vendor_gap_size
+    sta vendor_shift_args
+    lda vendor_bridge_packed
+    clc
+    adc vendor_gap_size
+    sta vendor_shift_args+2
+    clc
+    adc vendor_bridge_length
+    sta vendor_shift_args+4
+    lda #1
+    jsr queue_vendor_sample_move
+    ldx vendor_bridge_left
+@middle:
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    cpx vendor_bridge_right
+    bcs bridge_vendor_finish
+    lda f:vendor_region_table+4,x
+    clc
+    adc vendor_bridge_length
+    sta f:vendor_region_table+4,x
+    bra @middle
+bridge_vendor_finish:
+    pla
+    ldx vendor_bridge_left
+    sta f:vendor_region_table+2,x
+    lda vendor_unpacked_offset
+    sec
+    sbc #VENDOR_REGION_SIZE
+    sta vendor_unpacked_offset
+    ldx vendor_bridge_right
+    jmp remove_vendor_region
+
+bridge_vendor_right_first:
+    ; Rotate [right, middle, left] into [middle, left, right], then
+    ; make room at the new boundary between left and right.
+    lda vendor_shift_needed
+    and #$00FF
+    cmp #VENDOR_SHIFT_MAX-1
+    bcc :+
+    jmp append_vendor_region
+:
+    tyx
+    lda f:vendor_region_table,x
+    sta vendor_bridge_source
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_shift_args
+    lda f:vendor_region_table+2,x
+    pha
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_shift_args+2
+    ldx vendor_bridge_left
+    lda f:vendor_region_table+2,x
+    clc
+    adc f:vendor_region_table+4,x
+    sta vendor_shift_args+4
+    lda vendor_shift_args
+    sec
+    sbc vendor_shift_args+2
+    sta vendor_bridge_length
+    lda #1
+    jsr queue_vendor_sample_move
+    ldx vendor_bridge_right
+@shift:
+    txa
+    clc
+    adc #VENDOR_REGION_SIZE
+    tax
+    lda vendor_bridge_length
+    clc
+    adc f:vendor_region_table+4,x
+    sta f:vendor_region_table+4,x
+    cpx vendor_bridge_left
+    bcc @shift
+    jsr prepare_vendor_sample_gap
+    jmp bridge_vendor_finish
 .a8
