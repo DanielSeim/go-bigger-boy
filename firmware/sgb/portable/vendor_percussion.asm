@@ -64,13 +64,6 @@ vendor_resolve_percussion:
     cmp a, #$40
     bcs local_bad_percussion
     mov $36, a
-    cmp a, #$02
-    beq local_drum_selected
-    cmp a, #$0A
-    beq local_drum_selected
-    call vendor_instrument_available
-    bcc local_bad_percussion
-local_drum_selected:
     mov $42, #$A4
     ret
 local_bad_percussion:

@@ -148,12 +148,27 @@ matches all six selected NTSC cases with leak detection disabled.
 All eight Libretro viewport counter sequences match the leading-tie
 build. The native and independent-emulator reports are under
 `build-sgb-portable/slide-overlap-v1/cadence-followup/upload-cadence/`.
+The [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52765727461)
+passed all 20 jobs and 1,096 of 1,096 Libretro cases in each region.
+Both manifest hashes and all three archives match the local results.
+The verified downloads are in `legacy-hosted-52765727461/` under
+the same directory.
 
 The [three-field sample upload](#three-field-transfers-for-short-and-full-sample-banks)
 preserves the full 41,296-byte band on both boards in NTSC and PAL.
 The corresponding local archives are in `ipl-yield-exports/` under
 the same directory. The source archive rebuilds all 14 images from
 the qualified regional suites.
+The [hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52771689399)
+passed all 20 jobs and 1,100 of 1,100 Libretro cases per region.
+The two manifest hashes and the three archives match the local results.
+The verified downloads are in `ipl-yield-hosted-52771689399/` under
+the same directory.
+
+The [built-in instrument catalog](#built-in-instruments-in-uploaded-scores)
+adds all 64 instrument selectors for cartridge-uploaded scores.
+The local archives in `resident-catalog/exports/` contain the full
+standalone firmware for both boards in each region.
 
 The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
 The local source archive reproduces all fourteen tested images.
@@ -14514,8 +14529,20 @@ metadata as the six-field controls. Each screen still includes its
 LCD restart and two-field settle. In Mesen 2.1.1 both local original
 programs retain the final BRR block and issue the three expected
 key-ons, using pitches 1602, 1698 and 1800 from sources 4, 5 and 5.
-At a one-field wait the originals retain the two sample endpoints
-but do not play this score. That shorter schedule remains open.
+At one- and two-field waits the originals retain the two sample endpoints
+but do not play this score. At two fields neither original has the
+authored opening track marker by the later SOUND request. Both have the
+catalog and final loop marker. The replacement accepts the score and
+plays the three notes. For the full-band input both native profiles
+have holes in the original-address range, even though their two
+referenced BRR chains are intact. Mesen also observes nonidentical
+full-band contents. The same cartridge with a three-field wait fills
+that range in the replacement. The vendor documentation specifies a
+six-frame transfer after the packet. The authored waits exclude the
+LCD restart and two settle fields. The shorter controls establish a
+capture-phase difference and leave the portable handling of faster
+requests open.
+[Game Boy Programming Manual, p. 151](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=151).
 
 On the earlier replacement NTSC SGB1, the bus trace writes the first
 packed block at `$5DB0` and captures the final catalog twice. It
@@ -14579,10 +14606,17 @@ ASL, OR and EOR with their documented indexing clock and direct-page
 wrap. The native original short three-field control then retains the
 BRR bytes but reports one authored key-on instead of the three that
 Mesen observes. The agreement on data is independent of that observer
-difference. The before/after fields, bus reports, and rejected timing
-trials are under
+difference. Forcing the NTSC originals into PAL in Mesen also loses
+the opening track in the full-band three-field control. The original
+three-field key-on evidence applies to NTSC. The replacement passes
+its regional controls separately. The before/after fields, bus reports,
+and rejected timing trials are under
 `build-sgb-portable/slide-overlap-v1/cadence-followup/upload-cadence/`.
 [SPC700 bus operation table](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=3).
+
+The two-field observations, including the packet reads and comparisons
+of authored score and catalog markers, are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/two-field-holdouts/`.
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
@@ -20118,6 +20152,64 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
+
+### Built-in instruments in uploaded scores
+
+The original SGB1 and SGB2 programs play all 63 published sound source
+IDs from an authored score with no sample upload. Both `E0` selection
+and `FA` plus a percussion note work. Each source produces its own
+register assignment even where several sources share a sound family.
+ID `3F` also reaches key-on in both originals, with a zero envelope,
+zero gain and zero pitch in these controls. Mesen 2.1.1 uses the same
+ten cartridge hashes on the two original boards. The observations
+come from isolated notes. [Published sound source list](https://files.nekoblog.org/uploads/pdf/39999184-GameBoy-Programming-Manual.pdf#page=205).
+
+The previous replacement reserved its built-in path for IDs `02`
+and `0A`. Other IDs had to be supplied by a cartridge catalog or
+the silent validation pass rejected the score. Both selection paths now
+accept `00–3F`. The built-in path assigns one of four independently
+authored looped waveforms and a replacement envelope. It clears the
+pitch, envelope and gain for the silent slot. Uploaded instruments retain
+their priority at the same ID, and built-in notes use the replacement
+pitch scale.
+The original per-instrument tuning, timbre and envelope still differ.
+
+The mixed percussion control plays through two uploaded instruments and
+selects built-in ID `09` for the last note. Both originals select that
+ID on the identical cartridge. The witness used to classify it as a
+missing upload and require silence. That input is now kept as a positive
+test. The separate range control points at `40` and verifies that the
+portable parser still rejects the entire out-of-range score without
+starting a note. The originals can issue a silent key-on in that
+out-of-range control. Their observed behavior does not define an
+extended built-in catalog.
+
+The same ten cartridges fail all 20 targeted cases on the preceding
+NTSC build. The new images pass all 20 native catalog cases and all 12
+percussion cases per region. ASan and UBSan reproduce the 20-case NTSC
+report byte for byte with leak detection disabled. The native regression
+checks every key-on, waveform selection and ADSR, including the silent
+slot. Mesen 2.1.1 runs
+all ten catalog cases and three percussion controls on each of the four
+profiles with the open IPL. All-open bsnes passes 20 independent playback
+checks across the two boards and regions. The four pinned tempo-96
+startup checks and eight native three-field upload checks also pass.
+The four full-viewport counter sequences after 250 fields are unchanged.
+The exact original observations,
+before and after reports, and local firmware archives are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/resident-catalog/`.
+The full-suite manifest SHA-256 values are
+`5291244a05bcf2649a5c5250841cd690e4421e4fd3803250c59984807e598e0a` (NTSC)
+and `7851c245f86b09b25a0b6aff76eb184485cbd5a75f327e3816218226178ae483` (PAL).
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/build_sgb_portable.py suite-pal --region pal
+python3 -B scripts/check_sgb_portable_duet.py "$trace" suite-pal \
+  resident-instruments-pal --resident-catalog
+python3 -B scripts/check_sgb_portable_duet.py "$trace" suite-pal \
+  mixed-percussion-pal --percussion
+```
 
 ### Uploaded noise instruments
 

@@ -15,6 +15,31 @@ from build_sgb_score_pending_fixture import CASES as PENDING_PATTERN_CASES, buil
 from build_sgb_score_reverse_fixture import CASES as BOUNDARY_CASES, build as build_boundary
 
 
+RESIDENT_CATALOG_RANGES = ((0, 16), (16, 32), (32, 48), (48, 63), (63, 64))
+RESIDENT_CATALOG_CASES = tuple(
+    f'resident-instruments-{kind}-{first:02x}'
+    for kind in ('pitched', 'percussion') for first, _ in RESIDENT_CATALOG_RANGES
+)
+
+
+def resident_catalog_case(case):
+    kind, start = case.removeprefix('resident-instruments-').split('-')
+    first = int(start, 16)
+    return kind, range(first, dict(RESIDENT_CATALOG_RANGES)[first])
+
+
+def resident_catalog_fixture(case):
+    kind, instruments = resident_catalog_case(case)
+    score = bytearray(bank(echo=False))
+    score[0x60:0xd0] = bytes(0x70)
+    track = bytearray((0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96, 12, 127))
+    for instrument in instruments:
+        track.extend((0xFA, instrument, 0xCA) if kind == 'percussion' else (0xE0, instrument, 0x98))
+    track.append(0)
+    score[0x60:0x60 + len(track)] = track
+    return build_cartridge((payload(((0x2B00, score),)),), ((64, b'\x41\0\0\0\1', None),))
+
+
 def bank(*, fault=None, echo=True):
     data = bytearray(256)
     struct.pack_into('<3H', data, 0, 0x2B10, 0x2B14, 0x2B18)
@@ -972,6 +997,8 @@ def bound_asset_fixture(case):
 
 
 def build(case='complete', fault=None):
+    if case in RESIDENT_CATALOG_CASES:
+        return resident_catalog_fixture(case)
     if case in APPENDED_SAMPLE_CASES:
         return appended_sample_fixture(case)
     if case in BRR_SPLIT_CASES:
@@ -1588,13 +1615,16 @@ def build(case='complete', fault=None):
         owned[0x60:0x90] = events.ljust(48, b'\0')
         return build_cartridge((payload(((0x2B00, bytes(owned)),)),),
                                ((35, bytes((0x41, 0, 0, 0, 1)), None),))
-    if case in ('percussion', 'percussion-paired', 'percussion-invalid',
+    if case in ('percussion', 'percussion-paired', 'percussion-invalid', 'percussion-resident-tail',
                 'percussion-late-owner', 'percussion-late-peer'):
         owned = bytearray(bank(echo=False))
         shared = (0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127, 0xE7, 96)
         first = (0xFA, 7, 16, 127, 0xCA, 0xCB, 0x98, 0xFA, 6, 0xCB, 0x99, 0)
-        if case == 'percussion-invalid':
+        if case == 'percussion-resident-tail':
             first = (*first[:-2], 0xCD, 0)
+        if case == 'percussion-invalid':
+            # The first out-of-range percussion index is still rejected.
+            first = (*first[:-2], 0xFA, 0x3F, 0xCB, 0)
         if case == 'percussion-paired':
             struct.pack_into('<H', owned, 0x20 + 6, 0x2B90)
             shared = (0xFA, 7, *shared)

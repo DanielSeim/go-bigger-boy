@@ -14,7 +14,7 @@ from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
-    PHRASE_BRANCH_CASES, SCORE_RANGE_CASES,
+    PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -1330,8 +1330,9 @@ def verify_percussion(events, trace, *, case):
         sources = [(4, 5), (middle[0],), (5, 5), (5, 5)]
         voice_list = [(2, 3), (3,), (2, 3), (2, 3)]
     else:
-        pitches = [(2140,), (3210,), (1602,), (2140,), (1132,)]
-        sources = [(4,), (5,), (5,), (4,), (4,)]
+        tail_pitch, tail_source = (2140, 1) if case == 'percussion-resident-tail' else (1132, 4)
+        pitches = [(2140,), (3210,), (1602,), (2140,), (tail_pitch,)]
+        sources = [(4,), (5,), (5,), (4,), (tail_source,)]
         voice_list = [(2,)] * len(pitches)
     if len(events) != len(pitches) or any(
             actual_mask != sum(1 << voice for voice in voices) or actual.keys() != set(voices)
@@ -1349,10 +1350,44 @@ def verify_percussion(events, trace, *, case):
             if address == 0x4C and value:
                 instruments.append(tuple(tuple(registers[voice * 16 + field] for field in range(4, 8))
                                          for voice in voice_list[len(instruments)]))
-    patches = {4: (4, 0x8F, 0x6F, 0x40), 5: (5, 0x8E, 0xAF, 0x60)}
+    # ADSR mode ignores GAIN. The resident patch leaves that register
+    # with the previous uploaded setting on this voice.
+    patches = {1: (1, 0x8E, 0xAF, 0x40), 4: (4, 0x8F, 0x6F, 0x40), 5: (5, 0x8E, 0xAF, 0x60)}
     if instruments != [tuple(patches[source] for source in notes) for notes in sources]:
         raise ValueError(f'wrong percussion samples or envelopes: {instruments}')
     return {'instruments': instruments}
+
+
+def verify_resident_catalog(events, trace, *, case):
+    kind, instruments = resident_catalog_case(case)
+    pitch = 1068 if kind == 'pitched' else 2140
+    expected_notes = [(4, {2: 0 if selector == 0x3F else pitch}) for selector in instruments]
+    if [(mask, voices) for _, mask, voices in events] != expected_notes:
+        raise ValueError(f'wrong resident instrument notes: {events}')
+    waveforms = (0, 1, 0x22, 1, 0, 0x23, 0x22, 0x23)
+    expected_envelopes = []
+    for selector in instruments:
+        source = waveforms[selector // 8]
+        if selector == 0x3F:
+            expected_envelopes.append((0, 0, 0))
+        else:
+            attack, decay = (0x8E, 0xAF) if source & 1 else (0x8F, 0x6F)
+            expected_envelopes.append((source, attack, decay))
+    registers, onsets = dict.fromkeys((0x24, 0x25, 0x26, 0x27), 0), []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = int(row['address']), int(row['value'])
+            if address in registers:
+                registers[address] = value
+            if address == 0x4C and value & 4:
+                onsets.append(tuple(registers[reg] for reg in (0x24, 0x25, 0x26)))
+                if registers[0x25] == 0 and registers[0x27] != 0:
+                    raise ValueError('silent instrument retained a direct gain')
+    if onsets != expected_envelopes:
+        raise ValueError(f'wrong resident waveform or envelope: {onsets}')
+    return {'resident_instruments': list(instruments), 'resident_patches': onsets}
 
 
 def verify_pitch_envelope(events, trace, *, downward):
@@ -2009,6 +2044,7 @@ def main():
     selection.add_argument('--inherit', action='store_true', help='check voice settings across patterns')
     selection.add_argument('--asset-redirect', action='store_true', help='check uploaded instrument indirection')
     selection.add_argument('--asset-tuning', action='store_true', help='check fractional and wrapped tuning')
+    selection.add_argument('--resident-catalog', action='store_true', help='check built-in pitched and percussion instruments')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
     selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
     selection.add_argument('--fast-sample-stream', action='store_true', help='check complete three-field sample uploads')
@@ -2028,6 +2064,8 @@ def main():
                      for case in ('asset-redirect', 'asset-redirect-invalid', 'asset-pair',
                                   'asset-pair-invalid', 'asset-packed', 'asset-packed-invalid',
                                   'asset-extended', 'asset-extended-invalid')]
+    elif args.resident_catalog:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in RESIDENT_CATALOG_CASES]
     elif args.asset_tuning:
         witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
     elif args.asset_relocation:
@@ -2078,7 +2116,7 @@ def main():
                                   'echo-paired-send', 'echo-paired-setup')]
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('percussion', 'percussion-paired', 'percussion-invalid',
+                     for case in ('percussion', 'percussion-paired', 'percussion-invalid', 'percussion-resident-tail',
                                   'percussion-late-owner', 'percussion-late-peer')]
     elif args.pitch_envelope:
         witnesses = [(f'uploaded-music-pitch-envelope-{direction}.gb', verify_invalid)
@@ -2179,6 +2217,8 @@ def main():
     # Long upload fixtures need time for the first SPC install and all notes.
     if args.repeat:
         steps = '6200000'
+    elif args.resident_catalog:
+        steps = '3400000'  # 16 complete 12-tick notes after the upload and startup wait.
     elif args.directory or args.score_range or args.asset_stream or args.fast_sample_stream:
         steps = '3300000'
     else:
@@ -2305,6 +2345,8 @@ def main():
                     else:
                         report[name].update(verify_echo_slide(
                             events, output, case=case, paired=args.poly_echo))
+                elif args.resident_catalog:
+                    report[name].update(verify_resident_catalog(events, output, case=case))
                 elif args.percussion:
                     result = verify_percussion(
                         events, output, case=rom.stem.removeprefix('uploaded-music-'))

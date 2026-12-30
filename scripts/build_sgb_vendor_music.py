@@ -205,12 +205,11 @@ def build_payload(*, selection_wait=False, portable=False):
         fade = (effects / 'vendor_vibrato_fade.asm').read_text()
         fade_solo, fade_live = fade.split('.org $2984\n', 1)
         source = replace(source, '.org $0800\n', fade_solo + '\n.org $0800\n')
-        source = replace(source, 'vendor_instrument:\n    mov a, $49\n',
+        source = replace(source, 'vendor_instrument:\n    mov a, $49\n'
+                         '    cmp a, #$02\n    beq vendor_instrument_ok\n'
+                         '    cmp a, #$0a\n    bne vendor_bad\nvendor_instrument_ok:\n',
                          'vendor_instrument:\n    mov a, $49\n'
-                         '    call vendor_instrument_available\n    bcs vendor_use_uploaded\n'
-                         '    mov a, $49\n')
-        source = replace(source, 'vendor_instrument_ok:\n', 'vendor_use_uploaded:\n'
-                         '    mov a, $49\nvendor_instrument_ok:\n')
+                         '    cmp a, #$40\n    bcs vendor_bad\n')
         source = replace(source, '    mov a, $0512\n    beq vendor_assets_done\n',
                          '    mov a, $0512\n    and a, #$7F\n    beq vendor_assets_done\n')
         assets_start = source.index('    mov a, $4c3c\n')
@@ -507,9 +506,12 @@ vendor_scale_song_gain:
         for register in (0x21, 0x23, 0x24, 0x25, 0x26, 0x27):
             body = body.replace(f'    mov a, #${register:02x}\n    call vendor_select_voice\n',
                                 '    inc $f2\n')
-        # The alternate resident instrument returns to SRCN after its ADSR.
-        body = replace(body, '    beq local_voice_volume\n    inc $f2\n',
-                       '    beq local_voice_volume\n    mov a, #$24\n    call vendor_select_voice\n')
+        # Uploaded patches retain priority. The resident patch writer
+        # uses the same DSP registers regardless of which voice is due.
+        resident_patch = body.index('    inc $f2\n    mov $f3, #$00\n', body.index('vendor_resident_pitch:\n'))
+        resident_patch_end = body.index('local_voice_volume:\n', resident_patch)
+        body = (body[:resident_patch] + '    inc $f2\n    call vendor_resident_instrument\n'
+                + body[resident_patch_end:])
         # A voice starts at a multiple of 16, so form its DSP address
         # inline for the nonadjacent writes that cannot use INC DSPADDR.
         body = re.sub(r'    mov a, #\$2([0-7])\n    call vendor_select_voice\n',
@@ -703,7 +705,16 @@ local_pitch_slide_tick_done:
         score_state, wide_progress = score_state.split('\n.org $146C\n', 1)
         source = replace(source, '.org $1485\n', '.org $146C\n' + wide_progress + '\n.org $1473\n'
                          + wide_repeat_store + '\n.org $1485\n')
-        source = replace(source, '.org $2289\n', '.org $226B\n' + wide_counted + '\n.org $2289\n')
+        resident_profiles = (effects / 'vendor_resident_instruments.asm').read_text()
+        resident_lookup, resident_render = resident_profiles.split('; RESIDENT_INSTRUMENT_RENDER\n', 1)
+        resident_render, silent_resident = resident_render.split('; SILENT_RESIDENT_INSTRUMENT\n', 1)
+        source = replace(source, '.org $2289\n', '.org $225B\n' + resident_lookup +
+                         '\n.org $226B\n' + wide_counted + '\n.org $2289\n')
+        source = replace(source, 'local_voice_volume:\n',
+                         '    bra local_voice_volume\n' + resident_render + '\nlocal_voice_volume:\n')
+        # Reuse the bytes freed by the two hard-coded percussion patches.
+        percussion_live = percussion_live.replace('vendor_reset_percussion_pending:\n',
+                                                  silent_resident + '\nvendor_reset_percussion_pending:\n')
         source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
         source = replace(source, '.org $0720\n', '.org $0715\n' + first_counted + '\n.org $0720\n')
         # Bound each fixed-address helper by the following section.
