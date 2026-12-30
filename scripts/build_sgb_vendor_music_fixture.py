@@ -967,6 +967,10 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-32-queue-three-full-control': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-four-full': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-four-full-control': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-five-full': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-five-full-control': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap-control': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-spanning': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-malformed': 'bridges-32-reverse',
     'asset-stream-sparse-retained-append-ordered': 'append-ordered',
@@ -1113,12 +1117,12 @@ def retained_queue_blocks(case, pointers):
     if case.endswith(('-queue-full', '-queue-spanning')):
         length = 0xFF8 if case.endswith('-queue-full') else 0xBF0
         return (((0xA000, bytes((index * 19 + 3) & 255 for index in range(length))),),)
-    for name, count in (('-queue-two-full', 2), ('-queue-three-full', 3), ('-queue-four-full', 4)):
+    for name, count in (('-queue-two-full', 2), ('-queue-three-full', 3),
+                        ('-queue-four-full', 4), ('-queue-five-full', 5)):
         if name in case:
-            seeds = (3, 17, 39, 61)
-            return tuple(((0xA000 + screen * 0x1000,
-                           bytes((index * 19 + seed) & 255 for index in range(0xFF8))),)
-                         for screen, seed in enumerate(seeds[:count]))
+            addresses = (0xA000, 0xB000, 0xC000, 0xD000, 0x9FD0 if '-overlap' in case else 0x9000)
+            return tuple(((address, bytes((index * 19 + seed) & 255 for index in range(0xFF8))),)
+                         for address, seed in zip(addresses[:count], (3, 17, 39, 61, 83)))
     return ()
 
 
@@ -1154,7 +1158,8 @@ def retained_sample_fixture(case):
     if '-split-' in case or '-third-' in case or '-queue-' in case:
         spacing = 48 if case.endswith('-control') else 6
         waiting = tuple(payload((entry,)) for entry in catalog)
-        if any(name in case for name in ('-queue-two-full', '-queue-three-full', '-queue-four-full')):
+        if any(name in case for name in ('-queue-two-full', '-queue-three-full',
+                                         '-queue-four-full', '-queue-five-full')):
             # Install the directory and instruments with the bridge so
             # the full-size follow-ups test the queue without a catalog.
             screens = (*screens[:-2], payload(uploads[-2] + catalog), screens[-1])

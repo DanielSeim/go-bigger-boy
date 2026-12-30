@@ -309,7 +309,16 @@ def verify_retained_sample(events, trace, path, case):
         raise ValueError(f'wrong retained sample source or envelope: {setups}')
     parts = dict(block for group in uploads for block in group)
     followups = dict(block for group in retained_queue_blocks(case, pointers) for block in group)
-    extra_regions = followups.keys() - parts.keys()
+    extra_regions = tuple(address for address in followups if address not in parts)
+    if '-queue-five-full-overlap' in case:
+        # A later full screen overlaps the first. Keep the final bytes
+        # for the union, with the original first block's remaining tail.
+        patch_start, patch_data = next(reversed(followups.items()))
+        original_start = extra_regions[0]
+        original_data = followups.pop(original_start)
+        patch_end = patch_start + len(patch_data)
+        followups[patch_start] += original_data[patch_end - original_start:]
+        extra_regions = (patch_start, *extra_regions[1:-1])
     parts.update(followups)
     starts = [start for start, _ in pointers]
     layout = BRIDGED_SAMPLE_CASES.get(case, '')
@@ -326,7 +335,7 @@ def verify_retained_sample(events, trace, path, case):
         order.update(dict.fromkeys(loop for _, loop in pointers))
     if layout.startswith('scratch-'):
         order.update(dict.fromkeys(start + 0x40 for start in starts))
-    order.update(dict.fromkeys(sorted(extra_regions)))
+    order.update(dict.fromkeys(extra_regions))
     samples = []
     for address in order:
         if address not in parts:

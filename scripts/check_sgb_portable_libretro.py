@@ -3404,6 +3404,9 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   # The 48-field upload control reaches its last note after
                   # field 340 in NTSC. Keep the same trailing-silence check.
                   'asset-stream-sparse-retained-bridges-32-third-control': 380,
+                  # Five transfers at 48-field spacing plus score playback.
+                  'asset-stream-sparse-retained-bridges-32-queue-five-full-control': 520,
+                  'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap-control': 520,
                   **dict.fromkeys(FAST_SAMPLE_STREAM_CASES, 500),
                   **dict.fromkeys(APPENDED_SAMPLE_CASES, 550),
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,

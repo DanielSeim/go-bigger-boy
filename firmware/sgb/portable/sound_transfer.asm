@@ -401,13 +401,22 @@ retain_alternate_sound_screen:
     ; capture bank is available until the queue drains.
     lda sound_queue_full_screens
     bit #$0002
+    beq retain_low_border_buffer
+    bit #$0004
     bne pin_waiting_sound_capture
+    jsr inactive_high_border_sound_screen
+    lda #$0004
+    bra retain_border_buffer
+retain_low_border_buffer:
     jsr inactive_border_sound_screen
+    lda #$0002
+retain_border_buffer:
+    pha
     jsr copy_full_sound_screen
+    pla
     sep #$20
     .a8
-    lda sound_queue_full_screens
-    ora #$02
+    ora sound_queue_full_screens
     sta sound_queue_full_screens
     bra restore_sound_capture_indices
 .a16
@@ -485,14 +494,21 @@ dequeue_first_full_screen:
 dequeue_full_sound_screen:
     lda sound_queue_full_screens
     bit #$0002
+    bne dequeue_low_border_screen
+    bit #$0004
     beq dequeue_alternate_sound_screen
+    and #$FFFB
+    jsr inactive_high_border_sound_screen
+    bra resume_border_screen
+dequeue_low_border_screen:
     and #$FFFD
+    jsr inactive_border_sound_screen
+resume_border_screen:
     sep #$20
     .a8
     sta sound_queue_full_screens
     rep #$20
     .a16
-    jsr inactive_border_sound_screen
     tyx
     ldy #SOUND_DATA
     phb
@@ -522,6 +538,14 @@ inactive_border_sound_screen:
     cpy border_low_data
     bne :+
     ldy #BORDER_LOW_DATA + TRANSFER_SIZE
+:
+    rts
+
+inactive_high_border_sound_screen:
+    ldy #BORDER_HIGH_DATA
+    cpy border_high_data
+    bne :+
+    ldy #BORDER_HIGH_DATA + TRANSFER_SIZE
 :
     rts
 

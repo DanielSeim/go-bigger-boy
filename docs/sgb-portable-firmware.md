@@ -21272,9 +21272,13 @@ recover all 16,400 observed sample bytes and reproduce the same 70
 timed DSP writes. All eight bsnes all-row cadence and border checks
 pass. The nine appended-sample, asset-order and palette CTests pass.
 Ares v147 passes cold boot, input and viewport replay on all four
-profiles with the open IPL. The final NTSC and PAL full-suite manifests hash to
+profiles with the open IPL. The final NTSC and PAL full-suite `SHA256SUMS` digests are
 `803a2e06b6bdc97120558e92a58b104c4840b5de3c3709a12cc8de2c8cef8817`
 and `4a6fcc532d8186d7976496565724f84de662bb10878a3df56cf73f0af7b0e7b3`.
+The native sample selection passes 174 cases per region and all 136
+pinned DATA_TRN observations pass. Sixteen checks of the four short
+overlap cases pass with the ASan/UBSan host, leak detection disabled,
+and `halt_on_error=1` for both sanitizers.
 
 Local observations are in `many-moves/rapid-checks/`, including
 `catalog-overlap-playback-original-extended.jsonl`,
@@ -21291,6 +21295,55 @@ python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trac
   /path/to/overlap-ntsc /path/to/overlap-native --asset-stream
 ctest --test-dir build --output-on-failure -R '^gameboy_sgb_portable_(appended_sample|asset_order)_'
 ```
+
+#### Retaining five successive full sample screens
+
+The queue uses an additional inactive upper tile buffer while the
+cartridge's current upper tile buffer remains available to the border
+publisher. The queue visits the lower tile buffer and then the upper
+one, before releasing the alternate capture stage. The ready packet is
+serviced after those saved screens. The five-screen probes cover both
+disjoint and partially overlapping destinations.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `queue-five-full` | `c03655d8991ee8ed9ce9e06aff88d3c5971863821ffe6332ced1c92b6c4ac551` |
+| `queue-five-full-control` | `003c2e850ce1652cc83182ea9ee4a4054bb1c3bb39cee8883ca0bb66a184d426` |
+| `queue-five-full-overlap` | `e0307e76032a20c6bafa7a7b78f928e2dd85be85419942d0c6f7794c1621af66` |
+| `queue-five-full-overlap-control` | `d061c572052798022ea12286ed885beb67e90ee88515c94402e67b111516ef95` |
+
+These are the earlier five-screen research cartridges, byte for byte.
+Both original programs reach the last sample marker at six- and
+48-field spacing. The native contract checks the directory and all
+21,304 packed bytes in the disjoint case, including the 864 retained
+bytes. The overlap case checks 17,264 packed bytes, including the
+eight-byte tail of the first screen that remains after the overwrite.
+All 16 all-open bsnes PCM checks pass. The independent capture covers
+520 fields for the two slow controls, including trailing silence.
+All eight all-row viewport and border checks also pass.
+The native sample selection passes 182 cases in each region.
+All 136 pinned DATA_TRN observations and all 16 focused ASan/UBSan
+checks pass. Leak detection was disabled, with `halt_on_error=1` for
+both sanitizers. The full optional palette build passes in both regions.
+
+Eight Mesen checkpoints exercise both choices of the active upper
+tile bank on all four profiles. Each restores the four waiting
+screens and deferred packet, compares all 4,096 live tile bytes
+before and after replay, checks each of the 20,440 authored sample
+bytes, and matches all 70 timed DSP writes. Four additional replays
+use the six-field overlap cartridge and compare all 16,400 uploaded
+bytes. Eight bsnes border runs compare all border pixels in eight
+captures each. The two authored live banks visibly produce a red or
+green frame.
+
+The final NTSC full-suite manifest SHA-256 is
+`76186d5aeaf01d3b9b515b523c34176f586f12a18cf6fce58431efe44ba7703b`.
+The PAL manifest SHA-256 is
+`90f12a52c933c35f25c89f4e443976d988c5f85d730ae394829fffb456970fd9`.
+Local reports are in `many-moves/rapid-checks/upper-border-*`.
+Independent eight-screen stress cases still exhibit an incomplete
+transfer burst at six-field spacing. All eight land at 48 and 72
+fields on the earlier four-screen build's nonoverlapping control.
 
 ### Uploaded noise instruments
 
