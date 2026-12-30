@@ -1418,6 +1418,7 @@ void test_accumulator_logic_indexed_direct_page() {
         0x06,             // OR A,(X)
         0x34, 0xF0,       // AND A,$F0+X (wraps to $20 on page one)
         0x14, 0xF0,       // OR A,$F0+X
+        0x54, 0xF0,       // EOR A,$F0+X
     };
     bus.install_ipl(ipl);
     bus.spc_write(0x0130, 0x80);
@@ -1430,7 +1431,7 @@ void test_accumulator_logic_indexed_direct_page() {
 
     using Access = std::tuple<std::uint64_t, char, std::uint16_t, std::uint8_t>;
     std::vector<Access> accesses;
-    accesses.reserve(11);
+    accesses.reserve(15);
     cpu.set_bus_cycle_observer([](void* context, std::uint64_t cycle, char kind,
                                    std::uint16_t address, std::uint8_t value) noexcept {
         if (kind == 'R' || kind == 'I')
@@ -1448,12 +1449,18 @@ void test_accumulator_logic_indexed_direct_page() {
     check(indexed_or.supported && indexed_or.cycles == 4 && cpu.registers().pc == 0xFFCB &&
               cpu.registers().a == 6 && cpu.registers().psw == 0x21,
           "OR A,dp+X wraps within the selected direct page and preserves carry");
+    const auto indexed_xor = cpu.step();
+    check(indexed_xor.supported && indexed_xor.cycles == 4 && cpu.registers().pc == 0xFFCD &&
+              cpu.registers().a == 0 && cpu.registers().psw == 0x23,
+          "EOR A,dp+X updates zero while preserving carry and direct page");
     check(accesses == std::vector<Access>{
               {9, 'R', 0xFFC6, 0x06}, {10, 'R', 0xFFC7, 0x34}, {11, 'R', 0x0130, 0x80},
               {12, 'R', 0xFFC7, 0x34}, {13, 'R', 0xFFC8, 0xF0},
               {14, 'I', 0, 0}, {15, 'R', 0x0120, 0x06},
               {16, 'R', 0xFFC9, 0x14}, {17, 'R', 0xFFCA, 0xF0},
-              {18, 'I', 0, 0}, {19, 'R', 0x0120, 0x06}},
+              {18, 'I', 0, 0}, {19, 'R', 0x0120, 0x06},
+              {20, 'R', 0xFFCB, 0x54}, {21, 'R', 0xFFCC, 0xF0},
+              {22, 'I', 0, 0}, {23, 'R', 0x0120, 0x06}},
           "indexed logic places the dummy read and indexing idle before the data reads");
 }
 

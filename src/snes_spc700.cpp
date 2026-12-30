@@ -119,8 +119,11 @@ std::uint8_t SnesSpc700::read_memory(const std::uint16_t address) noexcept {
         // internal clocks between their operand accesses, not at the tail.
         if (instruction_cycle_ == 2) {
             switch (opcode_) {
-            case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x14: case 0x34: case 0x94: case 0xB4:
-            case 0x17: case 0x1B: case 0x7B: case 0x9B: case 0xBB: case 0xD4: case 0xDE: idle_cycle(); break;
+            case 0xF4: case 0xFB: case 0xE7: case 0xC7: case 0x14: case 0x34: case 0x54:
+            case 0x94: case 0xB4: case 0x17: case 0x1B: case 0x7B: case 0x9B:
+            case 0xBB: case 0xD4: case 0xDE:
+                idle_cycle();
+                break;
             default: break;
             }
         } else if (instruction_cycle_ == 3) {
@@ -733,8 +736,14 @@ SnesSpc700::StepResult SnesSpc700::execute() noexcept {
     }
     case 0x48: registers_.a ^= fetch(); set_nz8(registers_.a);
                cycles = 2; break; // EOR A,#imm
-    case 0x44: registers_.a ^= read_direct(fetch()); set_nz8(registers_.a);
-               cycles = 3; break; // EOR A,dp
+    case 0x44: case 0x54: { // EOR A,dp / dp+X
+        auto offset = fetch();
+        if (opcode == 0x54) offset = static_cast<std::uint8_t>(offset + registers_.x);
+        registers_.a ^= read_direct(offset);
+        set_nz8(registers_.a);
+        cycles = opcode == 0x44 ? 3 : 4;
+        break;
+    }
     case 0x56: { // EOR A,!abs+Y
         const auto low = fetch();
         const auto high = fetch();
