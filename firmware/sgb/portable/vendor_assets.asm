@@ -18,6 +18,7 @@ local_validate_source:
     mov a, $4B03+x
     mov $63, a
     call vendor_locate_sample
+    bcc local_invalid_catalog
     ; Relocate the start using its admitted run. Try the same delta for the
     ; loop first because it usually points at a block in that same chain.
     .byte $ba,$60,$7a,$68,$da,$60,$da,$6c
@@ -25,6 +26,7 @@ local_validate_source:
     .byte $ba,$62,$7a,$68,$da,$62
     mov $64, #$00
     call vendor_asset_header
+    bcc local_invalid_catalog
 local_next_source:
     inc $51
     mov a, $51
@@ -41,10 +43,10 @@ local_validate_instrument:
     bmi local_next_instrument ; Noise has neither a BRR pointer nor a sample step.
     mov $51, a
     call vendor_source_available
-    bcc vendor_bad
+    bcc local_reject_source
     mov a, $56
     or a, $57
-    beq vendor_bad
+    beq local_reject_source
 local_next_instrument:
     inc $52
     mov a, $52
@@ -52,6 +54,11 @@ local_next_instrument:
     bne local_validate_instrument
     mov $54, #$01
     ret
+
+local_invalid_catalog:
+    jmp vendor_invalid_catalog
+local_reject_source:
+    jmp vendor_bad
 
 vendor_asset_unvisited_loop:
     ; A looping END can jump to an unvisited block in its own run or
@@ -63,10 +70,14 @@ vendor_asset_unvisited_loop:
     mov a, $4B03+x
     mov $61, a
     call vendor_locate_sample
+    bcc local_bad_loop
     .byte $ba,$6a,$7a,$68,$da,$6a
     .byte $ba,$60,$7a,$68,$da,$60,$da,$62
     ; The first block sets $64, so the second walk cannot re-enter here.
     jmp vendor_asset_header
+local_bad_loop:
+    clrc
+    ret
 
 vendor_copy_asset_directory:
     mov x, $58
@@ -79,6 +90,7 @@ vendor_copy_asset_directory:
     .byte $d5,$02,$06
     mov a, $63
     .byte $d5,$03,$06
+    .byte $80                ; SETC
     ret
 
 vendor_source_available:
@@ -121,12 +133,13 @@ local_next_sample_region:
     mov x, a
     dec $53
     bne local_find_sample_region
-    jmp vendor_bad
+    bra vendor_brr_invalid
 local_found_sample_region:
     mov a, $FF0C+x
     mov $68, a
     mov a, $FF0D+x
     mov $69, a
+    .byte $80                ; SETC
     ret
 local_legacy_sample:
     mov $68, #$00
@@ -143,8 +156,22 @@ local_legacy_sample:
     mov $6B, a
     .byte $ba,$60,$5a,$6a
     bcs local_invalid_sample
+    .byte $80                ; SETC
     ret
 local_invalid_sample:
+vendor_brr_invalid:
+    clrc
+    ret
+
+vendor_invalid_catalog:
+    ; A retained legacy span may share bytes with a new score. Preserve
+    ; resident fallback if its replacement BRR chain is out of bounds.
+    mov a, $0512
+    bpl local_reject_catalog
+    mov a, #$00
+    .byte $c5,$12,$05         ; Do not use any of the partly validated catalog.
+    ret
+local_reject_catalog:
     jmp vendor_bad
 
 vendor_is_uploaded_instrument:

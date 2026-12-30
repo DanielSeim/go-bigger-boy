@@ -22,6 +22,7 @@ inspect_vendor_list:
     stz vendor_retain_samples
     stz vendor_score_changed
     stz vendor_score_changed+1
+    stz vendor_descriptor+2
     lda vendor_deferred_install
     bne restore_vendor_score_end
     lda audio_version
@@ -433,7 +434,7 @@ restore_region_test:
     rts
 .a8
 restore_vendor_extent:
-    jsr restore_vendor_extent_metadata
+    jmp reuse_score_assets
 merge_vendor_catalog:
     ldx #2
     rep #$20
@@ -504,6 +505,7 @@ qualify_sampled_instruments:
 store_empty_vendor_catalog:
     lda #0
 store_vendor_descriptor:
+    ora vendor_descriptor+2
     sta vendor_descriptor+2
     lda #1
     sta vendor_loading
@@ -668,6 +670,7 @@ restore_deferred_score:
     ; Restore only the previously admitted score, samples, and slots.
     stz vendor_asset_flags
     stz vendor_retain_samples
+    stz vendor_descriptor+2
     ldx #11
 clear_rejected_catalog:
     stz vendor_descriptor+6,x
@@ -676,7 +679,7 @@ clear_rejected_catalog:
     ldx vendor_bank_end
     stx vendor_new_end
     ldy vendor_sample_end
-    jsr restore_vendor_extent
+    jsr reuse_score_assets
     stz vendor_loading
 rejected_score_done:
     rts
@@ -921,6 +924,7 @@ save_region_test:
     cpx #VENDOR_SAMPLE_DOCUMENTED
     bcc save_vendor_catalog
     lda vendor_descriptor+2
+    and #$7F
     bne save_vendor_catalog
     inc vendor_sample_staged
 save_vendor_catalog:
@@ -1125,22 +1129,28 @@ check_retained_score_assets:
     bit #VENDOR_ASSET_SAMPLES
     bne qualify_first_score_assets
     ldy vendor_sample_end
-    bne check_retained_sample_binding
+    bne reuse_score_assets
     lda vendor_staged_catalog
     bit #VENDOR_ASSET_INSTRUMENTS
     bne reuse_score_assets
     bra qualify_first_score_assets
-check_retained_sample_binding:
-    ; A new score can reuse the sample bank and update selected catalog slots.
-    ; Legacy samples share score memory and lose their binding on overlap.
-    ldx vendor_sample_start
-    cpx #VENDOR_SAMPLE_DOCUMENTED
-    bcs reuse_score_assets
-    cpx vendor_new_end
-    bcc qualify_first_score_assets
 reuse_score_assets:
+    ; A score-only write can overwrite a legacy BRR chain in place.
+    ; Keep the admitted extent so the SPC can validate the resulting bytes.
     jsr restore_vendor_extent_metadata
     jsr merge_vendor_catalog
+    ldx vendor_sample_start
+    cpx #VENDOR_SAMPLE_DOCUMENTED
+    bcs @check_extent
+    cpy #0
+    beq @check_extent
+    cpx vendor_new_end
+    bcs @check_extent
+    lda #$80                  ; Retained overlap flag, separate from catalog bit 0.
+    sta vendor_descriptor+2
+    ldx vendor_new_end
+    jmp store_vendor_extents
+@check_extent:
     jmp vendor_extents_ready
 qualify_new_first_score_assets:
     ; Only bind an earlier catalog when it arrived before its samples.

@@ -222,6 +222,11 @@ def phrase_loop_intro(case):
                                        or case in PHRASE_EMPTY_STOP_CASES
                                        or case in PHRASE_LOOP_REJECTIONS else 1)
 
+LEGACY_SCORE_SAMPLE_CASES = {
+    'score-only-legacy': ('legacy-assets-and-score', 'score', 'play'),
+    'score-only-legacy-overlap': ('legacy-assets-and-score', 'score', 'overlapping-extension', 'play'),
+    'score-only-legacy-replaced-brr': ('legacy-assets-and-score', 'score', 'overlapping-valid-brr', 'play'),
+}
 SCORE_ASSET_ORDERS = {
     'score-only-before-play': ('assets-and-score', 'score', 'play'),
     'score-only-after-play': ('assets-and-score', 'play', 'score', 'play'),
@@ -229,8 +234,7 @@ SCORE_ASSET_ORDERS = {
     'score-with-sample-patch': ('assets-and-score', 'score-and-sample-patch', 'play'),
     'score-with-live-sample-patch': ('assets-and-score', 'play', 'score-and-sample-patch', 'play'),
     'score-with-patch-and-instrument': ('assets-and-score', 'sample-patch-score-instrument', 'play'),
-    'score-only-legacy': ('legacy-assets-and-score', 'score', 'play'),
-    'score-only-legacy-overlap': ('legacy-assets-and-score', 'score', 'overlapping-extension', 'play'),
+    **LEGACY_SCORE_SAMPLE_CASES,
 }
 BRR_FLAG_CASES = {
     'brr-end-loop': ('score-and-looping-sample', 'play'),
@@ -343,7 +347,7 @@ def brr_flags_sample(case):
 def score_asset_fixture(case):
     if case not in SCORE_ASSET_ORDERS:
         raise ValueError('unknown score asset case')
-    legacy = case in ('score-only-legacy', 'score-only-legacy-overlap')
+    legacy = case.startswith('score-only-legacy')
     source = 0x3B00 if legacy else 0x7200
     catalog = ((0x4B10, struct.pack('<HH', source, source)),
                (0x4C3C, bytes((4, 0x8F, 0x6F, 0x40, 6, 0))))
@@ -356,7 +360,8 @@ def score_asset_fixture(case):
     score[0x60 + 22] = 0x9A
     # Fill the score partition up to the legacy sample, then overwrite it
     # with a contiguous score extension on the following transfer.
-    overlap = case == 'score-only-legacy-overlap'
+    replaced_brr = case == 'score-only-legacy-replaced-brr'
+    overlap = case == 'score-only-legacy-overlap' or replaced_brr
     if overlap:
         score.extend(bytes(0xFF8 - len(score)))
     replacement = ((0x2B00, score),)
@@ -372,7 +377,8 @@ def score_asset_fixture(case):
     if case in ('score-only-after-play', 'score-with-live-sample-patch'):
         commands = [(96, play, None), (32, b'\x49', 1)]
     if overlap:
-        screens += (payload(((0x3AF8, bytes(24)),)),)
+        tail = bytes(8) + REPLACEMENT_BRR if replaced_brr else bytes(24)
+        screens += (payload(((0x3AF8, tail),)),)
         commands.append((18, b'\x49', 2))
     commands.append((96, play, None))
     markers = tuple(((0x80, 0x57),) if packet == play else () for _, packet, _ in commands)

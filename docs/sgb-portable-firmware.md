@@ -141,6 +141,14 @@ archives match the independently built archives byte for byte. The
 reports and archives are under
 `build-sgb-portable/slide-overlap-v1/hosted-qualification-52751822984/`.
 
+The [valid legacy BRR replacement](#retaining-a-valid-sample-inside-a-score-extension)
+passes 32 native upload checks, including controls for clipped and
+disjoint loops, and 12 Mesen and 12 all-open bsnes runs. ASan/UBSan
+matches all six selected NTSC cases with leak detection disabled.
+All eight Libretro viewport counter sequences match the leading-tie
+build. The native and independent-emulator reports are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/upload-cadence/`.
+
 The `ba7bef70` archives include the [solo slide phase correction](#first-solo-note-slide-phase).
 The local source archive reproduces all fourteen tested images.
 The 14 native solo checks pass per region. Both ASan/UBSan reports
@@ -6117,7 +6125,45 @@ score across that address and verifies the new bytes are present.
 The portable player then falls back to source 0. The original programs
 issue source-4 key-ons to the overwritten address. In the first NTSC
 observation SGB1 issued all three key-ons and SGB2 issued one.
-Playback from that overwritten BRR source remains a known difference.
+The [valid replacement witness](#retaining-a-valid-sample-inside-a-score-extension)
+below separates this malformed control from playable overwritten samples.
+
+#### Retaining a valid sample inside a score extension
+
+The `score-only-legacy-replaced-brr` cartridge replaces the nine bytes
+at `$3B00` with a complete looping BRR block. Both original programs
+retain source 4 and its uploaded instrument. Mesen 2.1.1 observes the
+same number of key-ons with this replacement as with a non-overlapping
+extension. SGB1 reaches all three notes at pitches 1602, 1698 and 1800.
+SGB2 reaches the first note in both controls. Before the fix, the
+portable program fell back to source 0 and unscaled pitches even
+though the correct replacement bytes were already in SPC RAM.
+
+The host retains the existing legacy span and directory when the
+score grows across the sample address. The SPC validates the resulting
+BRR chain, including the end and loop targets, before publishing the
+directory. A chain that no longer fits that admitted span uses the
+existing resident fallback in this overlap case. Other invalid
+catalogs still fail validation. The test with zeroed BRR bytes still
+checks the resident fallback. Hardware behavior on malformed sample
+chains remains outside this compatibility claim.
+
+The changed cartridge has SHA-256
+`8b4b8c81880aa3e83a119b0b875723c33743129dc2dd1ff866a4aad492e040ff`.
+The original zero-overwrite cartridge remains
+`c88b76c32e966fe636a99bbf30ca957ccf10becbbedd9f1da72b06fa655e605c`.
+The two regional suites include all three authored cases in their
+Libretro qualification. The native test checks source,
+pitch, envelope and RAM bytes. The exact-image runs and both original
+Mesen observations are under
+`build-sgb-portable/slide-overlap-v1/cadence-followup/upload-cadence/`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_asset_order.py /path/to/portable-ntsc legacy-br.json \
+  --trace "$trace" --model sgb1 --order score-only-legacy \
+  --order score-only-legacy-replaced-brr --order score-only-legacy-overlap --require-match
+```
 
 #### Patching a sample in a replacement score upload
 

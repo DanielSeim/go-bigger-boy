@@ -211,6 +211,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $49\n')
         source = replace(source, 'vendor_instrument_ok:\n', 'vendor_use_uploaded:\n'
                          '    mov a, $49\nvendor_instrument_ok:\n')
+        source = replace(source, '    mov a, $0512\n    beq vendor_assets_done\n',
+                         '    mov a, $0512\n    and a, #$7F\n    beq vendor_assets_done\n')
         assets_start = source.index('    mov a, $4c3c\n')
         assets_header = source.index('vendor_asset_header:\n', assets_start)
         source = source[:assets_start] + '    jmp vendor_load_asset\n' + source[assets_header:]
@@ -223,7 +225,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov a, $65\n    cmp a, $67\n    bcc vendor_asset_fits\n'
                          '    beq vendor_asset_fits\n    jmp vendor_bad\n',
                          '    .byte $ba,$65,$5a,$6a\n'
-                         '    bcc vendor_asset_fits\n    beq vendor_asset_fits\n    jmp vendor_bad\n')
+                         '    bcc vendor_asset_fits\n    beq vendor_asset_fits\n    jmp vendor_brr_invalid\n')
         # BRR's loop flag is only consulted when the decoder reaches END.
         source = replace(source, '    bne vendor_asset_end\n    mov a, $67\n'
                          '    and a, #$02\n    bne vendor_bad\n', '    bne vendor_asset_end\n')
@@ -237,8 +239,12 @@ def build_payload(*, selection_wait=False, portable=False):
         asset_code = (effects / 'vendor_assets.asm').read_text()
         asset_code, asset_lookup = asset_code.split('vendor_locate_sample:\n', 1)
         asset_lookup, asset_tail = asset_lookup.split('vendor_is_uploaded_instrument:\n', 1)
+        asset_code, asset_directories = asset_code.split('vendor_asset_unvisited_loop:\n', 1)
+        asset_directories, asset_sources = asset_directories.split('vendor_source_available:\n', 1)
+        asset_directories, asset_copy = asset_directories.split('vendor_copy_asset_directory:\n', 1)
         source = replace(source, '.org $1000\n', '.org $1000\n' +
-                         asset_code + 'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
+                         asset_code + 'vendor_source_available:\n' + asset_sources +
+                         'vendor_is_uploaded_instrument:\n' + asset_tail + '\n')
         boundary, handoff = (effects / 'vendor_pattern_boundary.asm').read_text().split('\n.org $1550\n', 1)
         handoff, completion = handoff.split('\n.org $0E4C\n', 1)
         completion, boundary_controls = completion.split('\n.org $1A28\n', 1)
@@ -853,6 +859,9 @@ vendor_store_solo_track:
 .org $0D89
 """)
         source = replace(source, 'vendor_effect_pitch:\n', note_code['SOLO_PHASE'] + 'vendor_effect_pitch:\n')
+        source = replace(source, '.org $11EE\n', 'vendor_copy_asset_directory:\n' +
+                         asset_copy + '\nvendor_asset_unvisited_loop:\n' +
+                         asset_directories + '\n.org $11FA\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'

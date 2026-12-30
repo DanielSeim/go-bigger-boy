@@ -239,7 +239,7 @@ def run(args, order, work):
     elif order in BOUND_SAMPLE_UPDATES:
         ram_start, ram_size = (0x7200 if args.original else 0x5DB0), len(REPLACEMENT_BRR)
     elif order in SCORE_ASSET_ORDERS:
-        legacy = order in ('score-only-legacy', 'score-only-legacy-overlap')
+        legacy = order.startswith('score-only-legacy')
         ram_start, ram_size = (0x3B00 if legacy else (0x7200 if args.original else 0x5DB0)), len(INITIAL_BRR)
         if order == 'score-with-patch-and-instrument' and not args.original:
             ram_start += len(INITIAL_BRR)
@@ -349,9 +349,16 @@ def run(args, order, work):
         if order in LIVE_SCORE_UPDATES:
             expected.insert(0, [(1602, 4), (1698, 4), (3210, 4)])
         expected_brr = bytes(ram_size) if order == 'score-only-legacy-overlap' else INITIAL_BRR
-        if order in SCORE_SAMPLE_PATCHES:
+        if order in SCORE_SAMPLE_PATCHES or order == 'score-only-legacy-replaced-brr':
             expected_brr = REPLACEMENT_BRR
         matched = score_requested and passages == expected and sample_bytes == expected_brr
+        if order == 'score-only-legacy-replaced-brr':
+            # SGB2's earlier termination is present in the non-overlapping
+            # reference control as well. Keep the complete portable phrase.
+            if args.original and args.model == 'sgb2':
+                matched = score_requested and passages == [replacement[:1]] and sample_bytes == expected_brr
+            matched = matched and all(note['envelope'] == [0x8F, 0x6F, 0x40]
+                                      for note in notes if note['time'] >= requests[0])
         if order == 'score-only-legacy-overlap' and args.original:
             # The reference observes an overwritten BRR source. Its
             # subsequent playback is outside the portable bounds contract.
