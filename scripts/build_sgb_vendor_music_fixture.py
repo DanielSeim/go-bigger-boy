@@ -948,6 +948,9 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-append-detached': 'append-detached',
     'asset-stream-sparse-retained-prepend-ordered': 'prepend-ordered',
     'asset-stream-sparse-retained-prepend-detached': 'prepend-detached',
+    'asset-stream-sparse-retained-scratch-moves-first': 'scratch-moves-first',
+    'asset-stream-sparse-retained-scratch-moves-between': 'scratch-moves-between',
+    'asset-stream-sparse-retained-scratch-joins-first': 'scratch-joins-first',
 }
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
@@ -992,8 +995,9 @@ def retained_sample_layout(case):
 
 
 def bridged_sample_layout(order):
-    if order.startswith(('gaps-', 'bridges-')):
-        count = int(order.split('-')[1])
+    if order.startswith(('gaps-', 'bridges-', 'scratch-')):
+        scratch = order.startswith('scratch-')
+        count = 32 if scratch else int(order.split('-')[1])
         starts = [0x4DB0 + 0x200 * index for index in range(count)]
         head = bytes.fromhex('a0 11 11 33 33 55 77 ee aa')
         tail = bytes.fromhex('a3 11 66 44 22 11 dd cc 99')
@@ -1006,7 +1010,17 @@ def bridged_sample_layout(order):
         loops = [start + 18 for start in starts]
         ends = tuple((address, tail) for address in loops)
         retained = ends + heads if order.endswith('-reverse') else heads + ends
-        return tuple(zip(starts, loops)), (retained, tuple((start + 9, middle) for start in starts))
+        bridges = tuple((start + 9, middle) for start in starts)
+        if not scratch:
+            return tuple(zip(starts, loops)), (retained, bridges)
+        aux_starts = [start + 0x40 for start in starts]
+        detached = tuple((start + offset, middle if offset else tail)
+                         for offset in (0x12, 0x24, 0) for start in aux_starts)
+        joins = tuple((start + offset, head) for offset in (9, 0x1B) for start in aux_starts)
+        incoming = {'scratch-moves-first': bridges + detached + joins,
+                    'scratch-moves-between': detached + bridges + joins,
+                    'scratch-joins-first': detached + joins + bridges}[order]
+        return tuple(zip(starts, loops)), (retained, incoming)
     first, first_loop, second, second_loop = 0x4DB0, 0x4E30, 0x6CB0, 0x6D30
     if order.startswith(('append-', 'prepend-')):
         head = (first, bytes.fromhex('a0 11 11 33 33 55 77 ee aa'))
@@ -1046,7 +1060,7 @@ def retained_sample_fixture(case):
     else:
         uploads += (catalog,)
     order = BRIDGED_SAMPLE_CASES.get(case, '')
-    if order.startswith('bridges-'):
+    if order.startswith(('bridges-', 'scratch-')):
         delay = 114
     elif order.startswith('gaps-'):
         delay = 92

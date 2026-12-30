@@ -115,7 +115,7 @@ check_extended_sample_start:
 extend_prior_sample_map:
     lda vendor_sample_start
     sta vendor_new_sample_start
-    jsr restore_vendor_regions_wide
+    jsr initialize_vendor_region_map
     tya
     bra vendor_sample
 start_extended_span:
@@ -360,7 +360,9 @@ check_prior_sample_flags:
     lda vendor_asset_flags
     beq restore_vendor_extent
     and #VENDOR_ASSET_SAMPLES
-    bne qualify_vendor_assets
+    beq :+
+    jmp qualify_vendor_assets
+:
     ; A table-only upload can complete a pending catalog or update slots
     ; already associated with the current sample extent. The SPC validates
     ; the complete merged catalog before exposing its directory.
@@ -383,25 +385,47 @@ restore_vendor_extent_metadata:
 
 .a16
 restore_vendor_regions_wide:
+    jsr load_vendor_region_extents
+    bra copy_saved_vendor_regions
+initialize_vendor_region_map:
+    ; SOU_TRN already discarded the alternate viewport. This map is
+    ; used only until preflight returns and ordinary row capture resumes.
+    jsr load_vendor_region_extents
+    phx
+    phy
+    ldx #vendor_saved_regions
+    ldy #.loword(vendor_preflight_table)
+    bra copy_vendor_region_and_restore
+load_vendor_region_extents:
     phx
     lda vendor_saved_bytes
     sta vendor_region_bytes
+    sta vendor_unpacked_base
     lda vendor_sample_regions
     sta vendor_new_regions
     jsr vendor_region_index
     stx vendor_unpacked_offset
-    lda vendor_saved_bytes
-    sta vendor_unpacked_base
-    bra restore_region_test
-restore_region_word:
-    dex
-    dex
-    lda vendor_saved_regions,x
-    sta f:vendor_region_table,x
-restore_region_test:
-    cpx #0
-    bne restore_region_word
+    stx vendor_upload_region
     plx
+    rts
+copy_saved_vendor_regions:
+    phx
+    phy
+    ldx #vendor_saved_regions
+    ldy #.loword(vendor_region_table)
+copy_vendor_region_and_restore:
+    jsr copy_vendor_region_words
+    ply
+    plx
+    rts
+copy_vendor_region_words:
+    lda vendor_upload_region
+    beq @done
+    dec a
+    phb
+    mvn #$7E,#$7E
+    plb
+@done:
     rts
 .a8
 restore_vendor_extent:
@@ -482,6 +506,11 @@ store_vendor_descriptor:
     lda vendor_new_regions
     cmp #VENDOR_MAX_REGIONS+1
     bcs vendor_out_of_regions
+    lda vendor_asset_flags
+    bit #VENDOR_ASSET_SAMPLES
+    beq :+
+    jsr commit_vendor_region_map
+:
     lda #1
     sta vendor_loading
     sec
@@ -1209,7 +1238,7 @@ insert_new_vendor_region:
     cpx vendor_list_end
     beq @merge
     lda sound_block_target
-    cmp f:vendor_region_table+2,x
+    cmp f:vendor_preflight_table+2,x
     bcc @check_right
     bne @next
     cpx vendor_unpacked_offset
@@ -1221,7 +1250,7 @@ insert_new_vendor_region:
     bra @next
 @check_right:
     lda vendor_block_end
-    cmp f:vendor_region_table,x
+    cmp f:vendor_preflight_table,x
     bcc @next
     bne @reject
     cpx vendor_unpacked_offset
@@ -1260,9 +1289,9 @@ insert_new_vendor_region:
     jmp @extend_left
 :
     tyx
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     ldx vendor_merge_left
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     tyx
     ; The left range can precede or follow the removed record.
     ; Its new end has already been saved, so carry it when shifting.
@@ -1283,7 +1312,7 @@ insert_new_vendor_region:
     sbc #VENDOR_REGION_SIZE
     tax
     lda sound_block_target
-    cmp f:vendor_region_table+2,x
+    cmp f:vendor_preflight_table+2,x
     bne @try_right
     lda vendor_block_end
     sec
@@ -1295,9 +1324,9 @@ insert_new_vendor_region:
     bmi @extend_left
     ; Pull a newly uploaded right neighbor into the end of the run.
     tyx
-    lda f:vendor_region_table,x
+    lda f:vendor_preflight_table,x
     sta vendor_merge_left
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     pha
     sec
     sbc vendor_merge_left
@@ -1309,7 +1338,7 @@ insert_new_vendor_region:
     sbc #VENDOR_REGION_SIZE
     tax
     pla
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     tyx
     bra remove_vendor_region
 @try_right:
@@ -1330,28 +1359,21 @@ insert_new_vendor_region:
     jmp make_vendor_sample_gap
 @extend_right:
     lda sound_block_target
-    sta f:vendor_region_table,x ; Expand the range toward its new start.
+    sta f:vendor_preflight_table,x ; Expand the range toward its new start.
     bra finish_vendor_region_change
 @extend_left:
     lda vendor_block_end
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     bra finish_vendor_region_change
 append_vendor_region:
     lda vendor_new_regions
     cmp #VENDOR_PREFLIGHT_REGIONS
     bcs @reject
-    lda vendor_list_end
-    clc
-    adc #VENDOR_REGION_SIZE
-    cmp vendor_shift_end
-    beq :+
-    bcs @reject
-:
     ldx vendor_list_end
     lda sound_block_target
-    sta f:vendor_region_table,x
+    sta f:vendor_preflight_table,x
     lda vendor_block_end
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     inc vendor_new_regions
     bra finish_vendor_region_change
 @reject:
@@ -1367,8 +1389,8 @@ erase_vendor_region_record:
 @shift:
     cpx vendor_list_end
     bcs @removed
-    lda f:vendor_region_table,x
-    sta f:vendor_region_table-VENDOR_REGION_SIZE,x
+    lda f:vendor_preflight_table,x
+    sta f:vendor_preflight_table-VENDOR_REGION_SIZE,x
     inx
     inx
     bra @shift
@@ -1384,25 +1406,25 @@ merge_mixed_vendor_right:
     lda #VENDOR_SHIFT_SIZE
     jsr reserve_vendor_sample_moves
     bcc extend_detached_vendor_right
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     sta vendor_block_end
     ldy vendor_gap_left
     bra extend_mixed_vendor_sample
 extend_detached_vendor_right:
     lda sound_block_target
-    sta f:vendor_region_table,x
+    sta f:vendor_preflight_table,x
     jmp finish_vendor_insert
 merge_mixed_vendor_left:
     lda #VENDOR_SHIFT_SIZE
     jsr reserve_vendor_sample_moves
     bcc extend_detached_vendor_left
-    lda f:vendor_region_table,x
+    lda f:vendor_preflight_table,x
     sta sound_block_target
     ldy vendor_gap_right
     bra extend_mixed_vendor_sample
 extend_detached_vendor_left:
     lda vendor_block_end
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     jmp finish_vendor_insert
 extend_mixed_vendor_sample:
     lda vendor_block_end
@@ -1479,12 +1501,12 @@ prepare_vendor_sample_gap_with_length:
     sta vendor_shift_args+2
     lda vendor_gap_left
     bmi @prepend
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_shift_args+4
     lda vendor_block_end
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     txa
     clc
     adc #VENDOR_REGION_SIZE
@@ -1493,19 +1515,19 @@ prepare_vendor_sample_gap_with_length:
 @prepend:
     ; The retained range now starts in the gap. Its old first byte, and
     ; every subsequent retained byte, move by the length of the gap.
-    lda f:vendor_region_table,x
+    lda f:vendor_preflight_table,x
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_shift_args+4
     lda sound_block_target
-    sta f:vendor_region_table,x
+    sta f:vendor_preflight_table,x
 @move_suffix:
     cpx vendor_unpacked_offset
     bcs @done
-    lda f:vendor_region_table+4,x
+    lda f:vendor_preflight_table+4,x
     clc
     adc vendor_gap_size
-    sta f:vendor_region_table+4,x
+    sta f:vendor_preflight_table+4,x
     txa
     clc
     adc #VENDOR_REGION_SIZE
@@ -1519,17 +1541,14 @@ prepare_vendor_sample_gap_with_length:
     lda #0
     bra queue_vendor_sample_move
 
-; A = required queue bytes (one or two moves). Check both the queue's
-; own cap and its shared boundary with the live region records.
+; A = required queue bytes (one or two moves). The admitted map and
+; the largest queue have disjoint ranges, enforced at assembly time.
 reserve_vendor_sample_moves:
     sta vendor_shift_read
     lda vendor_shift_end
     sec
     sbc vendor_shift_read
     cmp #VENDOR_WORK_BYTES - VENDOR_SHIFT_MAX * VENDOR_SHIFT_SIZE
-    bcc :+
-    cmp vendor_list_end
-:
     rts
 
 ; A = operation. The three addresses and available space are qualified.
@@ -1563,22 +1582,22 @@ bridge_adjacent_vendor_samples:
     bcc :+
     jmp bridge_vendor_right_first
 :
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_bridge_end
     tyx
-    lda f:vendor_region_table,x
+    lda f:vendor_preflight_table,x
     sta vendor_bridge_source
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_bridge_packed
     cmp vendor_bridge_end
     bne bridge_vendor_with_middle
     lda #VENDOR_SHIFT_SIZE
     jsr reserve_vendor_sample_moves
     bcc append_bridge_fragment
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     pha
     ldx vendor_bridge_left
     jsr prepare_vendor_sample_gap
@@ -1589,7 +1608,7 @@ bridge_vendor_with_middle:
     lda #2 * VENDOR_SHIFT_SIZE
     jsr reserve_vendor_sample_moves
     bcc append_bridge_fragment
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     pha
     sec
     sbc vendor_bridge_source
@@ -1617,15 +1636,15 @@ bridge_vendor_with_middle:
     tax
     cpx vendor_bridge_right
     bcs bridge_vendor_finish
-    lda f:vendor_region_table+4,x
+    lda f:vendor_preflight_table+4,x
     clc
     adc vendor_bridge_length
-    sta f:vendor_region_table+4,x
+    sta f:vendor_preflight_table+4,x
     bra @middle
 bridge_vendor_finish:
     pla
     ldx vendor_bridge_left
-    sta f:vendor_region_table+2,x
+    sta f:vendor_preflight_table+2,x
     lda vendor_unpacked_offset
     sec
     sbc #VENDOR_REGION_SIZE
@@ -1642,20 +1661,20 @@ bridge_vendor_right_first:
     jsr reserve_vendor_sample_moves
     bcc append_bridge_fragment
     tyx
-    lda f:vendor_region_table,x
+    lda f:vendor_preflight_table,x
     sta vendor_bridge_source
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_shift_args
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     pha
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_shift_args+2
     ldx vendor_bridge_left
-    lda f:vendor_region_table+2,x
+    lda f:vendor_preflight_table+2,x
     clc
-    adc f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
     sta vendor_shift_args+4
     lda vendor_shift_args
     sec
@@ -1671,10 +1690,27 @@ bridge_vendor_right_first:
     tax
     lda vendor_bridge_length
     clc
-    adc f:vendor_region_table+4,x
-    sta f:vendor_region_table+4,x
+    adc f:vendor_preflight_table+4,x
+    sta f:vendor_preflight_table+4,x
     cpx vendor_bridge_left
     bcc @shift
     jsr prepare_vendor_sample_gap
     jmp bridge_vendor_finish
 .a8
+commit_vendor_region_map:
+    ; Keep only the admitted records while the SPC runs the move queue.
+    rep #$20
+    .a16
+    lda vendor_new_regions
+    jsr vendor_region_index
+    stx vendor_upload_region
+    phx
+    phy
+    ldx #.loword(vendor_preflight_table)
+    ldy #.loword(vendor_region_table)
+    jsr copy_vendor_region_words
+    ply
+    plx
+    sep #$20
+    .a8
+    rts

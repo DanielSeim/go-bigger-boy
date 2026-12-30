@@ -20820,6 +20820,51 @@ for NTSC and
 `7398cc0dca46dddc0094161b39b705d523bad1ff4e66e525e3e6ae7da947a8c8`
 for PAL.
 
+#### Keeping a temporary map beside a full move queue
+
+Both original NTSC programs play all three orders of a list that joins
+32 installed introductions and builds 32 other sample ranges in the
+same transfer. At `b9746048`, the replacement plays the control that
+coalesces the new fragments first. The other orders exhaust shared WRAM
+while their temporary maps are still fragmented, even though the same
+final 64 ranges and all 2,304 packed bytes are valid. The affected
+cartridges are identical apart from the order of the blocks.
+
+The host uses the inactive alternate viewport tail for the temporary
+map after finishing the SOU_TRN screen capture. This work runs within
+the synchronous preflight call. Screen capture has already invalidated
+both viewport stages. The completed map copies back to the admitted
+area before row capture resumes or the SPC starts a move. Its 64 entries
+fit beside the 64 move records at the end of bank `$7E`. No working map
+or active move relies on bytes used by an in-flight viewport or
+`DATA_TRN` capture. The parser still validates every byte and overlaps
+in the original block order.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `asset-stream-sparse-retained-scratch-moves-first` | `6d0b0270daf6de3e642762f8e62050461ef34ecff58e6f51b0ebdbb697913859` |
+| `asset-stream-sparse-retained-scratch-moves-between` | `66bc1a1403ae315421213e9cd9540e1c0b2f470bc22dbec89e41c37e3c73d2a7` |
+| `asset-stream-sparse-retained-scratch-joins-first` | `39edf11ed0c96b3c0ca6b2959d871e643755924548d6b7f90233bfc1f931c23e` |
+
+The evidence in `retained-neighbor/many-moves/` also includes an
+address-ordered retry trial. It installs the sample bytes but takes
+long enough to miss the next directory-transfer packet. A delayed
+cartridge control plays in that prototype. The standard firmware uses
+the separate scratch areas and keeps the original cartridge schedule.
+All 18 original and replacement Mesen cases play the three expected
+notes. The native `--asset-stream` checker verifies all 64 regions and
+the complete 2,304 packed bytes. The full native selection passes all
+134 cases per region. The six focused NTSC cases pass under
+ASan and UBSan with leak detection disabled. All four bsnes profiles
+play the mixed-order control. The eight Libretro viewport runs retain
+the exact preceding counter sequences, and all twelve Mesen ordered
+`DATA_TRN` cases reproduce their writes through an in-flight restore.
+The full suite manifest hashes are
+`46b8cbcd7fd878788ba5471b6f80cc99941d7f2c6dd79ac457c47c817e3ae64b`
+for NTSC and
+`6cd25ddba61ec906d7573568ce48a9b87f1c234eef5ac52cc59b7b4b77ea1520`
+for PAL.
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently
