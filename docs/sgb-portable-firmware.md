@@ -10433,6 +10433,48 @@ for state in active-fade muted unmuted; do
 done
 ```
 
+#### Continue the SGB1 startup fade after an idle score upload
+
+The guest uploads a score immediately after bootstrap or after four
+guest fields and sends no SOUND request. The score contains only
+the project's own test notes. The original SGB1 reaches all 97
+master levels on both controls, with the last write near +1,206,255
+SPC clocks after handoff. The preceding replacement leaves the SPC
+in IPL after its completed cache copy until the cartridge requests
+playback. The identical NTSC cartridges stop at level 2 or 12 and
+leave the gain there, despite retaining the complete score.
+
+On SGB1 a finished cache copy now launches the idle score mixer.
+It can resume the saved fade and still waits for SOUND before
+starting a note. Slow fallback installations retain their existing
+request and cache logic. SGB2 retains its existing scheduling.
+The four new NTSC/PAL cases verify the retained score hash, silence
+and all 97 distinct levels. The final writes are at +1,525,312 and
++1,526,874 clocks in NTSC and +1,525,020 and +1,525,677 in PAL.
+The copy still pauses the fade for about 320,000 clocks compared
+with the original. These checks cover completing the fade, with
+matching the transfer interval still open.
+
+The exact cartridge SHA-256 values are
+`9b5b3d728e61edc4867c35f6818742eb1cb2388e5ded46b3a1d83738eeb5a556`
+and `94a9052db2e099781bdc5a8aca25f006e5422c6cfc0d3e37c83d92e863901f65`.
+The original and replacement reports are under
+`many-moves/rapid-checks/startup-master/`.
+Mesen with the open IPL confirms the same score bytes, both complete
+gain envelopes and no key-ons in all four cases. Both SGB1 region
+builds replay the promotion checkpoint with identical timed writes.
+The 22 pinned solo startup checks, four paired checks, 20 asset-order
+checks, eight rejected and large-preload controls, and four SGB1
+viewport and border checks pass. Both boards also pass the uploaded
+fade and resident-effect overlap checks in both regions.
+The NTSC immediate upload and PAL delayed upload produce identical
+reports under ASan/UBSan with leak detection disabled.
+
+```sh
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-0.json
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-4 sgb1 idle-score-4.json
+```
+
 #### Service pending effects before the opening key-on
 
 The replacement originally services pending Timer 2 effects and echo

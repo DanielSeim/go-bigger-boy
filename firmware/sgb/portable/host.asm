@@ -835,6 +835,11 @@ poll_vendor_install_ready:
     lda vendor_deferred_install
     beq poll_next_packet
     lda pending_sound
+    .if !SGB2
+    ; A completed cache copy can run the idle mixer during the SGB1
+    ; startup ramp before the cartridge requests playback.
+    ora vendor_cache_active
+    .endif
     beq poll_next_packet
     ldx vendor_bank_end
     beq poll_next_packet

@@ -16,6 +16,7 @@ from compare_sgb_boot_timeline import validate
 
 
 GAIN_STATES = {'active-fade': (24, 0x0C), 'muted': (96, 0x0C), 'unmuted': (96, 0x00)}
+IDLE_SCORE_DELAYS = (0, 4)
 
 
 def build_resident_fade():
@@ -50,13 +51,24 @@ def build_preload_gain(state):
         (100, effect, None), (90, bytes.fromhex('41 80 80 00 80'), None)), initial_upload=False)
 
 
+def build_idle_score(delay):
+    score = payload(((0x2B00, bank(echo=False)),))
+    idle = (120, None, None)
+    if delay:
+        return build_cartridge((score,), ((delay, b'\x49', 0), idle),
+                               initial_upload=False, io_writes=((), ((0x80, 0x71),)))
+    return build_cartridge((score,), (idle,), io_writes=(((0x80, 0x71),),))
+
+
 def measure(trace, images, model, cartridge, *, original=False, resident_fade=False, gain_handoff=False,
-            preload_gain=False):
+            preload_gain=False, idle_score=False):
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
-    if resident_fade or gain_handoff or preload_gain:
+    if resident_fade or gain_handoff or preload_gain or idle_score:
         instructions = 19_000_000 if original else 11_500_000
     else:
         instructions = 11_500_000 if original else 4_500_000
+    observe_notes = gain_handoff or (idle_score and not original)
+    capture_ram = (preload_gain or idle_score) and not original
     with TemporaryDirectory(prefix='gbb-sgb-boot-gain-') as name:
         scratch = Path(name)
         inputs = scratch / 'idle.input'
@@ -69,19 +81,19 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
                    '--boot-timeline-output', output, '--boot-master-volume']
         if original and model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
-        if gain_handoff:
+        if observe_notes:
             notes_path = scratch / 'authored-notes.csv'
             command.extend(('--sound-event-trace-output', notes_path, '--sound-notes-only'))
-        if preload_gain and not original:
+        if capture_ram:
             ram_path = scratch / 'spc.ram'
             command.extend(('--apu-ram-output', ram_path))
         run = subprocess.run(command, capture_output=True, timeout=420)
         if run.returncode != 4 or b'reached instruction bound' not in run.stderr:
             raise ValueError(f'{model}: incomplete startup trace: {run.stderr[-500:]!r}')
         data = json.loads(output.read_text())
-        notes = observe(notes_path) if gain_handoff else []
+        notes = observe(notes_path) if observe_notes else []
+        ram = ram_path.read_bytes() if capture_ram else b''
         if preload_gain and not original:
-            ram = ram_path.read_bytes()
             sample_hashes = [hashlib.sha256(ram[start:start + 9]).hexdigest()
                              for start in (0x5DB0, 0x5DB9)]
     events = validate(data, 'gbb')
@@ -108,6 +120,10 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
                                     for cycle, mask, voices in notes if mask & 4 and 2 in voices]
     if preload_gain and not original:
         report['packed_sample_sha256'] = sample_hashes
+    if idle_score and not original:
+        report['keyons_after_handoff'] = sum(cycle >= release for cycle, _, _ in notes)
+        score = bank(echo=False)
+        report['idle_score_sha256'] = hashlib.sha256(ram[0x2B00:0x2B00 + len(score)]).hexdigest()
     return report
 
 
@@ -158,6 +174,22 @@ def verify_startup_gain(report):
             raise ValueError(f'${register:02X} started outside the qualified handoff window')
         if not 1_130_000 <= ramp[-1][0] - ramp[0][0] <= 1_155_000:
             raise ValueError(f'${register:02X} startup ramp has the wrong duration')
+
+
+def verify_idle_score(report):
+    if report['idle_score_sha256'] != hashlib.sha256(bank(echo=False)).hexdigest():
+        raise ValueError('the idle score transfer did not retain the authored score')
+    if report['sound_packets'] or report['keyons_after_handoff']:
+        raise ValueError('the idle score must remain silent before a SOUND request')
+    for register in (0x0C, 0x1C):
+        writes = [(w['spc_cycle'], w['value']) for w in report['post_handoff'] if w['address'] == register]
+        unique = [entry for i, entry in enumerate(writes) if i == 0 or entry[1] != writes[i - 1][1]]
+        if [value for _, value in unique] != list(range(97)):
+            raise ValueError(f'${register:02X} did not complete the fade through idle promotion')
+        # Promotion itself pauses the resident driver. Bound the total
+        # duration independently of the shorter empty-cartridge gate.
+        if not 44_000 <= unique[0][0] <= 82_000 or unique[-1][0] > 1_650_000:
+            raise ValueError(f'${register:02X} idle promotion moved the fade outside its window')
 
 
 def verify_gain_handoff(report, state):
@@ -212,7 +244,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
     parser.add_argument('images', type=Path)
-    parser.add_argument('cartridge', help='authored cartridge path, resident-fade, or handoff-/preload- plus gain state')
+    parser.add_argument('cartridge', help='authored path, resident-fade, handoff-/preload- plus gain state, or idle-score-{0,4}')
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--original', action='store_true', help='use caller-owned original images')
@@ -223,6 +255,7 @@ def main():
         kind, _, state = args.cartridge.partition('-')
         gain_handoff = kind == 'handoff' and state in GAIN_STATES
         preload_gain = kind == 'preload' and state in GAIN_STATES
+        idle_score = args.cartridge in tuple(f'idle-score-{delay}' for delay in IDLE_SCORE_DELAYS)
         cartridge = Path(args.cartridge)
         if resident_fade:
             cartridge = Path(name) / 'resident-fade.gb'
@@ -233,9 +266,14 @@ def main():
         if preload_gain:
             cartridge = Path(name) / f'{args.cartridge}.gb'
             cartridge.write_bytes(build_preload_gain(state))
+        if idle_score:
+            if args.model != 'sgb1':
+                parser.error('the idle score startup ramp applies to SGB1')
+            cartridge = Path(name) / f'{args.cartridge}.gb'
+            cartridge.write_bytes(build_idle_score(int(args.cartridge.rsplit('-', 1)[1])))
         result = measure(args.trace, args.images, args.model, cartridge,
                          original=args.original, resident_fade=resident_fade, gain_handoff=gain_handoff,
-                         preload_gain=preload_gain)
+                         preload_gain=preload_gain, idle_score=idle_score)
     with args.output.open('x') as output:
         json.dump(result, output, indent=2)
         output.write('\n')
@@ -248,6 +286,8 @@ def main():
             verify_gain_handoff(result, state)
         if preload_gain and not args.original:
             verify_preload_gain(result, state)
+        if idle_score and not args.original:
+            verify_idle_score(result)
     except ValueError as error:
         parser.exit(1, f'{args.model}: {error}\n')
 
