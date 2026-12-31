@@ -21414,6 +21414,60 @@ python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   asset-stream-sparse-retained-bridges-32-queue-eight-full
 ```
 
+#### In-place relocation for a nearly full sample band
+
+A different six-field burst grows a catalog with 32 widely spaced
+samples. Three incoming screens fill gaps between bound BRR chains
+after five other full screens have grown the packed band. In an
+initial data-only witness, the previous replacement still had the
+first late move active at its observation bound. The original
+admission-order plan moved substantially the same suffix eight times.
+The bytes in that in-flight snapshot cannot establish a final sample
+comparison.
+
+The host can now use a direct plan without a temporary SPC snapshot
+when the retained source and destination intervals both ascend
+without overlap and each destination starts at or above its source.
+In descending address order each piece can be moved once with the
+existing backward-copy helper. Nonqualifying moves keep the previous
+plan. Candidate records use the retired preflight work area, which
+starts after the entire packed sound queue. The alternate capture
+stage can still hold a queued full screen. A wide insertion can
+qualify even when it requested fewer than 16 moves.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `queue-eight-full-overlap` | `82d41f5f3600c0f00e650f75f448f3b1f7c89c7db7638d949928ec50f54ca80a` |
+| `queue-eight-full-overlap-control` | `4bcb7ed977d9b30067dc40d83d1cfa7fa0bfe21fd427562cce1d78b25d49406b` |
+
+On the previous replacement neither NTSC board played the rapid
+cartridge by the native observation bound. The same cartridge and
+its 48-field control now pass on all four profiles. Each check
+covers all 32,920 unique retained and transferred bytes, every
+start and loop entry, and the three authored notes and envelopes.
+The ordinary full trace filled with port writes before the three
+notes arrived. These cases use the trace's existing note-only mode
+to retain the required DSP observations. Four Mesen 2.1.1 state
+replays, saved during the in-place move, match all 32,704 uploaded
+bytes and reproduce all 70 timed DSP writes.
+
+The exact NTSC and PAL full-suite manifests have SHA-256 digests
+`7bb97a964bafc96c5ea49de0ac0913674327a6dd122cdb9813845c98dd61fa25` and
+`939fb014d5173c0e88d9dc0565703fca24b8807b761dbd4dbc0968ae70f2f945`.
+The local evidence below `many-moves/rapid-checks/` includes
+`wide-ordered-old-filtered-ntsc/`, `wide-ordered-final-filtered-*/`,
+`wide-ordered-move-replay-*/` and
+`wide-ordered-final-libretro-fullcapture/`.
+
+```sh
+python3 -B scripts/build_sgb_portable.py /path/to/ordered-ntsc --region ntsc
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/ordered-ntsc /path/to/ordered-native --asset-stream
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  /path/to/ordered-ntsc sgb1 /path/to/ordered-audio --uploaded-music \
+  asset-stream-sparse-retained-bridges-32-queue-eight-full-overlap
+```
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

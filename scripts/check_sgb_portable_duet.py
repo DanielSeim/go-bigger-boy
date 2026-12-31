@@ -307,6 +307,8 @@ def verify_retained_sample(events, trace, path, case):
     first_setup = [0x24, 0x8F, 0x6F, 0x40]
     if setups != [first_setup, [last_source, 0x8E, 0xAF, 0x60], first_setup]:
         raise ValueError(f'wrong retained sample source or envelope: {setups}')
+    if '-queue-eight-full-overlap' in case:
+        return verify_wide_sample_overlay(path, pointers, uploads, case, setups)
     parts = dict(block for group in uploads for block in group)
     followups = dict(block for group in retained_queue_blocks(case, pointers) for block in group)
     extra_regions = tuple(address for address in followups if address not in parts)
@@ -367,6 +369,50 @@ def verify_retained_sample(events, trace, path, case):
         slot = 0x24 + source if source < 2 else source
         if struct.unpack_from('<2H', ram, 0x0600 + 4 * slot) != directory[2 * source:2 * source + 2]:
             raise ValueError(f'incorrect retained sample directory for source {source}')
+    return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
+
+
+def verify_wide_sample_overlay(path, pointers, uploads, case, setups):
+    # Overlay the incoming bytes in upload order. Retained catalog
+    # ranges stay ahead of the detached screens in the packed band.
+    expected = {}
+    followups = retained_queue_blocks(case, pointers)
+    for group in (*uploads, *followups):
+        for start, data in group:
+            expected.update((start + offset, value) for offset, value in enumerate(data))
+    ram = path.read_bytes()
+    packed, offsets, index = 0x5DB0, {}, 0
+    for start in dict.fromkeys(address for pair in pointers for address in pair):
+        if start not in expected:
+            continue
+        data = bytearray()
+        address = start
+        while address in expected:
+            offsets[address] = packed + len(data)
+            data.append(expected.pop(address))
+            address += 1
+        record_address, record = sample_region_record(start, packed, len(data), index)
+        if ram[record_address:record_address + 6] != record or ram[packed:packed + len(data)] != data:
+            raise ValueError(f'{case}: incorrect retained range or sample data at {start:04X}')
+        packed += len(data)
+        index += 1
+    for (start, data), in followups:
+        if start not in expected:
+            continue
+        if any(address not in expected for address in range(start, start + len(data))):
+            raise ValueError(f'{case}: expected a detached range at {start:04X}')
+        data = bytes(expected.pop(address) for address in range(start, start + len(data)))
+        record_address, record = sample_region_record(start, packed, len(data), index)
+        if ram[record_address:record_address + 6] != record or ram[packed:packed + len(data)] != data:
+            raise ValueError(f'{case}: incorrect detached range or sample data at {start:04X}')
+        packed += len(data)
+        index += 1
+    if expected or ram[0x0524] != index:
+        raise ValueError(f'{case}: missing retained or detached ranges')
+    for source, (start, loop) in enumerate(pointers):
+        slot = 0x24 + source if source < 2 else source
+        if struct.unpack_from('<2H', ram, 0x0600 + 4 * slot) != (offsets[start], offsets[loop]):
+            raise ValueError(f'{case}: incorrect retained start or loop for source {source}')
     return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
 
 
@@ -2480,6 +2526,10 @@ def main():
                 command.extend(('--host-wram-output', str(wram)))
             if args.pattern_final:
                 command.append('--voice-envelope-trace')
+            elif '-queue-eight-full-overlap' in case:
+                # The guest can request playback while the last uploads
+                # are moving. Keep their port writes out of the note trace.
+                command.append('--sound-notes-only')
             result = subprocess.run(command, capture_output=True, timeout=180)
             log = result.stdout + result.stderr
             (args.output / f'{name}.log').write_bytes(log)

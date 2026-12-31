@@ -973,6 +973,8 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap-control': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-eight-full': 'bridges-32-compact',
     'asset-stream-sparse-retained-bridges-32-queue-eight-full-control': 'bridges-32-compact',
+    'asset-stream-sparse-retained-bridges-32-queue-eight-full-overlap': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-eight-full-overlap-control': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-spanning': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-malformed': 'bridges-32-reverse',
     'asset-stream-sparse-retained-append-ordered': 'append-ordered',
@@ -1122,9 +1124,19 @@ def retained_queue_blocks(case, pointers):
         return (((0xA000, bytes((index * 19 + 3) & 255 for index in range(length))),),)
     if '-queue-eight-full' in case:
         seeds = (3, 17, 39, 61, 83, 101, 127, 149)
-        return tuple(((0x6000 + index * 0x1000,
-                       bytes((offset * 19 + seed) & 255 for offset in range(0xFF8))),)
-                     for index, seed in enumerate(seeds))
+        addresses = tuple(0x6000 + index * 0x1000 for index in range(len(seeds)))
+        if '-overlap' in case:
+            # Fill gaps between retained sources after the sample band
+            # has grown, keeping the bound BRR chains and their loops.
+            addresses = (0xA000, 0xB000, 0xC000, 0xD000, 0x9000, 0x7DB0, 0x6DB0, 0x5DB0)
+            _, uploads = retained_sample_layout(case)
+            retained_bytes = {start + offset: value for group in uploads for start, data in group
+                              for offset, value in enumerate(data)}
+        else:
+            retained_bytes = {}
+        return tuple(((address, bytes(retained_bytes.get(address + offset, (offset * 19 + seed) & 255)
+                                      for offset in range(0xFF8))),)
+                     for address, seed in zip(addresses, seeds, strict=True))
     for name, count in (('-queue-two-full', 2), ('-queue-three-full', 3),
                         ('-queue-four-full', 4), ('-queue-five-full', 5)):
         if name in case:

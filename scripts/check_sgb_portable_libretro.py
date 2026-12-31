@@ -3412,6 +3412,10 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'asset-stream-sparse-retained-bridges-32-queue-five-full-control': 520,
                   'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap-control': 520,
                   'asset-stream-sparse-retained-bridges-32-queue-eight-full-control': 720,
+                  # The rapid overlap can still be moving the last high
+                  # sample ranges when the guest requests playback.
+                  'asset-stream-sparse-retained-bridges-32-queue-eight-full-overlap': 590,
+                  'asset-stream-sparse-retained-bridges-32-queue-eight-full-overlap-control': 720,
                   **dict.fromkeys(FAST_SAMPLE_STREAM_CASES, 500),
                   **dict.fromkeys(APPENDED_SAMPLE_CASES, 550),
                   'echo-preload-replay': 600, 'echo-preload-fallback': 600,
