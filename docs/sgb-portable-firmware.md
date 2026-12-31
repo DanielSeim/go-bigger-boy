@@ -10225,8 +10225,7 @@ remains open. A score starting after 35 cartridge fields can overlap
 this ramp. The equivalent 66- and 100-field starts observe steady gain,
 including when the same score supplies its own instrument catalog.
 The observations establish a startup transition separate from score
-selection. Startup gain and gain across the resident-to-score handoff
-remain open.
+selection. Its trigger remains open.
 
 The cartridge-requested resident fade could be corrected independently.
 The new resident-only cartridge plays one effect, requests mute, restores
@@ -10267,6 +10266,65 @@ python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms resident-fade \
   sgb1 original-resident-fade.json --original
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" resident-fade \
   sgb1 portable-resident-fade.json
+```
+
+#### Keep the live gain at SPC player handoff
+
+An authored `SOU_TRN` fixture transfers a three-note score after
+an effect starts, while its master gain is falling, after the fade
+finishes, or with no mute request. The resident player stops to let
+the IPL receive the screen. The previous firmware defaulted the new
+player's gain to 96. This jumped from 54 or 53 to 96 in the two NTSC
+active-fade cases and from 0 to 96 in both muted controls. During the
+same two muted runs, the original programs retain mute through the
+transfer and ramp up only after the later SOUND request.
+
+Both replacement players now save their level and target at
+`$4F7E–$4F7F` before returning to IPL. The resident directory and the
+new program copy leave these bytes intact. An earlier placement at
+`$0508` read back zero even in the full-volume control because the
+program installation overwrites that address. The score driver now
+consumes the saved bytes before the phrase validator reuses that
+part of the retired IPL workspace. The build bounds the optional
+cache cleanup program below those bytes. A prior external driver has
+no ownership of this state and gets the default initial gain.
+
+All 12 board, region and gain-state combinations play the three
+authored notes. The new player writes the preserved gain twice during
+initialization, then a later SOUND request takes it up by one level
+at a time. The active-fade cases start at 54/53 in NTSC and 53/52 in
+PAL. All muted controls start at zero and complete the full ramp.
+All unmuted controls retain 96. The two original NTSC active-fade
+controls continue toward zero while accepting the upload. In the
+replacement the fade clock pauses while the IPL owns the SPC, and
+the new player restarts the independent fractional phase. Those
+differences remain visible in the reports. This change preserves
+the last observable gain and requested target across ownership.
+
+Both regional suites pass all 22 pinned solo startup checks, the four
+uploaded fades, the four effect overlap checks and eight bsnes viewport
+and border checks. Cached echo, rejected preload and ordered asset
+uploads pass on NTSC SGB1 and PAL SGB2. The Mesen promotion replay on
+those same profiles records one remaining yield, 92 timed writes and
+the same three notes before and after the change. The two-yield
+expectation also gives one remaining yield with the preceding images.
+The focused one-yield replay and the independent effect replay pass.
+NTSC SGB1 active fade and PAL SGB2 completed mute produce identical
+reports under ASan/UBSan with leak checking disabled.
+
+| Witness | SHA-256 |
+| --- | --- |
+| `handoff-active-fade` | `7e8b6f8aaed73d728c32d88309ff94a7e0cffca099ce0706714b0bbd9fc2de63` |
+| `handoff-muted` | `9cdd42a13c4e9f4d50275d6b1385920ba07ce7b5ad5a3a8f4c3ba1a13cb97017` |
+| `handoff-unmuted` | `ee51699751b471ff5a0ad72c48bdff18f445aefa3a9de275b7499638ff8ae7fd` |
+
+```sh
+for state in active-fade muted unmuted; do
+  python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" "handoff-$state" \
+    sgb1 "portable-handoff-$state.json"
+  python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms "handoff-$state" \
+    sgb1 "original-handoff-$state.json" --original
+done
 ```
 
 #### Service pending effects before the opening key-on

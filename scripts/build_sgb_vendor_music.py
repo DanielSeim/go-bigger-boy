@@ -155,6 +155,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_song\n    call vendor_complete_pattern_score\n')
         source = replace(source, '    mov a, $0508\n    mov $df, a\n',
                          '    call vendor_restore_gain\n')
+        source = replace(source, '    .byte $c5, $08, $05\n',
+                         '    .byte $c5, $7e, $4f\n    call vendor_save_gain\n')
         echo_start = source.index('vendor_echo_apply:\n')
         echo_filter = source.index('    mov a, $3c\n', echo_start)
         source = (source[:echo_start] + 'vendor_queue_echo_feedback:\n'
@@ -674,8 +676,13 @@ local_pitch_slide_tick_done:
         source = replace(source, '.org $0600\n', '.org $05C0\n' + scan_lengths + '\n.org $0600\n')
         source = replace(source, '.org $0E24\n', '.org $0DF8\n' + scan_controls + '\n' +
                          drop_solo_pan + '\n.org $0E24\n')
+        save_master, install_master = (effects / 'vendor_master_handoff.asm').read_text().split(
+            'vendor_set_default_gain:\n', 1)
+        default_master, install_master = install_master.split('vendor_install_master_gain:\n', 1)
         source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
                          '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
+        source = replace(source, '.org $06A0\n', '.org $0698\nvendor_set_default_gain:\n' +
+                         default_master + '\n.org $06A0\n')
         source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')
         source = replace(source, '.org $07A0\n', echo_restart + '\n.org $07A0\n')
         # A separate IPL block keeps caller score, samples, directory and
@@ -774,7 +781,9 @@ local_pitch_slide_tick_done:
         note_sections = re.split(r'^; SLIDE_NOTE_(\w+)\n',
                                  (effects / 'vendor_slide_notes.asm').read_text(), flags=re.M)
         note_code = dict(zip(note_sections[1::2], note_sections[2::2], strict=True))
-        source = replace(source, '.org $1A28\n', solo_pan_poll + '\n.org $1A28\n')
+        source = replace(source, '.org $1A28\n', solo_pan_poll + '\nvendor_install_master_gain:\n' +
+                         install_master + '\n.org $1A28\n')
+        source = replace(source, '.org $225B\n', save_master + '\n.org $225B\n')
         source = replace(source, '.org $2230\n', '.org $2228\n' + pan_finish + '\n.org $2230\n')
         source = replace(source, '.org $22B0\n', '.org $22A8\n' + pan_clip + '\n.org $22B0\n')
         onset_tremolo = (effects / 'vendor_tremolo_onset.asm').read_text()

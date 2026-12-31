@@ -77,6 +77,15 @@ resident_gain_next:
 resident_gain_done:
     ret
 
+; The IPL clears direct page. Keep resident gain in the retired boot
+; workspace until promotion completes. The program copy covers $0508.
+resident_save_master:
+    mov a, $16
+    .byte $c5,$7e,$4f         ; MOV !$4F7E,A: last audible gain.
+    mov a, $17
+    .byte $c5,$7f,$4f         ; MOV !$4F7F,A: current target.
+    ret
+
 resident_effects:
     mov $87, #$00             ; KON mask
     mov $88, #$00             ; KOF mask

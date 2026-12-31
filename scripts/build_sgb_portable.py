@@ -306,8 +306,8 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
             raise ValueError('SPC promotion and extension upload lengths changed')
         (directory / 'vendor-promote.bin').write_bytes(promote)
         cleanup = assemble((FIRMWARE / 'vendor_cache_cleanup.asm').read_text(), 'spc', 0x4F00)
-        if len(cleanup) > 0x80:
-            raise ValueError('SPC cache cleanup overlaps the vendor extension')
+        if len(cleanup) > 0x7E:
+            raise ValueError('SPC cache cleanup overlaps the saved gain at $4F7E–$4F7F')
         (directory / 'vendor-cache-cleanup.bin').write_bytes(cleanup)
         shift = assemble((FIRMWARE / 'vendor_sample_shift.asm').read_text(), 'spc', 0x5B80)
         if len(shift) > 0xA0:

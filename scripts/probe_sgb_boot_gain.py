@@ -10,6 +10,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
+from build_sgb_vendor_music_fixture import bank, payload
+from check_sgb_portable_duet import observe
 from compare_sgb_boot_timeline import validate
 
 
@@ -22,9 +24,21 @@ def build_resident_fade():
                                 (95, bytes.fromhex('41 80 80 00 80'), None)))
 
 
-def measure(trace, images, model, cartridge, *, original=False, resident_fade=False):
+def build_gain_handoff(state):
+    delay, attributes = {'active-fade': (24, 0x0C), 'muted': (96, 0x0C),
+                         'unmuted': (96, 0x00)}[state]
+    score = payload(((0x2B00, bank(echo=False)),))
+    return build_cartridge((score,), ((100, bytes.fromhex('41 80 13 00 80'), None),
+                                     (75, bytes((0x41, 0x80, 0, attributes, 0x80)), None),
+                                     (delay, b'\x49', 0),
+                                     (100, bytes.fromhex('41 80 80 00 01'), None),
+                                     (90, bytes.fromhex('41 80 80 00 80'), None)),
+                           initial_upload=False)
+
+
+def measure(trace, images, model, cartridge, *, original=False, resident_fade=False, gain_handoff=False):
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
-    if resident_fade:
+    if resident_fade or gain_handoff:
         instructions = 19_000_000 if original else 11_500_000
     else:
         instructions = 11_500_000 if original else 4_500_000
@@ -40,10 +54,14 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
                    '--boot-timeline-output', output, '--boot-master-volume']
         if original and model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
+        if gain_handoff:
+            notes_path = scratch / 'authored-notes.csv'
+            command.extend(('--sound-event-trace-output', notes_path, '--sound-notes-only'))
         run = subprocess.run(command, capture_output=True, timeout=420)
         if run.returncode != 4 or b'reached instruction bound' not in run.stderr:
             raise ValueError(f'{model}: incomplete startup trace: {run.stderr[-500:]!r}')
         data = json.loads(output.read_text())
+        notes = observe(notes_path) if gain_handoff else []
     events = validate(data, 'gbb')
     releases = [event for event in events if event['kind'] == 'B']
     if len(releases) != 1:
@@ -52,7 +70,7 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
     if not writes or any(write['address'] not in (0x0c, 0x1c) for write in writes):
         raise ValueError(f'{model}: missing or invalid master register capture')
     release = releases[0]['spc_half_clock_snapshot'] // 2
-    return {'model': model, 'original': original,
+    report = {'model': model, 'original': original,
             'cartridge_sha256': hashlib.sha256(cartridge.read_bytes()).hexdigest(),
             'apu_clock_hz': data['apu_half_hz'] // 2, 'handoff_spc_cycle': release,
             'sound_packets': [{'spc_cycle': event['spc_half_clock_snapshot'] // 2 - release,
@@ -63,6 +81,10 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
                 for register in (0x0c, 0x1c)},
             'post_handoff': [{**write, 'spc_cycle': write['spc_cycle'] - release}
                              for write in writes if write['spc_cycle'] >= release]}
+    if gain_handoff:
+        report['authored_notes'] = [{'spc_cycle': cycle - release, 'pitch': voices[2]}
+                                    for cycle, mask, voices in notes if mask & 4 and 2 in voices]
+    return report
 
 
 def verify_resident_fade(report):
@@ -96,31 +118,62 @@ def verify_resident_fade(report):
         raise ValueError('unexpected master writes after start or stop of the effect')
 
 
+def verify_gain_handoff(report, state):
+    packets = report['sound_packets']
+    control = 0 if state == 'unmuted' else 0x0C
+    expected = [0x80001380, 0x80000080 | (control << 16), 0x01008080, 0x80008080]
+    if [packet['parameters'] for packet in packets] != expected:
+        raise ValueError('missing or out-of-order SOUND requests during promotion')
+    _, fade, play, stop = (packet['spc_cycle'] for packet in packets)
+    notes = report['authored_notes']
+    if [note['pitch'] for note in notes] != [1068, 1132, 2140] or any(
+            not play <= note['spc_cycle'] < stop for note in notes):
+        raise ValueError('the uploaded score did not play all three authored notes')
+    for register in (0x0c, 0x1c):
+        changes = [write for write in report['post_handoff'] if write['address'] == register]
+        before = [write['value'] for write in changes if fade < write['spc_cycle'] < play]
+        last = before[-1] if before else 96
+        if not ((state == 'unmuted' and last == 96) or (state == 'muted' and last == 0) or
+                (state == 'active-fade' and 0 < last < 96)):
+            raise ValueError(f'${register:02X} did not reach the intended gain before upload')
+        after = [write['value'] for write in changes if play <= write['spc_cycle'] < stop]
+        levels = [value for index, value in enumerate(after) if index == 0 or value != after[index - 1]]
+        if levels != list(range(last, 97)):
+            raise ValueError(f'${register:02X} did not resume from gain {last}: {levels}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
     parser.add_argument('images', type=Path)
-    parser.add_argument('cartridge', help='path to an authored startup witness, or resident-fade')
+    parser.add_argument('cartridge', help='authored cartridge path, resident-fade, or handoff-{active-fade,muted,unmuted}')
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--original', action='store_true', help='use caller-owned original images')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='gbb-sgb-boot-gain-cartridge-') as name:
         resident_fade = args.cartridge == 'resident-fade'
+        state = args.cartridge.removeprefix('handoff-')
+        gain_handoff = args.cartridge.startswith('handoff-') and state in ('active-fade', 'muted', 'unmuted')
         cartridge = Path(args.cartridge)
         if resident_fade:
             cartridge = Path(name) / 'resident-fade.gb'
             cartridge.write_bytes(build_resident_fade())
+        if gain_handoff:
+            cartridge = Path(name) / f'{args.cartridge}.gb'
+            cartridge.write_bytes(build_gain_handoff(state))
         result = measure(args.trace, args.images, args.model, cartridge,
-                         original=args.original, resident_fade=resident_fade)
+                         original=args.original, resident_fade=resident_fade, gain_handoff=gain_handoff)
     with args.output.open('x') as output:
         json.dump(result, output, indent=2)
         output.write('\n')
-    if resident_fade:
-        try:
+    try:
+        if resident_fade:
             verify_resident_fade(result)
-        except ValueError as error:
-            parser.exit(1, f'{args.model}: {error}\n')
+        if gain_handoff and not args.original:
+            verify_gain_handoff(result, state)
+    except ValueError as error:
+        parser.exit(1, f'{args.model}: {error}\n')
 
 
 if __name__ == '__main__':

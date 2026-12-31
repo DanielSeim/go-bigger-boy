@@ -206,6 +206,9 @@ resident_not_chime:
     bne check_stage
 return_to_ipl:
 ; Loader return stops voices and timer, clears all readiness fields.
+.if portable_effects
+    call resident_save_master
+.endif
     mov $f2, #$5c
     mov $f3, #$ff
     mov $f4, #$00

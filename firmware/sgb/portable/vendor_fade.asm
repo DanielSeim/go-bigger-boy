@@ -3,11 +3,10 @@
 vendor_restore_gain:
     mov a, $0515
     cmp a, #$FF
-    bne vendor_gain_ready
-    mov a, $0508
-vendor_gain_ready:
-    mov $DF, a
-    ret
+    beq vendor_restore_saved_gain
+    jmp vendor_set_default_gain
+vendor_restore_saved_gain:
+    jmp vendor_install_master_gain
 
 vendor_echo_volume:
     mov a, $3d

@@ -203,11 +203,7 @@ vendor_effect_clear:
 
 vendor_init_effect_dsp:
     mov $8A, #$00
-    mov $8B, #$60
     mov a, $DF
-    bne local_fx_fade_initial_target
-    mov $8B, #$00
-local_fx_fade_initial_target:
     mov $f2, #$0c
     mov $f3, a
     mov $f2, #$1c

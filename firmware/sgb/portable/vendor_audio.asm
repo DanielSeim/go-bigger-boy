@@ -770,16 +770,7 @@ vendor_set_launch_page:
     bcs vendor_descriptor_started
     rts
 vendor_descriptor_started:
-    ; A first install supplies default gain at descriptor byte 5. A
-    ; replacement of our own resident driver preserves its current fade.
-    lda audio_version
-    cmp #$DB
-    beq descriptor_keep_gain
-    lda #$60
-    bra descriptor_set_gain
-descriptor_keep_gain:
-    lda #$FF
-descriptor_set_gain:
+    jsr vendor_descriptor_gain
     sta vendor_descriptor+5
     lda vendor_new_regions
     sta vendor_descriptor+20
@@ -864,6 +855,22 @@ launch_vendor_descriptor:
 vendor_descriptor_done:
     rts
 .segment "LATE_CODE"
+vendor_descriptor_gain:
+    ; Only an owned driver publishes a gain before returning to IPL.
+    lda audio_version
+    cmp #$DB
+    beq descriptor_keep_gain
+    cmp #$C4
+    bcc descriptor_default_gain
+    cmp #$CB
+    bcc descriptor_keep_gain
+descriptor_default_gain:
+    lda #$60
+    rts
+descriptor_keep_gain:
+    lda #$FF
+    rts
+
 vendor_reload_launch_map:
     ; DATA_TRN can reuse the working map while the driver installs.
     pha

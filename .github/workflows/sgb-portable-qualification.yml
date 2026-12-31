@@ -262,6 +262,11 @@ jobs:
             python3 -B scripts/probe_sgb_boot_gain.py \
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
               resident-fade "$model" "resident-fade-$region-$model.json" || status=1
+            for state in active-fade muted unmuted; do
+              python3 -B scripts/probe_sgb_boot_gain.py \
+                build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                "handoff-$state" "$model" "resident-handoff-$region-$model-$state.json" || status=1
+            done
           done
           python3 -B scripts/check_sgb_score_noise.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -427,6 +432,7 @@ jobs:
             score-paired-echo-*/report.json
             score-amplifier-*/report.json
             resident-fade-*.json
+            resident-handoff-*.json
             score-calls-*/report.json
             score-envelope-slide-*/report.json
           if-no-files-found: error
