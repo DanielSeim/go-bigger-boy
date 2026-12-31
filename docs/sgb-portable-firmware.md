@@ -10583,11 +10583,32 @@ region. Ares v147 passes cold boot, eight forwarded buttons, viewport
 replay and clean quit on the four profiles. GBB reproduces both serial
 clock directions, the three-bit checkpoint and the viewport-DMA checkpoint
 on SGB2 in both regions. SGB1 stays disconnected in the link control.
+Mesen matches all 56 pinned NTSC and 80 pinned PAL frame selections.
+Two bounded GBB startup observations also reproduce byte for byte under
+ASan and UBSan with leak detection disabled.
 
 ```sh
 python3 -B scripts/probe_sgb_transfer_window.py "$mesen" "$suite" sgb1 "$region" transfer.json \
   --all-reference-cases --reference "tests/fixtures/sgb/portable/data-transfer-$region.json"
 ```
+
+#### Check fixed echo returns after the startup fade
+
+The paired echo tests compare absolute return register values at key-on
+and at later score events. The early SGB1 cartridges start the score around
+the middle of the newly verified startup fade. For example, an authored
+left return of 32 first appears as 16 or 17. On SGB2 it is already 32.
+The same master gain scales both the direct and the echo returns, so this
+changes the values before any echo command under test has run.
+
+The steady-gain SGB1 variants wait 96 guest fields, then execute the
+original five paired and three solo echo cartridges. The original cases
+remain available for early playback and overlap work. The native checker
+keeps its existing chord, return levels, signed ramps, command-order,
+write-inhibit and old-ring timing assertions. SGB2 uses the original
+cartridges. All 20 paired and 12 solo cases pass across NTSC and PAL.
+The reports are `settled-echo-*` under
+`many-moves/rapid-checks/startup-master/`.
 
 ```sh
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-0.json
@@ -18263,6 +18284,17 @@ firmware polling at this boundary remains unverified. The portable
 receiver keeps its existing behavior. Source, cartridge hashes,
 before and after Mesen observations, and ares captures are in
 `build-sgb-portable/finite-call-v1/transfer-overlap/`.
+
+On `b7a56a76`, Mesen again completes both packets on all twelve cases.
+All four LCD-off cases retain `76/A6/3C` and replay their packet and WRAM
+timing. GBB retains that seed for the immediate case on NTSC and PAL SGB1.
+The ten other active-LCD cases report `00/A6/3C`. Ares v147 completes the
+immediate readback on all four profiles with a full `00/FF/00` backdrop,
+the result for a completed copy in its output transform. This does not
+resolve the earlier PAL SGB1 result from ares v148. The new GBB, Mesen and
+ares v147 reports are `cold-fixed-*overlap*` in the
+startup-master evidence directory. No receiver rule was changed to force
+agreement between these emulators.
 
 The two cartridge hashes are
 `7725bc8b40c74014244e39a85f284d309a1e758d4777cc0fad90328a2e7b9511`

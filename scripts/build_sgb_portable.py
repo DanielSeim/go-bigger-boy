@@ -51,6 +51,9 @@ SETTLED_GAIN_WITNESSES = (
     'asset-stream-sparse-catalog', 'asset-stream-sparse-catalog-echo', 'call-zero', 'call-zero-paired',
     'call-zero-tie', 'calls', 'directory', 'final-note', 'split-assets', 'stop',
 )
+SOLO_ECHO_WITNESSES = ('echo-slide', 'echo-slide-zero', 'echo-slide-off')
+PAIRED_ECHO_WITNESSES = ('echo-paired', 'echo-paired-zero', 'echo-paired-off',
+                         'echo-paired-send', 'echo-paired-setup')
 SETTLED_GAIN_FIELDS = 96
 
 
@@ -469,7 +472,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['uploaded-music-multi-invalid.gb'] = build_multi_fixture(invalid=True)
         for variant in ('outer', 'middle', 'all', 'invalid'):
             files[f'uploaded-music-poly-{variant}.gb'] = build_polyphonic_fixture(variant)
-        for variant in SETTLED_GAIN_WITNESSES:
+        for variant in (*SETTLED_GAIN_WITNESSES, *SOLO_ECHO_WITNESSES, *PAIRED_ECHO_WITNESSES):
             original = 'uploaded-music.gb' if variant == 'split-assets' else f'uploaded-music-{variant}.gb'
             files[f'uploaded-music-{variant}-settled-gain.gb'] = settled_gain_cartridge(files[original])
         # Use the same command witness with each independent header condition.

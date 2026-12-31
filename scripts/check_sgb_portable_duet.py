@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+from build_sgb_portable import PAIRED_ECHO_WITNESSES, SOLO_ECHO_WITNESSES
 from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS
@@ -2364,11 +2365,10 @@ def main():
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ENVELOPE_SLIDE_CASES]
     elif args.echo_slide:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('echo-slide', 'echo-slide-zero', 'echo-slide-off')]
+                     for case in SOLO_ECHO_WITNESSES]
     elif args.poly_echo:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
-                     for case in ('echo-paired', 'echo-paired-zero', 'echo-paired-off',
-                                  'echo-paired-send', 'echo-paired-setup')]
+                     for case in PAIRED_ECHO_WITNESSES]
     elif args.percussion:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid)
                      for case in ('percussion', 'percussion-paired', 'percussion-invalid', 'percussion-resident-tail',
@@ -2484,6 +2484,10 @@ def main():
             rom = args.suite / cartridge
             case = rom.stem.removeprefix('uploaded-music-')
             name = f'{model}-{case}'
+            settled_echo = model == 'sgb1' and (args.echo_slide or args.poly_echo)
+            if settled_echo:
+                # The checks below compare absolute echo returns under full gain.
+                rom = rom.with_stem(f'{rom.stem}-settled-gain')
             output = args.output / f'{name}.csv'
             full = case.startswith('asset-stream-capacity-full')
             catalog = '-sparse-' in cartridge and '-catalog' in cartridge
@@ -2506,6 +2510,8 @@ def main():
                 instruction_limit = '6100000'
             elif args.pattern_leading and '-loop-' in cartridge:
                 instruction_limit = '6200000'
+            elif settled_echo:
+                instruction_limit = '3250000'
             elif cartridge.endswith(('-settled.gb', f'-{ECHO_DISABLE_CATALOG}.gb')):
                 instruction_limit = '3300000'
             ram = args.output / f'{name}.ram'
@@ -2617,7 +2623,7 @@ def main():
                     if result:
                         report[name].update(result)
                 elif args.echo_slide or args.poly_echo:
-                    case = rom.stem.rsplit('-', 1)[-1]
+                    case = case.rsplit('-', 1)[-1]
                     if case == 'send':
                         report[name].update(verify_echo_send(events, output))
                     elif case == 'setup':
