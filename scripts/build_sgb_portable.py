@@ -40,6 +40,7 @@ from build_sgb_phrase_fixture import build as build_phrase_fixture
 from build_sgb_multi_fixture import build as build_multi_fixture
 from build_sgb_polyphonic_fixture import build as build_polyphonic_fixture
 from build_sgb_sparse_fixture import build as build_sparse_fixture
+from probe_sgb_transfer_window import build_readbacks
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'firmware/sgb/portable'
@@ -374,6 +375,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files[ipl.name] = ipl.read_bytes()
         if firmware_only:
             return files
+        files.update(build_readbacks(directory, tools))
         files['viewport.gb'] = build_fixture(directory, tools)
         files['battery.gb'] = build_fixture(directory, tools, witness='battery')
         files['video-rate.gb'] = build_fixture(directory, tools, witness='video-rate')

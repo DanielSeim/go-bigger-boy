@@ -21,9 +21,14 @@ STAMP_TAG = re.compile(r'stamp-delay-([1-9][0-9]*)(?:-lcd-start-([1-9][0-9]*))?'
 
 
 def build_cart(work, follow_up, rgbasm, rgblink, *, delay=None, lcd_start_delay=None,
-               seed_wait=None, stable=False, lcd_off=False):
+               seed_wait=None, stable=False, lcd_off=False, show_result=False):
     tag = 'stamp' if follow_up is None else f'follow-up-{follow_up}'
     defines = [] if follow_up is None else ['-D', f'FOLLOW_UP={follow_up}']
+    if show_result:
+        if follow_up not in (0, 1, 4) or any((delay, lcd_start_delay, seed_wait, stable, lcd_off)):
+            raise ValueError('transfer readback requires an unmodified 0, 1 or 4-field follow-up')
+        tag = f'transfer-readback-{follow_up}'
+        defines += ['-D', 'SHOW_TRANSFER_RESULT=1', '-I', f'{work}/']
     if stable:
         tag = 'stable'
         defines += ['-D', 'STABLE_PAYLOAD=1']
@@ -236,6 +241,19 @@ def order_error(case, lcd_off):
     return None
 
 
+def build_readbacks(work, tools):
+    source = FIXTURE.with_name('transfer_readback.asm')
+    obj = work / 'transfer_readback.o'
+    binary = work / 'transfer_readback.bin'
+    subprocess.run([tools.ca65, '-o', obj, source], check=True, timeout=30)
+    subprocess.run([tools.ld65, '-C', source.with_suffix('.cfg'), '-o', binary, obj], check=True, timeout=30)
+    if binary.stat().st_size != 88:
+        raise ValueError('the transfer readback requires eight complete DATA_SND payloads')
+    return {f'{tag}.gb': path.read_bytes() for tag, path in (
+        build_cart(work, follow_up, tools.rgbasm, tools.rgblink, show_result=True)
+        for follow_up in (0, 1, 4))}
+
+
 def run(args, work):
     executable = work / 'Mesen'
     shutil.copy2(args.mesen, executable)
@@ -274,9 +292,13 @@ def run(args, work):
     if args.all_reference_cases:
         phases = list(reference_phases(reference_cases(args.reference, args.region, args.model)))
     for follow_up, delay, lcd_start_delay, seed_wait in phases:
-        tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink,
-                                    delay=delay, lcd_start_delay=lcd_start_delay,
-                                    seed_wait=seed_wait, stable=args.stable, lcd_off=args.lcd_off)
+        if args.readback_suite:
+            tag = f'transfer-readback-{follow_up}'
+            cartridge = args.readback_suite / f'{tag}.gb'
+        else:
+            tag, cartridge = build_cart(work, follow_up, args.rgbasm, args.rgblink,
+                                        delay=delay, lcd_start_delay=lcd_start_delay,
+                                        seed_wait=seed_wait, stable=args.stable, lcd_off=args.lcd_off)
         trace.unlink(missing_ok=True)
         result = subprocess.run([*command, cartridge, script], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout + 15)
@@ -344,7 +366,11 @@ def main():
     parser.add_argument('--timeout', type=int, default=120)
     parser.add_argument('--rgbasm', default='rgbasm')
     parser.add_argument('--rgblink', default='rgblink')
+    parser.add_argument('--readback-suite', type=Path,
+                        help='use the built result-display ROMs for the selected follow-ups')
     args = parser.parse_args()
+    if args.readback_suite:
+        args.readback_suite = args.readback_suite.resolve()
     if args.output.exists() or args.output.is_symlink() or args.timeout < 1:
         parser.error('expected a fresh output path and a positive timeout')
     if args.delay and any(not 1 <= delay <= 2400 for delay in args.delay):
@@ -370,6 +396,9 @@ def main():
         parser.error('--all-reference-cases takes its phase settings from --reference')
     if args.replay and not args.verify_order:
         parser.error('--replay requires --verify-order')
+    if args.readback_suite and (not args.follow_up or any((args.delay, args.stable, args.lcd_off,
+            args.lcd_start_delay, args.seed_wait, args.reference, args.replay, args.verify_order))):
+        parser.error('--readback-suite requires explicit, unmodified follow-up cases')
     try:
         with TemporaryDirectory(prefix='gbb-sgb-transfer-window-') as name:
             report = run(args, Path(name))

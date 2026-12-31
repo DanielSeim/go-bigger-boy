@@ -177,7 +177,11 @@ ENDC
     ld a, $A5
     ldh [$FF80], a
 .done:
+IF DEF(SHOW_TRANSFER_RESULT)
+    jp show_transfer_result
+ELSE
     jr .done
+ENDC
 ENDC
 
 write_tile:
@@ -191,6 +195,35 @@ write_tile:
     jr nz, .next_line
     pop hl
     ret
+
+IF DEF(SHOW_TRANSFER_RESULT)
+; Report the result only after the A5 completion marker. The reader runs
+; from SNES WRAM and leaves all three observed destination bytes intact.
+show_transfer_result:
+    ld hl, status_packets
+    ld c, 8
+.status_block:
+    ld b, 5
+    call wait_frames
+    call send_packet
+    dec c
+    jr nz, .status_block
+    ld b, 5
+    call wait_frames
+    ld hl, status_jump
+    call send_packet
+.status_hold:
+    jr .status_hold
+
+status_packets:
+FOR index, 8
+    db $79, LOW($4000 + index * 11), HIGH($4000 + index * 11), $7F, 11
+    INCBIN "transfer_readback.bin", index * 11, 11
+ENDR
+status_jump:
+    db $91, $00, $40, $7F
+    ds 12, 0
+ENDC
 
 seed_first:
     db $79, $00, $20, $7F, 1, $76

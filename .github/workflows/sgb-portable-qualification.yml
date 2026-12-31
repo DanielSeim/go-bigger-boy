@@ -26,6 +26,7 @@ on:
       - scripts/probe_sgb_score_limits.py
       - scripts/probe_sgb_tremolo.py
       - scripts/probe_sgb_tremolo_gain.py
+      - scripts/probe_sgb_transfer_window.py
       - tests/fixtures/sgb/portable/**
       - tests/support/snes_65c816_apu_trace.cpp
   workflow_dispatch:

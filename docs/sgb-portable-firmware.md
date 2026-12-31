@@ -18296,6 +18296,33 @@ ares v147 reports are `cold-fixed-*overlap*` in the
 startup-master evidence directory. No receiver rule was changed to force
 agreement between these emulators.
 
+The regular fixture build now outputs `transfer-readback-0.gb`,
+`transfer-readback-1.gb` and `transfer-readback-4.gb`. They reproduce the
+three original research cartridges byte for byte in either regional build.
+Load the selected cartridge with the replacement SGB program and IPL in a
+SNES emulator. After the measurement, a green screen reports `00/A6/3C`
+and a red screen reports `76/A6/3C`. Blue reports an unexpected first
+byte and magenta reports missing follow-up markers. The color is an observed
+outcome from the cartridge's own reader. The same fixture can be used on
+hardware, with no assumed correct color at this boundary.
+Mesen reproduces the immediate case's packet times and all twelve packet
+sequences and readbacks on the matching builds. The one- and four-field
+variants move some capture writes by up to 516 SNES master clocks because
+adding the display code relocates packet data and the shared send routine.
+The display runs after the original completion marker.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `transfer-readback-0.gb` | `627fc5ffa50d13267c92cdc7bd6dcfc18f2e86c756c71dd97af7bdb0767399cc` |
+| `transfer-readback-1.gb` | `d96fecb455e0f62ba8f247f9936f9f737561bb2231889f29ed65a4bf3c37072c` |
+| `transfer-readback-4.gb` | `d01bbc99e3eaa8182f773180d24936b31bf55832ea8e6dcd039e903d9d93cf7f` |
+
+```sh
+python3 -B scripts/build_sgb_portable.py ./overlap-suite --region ntsc
+python3 -B scripts/probe_sgb_transfer_window.py "$mesen" ./overlap-suite sgb1 ntsc overlap.json \
+  --follow-up 0 --follow-up 1 --follow-up 4 --capture-bus --readback-suite ./overlap-suite
+```
+
 The two cartridge hashes are
 `7725bc8b40c74014244e39a85f284d309a1e758d4777cc0fad90328a2e7b9511`
 for `newest` and
