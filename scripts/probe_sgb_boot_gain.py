@@ -18,6 +18,7 @@ from compare_sgb_boot_timeline import validate
 
 GAIN_STATES = {'active-fade': (24, 0x0C), 'muted': (96, 0x0C), 'unmuted': (96, 0x00)}
 IDLE_SCORE_DELAYS = (0, 4)
+IDLE_SCORE_WIDTHS = (256, 1024, 2048, 4088)
 
 
 def build_resident_fade():
@@ -52,8 +53,10 @@ def build_preload_gain(state):
         (100, effect, None), (90, bytes.fromhex('41 80 80 00 80'), None)), initial_upload=False)
 
 
-def build_idle_score(delay):
-    score = payload(((0x2B00, bank(echo=False)),))
+def build_idle_score(delay, score_bytes=256):
+    if delay not in IDLE_SCORE_DELAYS or score_bytes not in IDLE_SCORE_WIDTHS:
+        raise ValueError('unsupported idle score delay or transfer size')
+    score = payload(((0x2B00, bank(echo=False).ljust(score_bytes, b'\0')),))
     idle = (120, None, None)
     if delay:
         return build_cartridge((score,), ((delay, b'\x49', 0), idle),
@@ -62,7 +65,7 @@ def build_idle_score(delay):
 
 
 def measure(trace, images, model, cartridge, *, original=False, resident_fade=False, gain_handoff=False,
-            preload_gain=False, idle_score=False):
+            preload_gain=False, idle_score=False, score_bytes=256):
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     if resident_fade or gain_handoff or preload_gain or idle_score:
         instructions = 19_000_000 if original else 11_500_000
@@ -123,8 +126,7 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
         report['packed_sample_sha256'] = sample_hashes
     if idle_score and not original:
         report['keyons_after_handoff'] = sum(cycle >= release for cycle, _, _ in notes)
-        score = bank(echo=False)
-        report['idle_score_sha256'] = hashlib.sha256(ram[0x2B00:0x2B00 + len(score)]).hexdigest()
+        report['idle_score_sha256'] = hashlib.sha256(ram[0x2B00:0x2B00 + score_bytes]).hexdigest()
     return report
 
 
@@ -177,8 +179,9 @@ def verify_startup_gain(report):
             raise ValueError(f'${register:02X} startup ramp has the wrong duration')
 
 
-def verify_idle_score(report):
-    if report['idle_score_sha256'] != hashlib.sha256(bank(echo=False)).hexdigest():
+def verify_idle_score(report, score_bytes=256):
+    score = bank(echo=False).ljust(score_bytes, b'\0')
+    if report['idle_score_sha256'] != hashlib.sha256(score).hexdigest():
         raise ValueError('the idle score transfer did not retain the authored score')
     if report['sound_packets'] or report['keyons_after_handoff']:
         raise ValueError('the idle score must remain silent before a SOUND request')
@@ -187,11 +190,16 @@ def verify_idle_score(report):
         unique = [entry for i, entry in enumerate(writes) if i == 0 or entry[1] != writes[i - 1][1]]
         if [value for _, value in unique] != list(range(97)):
             raise ValueError(f'${register:02X} did not complete the fade through idle promotion')
-        # The reference idle score finishes near 1,206,255 clocks.
-        # Allow service at a copy-page boundary and a short IPL block.
-        if not 44_000 <= unique[0][0] <= 82_000 or not 1_185_000 <= unique[-1][0] <= 1_240_000:
+        # The reference's first long hold grows with the physical upload.
+        earliest_finish, latest_finish, longest_gap = {
+            256: (1_185_000, 1_240_000, 30_000),
+            1024: (1_205_000, 1_255_000, 49_000),
+            2048: (1_235_000, 1_290_000, 78_000),
+            4088: (1_295_000, 1_345_000, 131_000),
+        }[score_bytes]
+        if not 44_000 <= unique[0][0] <= 82_000 or not earliest_finish <= unique[-1][0] <= latest_finish:
             raise ValueError(f'${register:02X} idle promotion moved the fade outside its window')
-        if max(b[0] - a[0] for a, b in zip(unique, unique[1:])) > 30_000:
+        if max(b[0] - a[0] for a, b in zip(unique, unique[1:])) > longest_gap:
             raise ValueError(f'${register:02X} idle promotion interrupted the fade')
 
 
@@ -264,6 +272,8 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--original', action='store_true', help='use caller-owned original images')
     parser.add_argument('--verify-startup', action='store_true', help='check the idle cartridge startup envelope')
+    parser.add_argument('--idle-score-bytes', type=int, choices=IDLE_SCORE_WIDTHS, default=256,
+                        help='pad an authored idle score to this upload size (default: 256)')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='gbb-sgb-boot-gain-cartridge-') as name:
         resident_fade = args.cartridge == 'resident-fade'
@@ -271,6 +281,8 @@ def main():
         gain_handoff = kind == 'handoff' and state in GAIN_STATES
         preload_gain = kind == 'preload' and state in GAIN_STATES
         idle_score = args.cartridge in tuple(f'idle-score-{delay}' for delay in IDLE_SCORE_DELAYS)
+        if args.idle_score_bytes != 256 and not idle_score:
+            parser.error('--idle-score-bytes requires an idle-score witness')
         cartridge = Path(args.cartridge)
         if resident_fade:
             cartridge = Path(name) / 'resident-fade.gb'
@@ -285,10 +297,11 @@ def main():
             if args.model != 'sgb1':
                 parser.error('the idle score startup ramp applies to SGB1')
             cartridge = Path(name) / f'{args.cartridge}.gb'
-            cartridge.write_bytes(build_idle_score(int(args.cartridge.rsplit('-', 1)[1])))
+            cartridge.write_bytes(build_idle_score(int(args.cartridge.rsplit('-', 1)[1]),
+                                                  args.idle_score_bytes))
         result = measure(args.trace, args.images, args.model, cartridge,
                          original=args.original, resident_fade=resident_fade, gain_handoff=gain_handoff,
-                         preload_gain=preload_gain, idle_score=idle_score)
+                         preload_gain=preload_gain, idle_score=idle_score, score_bytes=args.idle_score_bytes)
     with args.output.open('x') as output:
         json.dump(result, output, indent=2)
         output.write('\n')
@@ -302,7 +315,7 @@ def main():
         if preload_gain and not args.original:
             verify_preload_gain(result, state)
         if idle_score and not args.original:
-            verify_idle_score(result)
+            verify_idle_score(result, args.idle_score_bytes)
     except ValueError as error:
         parser.exit(1, f'{args.model}: {error}\n')
 

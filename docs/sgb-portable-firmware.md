@@ -10508,14 +10508,14 @@ level across that request and resumes from it. Both check every intermediate
 level and all three authored notes.
 
 The startup fade also affected short scores in hosted Libretro PCM tests.
-Nine short PCM witnesses now have separate SGB1
+Ten short PCM witnesses now have separate SGB1
 cartridges that wait 96 guest fields before running their original code.
 The later observation starts playback at steady gain and keeps the existing
 audibility, duration and peak checks. The unmodified images remain available
 to the native timing checks and SGB2. The saved qualification report checks
 the hash of the exact model-specific cartridge used.
 
-The 18 settled-gain PCM cases pass in both regions with the bsnes core from
+The 20 settled-gain PCM cases pass across both regions with the bsnes core from
 hosted run `52901755568` (`ce0a7b0abcb4a56c677140bda59cef46052a919217d136372ae1d09dd5f1b05d`).
 Mesen's open-IPL checkpoints reproduce the full timed writes in both
 regions for regular promotion and the large-preload cache suffix. The
@@ -10523,8 +10523,29 @@ regular checkpoint has two further yields in NTSC and one in PAL, with
 the same three notes. The eight bsnes viewport threshold checks pass.
 Reports are under `many-moves/rapid-checks/startup-master/`.
 
+Increasing the same score's physical upload size with a zero-filled trailer
+separates the initial IPL block from the copy. Original SGB1 and the NTSC
+replacement both produce all 97 gain levels. In the 4,088-byte control the
+original holds one level for about 121,000 clocks. A long initial hold is
+therefore expected, and the short-score 30,000-clock bound does not apply.
+The replacement occasionally writes two catch-up steps about 175 clocks
+apart immediately after a long hold. The original measurements show
+regular single steps after its hold. The copied score's full extent,
+silence and the bounded fade are checked separately at each width in NTSC
+and PAL.
+
+| Uploaded bytes | Original SGB1 end / longest gap, clocks | NTSC replacement end / longest gap, clocks |
+| ---: | ---: | ---: |
+| 1,024 | 1,230,833 / 34,819 | 1,216,295 / 40,122 |
+| 2,048 | 1,263,595 / 67,589 | 1,243,930 / 65,746 |
+| 4,088 | 1,316,847 / 120,833 | 1,318,139 / 116,788 |
+
+The matching cartridge hashes and timing reports are in `idle-upload-width/`.
+
 ```sh
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-0.json
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-4088.json \
+  --idle-score-bytes 4088
 python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 split-assets \
   --uploaded-music split-assets
 python3 -B scripts/check_sgb_portable_mesen.py "$mesen" "$suite" sgb1 promotion-replay \

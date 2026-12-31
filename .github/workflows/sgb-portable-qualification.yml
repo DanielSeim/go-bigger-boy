@@ -269,6 +269,12 @@ jobs:
                   build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                   "idle-score-$delay" "$model" "idle-score-$region-$delay.json" || status=1
               done
+              for size in 1024 2048 4088; do
+                python3 -B scripts/probe_sgb_boot_gain.py \
+                  build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+                  idle-score-0 "$model" "idle-score-$region-$size-bytes.json" \
+                  --idle-score-bytes "$size" || status=1
+              done
             fi
             python3 -B scripts/probe_sgb_boot_gain.py \
               build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \

@@ -48,7 +48,7 @@ ROM_SIZES = {'sgb1': 0x40000, 'sgb2': 0x80000}
 REGION_CODES = {'ntsc': 0, 'pal': 2}
 DECIMAL_SHADE_LEVELS = (0, 3, 7, 10, 14, 17, 21, 24, 28, 31)
 SETTLED_GAIN_WITNESSES = (
-    'asset-stream-sparse-catalog', 'asset-stream-sparse-catalog-echo', 'call-zero-paired',
+    'asset-stream-sparse-catalog', 'asset-stream-sparse-catalog-echo', 'call-zero', 'call-zero-paired',
     'call-zero-tie', 'calls', 'directory', 'final-note', 'split-assets', 'stop',
 )
 SETTLED_GAIN_FIELDS = 96
