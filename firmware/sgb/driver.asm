@@ -89,11 +89,20 @@
 .if portable_effects
     mov $85, #$00
     mov $C8, #$00
+    mov $8A, #$00
 .endif
     mov $1a, #$40
 ; Timer 0: 128 SPC clocks prescale, target 128 -> 16 ms at 1.024 MHz.
     mov $fa, #$80
+.if portable_effects
+    ; Timer 2 is the 2,048-clock master gain clock. Leave Timer 0 at
+    ; the resident effects and score modulation rate.
+    mov $fc, #$80
+    mov $f1, #$85
+.endif
+.unless portable_effects
     mov $f1, #$81
+.endif
     mov $f5, #$c4
     mov a, $30
     beq publish_ready
@@ -123,6 +132,9 @@ await_arm:
     mov $10, #$00
     mov $f4, #$00
 poll:
+.if portable_effects
+    call resident_master_clock
+.endif
     mov a, $fd
     beq token
     mov $19, a
@@ -143,7 +155,6 @@ tick:
     mov $14, a
     mov $f2, #$67
     mov $f3, a
-.endif
 fade:
     mov a, $16
     cmp a, $17
@@ -161,6 +172,7 @@ fade_write:
     mov $f3, a
     mov $f2, #$1c
     mov $f3, a
+.endif
 tick_done:
     dec $19
     bne tick

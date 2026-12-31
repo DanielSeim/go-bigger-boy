@@ -95,6 +95,7 @@ void write_pcm_wav(const std::filesystem::path& path,
 } // namespace
 
 int main(int argc, char** argv) {
+    constexpr std::size_t master_volume_limit = 1024;
     const bool trace = argc >= 3 && std::string_view(argv[argc - 1]) == "--trace";
     const bool upload = argc >= 3 && std::string_view(argv[argc - 1]) == "--upload";
     const bool upload_two = argc >= 3 &&
@@ -130,6 +131,7 @@ int main(int argc, char** argv) {
     bool voice_envelope_trace = false;
     bool echo_ring_trace = false;
     bool native_gb_input = false;
+    bool boot_master_volume = false;
     bool icd_packet_trace = false;
     bool icd_control_trace = false;
     unsigned host_serial_passthrough = 0;
@@ -187,6 +189,8 @@ int main(int argc, char** argv) {
                 apu_upload_trace = true;
             } else if (option == "--boot-timeline-output" && boot_timeline_path.empty() && index + 1 < argc) {
                 boot_timeline_path = argv[++index];
+            } else if (option == "--boot-master-volume" && !boot_master_volume) {
+                boot_master_volume = true;
             } else if (option == "--host-startup-output" && host_startup_path.empty() && index + 1 < argc) {
                 host_startup_path = argv[++index];
             } else if (option == "--ppu-dma-timing" && !ppu_dma_timing) {
@@ -305,6 +309,10 @@ int main(int argc, char** argv) {
         std::cerr << "ICD DMA timing requires --ppu-dma-timing\n";
         return 2;
     }
+    if (boot_master_volume && boot_timeline_path.empty()) {
+        std::cerr << "boot master volume requires a boot timeline\n";
+        return 2;
+    }
     if (core_apu_engine && (timer_poll_trace || history_window[1] ||
         !score_table_output_path.empty() || !apu_bus_output_path.empty() || !boot_timeline_path.empty() ||
         !sound_event_trace_path.empty() || !host_startup_path.empty())) {
@@ -350,7 +358,7 @@ int main(int argc, char** argv) {
                      " [--apu-clock-hz HZ] [--host-startup-output JSON]"
                      " [--apu-bus-output JSON] [--apu-upload-trace]"
                      " [--score-table-read-output JSON]"
-                     " [--boot-timeline-output JSON]"
+                     " [--boot-timeline-output JSON [--boot-master-volume]]"
                      " [--timer-poll-trace]"
                      " [--apu-history-window-half START END]"
                      " [--audible-sound-probe]]\n";
@@ -445,6 +453,12 @@ int main(int argc, char** argv) {
                 events.push_back({kind, master, spc->half_cycles(), value, count, digest});
             }
         } boot_timeline{{}, &cpu, &spc, !boot_timeline_path.empty()};
+        struct MasterVolumeWrite {
+            std::uint64_t spc_cycle;
+            std::uint8_t address, value;
+        };
+        std::vector<MasterVolumeWrite> master_volume;
+        if (boot_master_volume) master_volume.reserve(master_volume_limit);
         std::vector<std::array<std::uint64_t, 11>> host_startup;
         std::vector<std::array<std::uint64_t, 7>> startup_dma;
         bool host_startup_finished = false;
@@ -552,8 +566,9 @@ int main(int argc, char** argv) {
                 score_table_output_path == input_script_path)
                 throw std::runtime_error("score-table output requires an unused, distinct path");
         }
-        if (!boot_timeline_path.empty() && (!fractional_apu_sync || apu_bus_output_path.empty()))
-            throw std::runtime_error("boot timeline requires fractional APU synchronization and APU bus output");
+        if (!boot_timeline_path.empty() && (!fractional_apu_sync ||
+                (!boot_master_volume && apu_bus_output_path.empty())))
+            throw std::runtime_error("boot timeline requires fractional APU synchronization and APU bus output or master volume observation");
         if (native_gb_input && input_script_path.empty())
             throw std::runtime_error("native GB input requires an input script");
         if (!core_apu_benchmark_path.empty() &&
@@ -616,6 +631,8 @@ int main(int argc, char** argv) {
             std::vector<ApuBusEvent>* apu_trace{};
             sgb_test::ScoreTableReads* score_table_reads{};
             BootTimeline* boot_timeline{};
+            std::vector<MasterVolumeWrite>* master_volume{};
+            bool master_volume_overflow{};
             bool apu_trace_overflow{};
             bool upload_trace{};
             const sgb_test::SnesIcdGbSource* icd{};
@@ -733,10 +750,11 @@ int main(int argc, char** argv) {
             dsp_observation.notes_only = sound_notes_only;
             dsp_observation.history_window = history_window;
             dsp_observation.boot_timeline = boot_timeline.enabled ? &boot_timeline : nullptr;
+            dsp_observation.master_volume = boot_master_volume ? &master_volume : nullptr;
             dsp_observation.cpu = &cpu;
             dsp_observation.spc = &spc;
-            if (!apu_bus_output_path.empty()) {
-                dsp_observation.apu_trace = &apu_trace;
+            if (!apu_bus_output_path.empty()) dsp_observation.apu_trace = &apu_trace;
+            if (dsp_observation.apu_trace || dsp_observation.boot_timeline) {
                 cpu.set_apu_port_observer(
                     [](void* context, std::uint64_t, char kind, std::uint16_t address,
                        std::uint8_t value) noexcept {
@@ -913,6 +931,13 @@ int main(int argc, char** argv) {
                             observed.unsupported = true;
                         } else {
                             ++observed.dsp_writes;
+                            if (observed.master_volume &&
+                                (observed.address == 0x0C || observed.address == 0x1C)) {
+                                if (observed.master_volume->size() == master_volume_limit)
+                                    observed.master_volume_overflow = true;
+                                else
+                                    observed.master_volume->push_back({cycle, observed.address, observed.value});
+                            }
                             const auto fold = [&](std::uint8_t byte) {
                                 observed.dsp_hash =
                                     (observed.dsp_hash ^ byte) *
@@ -1592,6 +1617,7 @@ int main(int argc, char** argv) {
         }
         if (!boot_timeline_path.empty()) {
             if (boot_timeline.overflow) throw std::runtime_error("boot timeline overflowed");
+            if (dsp_observation.master_volume_overflow) throw std::runtime_error("boot master volume trace overflowed");
             if (!boot_timeline_path.parent_path().empty()) std::filesystem::create_directories(boot_timeline_path.parent_path());
             std::ofstream output(boot_timeline_path);
             if (!output) throw std::runtime_error("could not create boot timeline");
@@ -1610,7 +1636,19 @@ int main(int argc, char** argv) {
                     << ",\"spc_half_clock_snapshot\":" << e.half << ",\"value\":" << e.value
                     << ",\"count\":" << e.count << ",\"digest_fnv64\":" << e.digest << '}';
             }
-            output << "]}\n";
+            output << ']';
+            if (boot_master_volume) {
+                output << ",\"master_volume\":[";
+                for (std::size_t index = 0; index < master_volume.size(); ++index) {
+                    const auto& write = master_volume[index];
+                    if (index) output << ',';
+                    output << "{\"spc_cycle\":" << write.spc_cycle
+                           << ",\"address\":" << unsigned(write.address)
+                           << ",\"value\":" << unsigned(write.value) << '}';
+                }
+                output << ']';
+            }
+            output << "}\n";
             if (!output) throw std::runtime_error("could not finish boot timeline");
         }
         if (!apu_bus_output_path.empty()) {

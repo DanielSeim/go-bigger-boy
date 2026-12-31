@@ -27,6 +27,7 @@ from build_sgb_vendor_music_fixture import (
 )
 from check_sgb_portable_duet import observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
+from probe_sgb_boot_gain import build_resident_fade, measure as measure_boot_gain, verify_resident_fade
 
 preload_size_48, echo_delay_48, _ = ECHO_PRELOAD_CASES['echo-preload-fallback-48']
 FALLBACK_ECHO_CHECKS = {
@@ -195,6 +196,7 @@ def main():
     parser.add_argument('trace', type=Path)
     witness = parser.add_mutually_exclusive_group()
     witness.add_argument('--first-play', action='store_true', help='check that a short score starts before stop')
+    witness.add_argument('--resident-fade', action='store_true', help='check the resident stereo master fade')
     witness.add_argument('--fallback-echo', nargs='?', choices=FALLBACK_ECHO_CHECKS,
                          const='echo-preload-fallback-rapid',
                          help='check echo after overwriting the driver cache')
@@ -246,6 +248,12 @@ def main():
                 subprocess.run([sys.executable, '-B', scripts / 'build_sgb_portable.py', suite,
                                 '--firmware-only', '--region', region, *tool_args], check=True, timeout=90)
                 for model in models:
+                    if args.resident_fade:
+                        cartridge = work / 'resident-fade.gb'
+                        cartridge.write_bytes(build_resident_fade())
+                        verify_resident_fade(measure_boot_gain(args.trace.resolve(), suite, model,
+                                                               cartridge, resident_fade=True))
+                        continue
                     if args.first_play:
                         verify_first_play(args.trace.resolve(), suite, work, model)
                         continue

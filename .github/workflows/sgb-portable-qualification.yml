@@ -14,6 +14,7 @@ on:
       - scripts/prepare_sgb_portable_bsnes.py
       - scripts/probe_sgb_four_counted_repeats.py
       - scripts/probe_sgb_asset_order.py
+      - scripts/probe_sgb_boot_gain.py
       - scripts/probe_sgb_pan_boundary.py
       - scripts/probe_sgb_pan_clock.py
       - scripts/probe_sgb_paired_timer_start.py
@@ -257,6 +258,11 @@ jobs:
           python3 -B scripts/check_sgb_portable_gbb.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-amplifier-$region" --uploaded-fade || status=1
+          for model in sgb1 sgb2; do
+            python3 -B scripts/probe_sgb_boot_gain.py \
+              build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+              resident-fade "$model" "resident-fade-$region-$model.json" || status=1
+          done
           python3 -B scripts/check_sgb_score_noise.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-noise-$region.json" --verify || status=1
@@ -420,6 +426,7 @@ jobs:
             score-paired-*/report.json
             score-paired-echo-*/report.json
             score-amplifier-*/report.json
+            resident-fade-*.json
             score-calls-*/report.json
             score-envelope-slide-*/report.json
           if-no-files-found: error

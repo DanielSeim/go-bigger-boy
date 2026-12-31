@@ -3180,8 +3180,9 @@ def exercise_audio(harness, output, boot_model, witness):
     if effect['first_half_peak'] < 512 or effect['peak'] > 128:
         raise ValueError(f'effect A failed to decay: {effect}')
     audible('effect-b-restart', button='b')
-    silent('mute', button='select')
-    audible('unmute', button='start')
+    # Measure a full settled second after the observed 1.12-second ramp.
+    silent('mute', button='select', frames=150)
+    audible('unmute', button='start', frames=150)
     harness.core.retro_reset()
     silent('reset', frames=150)
     audible('after-reset', button='right')

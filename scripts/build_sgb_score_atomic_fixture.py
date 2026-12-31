@@ -77,9 +77,9 @@ def payload(kind='full', *, replacement=False):
 
 def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None, lead_frames=0,
                     setup_packets=()):
-    if not isinstance(payloads, (tuple, list)) or not 1 <= len(payloads) <= 12 or any(
+    if not isinstance(payloads, (tuple, list)) or len(payloads) > 12 or any(
             not isinstance(p, bytes) or len(p) != 4096 for p in payloads):
-        raise ValueError('requires 1..12 physical payloads')
+        raise ValueError('requires 0..12 physical payloads')
     if not isinstance(commands, (tuple, list)) or not 1 <= len(commands) <= 12:
         raise ValueError('requires 1..12 commands')
     for command in commands:
@@ -174,7 +174,8 @@ def build_cartridge(payloads, commands, *, io_writes=None, spin_delays=None, lea
             packet(setup_packet)
             frames(4)
     frames(lead_frames)
-    packet([0x49])
+    if payloads:
+        packet([0x49])
     for command_index,(delay, values, index) in enumerate(commands):
         frames(delay)
         if index is not None:

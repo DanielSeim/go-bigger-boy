@@ -44,6 +44,39 @@ resident_chime_ack:
     mov $F4, a
     jmp poll
 
+; The master level and target are shared with the resident SOUND decoder.
+; Keep the fractional phase running between requests so a new target can
+; reverse a live ramp without discontinuity.
+resident_master_clock:
+    mov a, $ff
+    beq resident_gain_done
+    mov $84, a
+resident_gain_pulse:
+    mov a, $8A
+    clrc
+    adc a, #$2C
+    mov $8A, a
+    bcc resident_gain_next
+    mov a, $16
+    cmp a, $17
+    beq resident_gain_next
+    bcc resident_gain_up
+    .byte $9C                 ; DEC A
+    bra resident_gain_apply
+resident_gain_up:
+    .byte $BC                 ; INC A
+resident_gain_apply:
+    mov $16, a
+    mov $F2, #$0C
+    mov $F3, a
+    mov $F2, #$1C
+    mov $F3, a
+resident_gain_next:
+    dec $84
+    bne resident_gain_pulse
+resident_gain_done:
+    ret
+
 resident_effects:
     mov $87, #$00             ; KON mask
     mov $88, #$00             ; KOF mask

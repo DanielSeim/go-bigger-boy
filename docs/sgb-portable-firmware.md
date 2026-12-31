@@ -10202,6 +10202,73 @@ python3 -B scripts/probe_sgb_paired_timer_start.py build/gameboy_snes_65c816_apu
   --tempo 197 --service-trace --service-window 190000 --master-refresh
 ```
 
+#### Startup master gain and cartridge-requested fades
+
+An idle cartridge isolates the SGB1 gain ramp from music selection. With
+the original NTSC images, the volume drops to zero 61,368 SPC clocks
+after the guest bootstrap unmaps. It reaches 96 at +1,206,255. Both
+channels write every level from 0 through 96. A cartridge that disables
+its LCD immediately after handoff gives the same sequence within two
+SPC clocks. Mesen 2.1.1 reproduces the level sequence with NTSC and
+forced PAL timing. Neither SGB2 setup writes either master register
+after handoff in this control. The unmodified replacement stays at 96
+after handoff on all four profiles.
+
+The original SGB1 program shows the same ramp when it runs with the
+project bootstrap. Changing the bootstrap from four VBlank waits per
+header packet to three or five shifts the first step to +81,349 or
++55,715 SPC clocks after handoff. Adding 128 iterations of a 16-clock
+loop just before the unmap shifts the handoff by about 490 SPC clocks
+without shifting the DSP write. The original host neither observes the
+unmap nor uses a fixed delay from it. The precise start condition
+remains open. A score starting after 35 cartridge fields can overlap
+this ramp. The equivalent 66- and 100-field starts observe steady gain,
+including when the same score supplies its own instrument catalog.
+The observations establish a startup transition separate from score
+selection. Startup gain and gain across the resident-to-score handoff
+remain open.
+
+The cartridge-requested resident fade could be corrected independently.
+The new resident-only cartridge plays one effect, requests mute, restores
+volume and stops the effect. It never uploads an SPC image. Its SHA-256
+is `75603710354a0cd1257076c1b9595791bb6319d40eb1d7d83c282e7527792019`.
+Both locally supplied originals take 96 single-level steps on each
+channel in each direction. The preceding replacement took 12 steps
+of eight levels about 16,384 clocks apart, completing in about
+0.19 seconds. The resident player now uses Timer 2 for the same
+fractional cadence as the uploaded-score player. Timer 0 retains
+the resident effect and score modulation rate. All four replacement
+profiles pass the two directions with the full sequence and measured
+five- and six-pulse cadence. The first step follows the SOUND request
+sooner than it does on the originals. The initial steady level and
+timing of driver promotion are outside this correction.
+
+All 12 resident-fade, first-play and modulation CTests pass. Two
+ASan/UBSan runs with leak checking disabled produce byte-identical
+reports. The uploaded fade and effect overlap checks pass on all four
+profiles. In all-open bsnes the settled mute peak is 1 on every
+profile. The settling time in the PCM check now includes the full
+~1.12-second ramp before its existing one-second silence window.
+All eight complete viewport and border checks pass. ares v147 passes
+the four boot, input and save-state replays. Mesen 2.1.1 reproduces
+all 15 timed effect writes across the restored state on NTSC SGB1 and
+PAL SGB2. The standalone development prototype still builds byte for
+byte. Each region retains all 663 existing authored test cartridges.
+
+The boot observer retains up to 1,024 master-volume writes. It exports
+no samples or note register traces in this mode. The local reports are
+under `many-moves/rapid-checks/startup-master/`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms "$suite/viewport.gb" \
+  sgb1 original-boot-gain.json --original
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms resident-fade \
+  sgb1 original-resident-fade.json --original
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" resident-fade \
+  sgb1 portable-resident-fade.json
+```
+
 #### Service pending effects before the opening key-on
 
 The replacement originally services pending Timer 2 effects and echo
@@ -20521,7 +20588,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. [Long scores](#address-based-counted-repeat-history) support sequential late repeats and tested crossings of 320 disjoint predecessors in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Larger and differently ordered histories and the independent traversal-read limit remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Resident fades](#startup-master-gain-and-cartridge-requested-fades) match the measured cadence after mute and unmute. The SGB1 startup transition remains open. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. [Long scores](#charge-checked-words-during-wide-counted-traversal) support sequential late repeats and tested crossings of 896 predecessor intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Larger and differently ordered histories remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |
