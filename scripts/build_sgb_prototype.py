@@ -189,7 +189,7 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
 
 
 def build_spc_payload(*, portable_effects=False):
-    entries = assemble((FIRMWARE / 'entries.asm').read_text(), 'spc', PAYLOAD_ADDRESS)
+    entries_source = (FIRMWARE / 'entries.asm').read_text()
     features = ('portable_effects',) if portable_effects else ()
     driver_source = (FIRMWARE / 'driver.asm').read_text()
     # Assemble the jump targets and the fixed resident entry as one image.
@@ -198,11 +198,16 @@ def build_spc_payload(*, portable_effects=False):
         tables = (portable / 'effect_presets.asm').read_text()
         extension = ((portable / 'resident_effects.asm').read_text() + '\n' +
                      (portable / 'vendor_effect_voices.asm').read_text() + '\n' + tables)
-        driver_bank = assemble(extension + '\n.org $1000\n' + driver_source,
-                               'spc', 0x800, features=features)
-        effects_extension = driver_bank[:0x800]
-        driver = driver_bank[0x800:]
+        resident = assemble(entries_source + '\n.org $0800\n' + extension +
+                            '\n.org $1000\n' + driver_source,
+                            'spc', PAYLOAD_ADDRESS, features=features)
+        if any(resident[0x300:0x600]):
+            raise ValueError('portable entries overlap the resident samples and legacy routines')
+        entries = resident[:0x300]
+        effects_extension = resident[0x600:DRIVER_OFFSET]
+        driver = resident[DRIVER_OFFSET:]
     else:
+        entries = assemble(entries_source, 'spc', PAYLOAD_ADDRESS)
         driver = assemble(driver_source, 'spc', DRIVER_ADDRESS, features=features)
     samples = assemble((FIRMWARE / 'samples.asm').read_text(), 'spc', 0x500)
     if len(entries) > 0x300 or len(driver) > 0x1b00:

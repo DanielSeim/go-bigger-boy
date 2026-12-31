@@ -15,6 +15,9 @@ from check_sgb_portable_duet import observe
 from compare_sgb_boot_timeline import validate
 
 
+GAIN_STATES = {'active-fade': (24, 0x0C), 'muted': (96, 0x0C), 'unmuted': (96, 0x00)}
+
+
 def build_resident_fade():
     # Keep the built-in player active. The cartridge uploads no image and
     # requests one sustained effect, then changes its master gain twice.
@@ -25,8 +28,7 @@ def build_resident_fade():
 
 
 def build_gain_handoff(state):
-    delay, attributes = {'active-fade': (24, 0x0C), 'muted': (96, 0x0C),
-                         'unmuted': (96, 0x00)}[state]
+    delay, attributes = GAIN_STATES[state]
     score = payload(((0x2B00, bank(echo=False)),))
     return build_cartridge((score,), ((100, bytes.fromhex('41 80 13 00 80'), None),
                                      (75, bytes((0x41, 0x80, 0, attributes, 0x80)), None),
@@ -36,9 +38,22 @@ def build_gain_handoff(state):
                            initial_upload=False)
 
 
-def measure(trace, images, model, cartridge, *, original=False, resident_fade=False, gain_handoff=False):
+def build_preload_gain(state):
+    delay, attributes = GAIN_STATES[state]
+    # Upload two authored sample blocks in documented sample RAM. No
+    # descriptor or score is installed, so the resident player resumes.
+    sample_data = payload(((0x7200, bytes.fromhex('a3') + b'\x11' * 8),
+                           (0xEE00, bytes.fromhex('a3') + b'\x22' * 8)))
+    effect = bytes.fromhex('41 80 13 00 80')
+    return build_cartridge((sample_data,), ((100, effect, None),
+        (75, bytes((0x41, 0x80, 0, attributes, 0x80)), None), (delay, b'\x49', 0),
+        (100, effect, None), (90, bytes.fromhex('41 80 80 00 80'), None)), initial_upload=False)
+
+
+def measure(trace, images, model, cartridge, *, original=False, resident_fade=False, gain_handoff=False,
+            preload_gain=False):
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
-    if resident_fade or gain_handoff:
+    if resident_fade or gain_handoff or preload_gain:
         instructions = 19_000_000 if original else 11_500_000
     else:
         instructions = 11_500_000 if original else 4_500_000
@@ -57,11 +72,18 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
         if gain_handoff:
             notes_path = scratch / 'authored-notes.csv'
             command.extend(('--sound-event-trace-output', notes_path, '--sound-notes-only'))
+        if preload_gain and not original:
+            ram_path = scratch / 'spc.ram'
+            command.extend(('--apu-ram-output', ram_path))
         run = subprocess.run(command, capture_output=True, timeout=420)
         if run.returncode != 4 or b'reached instruction bound' not in run.stderr:
             raise ValueError(f'{model}: incomplete startup trace: {run.stderr[-500:]!r}')
         data = json.loads(output.read_text())
         notes = observe(notes_path) if gain_handoff else []
+        if preload_gain and not original:
+            ram = ram_path.read_bytes()
+            sample_hashes = [hashlib.sha256(ram[start:start + 9]).hexdigest()
+                             for start in (0x5DB0, 0x5DB9)]
     events = validate(data, 'gbb')
     releases = [event for event in events if event['kind'] == 'B']
     if len(releases) != 1:
@@ -84,6 +106,8 @@ def measure(trace, images, model, cartridge, *, original=False, resident_fade=Fa
     if gain_handoff:
         report['authored_notes'] = [{'spc_cycle': cycle - release, 'pitch': voices[2]}
                                     for cycle, mask, voices in notes if mask & 4 and 2 in voices]
+    if preload_gain and not original:
+        report['packed_sample_sha256'] = sample_hashes
     return report
 
 
@@ -160,11 +184,35 @@ def verify_gain_handoff(report, state):
             raise ValueError(f'${register:02X} did not resume from gain {last}: {levels}')
 
 
+def verify_preload_gain(report, state):
+    expected_samples = [hashlib.sha256(b'\xa3' + byte * 8).hexdigest() for byte in (b'\x11', b'\x22')]
+    if report['packed_sample_sha256'] != expected_samples:
+        raise ValueError('the asset-only transfer did not retain both samples')
+    packets = report['sound_packets']
+    attributes = GAIN_STATES[state][1]
+    if [p['parameters'] for p in packets] != [0x80001380, 0x80000080 | (attributes << 16),
+                                             0x80001380, 0x80008080]:
+        raise ValueError('missing or out-of-order SOUND requests')
+    _, control, unmute, stop = (p['spc_cycle'] for p in packets)
+    for register in (0x0C, 0x1C):
+        writes = [w for w in report['post_handoff'] if w['address'] == register]
+        before = [w['value'] for w in writes if control <= w['spc_cycle'] < unmute]
+        after = [w['value'] for w in writes if unmute <= w['spc_cycle'] < stop]
+        levels = [value for index, value in enumerate(before) if index == 0 or value != before[index - 1]]
+        if state == 'unmuted':
+            if any(value != 96 for value in before + after):
+                raise ValueError(f'${register:02X} dropped from steady gain')
+        elif levels != list(range(95, -1, -1)) or after != list(range(1, 97)):
+            edge = next(((a, b) for a, b in zip(levels, levels[1:]) if b != a - 1), None)
+            raise ValueError(f'${register:02X} changed the preload fade: first bad step {edge}, '
+                             f'{len(levels)} falling and {len(after)} rising levels')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace', type=Path)
     parser.add_argument('images', type=Path)
-    parser.add_argument('cartridge', help='authored cartridge path, resident-fade, or handoff-{active-fade,muted,unmuted}')
+    parser.add_argument('cartridge', help='authored cartridge path, resident-fade, or handoff-/preload- plus gain state')
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--original', action='store_true', help='use caller-owned original images')
@@ -172,8 +220,9 @@ def main():
     args = parser.parse_args()
     with TemporaryDirectory(prefix='gbb-sgb-boot-gain-cartridge-') as name:
         resident_fade = args.cartridge == 'resident-fade'
-        state = args.cartridge.removeprefix('handoff-')
-        gain_handoff = args.cartridge.startswith('handoff-') and state in ('active-fade', 'muted', 'unmuted')
+        kind, _, state = args.cartridge.partition('-')
+        gain_handoff = kind == 'handoff' and state in GAIN_STATES
+        preload_gain = kind == 'preload' and state in GAIN_STATES
         cartridge = Path(args.cartridge)
         if resident_fade:
             cartridge = Path(name) / 'resident-fade.gb'
@@ -181,8 +230,12 @@ def main():
         if gain_handoff:
             cartridge = Path(name) / f'{args.cartridge}.gb'
             cartridge.write_bytes(build_gain_handoff(state))
+        if preload_gain:
+            cartridge = Path(name) / f'{args.cartridge}.gb'
+            cartridge.write_bytes(build_preload_gain(state))
         result = measure(args.trace, args.images, args.model, cartridge,
-                         original=args.original, resident_fade=resident_fade, gain_handoff=gain_handoff)
+                         original=args.original, resident_fade=resident_fade, gain_handoff=gain_handoff,
+                         preload_gain=preload_gain)
     with args.output.open('x') as output:
         json.dump(result, output, indent=2)
         output.write('\n')
@@ -193,6 +246,8 @@ def main():
             verify_resident_fade(result)
         if gain_handoff and not args.original:
             verify_gain_handoff(result, state)
+        if preload_gain and not args.original:
+            verify_preload_gain(result, state)
     except ValueError as error:
         parser.exit(1, f'{args.model}: {error}\n')
 

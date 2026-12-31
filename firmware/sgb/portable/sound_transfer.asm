@@ -49,6 +49,8 @@ request_sound_ipl:
     lda audio_state
     cmp #1
     bne verify_external_ipl
+    lda resident_image_valid
+    sta resident_gain_saved
     lda #1
     sta APU3
     lda #$FE
@@ -579,8 +581,17 @@ restart_resident_sound:
     bne resident_preload_entry
     rts
 resident_preload_entry:
+    lda resident_gain_saved
+    beq resident_preload_cold
+    stz resident_gain_saved
+    lda #$40                    ; Owned warm SPC entry at $0440.
+    sta APU2
+    lda #$04
+    bra restart_resident_entry
+resident_preload_cold:
     stz APU2
     lda #$02
+restart_resident_entry:
     sta APU3
     jsr execute_sound_entry
     bcs resident_sound_restarting

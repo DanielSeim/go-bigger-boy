@@ -22,3 +22,14 @@
     mov $f1, #$80
 unsupported_score:
     bra unsupported_score
+
+.if portable_effects
+; Host-only restart after a sample preload. The IPL retains the DSP
+; gain and the saved resident fade values in SPC RAM.
+    .org $0440
+    mov $30, #$00
+    mov $86, #$01
+    mov $f2, #$6c
+    mov $f3, #$20
+    jmp resident_init_dsp
+.endif

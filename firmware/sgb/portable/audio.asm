@@ -29,6 +29,7 @@ boot_audio:
     stz audio_token
     stz audio_version
     stz resident_image_valid
+    stz resident_gain_saved
     stz sound_transfer_ready
     stz sound_capture_budget
     stz sound_deferred_packet
@@ -292,6 +293,7 @@ send_audio_token:
     sta APU0
     bra wait_audio_echo
 audio_offline:
+    stz resident_gain_saved
     lda vendor_shift_needed
     beq :+
     stz vendor_shift_needed

@@ -10380,6 +10380,59 @@ for state in active-fade muted unmuted; do
 done
 ```
 
+#### Preserve resident master gain after a sample-only upload
+
+Two authored BRR blocks at `$7200` and `$EE00` exercise a resident
+restart with neither an uploaded score nor a catalog. The guest sends
+the upload while the gain is falling, after mute, and at steady gain.
+The preceding firmware restarts the resident at 96 in all three
+cases. This jumps from 54/53 in NTSC and 53/52 in PAL during the
+fade, and from zero in the completed-mute cases.
+
+The original NTSC SGB1 and SGB2 controls briefly rise by two
+single-level steps, then resume fading toward zero. At steady gain
+neither original writes the master registers in the upload interval.
+The measurements establish that restarting at full gain is incorrect.
+They leave the short original reversal and its precise timing open.
+
+A successful IPL return from a recognized resident prepares the
+owned restart entry at `$0440`. It restores the level, target and
+fractional fade phase from `$4F7D–$4F7F` and retains the DSP's
+master register values. Cold and externally launched entries
+initialise gain as before. The reserved save bytes are outside the
+packed sample range. The test hashes both relocated sample blocks
+in addition to checking all 96 descending and ascending levels.
+All eight active and muted cases now complete both ramps without
+a full-gain jump. The four steady controls remain at 96.
+The clocks pause while IPL owns the SPC, and this continuation
+does not yet reproduce the original two-step reversal.
+
+| Witness | SHA-256 |
+| --- | --- |
+| `preload-active-fade` | `11f74478cad76262b4d51107d0618de07fd880049d09dfb0b78480fde6c255aa` |
+| `preload-muted` | `096c09e0f1d0a7b3f55d9923c7beeb6eb4b727bd3cae79a509efd320f9bad034` |
+| `preload-unmuted` | `4af26ecb0376ef80b9b31bfac9597ffa4d2666a0973f9bfc7e1b1e1938809f5e` |
+
+The scalar reports remain under `many-moves/rapid-checks/startup-master/`.
+Mesen 2.1.1 with the open IPL reproduces both packed samples
+and the complete gain sequences on NTSC SGB1 and PAL SGB2.
+The same profiles play the resident note after the asset-only
+upload and the three authored notes after the first score arrives.
+GBB passes all 12 sample-order, early-sound and large-preload
+checks, all 12 gain-handoff cases and all four startup envelopes.
+All eight bsnes viewport checks retain their update thresholds.
+The NTSC SGB1 active fade and PAL SGB2 completed mute reports
+match under ASan/UBSan with leak detection disabled.
+
+```sh
+for state in active-fade muted unmuted; do
+  python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" "preload-$state" \
+    sgb1 "portable-preload-$state.json"
+  python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms "preload-$state" \
+    sgb1 "original-preload-$state.json" --original
+done
+```
+
 #### Service pending effects before the opening key-on
 
 The replacement originally services pending Timer 2 effects and echo

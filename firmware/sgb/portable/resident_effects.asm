@@ -89,10 +89,29 @@ resident_gain_done:
 ; The IPL clears direct page. Keep resident gain in the retired boot
 ; workspace until promotion completes. The program copy covers $0508.
 resident_save_master:
+    mov a, $8a
+    .byte $c5,$7d,$4f         ; MOV !$4F7D,A: fractional fade phase.
     mov a, $16
     .byte $c5,$7e,$4f         ; MOV !$4F7E,A: last audible gain.
     mov a, $17
     .byte $c5,$7f,$4f         ; MOV !$4F7F,A: current target.
+    ret
+
+resident_load_master:
+    mov a, $86
+    bne resident_restore_master
+    mov $16, #$60
+    mov $17, #$60
+    mov $8a, #$00
+    ret
+resident_restore_master:
+    mov $86, #$00
+    mov a, $4F7D
+    mov $8a, a
+    mov a, $4F7E
+    mov $16, a
+    mov a, $4F7F
+    mov $17, a
     ret
 
 resident_effects:

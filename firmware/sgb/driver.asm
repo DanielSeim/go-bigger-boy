@@ -9,6 +9,10 @@
     mov $f3, #$60
     mov $f2, #$1c
     mov $f3, #$60
+.if portable_effects
+    mov $86, #$00
+.endif
+resident_init_dsp:
     mov $f2, #$5d
     mov $f3, #$05
     mov $f2, #$60
@@ -83,14 +87,16 @@
     mov $13, #$00
     mov $14, #$00
     mov $15, #$00
-    mov $16, #$60
-    mov $17, #$60
-    mov $18, #$00
 .if portable_effects
+    call resident_load_master
     mov $85, #$00
     mov $C8, #$00
-    mov $8A, #$00
 .endif
+.unless portable_effects
+    mov $16, #$60
+    mov $17, #$60
+.endif
+    mov $18, #$00
     mov $1a, #$40
 ; Timer 0: 128 SPC clocks prescale, target 128 -> 16 ms at 1.024 MHz.
     mov $fa, #$80
