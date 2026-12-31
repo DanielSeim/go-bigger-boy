@@ -222,11 +222,16 @@ finish_sound_upload:
     ; Start early. The copier yields to IPL at a page boundary if
     ; the host captures another screen before playback.
     lda vendor_cache_valid
-    bne promote_vendor_cache
+    beq :+
+    jmp promote_vendor_cache
+:
     jmp prefetch_vendor_program
 restart_resident_after_preload:
     jmp restart_resident_sound
+.segment "LATE_CODE"
 promote_vendor_cache:
+    jsr upload_promotion_clock
+    bcc promotion_failed
     stz vendor_cache_valid
     stz vendor_cache_pristine
     stz resident_image_valid
@@ -238,10 +243,13 @@ promote_vendor_cache:
     lda sound_upload_token
     sta APU0
     jsr wait_audio_echo
-    bcc lose_sound_driver
+    bcc promotion_failed
     lda #24                    ; Bound the SPC page copy, source clear and IPL return.
     sta vendor_promoting
     rts
+promotion_failed:
+    jmp lose_sound_driver
+.segment "CODE"
 finish_installed_vendor_list:
     jsr finish_vendor_transfer
     bcc lose_sound_driver
@@ -600,6 +608,32 @@ resident_sound_restarting:
     lda #8
     sta vendor_ready_budget
     jmp complete_sound_upload
+
+upload_promotion_clock:
+    ; Only the helper follows the cursor in this block. A resumed copy
+    ; must keep the cursor and the three fade bytes above the helper.
+    ldx #VENDOR_CACHE_CLEANUP + VENDOR_CACHE_COPIER_BOOT_BYTES
+    stx APU2
+    jsr start_vendor_block
+    bcc promotion_clock_done
+    ldx #VENDOR_CACHE_COPIER_BOOT_BYTES
+promotion_clock_byte:
+    lda f:$018000+(vendor_promote-resident_spc),x
+    sta APU1
+    txa
+    sec
+    sbc #VENDOR_CACHE_COPIER_BOOT_BYTES
+    sta APU0
+    jsr wait_audio_echo
+    bcc promotion_clock_done
+    inx
+    cpx #vendor_promote_end - vendor_promote
+    bne promotion_clock_byte
+    lda #(((vendor_promote_end - vendor_promote - VENDOR_CACHE_COPIER_BOOT_BYTES + 2) | 1) & $FF)
+    sta sound_upload_token
+    sec
+promotion_clock_done:
+    rts
 
 sound_ipl_request_mode:
     ; Only an owned, admitted score with its complete cache intact

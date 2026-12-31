@@ -11,34 +11,37 @@ promote_next_page:
     mov a, promotion_cursor
     cmp a, #main_pages
     beq promote_done
-    ; A remaining page compares below the end, clearing carry.
-    adc a, #cache_page
-    mov $01, a
-    mov a, promotion_cursor
-    clrc
+    ; A remaining page compares below the end. Use that same index
+    ; and carry for the destination before loading the source page.
     adc a, #$02
     mov $03, a
+    mov a, promotion_cursor
+    ; A valid index plus two cannot overflow, so carry is still clear.
+    adc a, #cache_page
+    mov $01, a
     .byte $8d,$00             ; MOV Y,#0
 promote_byte:
     .byte $f7,$00,$d7,$02,$e8,$00,$d7,$00,$fc
     bne promote_byte
-    jmp promote_finish_page
+    mov a, promotion_cursor
+    .byte $bc,$c5,cursor_lo,cursor_hi ; INC A / MOV !promotion_cursor,A
+    mov a, $f4
+    cmp a, #$FE
+    bne promote_next_page
+    mov a, #$01
+    bra promote_report
 promote_done:
-    mov a, #$00
+    .byte $DD                ; MOV A,Y. A copied page wraps Y back to zero.
 promote_report:
     mov $f6, a
     jmp $FFC0
-promote_yield:
-    mov a, #$01
-    bra promote_report
-promote_repeat:
-    jmp promote_next_page
 .org $4F3F
 promotion_cursor:
     .byte $00
 
-; IPL leaves the enabled resident timer running. Service its pending
-; pulses at page boundaries, preserving the copy pointers and cursor.
+; IPL leaves the enabled resident timer running. The host installs
+; this continuation above the cursor before the first eligible page.
+.org $4F40
 promote_master_clock:
     mov a, $ff
     beq promote_master_done
@@ -68,10 +71,3 @@ promote_master_next:
     bne promote_master_pulse
 promote_master_done:
     ret
-promote_finish_page:
-    mov a, promotion_cursor
-    .byte $bc,$c5,cursor_lo,cursor_hi ; INC A / MOV !promotion_cursor,A
-    mov a, $f4
-    cmp a, #$FE
-    bne promote_repeat
-    bra promote_yield

@@ -289,6 +289,7 @@ VENDOR_CACHE_START = VENDOR_CACHE_PAGE * $100
 VENDOR_CACHE_END = VENDOR_CACHE_START + vendor_spc_end - vendor_spc
 VENDOR_CACHE_CLEANUP = $4F00
 VENDOR_CACHE_CURSOR = $4F3F   ; Persistent byte in the boot-time page copier.
+VENDOR_CACHE_COPIER_BOOT_BYTES = VENDOR_CACHE_CURSOR - VENDOR_CACHE_CLEANUP + 1
 .assert VENDOR_CACHE_START >= VENDOR_SAMPLE_STORAGE, error, "SPC cache overlaps installed code"
 .assert VENDOR_CACHE_END <= VENDOR_SAMPLE_STORAGE_END, error, "SPC cache overlaps reserved high RAM"
 .assert VENDOR_MOVER_RAM + vendor_sample_shift_end - vendor_sample_shift <= VENDOR_MOVE_HEADER, error, "SPC mover overlaps its arguments"

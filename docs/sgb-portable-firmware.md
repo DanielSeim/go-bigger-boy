@@ -10542,6 +10542,53 @@ and PAL.
 
 The matching cartridge hashes and timing reports are in `idle-upload-width/`.
 
+A separate trial saved the vendor player's fractional phase at `$4F7D`
+and restored it at the next player entry. The PAL immediate-upload trace
+records phase 172 at that entry, where the qualified image resets it to
+zero. The PAL idle fade finishes about 8,200 clocks earlier. Both regions
+pass the 11 pinned solo cases. The NTSC SGB1 eight-voice tempo-96 control
+then reaches its first Timer 0 poll at 1,162 half clocks after key-on,
+compared with 650 on the qualified image and 558 on the reference. This
+falls outside the existing 128-half-clock tolerance. The trial is excluded
+from the exports. The direct-page phase observations and paired reports
+are `phase-handoff-ledger-*-pal.json` and `phase-trial-paired-*.json`.
+The paired trace shows the first post-key-on Timer 2 read at half-clock
+190 in both versions, with two pending counts. The second count wraps the
+restored phase at half-clock 540 and runs gain and echo service before the
+Timer 0 read. That supplies the extra 512 half clocks. The bounded traces
+are `phase-opening-ledger-*-ntsc.json`.
+Reading Timer 0 before servicing the host and Timer 2 puts the first read
+at 168 half clocks in that trial. This is also outside the reference
+window on both boards. The paired reports are `phase-read-first-paired-*.json`.
+
+#### Preserve cold scanout timing when installing the copier timer
+
+Uploading the expanded copier during cold boot added 61 bytes to the last
+IPL block. Mesen then rejected the pinned `stamp-delay-1550` capture. The
+viewport-rate checks had still passed. The cold loader now sends the original
+64 bytes, and the host installs the short timer helper above the cursor
+when a score needs the copier. This preserves the extension's original
+length and keeps the helper away from both the saved fade and the temporary
+region table. The schedule for cartridges that issue DATA_TRN before any
+sound upload no longer depends on the size of the audio helper.
+
+The exact NTSC and PAL builds reach all 97 gain levels in the four idle
+startup cases. The final levels arrive within 1,207,744–1,210,460 clocks
+after handoff. The longest gap is 22,068 clocks. The reports start with
+`cold-fixed-` in the same evidence directory.
+All six larger idle uploads, 20 PCM cases, 20 asset-order cases, 22 solo
+startup cases, four paired opening cases and eight viewport checks pass.
+Mesen reproduces timed writes for both promotion checkpoints in each
+region. Ares v147 passes cold boot, eight forwarded buttons, viewport
+replay and clean quit on the four profiles. GBB reproduces both serial
+clock directions, the three-bit checkpoint and the viewport-DMA checkpoint
+on SGB2 in both regions. SGB1 stays disconnected in the link control.
+
+```sh
+python3 -B scripts/probe_sgb_transfer_window.py "$mesen" "$suite" sgb1 "$region" transfer.json \
+  --all-reference-cases --reference "tests/fixtures/sgb/portable/data-transfer-$region.json"
+```
+
 ```sh
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-0.json
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-4088.json \

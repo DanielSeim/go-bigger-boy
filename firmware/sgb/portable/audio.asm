@@ -135,11 +135,13 @@ boot_cache_program:
 :
     ldx #0
 boot_cache_copier:
+    ; Keep the cold upload at the cursor boundary for guest/SNES phase.
+    ; The timer helper after the cursor is needed only during promotion.
     lda f:$018000+(vendor_promote-resident_spc),x
     boot_send_ipl_byte boot_cache_done, 0
-    cpx #vendor_promote_end - vendor_promote
+    cpx #VENDOR_CACHE_COPIER_BOOT_BYTES
     bne boot_cache_copier
-    lda #(((vendor_promote_end - vendor_promote + 2) | 1) & $FF)
+    lda #(((VENDOR_CACHE_COPIER_BOOT_BYTES + 2) | 1) & $FF)
     sta sound_upload_token
     inc vendor_boot_extension
     sec

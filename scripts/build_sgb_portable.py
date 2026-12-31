@@ -322,9 +322,10 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
                            {'main_pages': len(vendor) >> 8,
                             'cache_page': cache_page,
                             'cursor_lo': 0x3F, 'cursor_hi': 0x4F})
-        # Leave the persistent fade values intact above the page copier.
-        if not 0x40 <= len(promote) <= 0x7D:
-            raise ValueError('SPC page copier overlaps the saved fade at $4F7D–$4F7F')
+        # Leave the saved fade above the timer helper. The cold loader
+        # sends exactly 64 bytes of copier code in its final IPL block.
+        if not 0x40 < len(promote) <= 0x7D or len(extension) + 0x40 != 0xB9F:
+            raise ValueError('SPC cache copier overlaps state or changes the cold upload layout')
         (directory / 'vendor-promote.bin').write_bytes(promote)
         cleanup = assemble((FIRMWARE / 'vendor_cache_cleanup.asm').read_text(), 'spc', 0x4F00)
         if len(cleanup) > 0x7D:
