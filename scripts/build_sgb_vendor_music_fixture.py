@@ -2439,11 +2439,11 @@ def build(case='complete', fault=None):
         # Allow upload completion and one audible onset on either host
         # clock before asking the driver to stop the active score.
         return build_cartridge((score_frame,), ((16,sound(1),None),(12,sound(128),None)))
-    if case == 'effects':
+    if case in ('effects', 'effects-after-startup'):
         begin_effect = bytes((0x41, 0x80, 0x19, 0, 0))
         stop_effect = bytes((0x41, 0x80, 0x80, 0, 0))
         return build_cartridge((score_frame,), ((16,sound(1),None), (10,begin_effect,None),
-            (8,sound(128),None), (12,stop_effect,None)))
+            (8,sound(128),None), (12,stop_effect,None)), lead_frames=90 if case.endswith('startup') else 0)
     if case == 'fade':
         start = bytes((0x41, 0, 0x19, 0, 0))
         mute = bytes((0x41, 0, 0, 0x0C, 0))

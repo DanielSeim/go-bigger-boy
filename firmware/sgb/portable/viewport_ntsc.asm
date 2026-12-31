@@ -171,6 +171,9 @@ ntsc_upload_plain:
     eor #SECOND_BASE
     sta tile_base
     jsr ntsc_copy_oldest_row
+    .if !SGB2
+    jsr service_startup_gain
+    .endif
     sec
     rts
 

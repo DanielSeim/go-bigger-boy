@@ -214,6 +214,7 @@ vendor_scatter_cursor = $04AA
 vendor_scatter_limit = $04AC
 vendor_move_source_floor = $04AE ; Exclusive end of the last retained source.
 vendor_move_dest_floor = $04B0   ; Exclusive end of the last relocated destination.
+startup_gain_fields = $04B2      ; SGB1 fields until the startup master fade.
 paint_mouse_steps = $0516     ; Signed Y and X movement in cells.
 paint_mouse_magnitude = $0518  ; Absolute Y and X movement.
 paint_mouse_direction = $051A  ; Direction bits for each mouse axis.
@@ -558,6 +559,8 @@ attribute_pending = $1F
 .assert vendor_preflight_table + VENDOR_PREFLIGHT_REGIONS * VENDOR_REGION_SIZE <= $7E0000 + FRAME + FRAME_SIZE, error, "sample preflight overlaps other work RAM"
 .assert sound_queue_full_screens < vendor_overlap_start, error, "sound queue overlaps sample upload state"
 .assert vendor_move_dest_floor + 2 <= paint_mouse_steps, error, "sample move state overlaps drawing state"
+.assert vendor_move_dest_floor + 2 <= startup_gain_fields, error, "startup gain overlaps sample move state"
+.assert startup_gain_fields + 1 <= paint_mouse_steps, error, "startup gain overlaps drawing state"
 .assert VENDOR_SHIFT_MAX * VENDOR_SHIFT_SIZE <= VENDOR_PREFLIGHT_REGIONS * VENDOR_REGION_SIZE, error, "sample move candidates exceed preflight scratch"
 .assert VENDOR_REGION_BYTES + VENDOR_SHIFT_MAX * VENDOR_SHIFT_SIZE <= VENDOR_WORK_BYTES, error, "sample moves overlap retained regions"
 .assert $7F0000 <= $7E0000 + WRAM_TRANSFER + TRANSFER_SIZE, error, "SPC sample moves exceed transfer scratch"
@@ -863,6 +866,9 @@ check_driver_signature:
     bne check_palette_dirty
     jsr audio_offline
 check_palette_dirty:
+    .if !SGB2
+    jsr service_startup_gain
+    .endif
     lda startup_visible
     beq startup_display_ready
     lda cartridge_mode

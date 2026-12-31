@@ -357,6 +357,46 @@ audio_acknowledged:
     sec
     rts
 
+.if !SGB2
+.pushseg
+.segment "LATE_CODE"
+; Header acceptance is the host-visible startup landmark. The PAL
+; field is longer, so it reaches the first gain write one field sooner.
+arm_startup_gain:
+    .if REGION = 2
+    lda #7
+    .else
+    lda #8
+    .endif
+    sta startup_gain_fields
+    rts
+
+service_startup_gain:
+    lda startup_gain_fields
+    beq startup_gain_done
+    dec startup_gain_fields
+    bne startup_gain_done
+    lda audio_state
+    cmp #1
+    bne startup_gain_done
+    lda audio_version
+    cmp #$C4
+    bcc startup_gain_done
+    cmp #$CB
+    bcs startup_gain_done
+    phy
+    lda #6
+    sta APU3
+    jsr send_audio_command
+    ply
+    bcc startup_gain_offline
+startup_gain_done:
+    rts
+startup_gain_offline:
+    jmp audio_offline
+.popseg
+.endif
+
 .include "sound_transfer.asm"
 .include "vendor_audio.asm"
 .include "vendor_sample_plan.asm"

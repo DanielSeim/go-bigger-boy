@@ -113,9 +113,9 @@ def main():
     # additional packets. The observations still require 180 guest frames.
     instruction_limit = '3800000' if args.wram else '1700000'
     if args.uploaded_effects:
-        witness = 'uploaded-music-effects.gb'
+        witness = 'uploaded-music-effects-after-startup.gb'
         events = [(0, 'none')]
-        instruction_limit = '2400000'
+        instruction_limit = '3700000'
     if args.uploaded_fade:
         witness = 'uploaded-music-fade.gb'
         events = [(0, 'none')]

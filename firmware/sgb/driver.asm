@@ -201,6 +201,10 @@ resident_not_mute:
     bne resident_not_chime
     jmp resident_border_chime
 resident_not_chime:
+    cmp a, #$06
+    bne resident_not_boot_gain
+    jmp resident_start_gain
+resident_not_boot_gain:
 .endif
     cmp a, #$01
     bne check_stage

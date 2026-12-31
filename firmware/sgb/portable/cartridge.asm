@@ -20,6 +20,9 @@ prepare_cartridge_startup:
     lda #2
     sta TM
     stz startup_progress
+    .if !SGB2
+    stz startup_gain_fields
+    .endif
     inc startup_visible
     rts
 
@@ -112,6 +115,9 @@ sum_cartridge_header:
     bne header_invalid
     lda #1
     sta cartridge_mode
+    .if !SGB2
+    jsr arm_startup_gain
+    .endif
     lda CARTRIDGE_HEADER + $146 - $104
     cmp #3
     bne select_monochrome_border

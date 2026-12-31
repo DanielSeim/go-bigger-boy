@@ -3226,8 +3226,10 @@ def exercise_resident_music(harness, output, boot_model):
         results[f'{number:02X}'] = observe('right', 42)
     results['continue'] = observe('up', 30)
     results['invalid'] = observe('a', 30)
-    results['mute'] = observe('b', 60)
-    results['unmute'] = observe('select', 60)
+    # Allow the measured 1.12-second master ramp to finish before
+    # the final 12,000 samples used for the settled peak.
+    results['mute'] = observe('b', 100)
+    results['unmute'] = observe('select', 100)
     results['stop'] = observe('down', 60)
     results['restart'] = observe('left', 42)
     results['effect'] = observe('start', 42)

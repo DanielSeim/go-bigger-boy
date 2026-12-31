@@ -10225,7 +10225,53 @@ remains open. A score starting after 35 cartridge fields can overlap
 this ramp. The equivalent 66- and 100-field starts observe steady gain,
 including when the same score supplies its own instrument catalog.
 The observations establish a startup transition separate from score
-selection. Its trigger remains open.
+selection. Extending only the wait after the last header packet gives
+the same first write at SPC clock 7,879,585 for waits of two through
+six guest fields. At nine or more fields the ramp is already underway
+when the guest unmaps its bootstrap. Changing the preceding packet's
+wait shifts the final header and ramp together. The original host in
+Mesen writes `$82` to APU port 2 on scanline 260 shortly before the
+ramp in both NTSC and forced PAL. The first zero-volume write is
+observed on line 225 in both runs.
+
+The portable SGB1 host now schedules a resident gain ramp after
+validating the header. The countdown uses the ordinary VBlank
+service and the NTSC viewport fast path after its row copy. PAL
+uses a shorter field count to account for the longer field.
+The first zero-volume write is +63,397 SPC clocks after handoff in
+NTSC and +60,254 in PAL. Both channels rise through all 96 steps.
+The final level is reached at +1,207,075 and +1,203,396, respectively.
+The NTSC original reaches it at +1,206,255. Both replacement SGB2
+profiles keep their steady gain after handoff. The startup check
+requires these board-specific envelopes and a bounded start and
+duration under the quiet cartridge. The host observes header
+validation and VBlank. It does not depend on querying a bootstrap
+register inside the guest or on an emulator callback.
+
+The startup ramp and ordinary SOUND commands share the same target.
+In eight early-command controls the four unmuted effects keep the
+startup ramp. The four mute requests reverse or suppress it. The
+number of rising steps before early mute differs because the guest
+requests reach the two hosts at different times. Arbitrary command
+collisions and physical timing remain open.
+
+The original early uploaded-music/effect cartridge remains in the
+suite. After the startup correction, two of its peaks fall below
+the settled-gain threshold on SGB1 while the fade is active. The
+original also delivers all four requests before the ramp completes.
+The host gain at those requests is 22, 35, 47 and 66 on the original
+NTSC SGB1 and 2, 9, 20 and 36 in the replacement. The portable
+score upload temporarily suspends the fade. The separate
+`uploaded-music-effects-after-startup.gb` cartridge moves
+the same upload and command sequence 90 guest fields later. It
+retains the existing amplitude assertions for interference between
+the SPC score and the resident effect slots at settled gain.
+All four boot-envelope cases and all 22 pinned solo and four
+paired startup checks pass with the final images. The eight
+bsnes viewport and border checks retain their update minima.
+The NTSC SGB1 and PAL SGB2 boot-envelope reports are byte-identical
+under ASan/UBSan with leak detection disabled. All four bsnes
+resident-music checks reach a mute peak of 1 after the full ramp.
 
 The cartridge-requested resident fade could be corrected independently.
 The new resident-only cartridge plays one effect, requests mute, restores
@@ -10248,6 +10294,10 @@ reports. The uploaded fade and effect overlap checks pass on all four
 profiles. In all-open bsnes the settled mute peak is 1 on every
 profile. The settling time in the PCM check now includes the full
 ~1.12-second ramp before its existing one-second silence window.
+The resident-music selection check also waits for the full ramp
+before measuring its final 12,000 samples. The prior 60-field
+window in hosted qualification measured a peak of 233 during the
+ramp. The settled checks retain the same peak threshold of 128.
 All eight complete viewport and border checks pass. ares v147 passes
 the four boot, input and save-state replays. Mesen 2.1.1 reproduces
 all 15 timed effect writes across the restored state on NTSC SGB1 and
@@ -10261,7 +10311,9 @@ under `many-moves/rapid-checks/startup-master/`.
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms "$suite/viewport.gb" \
-  sgb1 original-boot-gain.json --original
+  sgb1 original-boot-gain.json --original --verify-startup
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" "$suite/viewport.gb" \
+  sgb1 portable-boot-gain.json --verify-startup
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" roms resident-fade \
   sgb1 original-resident-fade.json --original
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" resident-fade \
@@ -10311,6 +10363,7 @@ expectation also gives one remaining yield with the preceding images.
 The focused one-yield replay and the independent effect replay pass.
 NTSC SGB1 active fade and PAL SGB2 completed mute produce identical
 reports under ASan/UBSan with leak checking disabled.
+All 136 original-derived `DATA_TRN` cases pass on the handoff images.
 
 | Witness | SHA-256 |
 | --- | --- |
@@ -20646,7 +20699,7 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
 
 | Area | Remaining work |
 | --- | --- |
-| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Resident fades](#startup-master-gain-and-cartridge-requested-fades) match the measured cadence after mute and unmute. The SGB1 startup transition remains open. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. [Long scores](#charge-checked-words-during-wide-counted-traversal) support sequential late repeats and tested crossings of 896 predecessor intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Larger and differently ordered histories remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
+| Game audio | Broader uploaded instrument and cartridge coverage and exact timer, gain and next-pattern timing. [Steady gain](#exact-steady-gain-and-reassignment-during-a-voice-fade) matches the observed authored controls. [Resident fades](#startup-master-gain-and-cartridge-requested-fades) cover startup, mute and unmute. [SPC handoff](#keep-the-live-gain-at-spc-player-handoff) retains the current gain and fade target. [Solo](#solo-pan-between-score-ticks) and [paired](#paired-pan-between-score-ticks) timer updates approximate the moving balance. [Long scores](#charge-checked-words-during-wide-counted-traversal) support sequential late repeats and tested crossings of 896 predecessor intervals in linear order. Terminal loops can return within a validated repeat interval or the following suffix. Larger and differently ordered histories remain open. Dense and late solo ties use the same validated lookahead. The resident music slots use replacement compositions. |
 | Menu | Both measured original programs agree on the complete password-index table, including their 32 default presets. The local build options install those values. Other program revisions, more distinct drawing cells and the full range of original redraw and input behavior remain open. |
 | Cartridge video | Frame throughput during viewport DMA and broader cartridge takeover testing. |
 | Platform | Qualify SGB2 serial-link use and boot and save-state behavior across more emulators and native hardware. |

@@ -375,6 +375,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['uploaded-music.gb'] = build_vendor_fixture('split-assets')
         files['uploaded-music-stop.gb'] = build_vendor_fixture('stop')
         files['uploaded-music-effects.gb'] = build_vendor_fixture('effects')
+        files['uploaded-music-effects-after-startup.gb'] = build_vendor_fixture('effects-after-startup')
         files['uploaded-music-effects-allocation.gb'] = build_vendor_fixture('effects-allocation')
         files['uploaded-music-fade.gb'] = build_vendor_fixture('fade')
         for variant in LONG_SCORE_CASES:

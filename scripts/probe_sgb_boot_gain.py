@@ -118,6 +118,24 @@ def verify_resident_fade(report):
         raise ValueError('unexpected master writes after start or stop of the effect')
 
 
+def verify_startup_gain(report):
+    if report['sound_packets'] or report['last_pre_handoff'] != {'0c': 96, '1c': 96}:
+        raise ValueError('expected an idle cartridge at the normal startup gain')
+    writes = report['post_handoff']
+    if report['model'] == 'sgb2':
+        if writes:
+            raise ValueError('SGB2 produced a post-handoff ramp')
+        return
+    for register in (0x0C, 0x1C):
+        ramp = [(write['spc_cycle'], write['value']) for write in writes if write['address'] == register]
+        if [value for _, value in ramp] != list(range(97)):
+            raise ValueError(f'${register:02X} did not ramp from zero to 96')
+        if not 44_000 <= ramp[0][0] <= 82_000:
+            raise ValueError(f'${register:02X} started outside the qualified handoff window')
+        if not 1_130_000 <= ramp[-1][0] - ramp[0][0] <= 1_155_000:
+            raise ValueError(f'${register:02X} startup ramp has the wrong duration')
+
+
 def verify_gain_handoff(report, state):
     packets = report['sound_packets']
     control = 0 if state == 'unmuted' else 0x0C
@@ -150,6 +168,7 @@ def main():
     parser.add_argument('model', choices=('sgb1', 'sgb2'))
     parser.add_argument('output', type=Path)
     parser.add_argument('--original', action='store_true', help='use caller-owned original images')
+    parser.add_argument('--verify-startup', action='store_true', help='check the idle cartridge startup envelope')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='gbb-sgb-boot-gain-cartridge-') as name:
         resident_fade = args.cartridge == 'resident-fade'
@@ -168,6 +187,8 @@ def main():
         json.dump(result, output, indent=2)
         output.write('\n')
     try:
+        if args.verify_startup:
+            verify_startup_gain(result)
         if resident_fade:
             verify_resident_fade(result)
         if gain_handoff and not args.original:
