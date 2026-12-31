@@ -108,6 +108,7 @@ class PairedTimerTests(unittest.TestCase):
         self.assertEqual(refresh['nonzero_reads'], {'fd': 5, 'fe': 0, 'ff': 0})
         self.assertIn(32, refresh['compatible_opening_phase']['fd'])
         self.assertNotIn(0, refresh['compatible_opening_phase']['fd'])
+        self.assertEqual(refresh['master_write_offsets_half_clocks'], {'fd': {'0c': [166], '1c': [216]}})
 
     def test_latency_checks_the_opening_read_independently_of_the_third(self):
         reference = json.loads(LATENCY_REFERENCE.read_text())['models']['sgb1']

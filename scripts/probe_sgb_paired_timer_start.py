@@ -157,6 +157,7 @@ def measure_master_refresh(row):
     volume = [2 * clock for clock, address, _ in service['dsp_writes_spc_clocks']
               if address == 0x0C]
     candidates = {}
+    write_offsets = {}
     for port in (0xFD, 0xFF):
         nonzero = counters[port]
         if len(nonzero) < 3 or not volume:
@@ -176,8 +177,17 @@ def measure_master_refresh(row):
             else:
                 open_phases.append(initial)
         candidates[f'{port:02x}'] = open_phases
+        offsets = {}
+        for clock, address, _ in service['dsp_writes_spc_clocks']:
+            if address not in (0x0C, 0x1C):
+                continue
+            previous = bisect_right(times, 2 * clock) - 1
+            if 0 <= previous < len(times) - 1:
+                offsets.setdefault(f'{address:02x}', set()).add(2 * clock - times[previous])
+        write_offsets[f'{port:02x}'] = {address: sorted(samples) for address, samples in offsets.items()}
     return {'nonzero_reads': {f'{port:02x}': len(reads) for port, reads in counters.items()},
-            'master_left_writes': len(volume), 'compatible_opening_phase': candidates}
+            'master_left_writes': len(volume), 'compatible_opening_phase': candidates,
+            'master_write_offsets_half_clocks': write_offsets}
 
 
 def measure_duration(row):

@@ -10171,6 +10171,13 @@ particular passages. Its measured service cost still rises by
 controls. The qualified portable scores start at full master gain
 and issue no corresponding ramp. Initial nonzero fades on SGB1
 also differ depending on whether the cartridge supplies a catalog.
+Across the six original SGB1 controls, the 86 left and 86 right
+writes between successive nonzero Timer 0 reads fall 83 and 108
+SPC clocks after their servicing read, respectively. This relationship
+holds with echo configured and with peers starting late. The startup
+level, the point of the first write and the independent effect clock
+outside this score window still need separate evidence before
+changing the mixer.
 
 A separate forward calculation uses the independently constrained
 Timer 0 divider phase, the measured opening count and the recurring
