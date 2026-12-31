@@ -11,11 +11,14 @@ vendor_phrase_dispatch:
     mov $B0, a                ; Phrase command
     call vendor_word           ; Reads and bounds-checks the target word
     mov a, $B0
-    cmp a, #$80
+    cmp a, #$81               ; $80 is the last finite repeat count.
     bcc local_counted_phrase
-    cmp a, #$82
-    bcc vendor_bad
     jmp vendor_terminal_loop
+
+vendor_narrow_save_cursor:
+    ; A finite repeat begun with narrow history can cross pattern 255.
+    .byte $BA,$20,$DA,$04     ; Record the checked command's end.
+    jmp vendor_counted_loop
 local_counted_phrase:
     mov a, $B4
     beq local_begin_repeat
@@ -103,7 +106,7 @@ local_record_phrase_done:
 
 vendor_counted_loop:
     mov a, $AE
-    bne vendor_check_wide_repeat_active
+    bne vendor_check_wide_repeat_cursor
     call vendor_check_counted_target
     mov a, $3D
     beq local_validate_counted_loop
@@ -231,7 +234,7 @@ vendor_check_wide_repeat_cursor:
 
 local_check_crossed_repeat:
     bcs local_terminal_bad
-    jmp vendor_check_repeat_predecessor
+    jmp vendor_check_repeat_mode
 
 .org $1460
 vendor_require_loop_progress:
@@ -314,14 +317,13 @@ vendor_first_counted_loop:
     beq local_first_counted_narrow
     jmp vendor_check_wide_counted_cycle
 local_first_counted_narrow:
-    jmp vendor_counted_loop
+    jmp vendor_narrow_save_cursor
 
 .org $0533
-vendor_check_wide_repeat_active:
-    mov a, $B3
-    and a, #$04
-    beq local_unadmitted_wide_repeat
-    jmp vendor_check_wide_repeat_cursor
+vendor_check_repeat_mode:
+    ; Only wide validation records the addresses of crossed predecessors.
+    bbc2 $B3, local_unadmitted_wide_repeat
+    jmp vendor_check_repeat_predecessor
 local_unadmitted_wide_repeat:
     jmp vendor_bad
 

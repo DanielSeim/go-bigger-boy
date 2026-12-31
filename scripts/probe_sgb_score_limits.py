@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 from build_sgb_vendor_music_fixture import (
     CALL_LOOP_PITCHES, COMPACT_REPEAT_PRELUDE, EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_CALL_BODY_NOTES,
     LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TIES,
-    MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
+    MAX_COUNT_SCORE_CASES, PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, REPEAT_WIDTH_CASES,
+    WIDE_COUNTED_CASES, WIDE_PHRASE_LOOP_CASES,
     WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE, WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_SEQUENTIAL_COUNTED_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
@@ -69,6 +70,8 @@ def run(args):
             # The silent validator must reach the oldest command after
             # all 255 preceding intervals before it can reject its operand.
             instruction_limit = 10_000_000
+        elif args.case in REPEAT_WIDTH_CASES:
+            instruction_limit = 16_000_000 if args.original else 14_000_000
         elif args.case in ('notes-1024', 'notes-1025'):
             instruction_limit = 104_000_000 if args.original else 26_000_000
         elif not args.original and args.case == 'notes-call-read-limit':
@@ -147,6 +150,22 @@ def verify(report, *, check_timing=True):
         state = report['player_state']
         if keyons or state['status'] != 0xE2 or state['read_cursor'] != 0xFFFF:
             raise ValueError(f'{case}: expected rejection before advancing the cursor, observed {state}')
+        return
+    if case in REPEAT_WIDTH_CASES:
+        count, prelude = REPEAT_WIDTH_CASES[case]
+        if not report['original'] and report['player_state']['status'] != 0:
+            raise ValueError(f'{case}: score rejected before the measured continuation')
+        if count <= 0x80:
+            expected = [1068] * prelude + [1348, 1800] * (count + 1) + [1908]
+        else:
+            # Cover more notes than a single 8-bit finite count could play.
+            if len(keyons) < 520:
+                raise ValueError(f'{case}: only {len(keyons)} terminal-loop notes')
+            expected = [1348 if index % 2 == 0 else 1800 for index in range(len(keyons))]
+        actual = [pitches.get(2, pitches.get('2')) if mask == 4 and len(pitches) == 1 else None
+                  for _, mask, pitches in keyons]
+        if actual != expected:
+            raise ValueError(f'{case}: expected {len(expected)} ordered voice-2 notes, got {len(actual)}')
         return
     if case == 'notes-call-loop':
         if not report['original'] and report['player_state']['status'] != 0:

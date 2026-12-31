@@ -383,6 +383,8 @@ jobs:
               patterns-770-counted-cross-256 patterns-898-counted-cross-320 \
               patterns-898-counted-cross-320-upper-odd patterns-768-counted-cross-255-operand \
               patterns-1538-counted-cross-640 patterns-2050-counted-cross-896 score-word-wrap-invalid \
+              repeat-width-finite-127 repeat-width-finite-128 repeat-width-finite-58-late \
+              repeat-width-loop-129 repeat-width-loop-130 repeat-width-loop-255 \
               notes-4095-tie notes-16656-read-limit notes-call-read-limit notes-call-loop; do
               python3 -B scripts/probe_sgb_score_limits.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \

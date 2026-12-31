@@ -13489,6 +13489,68 @@ and border checks pass. These reports, the unsuccessful trials and
 the firmware manifests are in `many-moves/wide-word-guard-*` and
 `many-moves/rapid-checks/wide-word-guard-*` under `build-sgb-portable/`.
 
+##### A finite repeat that crosses pattern 255
+
+Two authored tracks each play a note before a shared repeat command.
+The continuation has a distinct third pitch. The original boards play
+257 key-ons for command word `$007F` and 259 for `$0080`, including the
+continuation. With `$0081`, `$0082` and `$00FF` the same pitches keep
+alternating and the continuation remains unreachable in the bounded
+capture. The terminal controls each play more than the maximum number
+of notes that any 8-bit finite count could produce in this fixture.
+These observations set the command boundary at `$0081`.
+
+A separate finite case follows 140 introductory notes with 58 repeats
+of the pair and its distinct continuation. The previous firmware rejects
+at pattern 256 with one repetition left. It selects the wide history
+lookup from the running pattern count, although the active command was
+admitted through the narrow history before the threshold. The corrected
+path remembers the checked cursor of the narrow repeat. A later visit
+past pattern 255 can branch at that exact cursor. A different cursor
+must still be an admitted predecessor in wide history.
+
+The earlier trial that accepted any cursor after the threshold played
+the finite example. The qualified approach only permits the cursor
+established when the repeat began. The prior 657 cartridge inputs match
+their earlier hashes in each region. The six added cases use the same
+two repeated pitches, distinct continuation and explicit durations.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  for model in sgb1 sgb2; do
+    for case in repeat-width-finite-127 repeat-width-finite-128 repeat-width-finite-58-late \
+      repeat-width-loop-129 repeat-width-loop-130 repeat-width-loop-255; do
+      python3 -B scripts/probe_sgb_score_limits.py "$trace" "suite-$region" \
+        "$region-$model-$case.json" --model "$model" --case "$case" --verify
+    done
+  done
+done
+```
+
+The full native, original, before and bsnes comparisons are in
+`many-moves/counted-command-final-*-results/` under `build-sgb-portable/`.
+The exploratory candidates and shorter observations are preserved in
+`many-moves/rapid-checks/counted-command-*.jsonl`.
+All 24 native cases and 12 original NTSC observations pass the same
+sequence checks. The replacement emits 2,347–2,465 ordered key-ons in
+the terminal cases. The original boards emit 4,091 and 4,490 through
+their longer observation windows. Each finite case reaches its exact
+257- or 259-note endpoint. The original and replacement windows use
+different host instruction counts to cover both programs' startup
+latencies. Their cartridge hashes and pitch assertions are identical.
+All 24 independent bsnes cases complete the finite passages or sustain
+the terminal ones. The selected NTSC SGB1 finite and PAL SGB2 terminal
+checks pass with ASan and UBSan, with leak detection disabled. All twelve
+same-image comparisons against the previous firmware reproduce the
+rejected cases across the four profiles.
+All 28 surrounding parser checks pass, including the finite-call
+budget, unadmitted predecessor, and wrapped word tests. The Mesen
+100-predecessor snapshots reproduce 9,140 timed writes on NTSC SGB1
+and 11,000 on PAL SGB2. The 896-predecessor case also completes two
+checked cycles on all four profiles with the corrected admission code.
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two

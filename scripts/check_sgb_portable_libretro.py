@@ -31,7 +31,8 @@ from build_sgb_vendor_music_fixture import (
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, SCORE_RANGE_CASES,
     SOUND_UPLOAD_ORDER_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES, LONG_SCORE_CASES,
     EMPTY_CHANNEL_CASES, FAST_LONG_SCORE_CASES, LONG_SCORE_REJECTIONS, LONG_SCORE_TEMPOS, MAX_COUNT_SCORE_CASES,
-    PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
+    PHRASE_EMPTY_STOP_CASES, PHRASE_LOOP_CASES, REPEAT_WIDTH_CASES,
+    WIDE_COUNTED_THEN_CROSS_LOOP_CASE, WIDE_COUNTED_THEN_LOOP_CASE,
     WIDE_COUNTED_THEN_OFFSET_LOOP_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE,
     WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE, WIDE_CROSS_FULL_PLANE_CASE, WIDE_CROSS_LARGE_COUNTS,
@@ -3437,6 +3438,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   **{case: 400 + count * 8 for case, count in WIDE_CROSS_LARGE_COUNTS.items()},
                   WIDE_CROSS_LARGE_INVALID_CASE: 680,
                   **dict.fromkeys(PHRASE_EMPTY_STOP_CASES, 1100),
+                  **dict.fromkeys(REPEAT_WIDTH_CASES, 900),
                   **dict.fromkeys(EMPTY_CHANNEL_CASES, 680),
                   'notes-page-loop': 750, 'notes-call-loop': 1100, **dict.fromkeys(PHRASE_LOOP_CASES, 750),
                   **dict.fromkeys(WIDE_PHRASE_LOOP_CASES, 1100),
@@ -3590,7 +3592,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                                WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FOUR_CASE, WIDE_CROSS_FULL_CASE,
                                WIDE_CROSS_FULL_PLANE_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_READ_BUDGET_CASE,
                                WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_CROSS_VERBOSE_CASE,
-                               *WIDE_CROSS_LARGE_COUNTS)
+                               *WIDE_CROSS_LARGE_COUNTS) or variant.startswith('repeat-width-loop-')
     if running_loop and active[-1] < len(samples) // 2 - 4096:
         raise ValueError(f'{variant}: the loop did not remain audible')
     if variant in ('tie', 'tie-rest'):

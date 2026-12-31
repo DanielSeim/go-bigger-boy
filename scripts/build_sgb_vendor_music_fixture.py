@@ -134,6 +134,14 @@ WIDE_CROSS_LARGE_COUNTS = {
     'patterns-2050-counted-cross-896': 896,
 }
 WIDE_CROSS_LARGE_INVALID_CASE = 'patterns-768-counted-cross-255-operand'
+REPEAT_WIDTH_CASES = {
+    'repeat-width-finite-127': (0x7F, 0),
+    'repeat-width-finite-128': (0x80, 0),
+    'repeat-width-finite-58-late': (58, 140),
+    'repeat-width-loop-129': (0x81, 0),
+    'repeat-width-loop-130': (0x82, 0),
+    'repeat-width-loop-255': (0xFF, 0),
+}
 COMPACT_REPEAT_PRELUDE = 256
 COMPACT_REPEAT_COUNT = 28
 EXTENDED_REPEAT_COUNT = 32
@@ -199,7 +207,8 @@ LONG_SCORE_CASES = {'patterns-64': (64, 1), 'patterns-65': (65, 1), 'patterns-80
                     'notes-8200-read-limit': (1, 8200), 'notes-16400-read-limit': (1, 16400),
                     'notes-16656-read-limit': (1, 16656),
                     'notes-call-read-limit': (1, 2082 * 26),
-                    'notes-wide-call-tie': (1, 4105), 'notes-call-loop': (1, 66)}
+                    'notes-wide-call-tie': (1, 4105), 'notes-call-loop': (1, 66),
+                    **{case: (2 + prelude, 1) for case, (_, prelude) in REPEAT_WIDTH_CASES.items()}}
 LONG_SCORE_TIES = {'notes-upper-tie': (128, 129, 135, 136),
                    'notes-page-tie': (255, 256, 257, 263, 264),
                    'notes-1280-tie': (1024, 1025, 1031, 1032, 1275, 1276),
@@ -684,6 +693,11 @@ def cross_four_counted_score(case, *, pitch_control=False):
 
 def long_score(case):
     patterns, notes = LONG_SCORE_CASES[case]
+    if case in REPEAT_WIDTH_CASES:
+        count, prelude = REPEAT_WIDTH_CASES[case]
+        score = wide_counted_layout(patterns, tempo=250, duration=1)
+        struct.pack_into('<H', score, 0x24 + 2 * prelude, count)
+        return build_cartridge((payload(((0x2B00, score),)),), ((35, b'\x41\0\0\0\1', None),))
     if case in CROSSING_REPEAT_COUNTS:
         return cross_four_counted_score(case)
     if case == WIDE_HISTORY_RESET_CASE:
