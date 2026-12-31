@@ -51,7 +51,7 @@ request_sound_ipl:
     bne verify_external_ipl
     lda resident_image_valid
     sta resident_gain_saved
-    lda #1
+    jsr sound_ipl_request_mode
     sta APU3
     lda #$FE
     sta APU0                  ; The command exits to IPL without echoing.
@@ -600,6 +600,26 @@ resident_sound_restarting:
     lda #8
     sta vendor_ready_budget
     jmp complete_sound_upload
+
+sound_ipl_request_mode:
+    ; Only an owned, admitted score with its complete cache intact
+    ; can service Timer 2 while the player image is moved.
+    lda resident_gain_saved
+    beq sound_ipl_stop_timers
+    lda vendor_loading
+    beq sound_ipl_stop_timers
+    lda vendor_cache_valid
+    beq sound_ipl_stop_timers
+    ldy vendor_new_end
+    beq sound_ipl_stop_timers
+    ldy vendor_region_bytes
+    cpy #VENDOR_CACHE_START - VENDOR_SAMPLE_STORAGE + 1
+    bcs sound_ipl_stop_timers
+    lda #7
+    rts
+sound_ipl_stop_timers:
+    lda #1
+    rts
 
 check_vendor_cache_overlap:
     ; Packed samples can overwrite the beginning of the cache. Record

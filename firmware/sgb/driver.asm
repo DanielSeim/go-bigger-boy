@@ -215,16 +215,30 @@ resident_not_boot_gain:
     cmp a, #$01
     bne check_stage
 return_to_ipl:
-; Loader return stops voices and timer, clears all readiness fields.
+; Loader return stops voices and clears the mailbox readiness fields.
+; The owned cache route keeps Timer 2 enabled.
 .if portable_effects
     call resident_save_master
+    mov a, $F7
+    mov $86, a
 .endif
     mov $f2, #$5c
     mov $f3, #$ff
     mov $f4, #$00
     mov $f5, #$00
     mov $f7, #$00
+.if portable_effects
+    mov a, $86
+    cmp a, #$07
+    bne resident_disable_timers
+    mov $f1, #$84
+    bra resident_loader_ready
+resident_disable_timers:
+.endif
     mov $f1, #$80
+.if portable_effects
+resident_loader_ready:
+.endif
     mov $30, #$00
     jmp $ffc0
 return_top:

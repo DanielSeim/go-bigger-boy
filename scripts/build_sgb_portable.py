@@ -47,6 +47,28 @@ FIXTURE = ROOT / 'tests/fixtures/sgb/portable/viewport.asm'
 ROM_SIZES = {'sgb1': 0x40000, 'sgb2': 0x80000}
 REGION_CODES = {'ntsc': 0, 'pal': 2}
 DECIMAL_SHADE_LEVELS = (0, 3, 7, 10, 14, 17, 21, 24, 28, 31)
+SETTLED_GAIN_WITNESSES = (
+    'asset-stream-sparse-catalog', 'asset-stream-sparse-catalog-echo', 'call-zero-paired',
+    'call-zero-tie', 'calls', 'directory', 'final-note', 'split-assets', 'stop',
+)
+SETTLED_GAIN_FIELDS = 96
+
+
+def settled_gain_cartridge(cartridge):
+    # Wait at the boot-ROM handoff while the LCD is still enabled. Keep the
+    # original scenario at $0150 so its transfer and playback code is intact.
+    wait = bytes((0x06, SETTLED_GAIN_FIELDS))  # LD B,96
+    wait += bytes.fromhex('f044 fe90 30fa')  # Wait for LY < 144.
+    wait += bytes.fromhex('f044 fe90 38fa')  # Wait for LY >= 144.
+    wait += bytes.fromhex('05 20f1 c35001')  # DEC B; JR NZ to first poll; JP $0150.
+    entry = 0x3FC0
+    if (len(cartridge) != 0x8000 or cartridge[0x100:0x104] != bytes.fromhex('c3500100')
+            or any(cartridge[entry:entry + len(wait)])):
+        raise ValueError('settled-gain witness requires the original $0150 entry and unused ROM space')
+    image = bytearray(cartridge)
+    image[0x101:0x103] = entry.to_bytes(2, 'little')
+    image[entry:entry + len(wait)] = wait
+    return checksums(image)
 
 
 def run(*args):
@@ -300,10 +322,9 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
                            {'main_pages': len(vendor) >> 8,
                             'cache_page': cache_page,
                             'cursor_lo': 0x3F, 'cursor_hi': 0x4F})
-        # The extension takes the 64 bytes released by the page copier.
-        # Keep the combined cold IPL upload length and the cursor fixed.
-        if len(promote) != 0x40 or len(promote) + len(extension) != 0xB9F:
-            raise ValueError('SPC promotion and extension upload lengths changed')
+        # Leave the persistent fade values intact above the page copier.
+        if not 0x40 <= len(promote) <= 0x7D:
+            raise ValueError('SPC page copier overlaps the saved fade at $4F7D–$4F7F')
         (directory / 'vendor-promote.bin').write_bytes(promote)
         cleanup = assemble((FIRMWARE / 'vendor_cache_cleanup.asm').read_text(), 'spc', 0x4F00)
         if len(cleanup) > 0x7D:
@@ -447,6 +468,9 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         files['uploaded-music-multi-invalid.gb'] = build_multi_fixture(invalid=True)
         for variant in ('outer', 'middle', 'all', 'invalid'):
             files[f'uploaded-music-poly-{variant}.gb'] = build_polyphonic_fixture(variant)
+        for variant in SETTLED_GAIN_WITNESSES:
+            original = 'uploaded-music.gb' if variant == 'split-assets' else f'uploaded-music-{variant}.gb'
+            files[f'uploaded-music-{variant}-settled-gain.gb'] = settled_gain_cartridge(files[original])
         # Use the same command witness with each independent header condition.
         commands = files['display-commands.gb']
         dmg = bytearray(commands)

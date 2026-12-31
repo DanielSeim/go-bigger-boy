@@ -12,7 +12,7 @@ import struct
 import sys
 import wave
 from gb_hardware_rom import checksums
-from build_sgb_portable import standard_palette_indices
+from build_sgb_portable import SETTLED_GAIN_FIELDS, SETTLED_GAIN_WITNESSES, standard_palette_indices
 from build_sgb_noise_fixture import CASES as NOISE_CASES
 from build_sgb_slide_context_fixture import (
     CASES as SLIDE_CONTEXT_CASES, OVERLAP_CASES as SLIDE_OVERLAP_CASES,
@@ -3332,9 +3332,10 @@ def uploaded_music_boot_pcm(harness, output, firmware, cartridge):
     # Keep the cartridge header the boot ROM sees. On handoff this control
     # stays in a tight loop, so its audible output comes only from startup.
     idle = bytearray(cartridge.read_bytes())
-    if idle[0x100:0x104] != bytes.fromhex('c3500100'):
+    entry = int.from_bytes(idle[0x101:0x103], 'little')
+    if idle[0x100] != 0xC3 or idle[0x103] or entry not in (0x150, 0x3FC0):
         raise ValueError('unsupported upload witness entry point')
-    idle[0x150:0x152] = bytes.fromhex('18fe')  # JR to itself.
+    idle[entry:entry + 2] = bytes.fromhex('18fe')  # JR to itself.
     control = output / 'boot-control.gb'
     if len(idle) == 32768:
         control.write_bytes(checksums(idle))
@@ -3452,6 +3453,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                   'notes-4095-tie': 1350, 'notes-7800': 1900, 'notes-8200-read-limit': 2000,
                   'notes-16400-read-limit': 3700, 'notes-16656-read-limit': 3800}.get(
                       variant, 430 if variant.startswith('patterns-') else 340)
+        if boot_model == 1 and variant in SETTLED_GAIN_WITNESSES:
+            frames += SETTLED_GAIN_FIELDS
         harness.exercise(output, boot_model, 'cold', frames,
                          verifier=lambda _: None)
     finally:
@@ -3649,7 +3652,10 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
     return report
 
 
-def witness_cartridge(witness):
+def witness_cartridge(witness, model=None):
+    if (model == 'sgb1' and witness.startswith('uploaded-music-')
+            and witness.removeprefix('uploaded-music-') in SETTLED_GAIN_WITNESSES):
+        return f'{witness}-settled-gain.gb'
     if witness == 'uploaded-music-split-assets':
         return 'uploaded-music.gb'
     if witness.startswith(('header-', 'uploaded-music-')):
@@ -3687,7 +3693,7 @@ def main():
         witness = f'header-{args.header}'
     if args.uploaded_music:
         witness = f'uploaded-music-{args.uploaded_music}'
-    cartridge = suite / witness_cartridge(witness)
+    cartridge = suite / witness_cartridge(witness, args.model)
     boot = suite / f'{args.model}.boot.rom'
     if firmware.read_bytes()[-256:] != boot.read_bytes():
         raise ValueError('SFC boot trailer differs from the standalone GB boot image')

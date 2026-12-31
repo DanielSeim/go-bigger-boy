@@ -10475,6 +10475,62 @@ python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 id
 python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-4 sgb1 idle-score-4.json
 ```
 
+#### Keep the gain timer running during the cache copy
+
+In the preceding idle-score fix the owned resident driver returns to IPL
+with the timers disabled. The original SGB1 keeps a gain timer running
+through these two authored uploads. Its last DAC level arrives at about
++1,206,255 SPC clocks after handoff. The replacement instead finished at
+about +1.525 million clocks and could stay on one level for roughly
+320,000 clocks.
+
+The host now requests continued Timer 2 service only when the owned resident
+is uploading an admitted score and its complete cached player fits above
+the packed samples. The SPC copier drains the timer at page boundaries,
+advances the saved fractional gain and writes both master volumes when the
+level changes. The cursor stays at `$4F3F`. The saved phase, level and target
+stay at `$4F7D–$4F7F`. The IPL and fallback install still have their own
+paths. A long transfer before the first copy page can wrap the timer count.
+The score player also reinitializes its fractional phase on entry.
+
+| SGB1 profile | Guest delay | Last level, SPC clocks after handoff | Longest gap, SPC clocks |
+| --- | ---: | ---: | ---: |
+| NTSC | 0 fields | 1,209,052 | 20,904 |
+| NTSC | 4 fields | 1,209,426 | 21,277 |
+| PAL | 0 fields | 1,219,095 | 18,242 |
+| PAL | 4 fields | 1,219,064 | 18,235 |
+
+The regression checks the retained score hash, silence without a SOUND
+request, all 97 gain levels, a bounded end time and a maximum 30,000-clock
+gap. The active handoff controls sample the descending fade during upload.
+SGB1 reaches mute before the later play request. SGB2 preserves its partial
+level across that request and resumes from it. Both check every intermediate
+level and all three authored notes.
+
+The startup fade also affected short scores in hosted Libretro PCM tests.
+Nine short PCM witnesses now have separate SGB1
+cartridges that wait 96 guest fields before running their original code.
+The later observation starts playback at steady gain and keeps the existing
+audibility, duration and peak checks. The unmodified images remain available
+to the native timing checks and SGB2. The saved qualification report checks
+the hash of the exact model-specific cartridge used.
+
+The 18 settled-gain PCM cases pass in both regions with the bsnes core from
+hosted run `52901755568` (`ce0a7b0abcb4a56c677140bda59cef46052a919217d136372ae1d09dd5f1b05d`).
+Mesen's open-IPL checkpoints reproduce the full timed writes in both
+regions for regular promotion and the large-preload cache suffix. The
+regular checkpoint has two further yields in NTSC and one in PAL, with
+the same three notes. The eight bsnes viewport threshold checks pass.
+Reports are under `many-moves/rapid-checks/startup-master/`.
+
+```sh
+python3 -B scripts/probe_sgb_boot_gain.py "$trace" "$suite" idle-score-0 sgb1 idle-score-0.json
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb1 split-assets \
+  --uploaded-music split-assets
+python3 -B scripts/check_sgb_portable_mesen.py "$mesen" "$suite" sgb1 promotion-replay \
+  --promotion-replay --open-ipl   # Add --promotion-yields 1 for the PAL suite.
+```
+
 #### Service pending effects before the opening key-on
 
 The replacement originally services pending Timer 2 effects and echo

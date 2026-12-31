@@ -4,6 +4,7 @@
 
 import argparse
 import hashlib
+from itertools import groupby
 import json
 from pathlib import Path
 import subprocess
@@ -186,10 +187,12 @@ def verify_idle_score(report):
         unique = [entry for i, entry in enumerate(writes) if i == 0 or entry[1] != writes[i - 1][1]]
         if [value for _, value in unique] != list(range(97)):
             raise ValueError(f'${register:02X} did not complete the fade through idle promotion')
-        # Promotion itself pauses the resident driver. Bound the total
-        # duration independently of the shorter empty-cartridge gate.
-        if not 44_000 <= unique[0][0] <= 82_000 or unique[-1][0] > 1_650_000:
+        # The reference idle score finishes near 1,206,255 clocks.
+        # Allow service at a copy-page boundary and a short IPL block.
+        if not 44_000 <= unique[0][0] <= 82_000 or not 1_185_000 <= unique[-1][0] <= 1_240_000:
             raise ValueError(f'${register:02X} idle promotion moved the fade outside its window')
+        if max(b[0] - a[0] for a, b in zip(unique, unique[1:])) > 30_000:
+            raise ValueError(f'${register:02X} idle promotion interrupted the fade')
 
 
 def verify_gain_handoff(report, state):
@@ -199,6 +202,9 @@ def verify_gain_handoff(report, state):
     if [packet['parameters'] for packet in packets] != expected:
         raise ValueError('missing or out-of-order SOUND requests during promotion')
     _, fade, play, stop = (packet['spc_cycle'] for packet in packets)
+    # The active control reaches IPL about 0.5 seconds after mute.
+    # The completed-mute control delays it until about 1.7 seconds.
+    crossing = fade + (500_000 if state == 'active-fade' else 1_500_000)
     notes = report['authored_notes']
     if [note['pitch'] for note in notes] != [1068, 1132, 2140] or any(
             not play <= note['spc_cycle'] < stop for note in notes):
@@ -207,11 +213,20 @@ def verify_gain_handoff(report, state):
         changes = [write for write in report['post_handoff'] if write['address'] == register]
         before = [write['value'] for write in changes if fade < write['spc_cycle'] < play]
         last = before[-1] if before else 96
-        if not ((state == 'unmuted' and last == 96) or (state == 'muted' and last == 0) or
-                (state == 'active-fade' and 0 < last < 96)):
-            raise ValueError(f'${register:02X} did not reach the intended gain before upload')
+        partial = report['model'] == 'sgb2' and state == 'active-fade'
+        expected = 96 if state == 'unmuted' else 0
+        if not (0 < last < 96 if partial else last == expected):
+            raise ValueError(f'${register:02X} held at unexpected gain {last} after the upload')
+        if state != 'unmuted':
+            start_level = next((w['value'] for w in reversed(changes) if w['spc_cycle'] <= crossing), 96)
+            reached = 0 < start_level < 96 if state == 'active-fade' else start_level == 0
+            if not reached:
+                raise ValueError(f'${register:02X} did not reach the intended gain around the upload')
+            descending = [value for value, _ in groupby(before)]
+            if descending != list(range(95, last - 1, -1)):
+                raise ValueError(f'${register:02X} skipped a falling gain level during the upload')
         after = [write['value'] for write in changes if play <= write['spc_cycle'] < stop]
-        levels = [value for index, value in enumerate(after) if index == 0 or value != after[index - 1]]
+        levels = [value for value, _ in groupby([last, *after])]
         if levels != list(range(last, 97)):
             raise ValueError(f'${register:02X} did not resume from gain {last}: {levels}')
 

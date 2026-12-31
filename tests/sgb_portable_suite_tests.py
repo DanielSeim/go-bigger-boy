@@ -13,9 +13,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build_sgb_vendor_music import build_payload
+from build_sgb_portable import settled_gain_cartridge
 import check_sgb_portable_suite as suite
 from check_sgb_portable_suite import CAPTURE_MARKER, clear_interrupted_captures, saved_pass, write_complete
-from check_sgb_portable_libretro import HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm, with_default_border
+from check_sgb_portable_libretro import (
+    HEIGHT, LEFT, TOP, WIDTH, verify_echo_restart_pcm, with_default_border, witness_cartridge,
+)
 from check_sgb_portable_video_rate import decode_frame, default_border_spans, verify_viewport_border
 from check_sgb_portable_vblank_path import verify_trace
 from check_sgb_portable_mesen import (
@@ -474,16 +477,18 @@ class QualificationResumeTests(unittest.TestCase):
                 self.assertNotEqual(suite.checker_sources(), initial)
 
     def test_requires_matching_witness_and_rom_hashes(self):
+        delayed = 'uploaded-music-split-assets-settled-gain.gb'
         manifest = {'region': 'ntsc', 'files': {
             'sgb1.sfc': {'sha256': 'program'},
             'uploaded-music.gb': {'sha256': 'split-assets'},
+            delayed: {'sha256': 'split-assets-after-startup'},
             'viewport.gb': {'sha256': 'viewport'},
         }}
         case = 'sgb1-uploaded-music-split-assets'
         core = ('core.so', 'core')
         report = {'model': 'sgb1', 'region': 'ntsc', 'cold_boot': 'pass',
                   'witness': 'uploaded-music-split-assets',
-                  'sha256': {'sgb1.sfc': 'program', 'core.so': 'core', 'uploaded-music.gb': 'split-assets'}}
+                  'sha256': {'sgb1.sfc': 'program', 'core.so': 'core', delayed: 'split-assets-after-startup'}}
         with tempfile.TemporaryDirectory() as name:
             output = Path(name)
             path = output / f'{case}.json'
@@ -491,6 +496,8 @@ class QualificationResumeTests(unittest.TestCase):
             self.assertTrue(saved_pass(output, case, 'sgb1', core, manifest))
             for field, value in (('model', 'sgb2'), ('region', 'pal'), ('cold_boot', 'fail'),
                                  ('witness', 'viewport'), ('sha256', None),
+                                 ('sha256', {'sgb1.sfc': 'program', 'core.so': 'core',
+                                             'uploaded-music.gb': 'split-assets'}),
                                  ('sha256', {'sgb1.sfc': 'program', 'core.so': 'core', 'viewport.gb': 'viewport'}),
                                  ('sha256', dict(report['sha256'], **{'sgb1.sfc': 'different'}))):
                 with self.subTest(field=field, value=value):
@@ -499,6 +506,21 @@ class QualificationResumeTests(unittest.TestCase):
             path.write_text('{')
             self.assertFalse(saved_pass(output, case, 'sgb1', core, manifest))
             self.assertEqual(list(output.iterdir()), [path])
+
+    def test_settled_gain_variant_preserves_original_score_code(self):
+        original = bytearray(32768)
+        original[0x100:0x104] = bytes.fromhex('c3500100')
+        original[0x150:0x400] = b'\xf3' * (0x400 - 0x150)
+        delayed = settled_gain_cartridge(original)
+        self.assertEqual(delayed[0x100:0x104], bytes.fromhex('c3c03f00'))
+        self.assertEqual(delayed[0x150:0x3FC0], original[0x150:0x3FC0])
+        self.assertEqual(delayed[0x4000:], original[0x4000:])
+        self.assertEqual(delayed[0x14e:0x150],
+                         ((sum(delayed) - sum(delayed[0x14e:0x150])) & 0xFFFF).to_bytes(2, 'big'))
+        self.assertEqual(witness_cartridge('uploaded-music-split-assets', 'sgb2'), 'uploaded-music.gb')
+        original[0x3FC0] = 1
+        with self.assertRaisesRegex(ValueError, 'unused ROM space'):
+            settled_gain_cartridge(original)
 
     def test_lcd_lifecycle_report_uses_the_canonical_lcd_witness(self):
         case = 'sgb2-lcd-lifecycle'

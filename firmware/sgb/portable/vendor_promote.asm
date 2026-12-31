@@ -7,13 +7,14 @@ promote_vendor:
     mov $00, a
     mov $02, a
 promote_next_page:
-    mov a, promotion_cursor
-    clrc
-    adc a, #cache_page
-    mov $01, a
+    call promote_master_clock
     mov a, promotion_cursor
     cmp a, #main_pages
     beq promote_done
+    ; A remaining page compares below the end, clearing carry.
+    adc a, #cache_page
+    mov $01, a
+    mov a, promotion_cursor
     clrc
     adc a, #$02
     mov $03, a
@@ -21,18 +22,56 @@ promote_next_page:
 promote_byte:
     .byte $f7,$00,$d7,$02,$e8,$00,$d7,$00,$fc
     bne promote_byte
-    mov a, promotion_cursor
-    .byte $bc,$c5,cursor_lo,cursor_hi ; INC A / MOV !promotion_cursor,A
-    mov a, $f4
-    cmp a, #$FE
-    bne promote_next_page
-    mov a, #$01
-    bra promote_report
+    jmp promote_finish_page
 promote_done:
     mov a, #$00
 promote_report:
     mov $f6, a
     jmp $FFC0
+promote_yield:
+    mov a, #$01
+    bra promote_report
+promote_repeat:
+    jmp promote_next_page
 .org $4F3F
 promotion_cursor:
     .byte $00
+
+; IPL leaves the enabled resident timer running. Service its pending
+; pulses at page boundaries, preserving the copy pointers and cursor.
+promote_master_clock:
+    mov a, $ff
+    beq promote_master_done
+    ; A full 16-pulse wrap can occur in an earlier IPL block. This
+    ; applies the timer counts that remain visible at the first page.
+    mov x, a
+promote_master_pulse:
+    mov a, $4F7D
+    clrc
+    adc a, #$2C
+    .byte $c5,$7d,$4f
+    bcc promote_master_next
+    mov a, $4F7E
+    .byte $65,$7f,$4f         ; CMP A,!$4F7F.
+    beq promote_master_next
+    bcc promote_master_up
+    .byte $9c,$9c             ; DEC A twice before the shared increment.
+promote_master_up:
+    .byte $bc                 ; INC A.
+    .byte $c5,$7e,$4f
+    mov $f2, #$0c
+    mov $f3, a
+    mov $f2, #$1c
+    mov $f3, a
+promote_master_next:
+    .byte $1d                 ; DEC X.
+    bne promote_master_pulse
+promote_master_done:
+    ret
+promote_finish_page:
+    mov a, promotion_cursor
+    .byte $bc,$c5,cursor_lo,cursor_hi ; INC A / MOV !promotion_cursor,A
+    mov a, $f4
+    cmp a, #$FE
+    bne promote_repeat
+    bra promote_yield

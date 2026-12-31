@@ -301,7 +301,7 @@ if witness == "promotion-replay" or witness == "cache-suffix-replay" then
         -- overwritten page. The cursor write occurs before the copy ends.
         emu.addMemoryCallback(function(_, value)
             local pc = assert(emu.getState()["spc.pc"])
-            if not armed and value == 2 and pc >= 0x4F00 and pc < 0x4F3F then armReplay() end
+            if not armed and value == 2 and pc >= 0x4F00 and pc < 0x4F7D then armReplay() end
         end, emu.callbackType.write, 0x4F3F, 0x4F3F, emu.cpuType.spc, emu.memType.spcMemory)
     end
     emu.addMemoryCallback(function(address, value)
