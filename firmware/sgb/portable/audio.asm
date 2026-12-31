@@ -359,6 +359,7 @@ audio_acknowledged:
 
 .include "sound_transfer.asm"
 .include "vendor_audio.asm"
+.include "vendor_sample_plan.asm"
 
 .segment "SPC_DATA"
 resident_spc:
@@ -379,3 +380,7 @@ vendor_cache_cleanup_end:
 vendor_sample_shift:
     .incbin "vendor-sample-shift.bin"
 vendor_sample_shift_end:
+
+vendor_sample_scatter:
+    .incbin "vendor-sample-scatter.bin"
+vendor_sample_scatter_end:

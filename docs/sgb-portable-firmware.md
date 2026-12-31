@@ -21345,6 +21345,75 @@ Independent eight-screen stress cases still exhibit an incomplete
 transfer burst at six-field spacing. All eight land at 48 and 72
 fields on the earlier four-screen build's nonoverlapping control.
 
+#### Direct relocation during an eight-screen burst
+
+Moving packed sample ranges in admission order could repeatedly copy
+the same retained bytes. The eight-screen witness has a 64-operation
+bridge that rearranges 576 retained BRR bytes. The earlier mover stays
+busy across enough capture windows to lose three 4,088-byte screens.
+It still plays the three notes in this witness, so playback alone
+cannot detect the loss.
+
+The host derives a direct copy plan from the admitted old and new
+region maps. The SPC snapshots the previous packed band into free
+space above the final extent, moves each retained piece once from
+that copy, and clears the temporary area before returning to IPL.
+The boot-cache interval remains reserved. Short queues, busy capture
+buffers and transactions that cannot fit a snapshot or complete copy
+plan retain the existing in-place mover. The existing preflight,
+upload order and packed start and loop addresses still apply.
+
+| Authored cartridge suffix | SHA-256 |
+| --- | --- |
+| `queue-eight-full` | `ac190ebd779c6b88425210bc47dc1c71df77501ec97261b2da04b2dbf8e8833b` |
+| `queue-eight-full-control` | `6ffc4be314a77427742c30c2e783f28aff2c5b97b30fe549dd11c6cb904bfd8a` |
+
+Both originals reach the last sample marker on the early and slow
+cartridges. The same six-field cartridge lost 12,264 of 32,704 newly
+uploaded bytes on each previous replacement profile. All 32,704
+agree in the new GBB runs. The native regression also checks the
+864-byte retained catalog, its start and loop directory and the
+three authored notes. All 16 bsnes PCM checks pass, including the
+48-field control and the earlier five-screen cases. Four Mesen
+save-state replays restore the direct mover, verify all eight new
+blocks and reproduce the same 70 timed DSP writes. A second replay
+on each profile checks that the 576 scratch bytes at `$6110–$634F`
+are clear at the SPC's final instruction before IPL handoff.
+All 136 pinned DATA_TRN observations pass, as do the eight bsnes
+viewport and border checks and the four ares v147 cold boots, input
+and viewport replays. The 17 focused CTests cover the palette build,
+appended samples, asset order, cached echo and rejected preloads.
+The broad native sample selection passes 186 cases in each region.
+Sixteen native cases pass under ASan/UBSan with leak detection
+disabled and `halt_on_error=1` for both sanitizers. An initial runner
+invocation used the wrong cartridge prefix for the four scratch
+controls. All four passed with the correct fixture and assertions.
+
+The isolated comparisons are under `many-moves/rapid-checks/`.
+`upper-border-suite-eight-fullbytes-*` retains the failing results and
+`direct-relocation-eight-fullbytes-*` the passing results.
+`direct-relocation-suite-move-replay-*` and
+`direct-relocation-cleanup-replay-*` contain the save observations.
+The faster in-place rotation and the cooperative sender experiments
+still lost screens and remain outside the distributed firmware.
+
+Hosted run [52866105668](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52866105668)
+identified four short captures of the earlier three- and four-screen
+48-field controls on NTSC. The exact `76b3da6f` images pass all eight
+board and region checks with 420 or 470 fields and unchanged PCM
+assertions. The prior logs and the passing reports are under
+`hosted-five-screen-failures/` and `hosted-five-screen-fixed-*.json`
+in the same local directory.
+
+```sh
+python3 -B scripts/build_sgb_portable.py /path/to/relocation-ntsc --region ntsc
+python3 -B scripts/check_sgb_portable_duet.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/relocation-ntsc /path/to/relocation-native --asset-stream
+python3 -B scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
+  /path/to/relocation-ntsc sgb1 /path/to/relocation-audio --uploaded-music \
+  asset-stream-sparse-retained-bridges-32-queue-eight-full
+```
+
 ### Uploaded noise instruments
 
 The original SGB1 and SGB2 programs play the same six independently

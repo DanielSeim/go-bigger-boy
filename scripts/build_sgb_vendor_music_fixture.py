@@ -971,6 +971,8 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-bridges-32-queue-five-full-control': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-five-full-overlap-control': 'bridges-32-reverse',
+    'asset-stream-sparse-retained-bridges-32-queue-eight-full': 'bridges-32-compact',
+    'asset-stream-sparse-retained-bridges-32-queue-eight-full-control': 'bridges-32-compact',
     'asset-stream-sparse-retained-bridges-32-queue-spanning': 'bridges-32-reverse',
     'asset-stream-sparse-retained-bridges-32-queue-malformed': 'bridges-32-reverse',
     'asset-stream-sparse-retained-append-ordered': 'append-ordered',
@@ -1059,7 +1061,8 @@ def bridged_sample_layout(order):
     if order.startswith(('gaps-', 'bridges-', 'scratch-')):
         scratch = order.startswith('scratch-')
         count = 32 if scratch else int(order.split('-')[1])
-        starts = [0x4DB0 + 0x200 * index for index in range(count)]
+        stride = 0x28 if order.endswith('-compact') else 0x200
+        starts = [0x4DB0 + stride * index for index in range(count)]
         head = bytes.fromhex('a0 11 11 33 33 55 77 ee aa')
         tail = bytes.fromhex('a3 11 66 44 22 11 dd cc 99')
         heads = tuple((start, head) for start in starts)
@@ -1070,7 +1073,7 @@ def bridged_sample_layout(order):
         middle = bytes.fromhex('a0 33 55 77 99 bb dd ff 11')
         loops = [start + 18 for start in starts]
         ends = tuple((address, tail) for address in loops)
-        retained = ends + heads if order.endswith('-reverse') else heads + ends
+        retained = ends + heads if order.endswith(('-reverse', '-compact')) else heads + ends
         bridges = tuple((start + 9, middle) for start in starts)
         if not scratch:
             return tuple(zip(starts, loops)), (retained, bridges)
@@ -1117,6 +1120,11 @@ def retained_queue_blocks(case, pointers):
     if case.endswith(('-queue-full', '-queue-spanning')):
         length = 0xFF8 if case.endswith('-queue-full') else 0xBF0
         return (((0xA000, bytes((index * 19 + 3) & 255 for index in range(length))),),)
+    if '-queue-eight-full' in case:
+        seeds = (3, 17, 39, 61, 83, 101, 127, 149)
+        return tuple(((0x6000 + index * 0x1000,
+                       bytes((offset * 19 + seed) & 255 for offset in range(0xFF8))),)
+                     for index, seed in enumerate(seeds))
     for name, count in (('-queue-two-full', 2), ('-queue-three-full', 3),
                         ('-queue-four-full', 4), ('-queue-five-full', 5)):
         if name in case:
@@ -1159,7 +1167,7 @@ def retained_sample_fixture(case):
         spacing = 48 if case.endswith('-control') else 6
         waiting = tuple(payload((entry,)) for entry in catalog)
         if any(name in case for name in ('-queue-two-full', '-queue-three-full',
-                                         '-queue-four-full', '-queue-five-full')):
+                                         '-queue-four-full', '-queue-five-full', '-queue-eight-full')):
             # Install the directory and instruments with the bridge so
             # the full-size follow-ups test the queue without a catalog.
             screens = (*screens[:-2], payload(uploads[-2] + catalog), screens[-1])

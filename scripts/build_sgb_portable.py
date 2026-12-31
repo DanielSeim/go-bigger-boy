@@ -313,6 +313,10 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         if len(shift) > 0xA0:
             raise ValueError('SPC sample mover overlaps its arguments')
         (directory / 'vendor-sample-shift.bin').write_bytes(shift)
+        scatter = assemble((FIRMWARE / 'vendor_sample_scatter.asm').read_text(), 'spc', 0x5B80)
+        if len(scatter) > 0xA0:
+            raise ValueError('SPC sample scatter overlaps its arguments')
+        (directory / 'vendor-sample-scatter.bin').write_bytes(scatter)
         (directory / 'cartridge-logo.bin').write_bytes(LOGO)
         if custom_palette is not None:
             code = parse_palette_code(custom_palette)

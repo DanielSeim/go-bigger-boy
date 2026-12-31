@@ -2444,6 +2444,9 @@ def main():
             instruction_limit = steps
             if RETAINED_SAMPLE_CASES.get(case) == 'large':
                 instruction_limit = '11000000'
+            elif '-queue-eight-full' in case:
+                # The slow control waits 48 guest frames at each of eight screens.
+                instruction_limit = '15500000' if case.endswith('-control') else '8500000'
             elif BRIDGED_SAMPLE_CASES.get(case, '').startswith('gaps-'):
                 # The guest leaves 92 frames for relocation before its catalog.
                 instruction_limit = '5750000'

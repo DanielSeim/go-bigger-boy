@@ -793,23 +793,45 @@ move_progress_unchanged:
 
 .segment "LATE_CODE"
 shift_vendor_samples:
-    ; The SPC can visit all qualified moves before returning to IPL.
-    ; Reuse the map and repeat-history work area for the mover and its
-    ; arguments. The driver, uploaded score and packed samples stay intact.
+    ; Both movers use the retired map and repeat-history area. Try the
+    ; direct plan only after the driver has returned to IPL.
+    jsr plan_vendor_scatter
+    rep #$20
+    .a16
+    lda vendor_scatter_active
+    and #$00FF
+    beq :+
+    lda #vendor_sample_scatter - resident_spc
+    ldy #vendor_sample_scatter_end - vendor_sample_scatter
+    bra select_vendor_mover
+:
+    lda #vendor_sample_shift - resident_spc
+    ldy #vendor_sample_shift_end - vendor_sample_shift
+select_vendor_mover:
+    sta vendor_list_end
+    sty sound_block_end
+    sep #$20
+    .a8
     ldx #VENDOR_MOVER_RAM
     stx APU2
     jsr start_vendor_block
     bcs :+
+shift_vendor_return_early:
     rts
 :
     ldx #0
 shift_vendor_program:
-    lda f:$018000+(vendor_sample_shift-resident_spc),x
+    phx
+    ldx vendor_list_end
+    lda f:$018000,x
+    plx
     jsr send_vendor_program_byte
-    bcs :+
-    rts
+    bcc shift_vendor_return_early
+    inc vendor_list_end
+    bne :+
+    inc vendor_list_end+1
 :
-    cpx #vendor_sample_shift_end-vendor_sample_shift
+    cpx sound_block_end
     bne shift_vendor_program
     txa
     clc
@@ -827,10 +849,10 @@ shift_vendor_program:
     stz vendor_shift_read+1
     sta vendor_shift_read
     jsr send_vendor_program_byte
-    bcc shift_vendor_return
+    bcc shift_vendor_return_early
     lda #0
     jsr send_vendor_program_byte
-    bcc shift_vendor_return
+    bcc shift_vendor_return_early
     rep #$20
     .a16
     lda vendor_shift_read
@@ -840,6 +862,17 @@ shift_vendor_program:
     clc
     adc vendor_shift_read
     adc #VENDOR_MOVE_ARGUMENTS
+    pha
+    lda vendor_scatter_active
+    and #$00FF
+    beq :+
+    pla
+    clc
+    adc #VENDOR_SCATTER_HEADER_BYTES
+    bra store_vendor_move_end
+:
+    pla
+store_vendor_move_end:
     sta vendor_shift_read
     sep #$20
     .a8
@@ -849,6 +882,29 @@ shift_vendor_program:
     lda vendor_shift_read+1
     jsr send_vendor_program_byte
     bcc shift_vendor_return
+    lda vendor_scatter_active
+    beq shift_vendor_record_table
+    rep #$20
+    .a16
+    lda #VENDOR_SAMPLE_STORAGE
+    clc
+    adc vendor_saved_bytes
+    sta vendor_shift_read
+    sep #$20
+    .a8
+    lda vendor_shift_read
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    lda vendor_shift_read+1
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    lda vendor_scatter_end
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+    lda vendor_scatter_end+1
+    jsr send_vendor_program_byte
+    bcc shift_vendor_return
+shift_vendor_record_table:
     ldy vendor_shift_end
 shift_vendor_arguments:
     phx
