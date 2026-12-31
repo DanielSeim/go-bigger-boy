@@ -28,6 +28,7 @@ on:
       - scripts/probe_sgb_tremolo_gain.py
       - scripts/probe_sgb_transfer_window.py
       - tests/fixtures/sgb/portable/**
+      - tests/sgb_host_tests.cpp
       - tests/support/snes_65c816_apu_trace.cpp
   workflow_dispatch:
 
@@ -225,9 +226,12 @@ jobs:
           (cd qualification-inputs && sha256sum --check INPUT-SHA256SUMS)
           cmake -S . -B build-score-clock -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DGAMEBOY_BUILD_TESTS=ON -DGAMEBOY_BUILD_SDL=OFF
-          cmake --build build-score-clock --target gameboy_snes_65c816_apu_trace --parallel 2
+          cmake --build build-score-clock --target gameboy_snes_65c816_apu_trace gameboy_sgb_host_tests --parallel 2
           status=0
           region='${{ matrix.region }}'
+          build-score-clock/gameboy_sgb_host_tests --portable-link-readback "qualification-inputs/$region" \
+            > "link-readback-$region.log" 2>&1 || status=1
+          cat "link-readback-$region.log"
           python3 -B scripts/check_sgb_portable_catalog_clock.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "solo-score-$region.json" \
@@ -457,6 +461,7 @@ jobs:
             resident-preload-*.json
             startup-gain-*.json
             idle-score-*.json
+            link-readback-*.log
             score-calls-*/report.json
             score-envelope-slide-*/report.json
           if-no-files-found: error

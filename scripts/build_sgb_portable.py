@@ -40,6 +40,7 @@ from build_sgb_phrase_fixture import build as build_phrase_fixture
 from build_sgb_multi_fixture import build as build_multi_fixture
 from build_sgb_polyphonic_fixture import build as build_polyphonic_fixture
 from build_sgb_sparse_fixture import build as build_sparse_fixture
+from cgb_hardware_result import GLYPHS
 from probe_sgb_transfer_window import build_readbacks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +78,35 @@ def settled_gain_cartridge(cartridge):
 
 def run(*args):
     subprocess.run(args, check=True)
+
+
+def build_serial_readbacks(directory, tools):
+    font = bytearray()
+    for code in range(ord(' '), ord('Z') + 1):
+        rows = bytes.fromhex(GLYPHS.get(chr(code), '00 00 00 00 00 00 00')) + b'\0'
+        for row in rows:
+            font += bytes((row << 2, 0))
+    (directory / 'serial_font.bin').write_bytes(font)
+    source = FIXTURE.with_name('serial_readback.asm')
+    files = {}
+    for side, value in (('sgb', 0xA6), ('peer', 0x39)):
+        for clock, internal in (('external', 0), ('internal', 1)):
+            name = f'serial-readback-{side}-{clock}'
+            obj, game = directory / f'{name}.o', directory / f'{name}.bin'
+            run(tools.rgbasm, '-Wall', '-Wextra', '-I', f'{directory}/', '-D', f'SEND_BYTE={value}',
+                '-D', f'CLOCK_OWNER={internal}', '-o', obj, source)
+            run(tools.rgblink, '-o', game, obj)
+            data = bytearray(game.read_bytes())
+            if (len(data) > 0x8000 or data[0x100:0x104] != bytes.fromhex('00c35001')
+                    or any(data[0x104:0x150])):
+                raise ValueError(f'{name}: invalid serial witness header')
+            data.extend(bytes(0x8000 - len(data)))
+            data[0x104:0x134] = LOGO
+            data[0x134:0x13E] = b'GBB SERIAL'
+            data[0x144:0x147] = b'00\x03'
+            data[0x14B] = 0x33
+            files[f'{name}.gb'] = checksums(data)
+    return files
 
 
 def parse_palette_code(value):
@@ -376,6 +406,7 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         if firmware_only:
             return files
         files.update(build_readbacks(directory, tools))
+        files.update(build_serial_readbacks(directory, tools))
         files['viewport.gb'] = build_fixture(directory, tools)
         files['battery.gb'] = build_fixture(directory, tools, witness='battery')
         files['video-rate.gb'] = build_fixture(directory, tools, witness='video-rate')

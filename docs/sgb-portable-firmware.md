@@ -81,6 +81,8 @@ The builder creates a fresh directory with these files.
 | `spc700.rom` | Existing 64-byte GBB IPL for consumers with configurable SPC700 startup |
 | `viewport.gb` | Owned 32 KiB monochrome Game Boy fixture with model and button markers |
 | `battery.gb` | Owned MBC1 fixture with an 8 KiB battery-backed record, display marker and erase controls |
+| `serial-readback-*.gb` | Two-ended serial cable witnesses with selectable clock owner and readable received bytes |
+| `transfer-readback-*.gb` | DATA_TRN and DATA_SND overlap witnesses with a hardware-readable result screen |
 | `display-commands.gb` | Owned GB fixture for direct palettes, the four mask modes and packet framing |
 | `menu-commands.gb` | Owned GB fixture for palette priority, user controls and the packet lock |
 | `attribute-commands.gb` | Owned GB fixture for assigning the four palettes to viewport tiles |
@@ -24198,6 +24200,35 @@ The upstream ares issue for Game Boy link support is also open. An ares
 boot or viewport replay exercises the replacement firmware with a single
 guest. The two-endpoint link observations above still come from GBB.
 [ares link support issue](https://github.com/ares-emulator/ares/issues/2226).
+
+The full fixture build also includes four standalone Game Boy cartridges.
+Each shows its clock role after boot and displays `RX: XX IRQ DONE` after
+its serial handler runs. The SGB cartridge sends `A6`, and the peer sends
+`39`. The internal clock starts on A. The external side arms on A and waits
+for the other console to clock the byte. Use an ordinary compatible Game
+Boy link cable. Launch both cartridges and wait for their clock labels.
+Arm the external side first, then press A on the internal side. Record both
+screens. Swap the two clock variants for the reverse direction. Reboot both
+consoles to repeat the exchange. If a link is unavailable, the internally
+clocked cartridge can finish with `FF` while the external cartridge waits.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `serial-readback-peer-external.gb` | `d23ca0d3a4e9bf63cca339dbfdf0cba4e1266627f5131764579c7c994378fc6e` |
+| `serial-readback-peer-internal.gb` | `a79a0c4a7e8c07212d315d2d9060173c11b1cdd5999833d9753e3f60a8b7dde6` |
+| `serial-readback-sgb-external.gb` | `56dc2e65e2148eccb9d5ad3255fbc299a93987680a9acfc598c908402c10995a` |
+| `serial-readback-sgb-internal.gb` | `f0902e513124955acea023ce4de61d88fa0f14edb9118f7c34fe9801afc408dc` |
+
+GBB's `--portable-link-readback` test boots the same cartridges with the
+exported SGB images. It verifies both IRQs, the caption digits, the SGB1
+disconnected control and byte-exact replay on SGB2. GBB passes both clock
+owners in NTSC and PAL. All-open bsnes renders the disconnected `FF` on
+both boards and regions. The paired physical test remains open.
+
+```sh
+python3 -B scripts/build_sgb_portable.py ./link-suite --region ntsc
+build/gameboy_sgb_host_tests --portable-link-readback ./link-suite
+```
 
 The exact NTSC and PAL exports also run this exchange in GBB.
 Both programs consume the six real bootstrap header packets before
