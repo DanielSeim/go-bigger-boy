@@ -25,7 +25,7 @@ from check_sgb_portable_mesen import (
 from probe_sgb_echo_order import read_ring_state
 from probe_sgb_four_counted_repeats import build as build_four_repeats, verify as verify_four_repeats
 from probe_sgb_paired_timer_start import (
-    LATENCY_REFERENCE, build as build_paired_timer, measure_duration, verify_resident_latency,
+    LATENCY_REFERENCE, build as build_paired_timer, measure_duration, measure_master_refresh, verify_resident_latency,
 )
 from probe_sgb_transfer_window import reference_cases, reference_phases, verify_reference
 import prepare_sgb_portable_ares as ares
@@ -96,6 +96,18 @@ class PairedTimerTests(unittest.TestCase):
         # Opening leaves phase 128. Two counts preserve it, one wraps
         # it to zero, then three counts leave 128 again.
         self.assertEqual(measure_duration(report), {'timer_ticks': 3, 'wrapped_batches': 1})
+
+    def test_master_refresh_uses_startup_count_and_observed_write_interval(self):
+        report = {'service_trace': {
+            'timer_reads_half_clocks': [(558, 0xFD, 10), (3742, 0xFD, 0), (4542, 0xFD, 1),
+                                        (11506, 0xFD, 1), (17546, 0xFD, 2), (20922, 0xFD, 1)],
+            'dsp_writes_spc_clocks': [(2354, 0x0C, 59), (2379, 0x1C, 59)],
+        }}
+        refresh = measure_master_refresh(report)
+        self.assertEqual(refresh['master_left_writes'], 1)
+        self.assertEqual(refresh['nonzero_reads'], {'fd': 5, 'fe': 0, 'ff': 0})
+        self.assertIn(32, refresh['compatible_opening_phase']['fd'])
+        self.assertNotIn(0, refresh['compatible_opening_phase']['fd'])
 
     def test_latency_checks_the_opening_read_independently_of_the_third(self):
         reference = json.loads(LATENCY_REFERENCE.read_text())['models']['sgb1']

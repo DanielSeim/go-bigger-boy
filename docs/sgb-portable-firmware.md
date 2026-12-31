@@ -10152,6 +10152,49 @@ python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
   --duration-analysis --service-trace
 ```
 
+#### Master-volume cadence during multivoice playback
+
+A 24-run diagnostic uses the same authored scores on the two local
+originals and the two portable NTSC profiles. These scores cover two,
+five and eight voices, fixed pitches, an eight-voice echo setup and
+late peers. During the measured passages the originals read Timer 0.
+They issue no Timer 1 or Timer 2 reads. Both portable profiles
+service Timer 0 for score time and Timer 2 for effects and echo.
+
+On the original SGB1, the locations of all recorded left master-volume
+steps inside the closed intervals agree with an 8-bit phase that adds
+`44 × Timer 0 count`. Across all six scores the compatible opening
+phase lies in 32–35. The observed writes are single level steps.
+The original SGB2 gives no left or right master writes in these
+particular passages. Its measured service cost still rises by
+415 clocks at the predicted refresh boundaries in the steady dry
+controls. The qualified portable scores start at full master gain
+and issue no corresponding ramp. Initial nonzero fades on SGB1
+also differ depending on whether the cartridge supplies a catalog.
+
+A separate forward calculation uses the independently constrained
+Timer 0 divider phase, the measured opening count and the recurring
+service costs. On eight steady dry five-, seven- and eight-track
+profiles it predicts the 48th duration advance within 686 SPC
+clocks. The 48th advance is a timer read. The closing key-on follows
+after another 2,952–4,161 clocks of boundary work. This isolates a
+testable scheduler model, with the opening acquisition and event
+service behavior still to implement and qualify. The production
+player retains the current clock and mixer.
+
+The local evidence under `many-moves/rapid-checks/` includes
+`score-service-timer2-cadence.jsonl`, `score-service-fade-entry.jsonl`,
+`score-service-held-rest-cadence.jsonl` and
+`model-score-service-forward.py`. The built-in effect fixture earlier
+in this guide measures separate up and down ramps. These new runs
+observe only independently authored fixed-pitch scores.
+
+```sh
+python3 -B scripts/probe_sgb_paired_timer_start.py build/gameboy_snes_65c816_apu_trace \
+  roms original-score-refresh.json --original --slide none --voices 2 --voices 5 --voices 8 \
+  --tempo 197 --service-trace --service-window 190000 --master-refresh
+```
+
 #### Service pending effects before the opening key-on
 
 The replacement originally services pending Timer 2 effects and echo
@@ -21450,6 +21493,12 @@ notes arrived. These cases use the trace's existing note-only mode
 to retain the required DSP observations. Four Mesen 2.1.1 state
 replays, saved during the in-place move, match all 32,704 uploaded
 bytes and reproduce all 70 timed DSP writes.
+Eight bsnes PCM checks cover the full phrase at both spacings on the
+four profiles. The rapid capture needs 590 fields to reach playback
+and trailing silence. The 17 focused CTests, two new burst checks
+under ASan/UBSan, eight viewport and border checks and 136 pinned
+DATA_TRN checks also pass. The sanitizer runs used leak detection
+disabled and `halt_on_error=1` for both sanitizers.
 
 The exact NTSC and PAL full-suite manifests have SHA-256 digests
 `7bb97a964bafc96c5ea49de0ac0913674327a6dd122cdb9813845c98dd61fa25` and

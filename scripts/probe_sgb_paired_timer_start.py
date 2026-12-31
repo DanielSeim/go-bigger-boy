@@ -3,6 +3,7 @@
 """Measure the opening Timer 0 batch for independently authored multivoice scores."""
 
 import argparse
+from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import hashlib
@@ -59,7 +60,9 @@ def build(voices, tempo, catalog, *, slide='up', peer='held', echo=False):
 
 
 def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up',
-            peer='held', echo=False, service_trace=False):
+            peer='held', echo=False, service_trace=False, service_window=None):
+    if service_window is None:
+        service_window = SERVICE_WINDOW
     program = images / f'{model}.program.rom'
     boot = images / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
     ipl = images / 'spc700.rom'
@@ -106,7 +109,7 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
                 tick, register, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
                 if onset - 16000 <= tick <= onset + 330:
                     setup.append((tick - onset, register, value))
-                if service_trace and onset < tick <= min(end - 1, onset + SERVICE_WINDOW):
+                if service_trace and onset < tick <= min(end - 1, onset + service_window):
                     steady_dsp.append((tick - onset, register, value))
                 if register == 0x22:
                     low = value
@@ -131,7 +134,7 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
         if peer_notes:
             report['peer_keyons'] = peer_notes
         if service_trace:
-            window_end = 2 * min(end - 1, onset + SERVICE_WINDOW)
+            window_end = 2 * min(end - 1, onset + service_window)
             report['service_trace'] = {
                 'dsp_writes_spc_clocks': steady_dsp,
                 'timer_reads_half_clocks': [
@@ -141,6 +144,40 @@ def measure(trace, images, model, voices, tempo, catalog, *, original, slide='up
                 ],
             }
     return report
+
+
+def measure_master_refresh(row):
+    """Relate observed master-volume writes to reads in either clock domain."""
+    service = row['service_trace']
+    counters = {
+        port: [(clock, count) for clock, address, count in service['timer_reads_half_clocks']
+               if port == address and count]
+        for port in (0xFD, 0xFE, 0xFF)
+    }
+    volume = [2 * clock for clock, address, _ in service['dsp_writes_spc_clocks']
+              if address == 0x0C]
+    candidates = {}
+    for port in (0xFD, 0xFF):
+        nonzero = counters[port]
+        if len(nonzero) < 3 or not volume:
+            continue
+        times = [clock for clock, _ in nonzero]
+        refreshed = {bisect_right(times, clock) - 1 for clock in volume}
+        # Compare closed intervals. The opening read may straddle key-on
+        # and the last read has no following boundary in the capture.
+        open_phases = []
+        for initial in range(256):
+            phase = initial
+            for index, (_, count) in enumerate(nonzero[:-1]):
+                accumulated = phase + 44 * count
+                phase = accumulated & 255
+                if index and (accumulated >= 256) != (index in refreshed):
+                    break
+            else:
+                open_phases.append(initial)
+        candidates[f'{port:02x}'] = open_phases
+    return {'nonzero_reads': {f'{port:02x}': len(reads) for port, reads in counters.items()},
+            'master_left_writes': len(volume), 'compatible_opening_phase': candidates}
 
 
 def measure_duration(row):
@@ -189,13 +226,20 @@ def main():
     parser.add_argument('--duration-analysis', action='store_true',
                         help='count duration advances predicted by the recorded timer reads')
     parser.add_argument('--service-trace', action='store_true',
-                        help=f'record timer reads and DSP writes for up to {SERVICE_WINDOW} SPC clocks after KON')
+                        help='record timer reads and DSP writes after KON')
+    parser.add_argument('--service-window', type=int, default=SERVICE_WINDOW, metavar='SPC_CLOCKS')
+    parser.add_argument('--master-refresh', action='store_true',
+                        help='compare master-volume steps against observed timer counts')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--verify-resident-latency', action='store_true',
                         help='check the first and third timer reads and closing eight-voice key-on')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('specify at least one job')
+    if not 1 <= args.service_window <= 190_000:
+        parser.error('service window must be between 1 and 190000 SPC clocks')
+    if args.master_refresh and not args.service_trace:
+        parser.error('--master-refresh requires --service-trace')
     if args.output.exists():
         parser.error('output must be a new file')
     models = args.model or ('sgb1', 'sgb2')
@@ -214,10 +258,14 @@ def main():
         rows = list(pool.map(lambda case: measure(args.trace, args.images, *case,
                                                  original=args.original, slide=args.slide,
                                                  peer=args.peer, echo=args.echo,
-                                                 service_trace=args.service_trace), cases))
+                                                 service_trace=args.service_trace,
+                                                 service_window=args.service_window), cases))
     if args.duration_analysis:
         for row in rows:
             row['duration_analysis'] = measure_duration(row)
+    if args.master_refresh:
+        for row in rows:
+            row['master_refresh'] = measure_master_refresh(row)
     failures = []
     if args.verify_resident_latency:
         for row in rows:
