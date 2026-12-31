@@ -3484,6 +3484,7 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
                    'asset-stream-sparse-separate-overlap-invalid',
                    'score-upper-bank-invalid',
                    'score-rapid-bank-invalid', 'score-six-frame-bank-invalid', 'score-word-page-invalid',
+                   'score-word-wrap-invalid',
                    'percussion-invalid', 'resident-instruments-pitched-3f',
                    'resident-instruments-percussion-3f', 'pitch-slide-paired-invalid',
                    'brr-split-loop-gap-invalid', 'brr-split-loop-short-invalid', 'brr-loop-tail-invalid'):

@@ -28,7 +28,7 @@ behavior.
 | Game palettes, attributes, borders and masks | Verified for authored cartridges | [Display qualification](#display-command-qualification), [game borders](#game-supplied-borders), and [26 automatic title matches](#license-independent-lookup-for-the-known-title-table). The [NTSC viewport witness](#ntsc-bank-wrap-follow-up) matches the original's update counts. The [PAL witness](#pal-viewport-uploads-after-line-226) reaches 179 of 179 updates on both boards in bsnes and Mesen. Full retail palette coverage remains open. |
 | Multiplayer and link | Controller routing verified. Serial link partially verified. | [Controller routing](#multiplayer-controller-routing) and [SGB2 serial link](#sgb2-link-connector). Native hardware and broader multi-emulator link qualification remain open. |
 | Resident music and effects | Playback and SOUND selection verified for authored replacements | [Resident music](#resident-music-selections) and [effect indices](#full-effect-index-range). The assets are original compositions and effects. |
-| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [64 separate sample and loop ranges](#separate-start-and-loop-ranges-for-every-sample), [noise instruments](#uploaded-noise-instruments), [320 counted predecessor intervals](#address-based-counted-repeat-history), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
+| Uploaded music, samples and effects | Verified for authored scores and selected commercial smoke checks | [Upload qualification](#spc700-screen-transfers), [64 separate sample and loop ranges](#separate-start-and-loop-ranges-for-every-sample), [noise instruments](#uploaded-noise-instruments), [896 counted predecessor intervals](#charge-checked-words-during-wide-counted-traversal), [solo timing](#solo-score-startup), and [remaining audio work](#remaining-work). Exact mixing, timing and broader title coverage remain open. |
 | Settings, palette editor and drawing | Core controls verified | [Settings](#settings-panel), [palette editing](#custom-palette-editing), [decimal passwords](#decimal-palette-passwords), [mouse](#mouse-in-the-settings-panel), and [drawing](#drawing-overlay). Dense one-pixel drawings can reach the character limit. |
 | Cartridge application code | Verified for authored transfers and selected entry points | [RAM transfers](#ram-transfers-and-cartridge-code) and [callable SNES routines](#cartridge-callable-snes-routines). Broader takeover and commercial behavior remain open. |
 | Reset and save states | Verified in bsnes and Mesen. Viewport, input and authored audio replay verified in ares. | [LCD recovery and saved state](#lcd-lifecycle-and-save-state-recovery) covers both boards. Mesen also checks the timing of restored DSP writes. |
@@ -13422,6 +13422,73 @@ The accepted 640-predecessor controls give a compatibility bound for
 this revision. The wider failure is recorded separately in
 `counted-repeat-lower-896-budget-trial.jsonl`.
 
+Ares v147 passes startup, all eight forwarded inputs, and viewport replay
+on the four 640-predecessor milestone images. ASan and UBSan pass the PAL
+SGB2 malformed 255-predecessor operand case. The full 94-million-step
+NTSC SGB1 observation exceeded its 1,200-second sanitizer wall limit.
+The two completed loop passes for that case are from the native build.
+
+##### Charge checked words during wide counted traversal
+
+The compact `patterns-2050-counted-cross-896` cartridge has a
+3,587-note recurring sequence after 258 notes of introduction. The
+same cartridge exhausts the 640-predecessor firmware's budget during
+silent validation. The original boards play all the observed note
+prefixes. The fixture SHA-256 is
+`b42cf03d114181e8cd57b775d5ba326a1c7c011173737afbd07c27ed6e0a06a3`.
+
+Once the existing wide-repeat guard has admitted a branch, a checked
+16-bit word consumes one budget unit. The parser services the mailbox
+and verifies the span once for each word. It still charges each track
+byte individually and charges two units per word in ordinary traversal.
+The wide counter remains 16-bit. Previously established renewal points,
+the finite call guard, command alignment and proof of progress continue
+to apply. Both bytes must lie in the uploaded extent. The first byte
+must be in `$2B00–$4AFF` before incrementing its address. The added
+`score-word-wrap-invalid` cartridge checks a rejected table at `$FFFF`.
+The trial without the first-byte guard rejects only after the pointer
+advances to `$0001`. The guarded build rejects with the cursor still
+at `$FFFF`. Both runs observe status `E2` and zero key-ons. The native
+contract checks the cursor along with status and silence. The cartridge
+SHA-256 is `6082350e8788e02ed88dd6fa60e0a7966f485933ca23d48d597ddc869b2d9df0`.
+The existing page-crossing and truncated-word controls remain in the
+range suite. All 655 previous cartridge hashes match in each region.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "suite-$region" \
+    "$region-score-range" --score-range
+  for model in sgb1 sgb2; do
+    python3 -B scripts/probe_sgb_score_limits.py "$trace" "suite-$region" \
+      "$region-$model-counted-896.json" --model "$model" \
+      --case patterns-2050-counted-cross-896 --verify
+    python3 -B scripts/probe_sgb_score_limits.py "$trace" "suite-$region" \
+      "$region-$model-word-wrap.json" --model "$model" \
+      --case score-word-wrap-invalid --verify
+  done
+done
+```
+
+The probe verifies 8,681 and 8,662 key-ons in NTSC and 8,219 and 8,210 in
+PAL, in board order. Each run crosses the oldest repeat at least twice.
+The original NTSC observations contain 9,550 and 9,599 matching notes.
+Three native runs exceeded a 600-second wall limit under concurrency.
+The successful reruns preserve the same instruction count and assertions.
+All 16 bsnes long-score and word-boundary checks, 36 native range checks,
+four pinned paired-latency checks and 17 focused CTests pass. Two shorter
+malformed-score witnesses pass in the ASan/UBSan build with leak detection
+disabled. The longer finite-call sanitizer observation reached its
+500-second limit. That same finite-call protection passes in the native
+trial on all four profiles.
+
+Mesen 2.1.1 restores the 100-predecessor fixture and replays 9,140 timed
+DSP writes in NTSC SGB1 and 11,000 in PAL SGB2. All eight bsnes viewport
+and border checks pass. These reports, the unsuccessful trials and
+the firmware manifests are in `many-moves/wide-word-guard-*` and
+`many-moves/rapid-checks/wide-word-guard-*` under `build-sgb-portable/`.
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two
@@ -23609,6 +23676,10 @@ and excludes the SNES-hosted Game Boy from that path. The link port
 needs support in the host emulator. An external SGB2 link session and
 a physical SGB2 cable test remain unverified.
 [MesenCE 2.2.1 Game Boy link setup](https://github.com/nesdev-org/MesenCE/blob/2.2.1/Core/Gameboy/Gameboy.cpp#L496).
+The upstream ares issue for Game Boy link support is also open. An ares
+boot or viewport replay exercises the replacement firmware with a single
+guest. The two-endpoint link observations above still come from GBB.
+[ares link support issue](https://github.com/ares-emulator/ares/issues/2226).
 
 The exact NTSC and PAL exports also run this exchange in GBB.
 Both programs consume the six real bootstrap header packets before

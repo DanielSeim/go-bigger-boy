@@ -131,6 +131,7 @@ WIDE_CROSS_LARGE_COUNTS = {
     'patterns-898-counted-cross-320': 320,
     'patterns-898-counted-cross-320-upper-odd': 320,
     'patterns-1538-counted-cross-640': 640,
+    'patterns-2050-counted-cross-896': 896,
 }
 WIDE_CROSS_LARGE_INVALID_CASE = 'patterns-768-counted-cross-255-operand'
 COMPACT_REPEAT_PRELUDE = 256
@@ -1281,7 +1282,7 @@ TRANSPOSE_TAIL_CASES = tuple(f'transpose-tail-{case}' for case in ('control', 'c
 SCORE_RANGE_CASES = ('score-upper-bank', 'score-upper-bank-invalid',
                      'score-rapid-bank', 'score-rapid-bank-invalid',
                      'score-six-frame-bank', 'score-six-frame-bank-invalid',
-                     'score-word-page', 'score-word-page-invalid')
+                     'score-word-page', 'score-word-page-invalid', 'score-word-wrap-invalid')
 PHRASE_BRANCH_CASES = ('branch-non-root', 'branch-forward', 'branch-target-invalid',
                        'branch-odd-invalid', 'branch-command-loop-invalid',
                        'loop-offset', 'loop-offset-tie', 'loop-offset-empty-invalid',
@@ -1487,12 +1488,14 @@ def build(case='complete', fault=None):
                 case.startswith(('loop-offset', 'repeat-'))):
             requests += ((100, bytes((0x41, 0, 0, 0, 0x80)), None),)
         return build_cartridge((payload(((0x2B00, bytes(score)),)),), requests)
-    if case in ('score-word-page', 'score-word-page-invalid'):
+    if case in ('score-word-page', 'score-word-page-invalid', 'score-word-wrap-invalid'):
         # A channel directory starts at $2BFB. Voice 2's pointer crosses
         # $2BFF into $2C00. The invalid variant truncates the last word.
         score = bytearray(0x10B)
         struct.pack_into('<H', score, 0, 0x2B20)
-        struct.pack_into('<HH', score, 0x20, 0x2BFB, 0)
+        # A table starting at FFFF would otherwise wrap its second byte to
+        # zero. Control variants cross an ordinary page or end one byte early.
+        struct.pack_into('<HH', score, 0x20, 0xFFFF if case == 'score-word-wrap-invalid' else 0x2BFB, 0)
         notes = bytes((0xE0, 2, 0xE1, 10, 0xE7, 96, 16, 127,
                        0x98, 0x99, 0x9A, 0))
         score[0x60:0x60 + len(notes)] = notes

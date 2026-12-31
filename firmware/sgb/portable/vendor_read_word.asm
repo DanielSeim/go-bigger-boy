@@ -4,25 +4,29 @@
 .org $2380
 vendor_read_word:
     call vendor_service
-    mov a, $29
+    bbc2 $B3, local_word_byte_budget
+    ; An admitted wide repeat charges a checked word as one operation.
+    .byte $BA,$28             ; MOVW YA,$28.
+    beq local_word_invalid
+    bra local_word_charge
+local_word_byte_budget:
+    mov a, $29                ; Ordinary traversal counts both bytes.
     bne local_word_budget
     mov a, $28
     cmp a, #$02
-    bcc vendor_bad
+    bcc local_word_invalid
 local_word_budget:
-    .byte $1a,$28,$1a,$28    ; DECW $28 twice.
+    .byte $1A,$28             ; DECW $28.
+local_word_charge:
+    .byte $1A,$28
     mov a, $21
     cmp a, #$2b
-    bcc vendor_bad
+    bcc local_word_invalid
+    cmp a, #$4b               ; No word begins above the admitted score range.
+    bcs local_word_invalid
     .byte $3a,$20            ; INCW $20, point to the second byte.
-    mov a, $21
-    cmp a, $27
-    bcc local_word_end_ok
-    bne vendor_bad
-    mov a, $20
-    cmp a, $26
-    bcs vendor_bad
-local_word_end_ok:
+    .byte $BA,$20,$5A,$26     ; MOVW YA,$20 / CMPW YA,$26.
+    bcs local_word_invalid
     .byte $1a,$20            ; Restore the pointer to the first byte.
     .byte $8d,$00,$f7,$20   ; MOV Y,#0 / MOV A,[$20]+Y
     mov $43, a
@@ -30,3 +34,5 @@ local_word_end_ok:
     mov $44, a
     .byte $3a,$20,$3a,$20    ; Advance by one word.
     ret
+local_word_invalid:
+    jmp vendor_bad

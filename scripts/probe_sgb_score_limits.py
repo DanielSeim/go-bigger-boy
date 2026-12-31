@@ -20,7 +20,7 @@ from build_sgb_vendor_music_fixture import (
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
     WIDE_CROSS_LARGE_COUNTS, WIDE_CROSS_LARGE_INVALID_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_VERBOSE_CASE,
     WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
-    empty_channel_score, long_score, phrase_loop_intro,
+    build as build_vendor_fixture, empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
 from probe_sgb_four_counted_repeats import HISTORY_CYCLES, INTRO, verify as verify_crossing_repeats
@@ -30,6 +30,7 @@ FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie
                    'notes-4097-edge-tie', 'notes-4098-late-tie')
 LOOP_CASES = ('notes-page-loop', *PHRASE_LOOP_CASES)
 HOLD_CHECK_CASES = (*LOOP_CASES, *FINAL_TIE_CASES, 'notes-wide-call-tie')
+WRAPPED_WORD_CASE = 'score-word-wrap-invalid'
 
 
 PITCHES = (1068, 1132, 1200, 1272, 1348, 1428, 1512, 1604, 1700, 1800, 1908, 2020)
@@ -43,16 +44,23 @@ def run(args):
     with TemporaryDirectory(prefix='gbb-sgb-score-limits-') as name:
         work = Path(name)
         game, inputs, trace = work / 'score.gb', work / 'input.txt', work / 'events.csv'
-        game.write_bytes(empty_channel_score(args.case) if args.case in EMPTY_CHANNEL_CASES else long_score(args.case))
+        if args.case == WRAPPED_WORD_CASE:
+            game.write_bytes(build_vendor_fixture(args.case))
+        elif args.case in EMPTY_CHANNEL_CASES:
+            game.write_bytes(empty_channel_score(args.case))
+        else:
+            game.write_bytes(long_score(args.case))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         instruction_limit = (12_500_000 if args.original else 7_100_000)
         if args.case in WIDE_CROSS_LARGE_COUNTS:
             # At the highest count the observation must include the 256-note
             # prelude and two complete cycles of more than 1,000 key-ons.
             intervals = WIDE_CROSS_LARGE_COUNTS[args.case]
-            if intervals > 320:
-                # The 640-command witness needs more than 5,360 notes
-                # to observe two passes back across its oldest repeat.
+            if intervals == 896:
+                # The 896-command witness needs more than 7,400 notes.
+                instruction_limit = 94_000_000 if args.original else 125_000_000
+            elif intervals == 640:
+                # Observe two passes back across the oldest repeat.
                 instruction_limit = 68_000_000 if args.original else 94_000_000
             else:
                 instruction_limit = (38_000_000 if args.original else 26_000_000 if intervals <= 128
@@ -119,6 +127,8 @@ def run(args):
                                       'events_low': memory[0x46],
                                       'events_high_at_71': memory[0x71],
                                       'status': memory[0xD6]}
+            if args.case == WRAPPED_WORD_CASE:
+                report['player_state']['read_cursor'] = int.from_bytes(memory[0x20:0x22], 'little')
             if args.case == WIDE_HISTORY_RESET_CASE:
                 def word(address):
                     return int.from_bytes(memory[address:address + 2], 'little')
@@ -133,6 +143,11 @@ def run(args):
 def verify(report, *, check_timing=True):
     case = report['case']
     keyons = report['keyons']
+    if case == WRAPPED_WORD_CASE:
+        state = report['player_state']
+        if keyons or state['status'] != 0xE2 or state['read_cursor'] != 0xFFFF:
+            raise ValueError(f'{case}: expected rejection before advancing the cursor, observed {state}')
+        return
     if case == 'notes-call-loop':
         if not report['original'] and report['player_state']['status'] != 0:
             raise ValueError(f'{case}: playback stopped with status {report["player_state"]["status"]:#04x}')
@@ -310,15 +325,15 @@ def main():
     parser.add_argument('images', type=lambda path: Path(path).resolve())
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
-    parser.add_argument('--case', choices=(*LONG_SCORE_CASES, *EMPTY_CHANNEL_CASES), required=True)
+    parser.add_argument('--case', choices=(*LONG_SCORE_CASES, *EMPTY_CHANNEL_CASES, WRAPPED_WORD_CASE), required=True)
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify', action='store_true', help='require all notes, in pitch order')
     parser.add_argument('--timeout', type=int, default=420, help='trace wall-clock limit (seconds)')
     args = parser.parse_args()
     if not 1 <= args.timeout <= 1800:
         parser.error('--timeout must be between 1 and 1800 seconds')
-    if args.original and args.verify and args.case == WIDE_HISTORY_RESET_CASE:
-        parser.error('repeat history verification requires the replacement player')
+    if args.original and args.verify and args.case in (WIDE_HISTORY_RESET_CASE, WRAPPED_WORD_CASE):
+        parser.error('parser state verification requires the replacement player')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
