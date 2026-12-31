@@ -130,6 +130,7 @@ WIDE_CROSS_LARGE_COUNTS = {
     'patterns-770-counted-cross-256': 256,
     'patterns-898-counted-cross-320': 320,
     'patterns-898-counted-cross-320-upper-odd': 320,
+    'patterns-1538-counted-cross-640': 640,
 }
 WIDE_CROSS_LARGE_INVALID_CASE = 'patterns-768-counted-cross-255-operand'
 COMPACT_REPEAT_PRELUDE = 256
@@ -671,8 +672,8 @@ def cross_four_counted_score(case, *, pitch_control=False):
         else:
             struct.pack_into('<H', score, cursor, 0 if word is None else tables[word])
             cursor += 2
-    if upper:
-        # Extend the admitted score extent contiguously across transfers.
+    if len(score) > 0xFF8:
+        # Extend large scores contiguously across transfer screens.
         chunks = tuple(payload(((base + offset, score[offset:offset + 0xFF8]),))
                        for offset in range(0, len(score), 0xFF8))
         uploads = tuple((30, b'\x49', index) for index in range(1, len(chunks)))

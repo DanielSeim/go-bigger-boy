@@ -13366,6 +13366,55 @@ for region in ntsc pal; do
 done
 ```
 
+##### A wider bounded traversal for counted predecessors
+
+The authored `patterns-1538-counted-cross-640` cartridge moves the
+same alternating two-note repeats deeper into the score. It uploads
+two contiguous blocks within the replacement's 8 KiB score window.
+Both original NTSC programs play the same cartridge in the
+expected order. The previous portable player exhausts its read
+allowance at pattern 2,347 with status `E2` and no key-ons.
+The SHA-256 of the cartridge is
+`4e084a363e3d1839a6dc2d06628a8307d584338d3b43a60eabcc8704e607d2f6`.
+
+The first admitted wide repeat, the single predecessor-crossing
+allowance and proven looping cycles can now set the upper byte of
+the read counter to `FF`. The current low byte remains intact.
+This keeps every traversal segment below 65,536 reads and covers
+the 640-predecessor case. The one-time grant and timed-cycle
+requirements are unchanged, as are address bounds and the separate
+linear and finite-call limits.
+
+```sh
+python3 -B scripts/build_sgb_portable.py /path/to/portable-ntsc --region ntsc
+python3 -B scripts/probe_sgb_score_limits.py build/gameboy_snes_65c816_apu_trace \
+  /path/to/portable-ntsc counted-640.json --model sgb1 \
+  --case patterns-1538-counted-cross-640 --verify
+```
+
+The probe requires two complete loops after the introduction and
+verifies the pitch of every observed note. It matches 6,548 and 6,535
+notes in NTSC and 6,202 and 6,195 in PAL, in board order. The
+originals match 6,703 and 6,771. All four bsnes PCM checks sustain
+playback. Mesen also restores the separate 100-predecessor fixture
+and repeats 9,140 timed DSP writes on NTSC SGB1 and 10,990 on PAL
+SGB2. The first Mesen invocation exceeded its wall-clock budget
+under concurrent testing. The rerun kept its original emulated
+observation window. All 24 targeted validation runs also pass across the
+four profiles. These cover earlier counted branches, invalid predecessor
+operands, stale history, a finite-call read-limit rejection, continuous
+call playback and the 320-predecessor positive control. The reports are under
+`many-moves/rapid-checks/`, including the baseline
+`counted-repeat-lower-640-896-960.jsonl` and the
+`wide-read-budget-*-640.json` comparisons.
+
+The compact 896-predecessor control still rejects with this enlargement.
+It reaches pattern 2,987 with the read counter exhausted on both NTSC
+profiles, while both original programs play the same cartridge in order.
+The accepted 640-predecessor controls give a compatibility bound for
+this revision. The wider failure is recorded separately in
+`counted-repeat-lower-896-budget-trial.jsonl`.
+
 ##### Counted loops across three commands
 
 The authored `patterns-324-counted-cross-three` score has two

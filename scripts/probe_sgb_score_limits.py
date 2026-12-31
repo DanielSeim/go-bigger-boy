@@ -50,8 +50,13 @@ def run(args):
             # At the highest count the observation must include the 256-note
             # prelude and two complete cycles of more than 1,000 key-ons.
             intervals = WIDE_CROSS_LARGE_COUNTS[args.case]
-            instruction_limit = (38_000_000 if args.original else 26_000_000 if intervals <= 128
-                                 else 40_000_000 if intervals <= 256 else 51_000_000)
+            if intervals > 320:
+                # The 640-command witness needs more than 5,360 notes
+                # to observe two passes back across its oldest repeat.
+                instruction_limit = 68_000_000 if args.original else 94_000_000
+            else:
+                instruction_limit = (38_000_000 if args.original else 26_000_000 if intervals <= 128
+                                     else 40_000_000 if intervals <= 256 else 51_000_000)
         elif args.case == WIDE_CROSS_LARGE_INVALID_CASE:
             # The silent validator must reach the oldest command after
             # all 255 preceding intervals before it can reject its operand.

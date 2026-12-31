@@ -351,7 +351,7 @@ vendor_refill_repeat_reads:
 vendor_renew_wide_reads:
     ; Renew on the already proven command/cursor cycle as well. A
     ; finite command does not replenish the budget when revisited.
-    mov $29, #$C3             ; At least 49,920 checked bytes remain.
+    mov $29, #$FF             ; Renew the bounded wide traversal allowance.
     jmp vendor_branch_phrase
 
 ; REPEAT_HISTORY_CODE
@@ -365,7 +365,7 @@ local_clear_repeat_history:
     bne local_clear_repeat_history
     ; The first wide command gets a bounded allowance for a finite
     ; traversal before a crossing can be reached or a cycle proven.
-    mov $29, #$C3
+    mov $29, #$FF
     ret
 
 ; One bit per aligned command start in the 8 KiB score window. Only
