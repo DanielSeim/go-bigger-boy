@@ -52,7 +52,24 @@ def key_events(path):
     return notes
 
 
-def observe(trace, suite, model, case, paired, original):
+def command_port_windows(bus, deliveries):
+    begin_times = [int(line.partition(' SNES_master_clock=')[2].split()[0]) for line in deliveries]
+    windows = []
+    for index, begin in enumerate(begin_times):
+        end = begin_times[index + 1] if index + 1 < len(begin_times) else begin + 2_000_000
+        events = [(event['kind'], event['master_clock'] - begin, event['value']) for event in bus['events']
+                  if begin <= event['master_clock'] < end and
+                  (event['kind'], event['address']) in (('H', 0x2140), ('W', 0xF4))]
+        host = next((event for event in events if event[0] == 'H'), None)
+        reply = next((event for event in events if host and event[0] == 'W' and event[1] > host[1]), None)
+        windows.append({'first_host_write': host, 'first_later_spc_write': reply,
+                        'host_writes': sum(event[0] == 'H' for event in events),
+                        'spc_writes': sum(event[0] == 'W' for event in events),
+                        'window_master_clocks': end - begin})
+    return windows
+
+
+def observe(trace, suite, model, case, paired, original, *, port_trace=False):
     image = build(CONTROLS[case], paired)
     program, ipl = suite / f'{model}.program.rom', suite / 'spc700.rom'
     boot = suite / ('sgb.boot.rom' if original and model == 'sgb1' else f'{model}.boot.rom')
@@ -67,6 +84,9 @@ def observe(trace, suite, model, case, paired, original):
                    '13500000' if original else '6700000', '--sound-event-trace-output', events]
         if original and model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
+        if port_trace:
+            bus_path = work / 'ports.json'
+            command.extend(('--apu-bus-output', bus_path, '--apu-upload-trace'))
         result = subprocess.run(command, capture_output=True, timeout=600)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
             diagnostic = result.stderr.decode(errors='replace').strip()[-300:]
@@ -74,11 +94,14 @@ def observe(trace, suite, model, case, paired, original):
         deliveries = [line for line in result.stdout.decode().splitlines()
                       if line.startswith('host SOUND delivery index=')]
         notes = key_events(events)
-    return {'model': model, 'case': case, 'tracks': 'paired' if paired else 'solo',
-            'cartridge_sha256': hashlib.sha256(image).hexdigest(),
-            'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                              for path in (program, boot, ipl)},
-            'key_events': notes, 'command_deliveries': deliveries}
+        report = {'model': model, 'case': case, 'tracks': 'paired' if paired else 'solo',
+                  'cartridge_sha256': hashlib.sha256(image).hexdigest(),
+                  'images_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                    for path in (program, boot, ipl)},
+                  'key_events': notes, 'command_deliveries': deliveries}
+        if port_trace:
+            report['command_port_windows'] = command_port_windows(json.loads(bus_path.read_text()), deliveries)
+    return report
 
 
 def verify(report):
@@ -107,12 +130,14 @@ def main():
     parser.add_argument('--tracks', choices=('solo', 'paired'), required=True)
     parser.add_argument('--case', choices=CONTROLS, required=True)
     parser.add_argument('--original', action='store_true')
+    parser.add_argument('--port-trace', action='store_true',
+                        help='summarize the host and SPC port-zero writes around the three requests')
     parser.add_argument('--observe-only', action='store_true',
                         help='retain the report without checking the expected score outcome')
     args = parser.parse_args()
     try:
         report = observe(args.trace.resolve(), args.images.resolve(), args.model, args.case,
-                         args.tracks == 'paired', args.original)
+                         args.tracks == 'paired', args.original, port_trace=args.port_trace)
         report['original'] = args.original
         with args.output.open('x') as output:
             json.dump(report, output, indent=2)

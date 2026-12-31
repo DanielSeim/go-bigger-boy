@@ -23884,6 +23884,19 @@ between STOP and restart. These results leave the cause of the
 stalled original exchange open. The replacement provides recovery
 from the frozen score, which remains a compatibility difference.
 
+A later port-zero trace reproduces this on both original boards with
+independently authored paired notes. The Game Boy issues the same play,
+stop and play sequence in all four controls. In the steady and
+zero-then-set controls, each new command produces a later SPC port-zero
+write. With either an explicit zero or a fade to zero, the SNES writes
+`80` for STOP but receives no further SPC port-zero writes before the next
+request. After that request the SNES keeps writing `80`, with no new `01`
+in the next two million SNES master clocks. The replacement plays both
+frozen notes again after the third request on both boards. The trace
+places the original divergence before the attempted restart reaches the
+SPC. It does not show whether other audio commands or another upload can
+recover that original state.
+
 The GBB SPC700 observer needed the six-clock direct-page `AND`
 instruction to run the multitrack cases. Its CPU regression exercises
 page selection, write timing and flags. [SPC700 bus timing, table 7a](https://www.crazysmart.net.au/kindred/files/spc700_inst_op.pdf#page=2).
@@ -23894,7 +23907,7 @@ suite=build-sgb-portable/tempo-freeze-v2/ntsc
 python3 scripts/probe_sgb_tempo_freeze.py "$trace" "$suite" \
   sgb2-tempo-freeze.json --model sgb2 --tracks paired --case set-zero
 python3 scripts/probe_sgb_tempo_freeze.py "$trace" /path/to/local/reference-images \
-  original-sgb2-tempo-freeze.json --model sgb2 --tracks paired --case set-zero --original
+  original-sgb2-tempo-freeze.json --model sgb2 --tracks paired --case set-zero --original --port-trace
 python3 scripts/check_sgb_portable_tempo_freeze.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 tempo-freeze-pcm.json --tracks paired --case set-zero
 ```
