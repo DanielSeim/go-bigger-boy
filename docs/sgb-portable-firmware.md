@@ -23669,6 +23669,69 @@ tempo-224 gap and further delays those tempo-96 controls. Neither
 trial qualifies as production behavior. Their patches and
 observations use the `catalog-steady-batch-` prefix.
 
+The follow-up traces fill the gap between two and eight populated
+tracks for the same fixed-pitch scores. From a nonzero Timer 0 read
+to the next read, both NTSC originals have two recurring service
+intervals. Each interval below is in SPC clocks and includes no
+intervening Timer 0 read.
+
+| Populated tracks | Short service | Long service |
+| ---: | ---: | ---: |
+| 2 | 926 | 1,526 |
+| 3 | 1,037 | 1,775 |
+| 4 | 1,148 | 2,024 |
+| 5 | 1,259 | 2,273 |
+| 6 | 1,370 | 2,522 |
+| 7 | 1,481 | 2,771 |
+| 8 | 1,592 | 3,020 |
+
+These intervals recur with a resident source and with an uploaded
+catalog. In the tempo-224 control the fifth populated track is
+the first to require more than 55 subsequent hardware timer counts
+before the closing key-on. The original still takes 48 wrapped
+read batches to reach that note. A rest in the additional populated
+tracks preserves the longer service on eight-track tables. These
+observations constrain the scheduler's workload separately from
+the number of voices that produce audio. A longer interval can
+also include master gain work. On these inputs it adds 462 SPC
+clocks on SGB1 and 415 on SGB2.
+
+The full reduced reads, DSP writes, cartridge hashes and driver
+hashes are in `phase-service-populated-voices-original.json` in the
+same evidence directory. Two- and eight-track measurements are
+in `phase-wide-control-original.json`.
+
+The independent tempo holdouts at 127, 147 and 177 preserve the
+48 wrapped batches on SGB1. With five tracks these commands
+also require 48 whole score ticks reconstructed from the timer
+counts. With eight tracks, tempo 127 still gives 48 by either
+calculation. Tempo 147 gives 64–66 whole ticks and tempo 177 gives
+68 on SGB1, even though the score has advanced the same 48 times.
+The holdouts are in `phase-service-new-tempos-original.json`.
+This distinguishes a single wrapped-batch duration advance from
+replaying each accumulated timer pulse. There is also evidence for
+voice-dependent service ahead of the next timer read.
+
+Across 92 traces the next-read delta fits one of the two measured
+service intervals, with the optional master refresh, on all 1,260
+checked reads. Assigning the short interval to a nonwrap and the
+long interval to a wrap predicts 1,228 of those individual reads
+with a zero initial fraction. All 32 mismatches occur in SGB2
+holdouts. The eight-track tempo-177 resident control also has
+only 47 predicted wraps from a zero start. A sweep of possible
+opening fractions leaves the five-voice resident tempo-127 case
+inconclusive. These holdouts limit the phase model independently
+of its elapsed-time error. The reduced comparison is
+`phase-service-class-model-results.json`.
+
+An isolated occupancy diagnostic added a short per-track loop on
+each carry. It kept the batch calculation, and the eight-voice
+catalog control at tempo 224 still closed about 48,500 clocks
+early. The diagnostics have no production timing effect. The
+patch and results are `phase-service-window-diagnostic-v2.patch`
+and `phase-service-window-diagnostic-v2-playback.json`. The
+base for that patch is the fixed-length catalog opening trial.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" suite-ntsc \
