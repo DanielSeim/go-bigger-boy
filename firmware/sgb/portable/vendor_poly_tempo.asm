@@ -201,9 +201,12 @@ vendor_arm_resident_pair:
 vendor_commit_opening_phase:
     bbc2 $4F, local_opening_phase_ready
     .byte $52,$4F            ; CLR1 $4F.2: credit the first resident pair only.
-    ; The original starts with one more Timer 0 count available than this
-    ; late arm. Credit its fractional phase once, before the first KON.
+    ; Reproduce the fraction left by the observed three-count resident
+    ; opening batch. The late arm leaves whole duration ticks pending.
     mov a, $32
+    asl a
+    clrc
+    adc a, $32
     mov $41, a
 local_opening_phase_ready:
 

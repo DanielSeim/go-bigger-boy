@@ -23567,6 +23567,45 @@ The reduced observations and rejected trials are under
 `c84e9cb1-*-silent-ties.json`, `commit-tempo-trial-*.json`,
 `opening-batch-*.json`, and `final-committed-phase-*.json`.
 
+##### Preserve the paired pan clock through the opening carry
+
+The one-count credit above passed the authored note, rest and tie
+controls. [Hosted qualification of the same images](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53202334093)
+passed all 16 regional Libretro shards and exposed paired pan clock
+regressions in both score jobs. The unchanged authored cartridges
+reproduce those failures locally. The preceding `1e118738` images
+pass the same pan controls.
+
+The tempo-192 resident pan controls exposed a larger carried fraction
+than the observed opening batch warrants. The one-count credit
+seeded phase 192. Three counts at tempo 192 leave phase 64 after
+the whole ticks are removed. A zero-byte carry at tempo 128 would
+also be wrong for the tested three-count batch, which leaves phase
+128. The player now seeds the low byte of three counts at the
+committed tempo once, after preparing the opening voices. Following
+Timer 0 reads drive the existing score and effect clocks.
+
+The ring-resize routine clears the same DSP registers in order
+(`4D`, `0D`, `3C`, `2C`) using a four-entry descending loop. This
+recovers the bytes needed for phase arithmetic and keeps both IPL
+upload lengths unchanged. The deferred echo setup caller preserves
+X around the update. The three-count credit models the observed
+resident opening controls. Uploaded catalogs can collect a
+different opening batch, and their active tick service remains a
+separate issue.
+
+The compact images pass all 32 silent rest and tie controls and
+the four eight-voice resident timer-start controls. They also pass
+all 20 paired pan timer cases, eight paired pan successor cases,
+16 mixed pan and tremolo cases, and 32 pan retriggers across NTSC
+and PAL. All 136 pinned Mesen screen-transfer captures and all
+eight bsnes viewport cadence checks retain their expected results.
+Mesen also replays the echo guard and mixer transitions with
+identical timed writes in eight runs across both boards and regions.
+Reduced reports are under `build-sgb-portable/echo-deadline-evidence/` with
+the `phase-compact-three-` prefix. Reports for the failing hosted
+images have the `baa9522d-hosted-` prefix.
+
 ##### Catalog opening and sustained score timing
 
 The same fixed-pitch cartridge distinguishes the first timer batch

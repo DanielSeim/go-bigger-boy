@@ -173,15 +173,14 @@ vendor_apply_echo_setup:
 local_echo_resize_ring:
     mov a, $3d
     beq local_echo_ring_done
-    mov a, #$00
-    mov $f2, #$4D
-    mov $f3, a
-    mov $f2, #$0D
-    mov $f3, a
-    mov $f2, #$3C
-    mov $f3, a
-    mov $f2, #$2C
-    mov $f3, a
+    ; Clear the four registers in order before changing the ring.
+    .byte $CD,$03
+local_echo_resize_clear:
+    mov a, vendor_echo_resize_registers+x
+    mov $F2, a
+    mov $F3, #$00
+    .byte $1D                 ; DEC X.
+    bpl local_echo_resize_clear
     mov $f2, #$6C
     mov a, #$20
     call vendor_write_flg
@@ -198,6 +197,8 @@ local_echo_resize_ring:
     jmp vendor_echo_write_filter
 local_echo_ring_done:
     ret
+vendor_echo_resize_registers:
+    .byte $2C,$3C,$0D,$4D
 
 ; Timer 2 supplies one tick per 2,048 SPC clocks. $EA/$EB counts the
 ; cumulative live inhibition, $079F protects the old DSP ring across
