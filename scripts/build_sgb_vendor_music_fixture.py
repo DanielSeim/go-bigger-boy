@@ -1002,6 +1002,7 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-scratch-joins-first': 'scratch-joins-first',
 }
 SAME_SCREEN_SAMPLE_OVERLAP = 'asset-stream-sparse-overlap'
+CACHE_RESUME_CASES = ('cache-resume-control', 'cache-resume-rejected-4', 'cache-resume-rejected-8')
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
@@ -1400,7 +1401,25 @@ def bound_asset_fixture(case):
                            lead_frames=4, io_writes=[((0x80, 0x57),), (), ((0x80, 0x57),)])
 
 
+def cache_resume_fixture(case):
+    score = bytearray(bank(echo=False))
+    events = bytes((0xE0, 2, 0xE1, 10, 0xE5, 160, 0xED, 127,
+                    0xE7, 96, 16, 127, 0x98, 0x99, 0x9A, 0))
+    score[0x60:0x90] = events.ljust(48, b'\0')
+    seed = payload(((0x2B00, score),))
+    play = (35, b'\x41\0\0\0\1', None)
+    if case == CACHE_RESUME_CASES[0]:
+        return build_cartridge((seed,), (play,))
+    delay = int(case.rsplit('-', 1)[-1])
+    # 4096 bytes cannot fit behind this header. Reject the captured list
+    # after the copier has yielded, then play the previous score.
+    malformed = struct.pack('<HH', 4096, 0x4DB0) + bytes(4092)
+    return build_cartridge((seed, malformed), ((delay, b'\x49', 1), play))
+
+
 def build(case='complete', fault=None):
+    if case in CACHE_RESUME_CASES:
+        return cache_resume_fixture(case)
     if case in RESIDENT_CATALOG_CASES:
         return resident_catalog_fixture(case)
     if case in LOW_SAMPLE_SOURCE_CASES:

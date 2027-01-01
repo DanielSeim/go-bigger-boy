@@ -238,10 +238,18 @@ promote_vendor_cache:
     stz APU2
     lda #$4F
     sta APU3
+    ; CC starts a fresh IPL rendezvous. Clear it after the echo so a
+    ; resumed copier cannot treat its own stale command as a new block.
     lda sound_upload_token
+    pha
     sta APU0
     jsr wait_audio_echo
+    pla
     bcc promotion_failed
+    cmp #$CC
+    bne promotion_started
+    stz APU0
+promotion_started:
     lda #24                    ; Bound the SPC page copy, source clear and IPL return.
     sta vendor_promoting
     rts

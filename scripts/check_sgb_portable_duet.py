@@ -18,7 +18,7 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
     FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout, RETAINED_SAMPLE_CASES, BRIDGED_SAMPLE_CASES, retained_sample_layout,
-    SAMPLE_PREFLIGHT_OVERFLOW, SAME_SCREEN_SAMPLE_OVERLAP, retained_queue_blocks,
+    SAMPLE_PREFLIGHT_OVERFLOW, SAME_SCREEN_SAMPLE_OVERLAP, CACHE_RESUME_CASES, retained_queue_blocks,
     RETAINED_OVERLAP_CASES, retained_overlap_layout,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
@@ -155,9 +155,9 @@ def verify_asset_tuning(events):
         raise ValueError(f'wrong truncated or wrapped uploaded pitches: {events}')
 
 
-def verify_upper_score(events):
+def verify_three_note_score(events):
     if [(mask, voices) for _, mask, voices in events] != [(4, {2: pitch}) for pitch in (1068, 1132, 1200)]:
-        raise ValueError(f'wrong notes from the upper score bank: {events}')
+        raise ValueError(f'wrong three-note score sequence: {events}')
 
 
 def verify_effect_allocation(events):
@@ -2315,6 +2315,8 @@ def main():
     selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
     selection.add_argument('--sample-overlap', action='store_true',
                            help='check a valid sample overwrite and a missing sample tail')
+    selection.add_argument('--cache-resume', action='store_true',
+                           help='check score playback after a rejected screen interrupts the cache copier')
     selection.add_argument('--sample-catalog', nargs='?', const='all', choices=('all', 'split'),
                            help='check all sample catalogs or only the split start and loop catalogs')
     selection.add_argument('--fast-sample-stream', action='store_true', help='check complete three-field sample uploads')
@@ -2340,6 +2342,8 @@ def main():
         witnesses = [(f'uploaded-music-{ASSET_TUNING_CASE}.gb', verify_asset_tuning)]
     elif args.asset_relocation:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in ASSET_RELOCATION_CASES]
+    elif args.cache_resume:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_three_note_score) for case in CACHE_RESUME_CASES]
     elif args.sample_catalog:
         cases = tuple(case for case in ASSET_STREAM_CASES if '-sparse-' in case and '-catalog' in case)
         cases = tuple(SPLIT_SAMPLE_CATALOGS) if args.sample_catalog == 'split' else cases + LOW_SAMPLE_SOURCE_CASES
@@ -2371,7 +2375,7 @@ def main():
                      if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring')]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
-                      verify_invalid if case.endswith('-invalid') else verify_upper_score)
+                      verify_invalid if case.endswith('-invalid') else verify_three_note_score)
                      for case in SCORE_RANGE_CASES]
     elif args.inherit:
         witnesses = [(f'uploaded-music-inherit-{case}.gb', verify_invalid)
@@ -2498,7 +2502,7 @@ def main():
     elif args.resident_catalog:
         steps = '3400000'  # 16 complete 12-tick notes after the upload and startup wait.
     elif (args.directory or args.score_range or args.asset_stream or args.sample_catalog
-          or args.fast_sample_stream or args.sample_overlap):
+          or args.fast_sample_stream or args.sample_overlap or args.cache_resume):
         steps = '3300000'
     else:
         steps = '2300000'
@@ -2547,6 +2551,8 @@ def main():
                        '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
                        instruction_limit,
                        '--sound-event-trace-output', str(output)]
+            if args.cache_resume:
+                command.append('--sound-notes-only')
             retained = case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES
             if (full or catalog or retained or case in RETAINED_OVERLAP_CASES or case == SAMPLE_PREFLIGHT_OVERFLOW or
                     case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES or
@@ -2674,7 +2680,7 @@ def main():
                     report[name].update(verify_inherit(
                         events, output, paired=cartridge.endswith('-paired.gb')))
                 elif case == SAMPLE_PREFLIGHT_OVERFLOW:
-                    verify_upper_score(events)
+                    verify_three_note_score(events)
                     if ram.read_bytes()[0x0524]:
                         raise ValueError('published a sample map beyond the SPC capacity')
                 elif case in RETAINED_OVERLAP_CASES:
@@ -2690,7 +2696,7 @@ def main():
                 elif case in LOW_SAMPLE_SOURCE_CASES:
                     report[name].update(verify_low_sample_source(events, output, ram, source=int(case[-1])))
                 elif args.asset_stream and cartridge.endswith('-only.gb'):
-                    verify_upper_score(events)
+                    verify_three_note_score(events)
                     with output.open() as stream:
                         if any(row['kind'] == 'D' and int(row['address']) == 0x24 and
                                int(row['value']) == 4 for row in csv.DictReader(stream)):

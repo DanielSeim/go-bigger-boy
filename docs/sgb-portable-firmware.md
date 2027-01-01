@@ -6837,6 +6837,56 @@ under `rapid-checks/startup-master/hosted-serial-52912408485/` in
 the `many-moves` evidence directory. The combined build manifests
 and qualification reports are in `many-moves/resident-clock-overlap-v1/`.
 
+#### Resume the copier after rejecting a queued sound screen
+
+The cartridge loads a valid three-note score. A second screen arrives
+after four or eight guest fields, while the SPC is copying cached code.
+Its first block length is 4,096 bytes and exceeds the remaining screen
+capacity. The host rejects that list and still owes playback of the
+previous score. At `91497c4d` both delays leave the SPC at its IPL
+rendezvous on both boards and regions. The same score with no second
+screen plays three notes. The native checker verifies all three
+cartridges on both boards and requires pitches 1068, 1132 and 1200
+on voice 2 in order.
+
+The host restarts the copier with port 0 at `CC`, the IPL rendezvous
+token. After echoing that token, the IPL jumps to the copier. The
+copier later returns with that same byte still on the input port.
+The loader's next authentication can therefore consume the stale
+token with the previous execution-mode fields. In the failing trace
+the host sees `AA/BB`, attempts to start the descriptor with `CC`
+at `$0510`, then times out on the first byte. The host now clears
+`CC` after the execution echo. The copier still yields at a page
+boundary when the host sends `FE`.
+The initial launch uses its data-block token as before. No extra
+upload is needed. The copier retains its cursor and pending fade.
+
+| Cartridge | SHA-256 |
+| --- | --- |
+| `uploaded-music-cache-resume-control.gb` | `09a3ac96a383f22e54f47938a21530370c6956e8dfd18bed1fa9d0202d1e38b8` |
+| `uploaded-music-cache-resume-rejected-4.gb` | `794271a8f5bfb16115c63d95b0c13829470b3b9281516050c0c2a76984cbf89e` |
+| `uploaded-music-cache-resume-rejected-8.gb` | `b4b612ed9ca1a225fd91665a43c81dc5e1b77c8f0566f20a38cf2833f4b49d99` |
+
+```sh
+python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" cache-resume \
+  --cache-resume
+python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" cache-resume-before \
+  --cache-resume --firmware "$preceding_firmware"
+```
+
+The reference and corrected reports keep the cartridge and program
+hashes separately in `many-moves/cache-resume-ipl-v1/`.
+The original consumer passes four uninterrupted controls and stalls in
+all eight interrupted cases. The fix passes all twelve, including ASan
+and UBSan with leak detection disabled. Mesen 2.1.1 restores the partial
+copier on a separate valid three-screen score with identical timed
+writes and the correct three uploaded notes on all four profiles.
+The NTSC SGB1 case has two further yields after its checkpoint, and
+the other cases have one. The viewport counter sequence and border
+pixels agree with the preceding build in bsnes for all four profiles.
+All six native serial readback runs pass. The original 136 pinned
+DATA_TRN observations pass on the preceding `91497c4d` build.
+
 #### Larger sample sets and echo space
 
 The 11 KiB capacity witness splits sample data across three `SOU_TRN`
