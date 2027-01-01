@@ -28,7 +28,8 @@ from check_sgb_portable_mesen import (
 from probe_sgb_echo_order import read_ring_state
 from probe_sgb_four_counted_repeats import build as build_four_repeats, verify as verify_four_repeats
 from probe_sgb_paired_timer_start import (
-    LATENCY_REFERENCE, build as build_paired_timer, measure_duration, measure_master_refresh, verify_resident_latency,
+    CATALOG_REFERENCE, LATENCY_REFERENCE, TIMER0_PERIOD_SPC_CLOCKS, build as build_paired_timer,
+    measure_duration, measure_master_refresh, verify_next_note, verify_resident_latency,
 )
 from probe_sgb_transfer_window import reference_cases, reference_phases, verify_reference
 import prepare_sgb_portable_ares as ares
@@ -91,6 +92,28 @@ class PairedTimerTests(unittest.TestCase):
         fixture = json.loads(LATENCY_REFERENCE.read_text())
         digest = hashlib.sha256(build_paired_timer(8, 96, False)).hexdigest()
         self.assertEqual({row['cartridge_sha256'] for row in fixture['models'].values()}, {digest})
+
+    def test_catalog_duration_fixture_checks_hash_and_both_tolerance_boundaries(self):
+        fixture = json.loads(CATALOG_REFERENCE.read_text())
+        digest = hashlib.sha256(build_paired_timer(8, 96, True, slide='none')).hexdigest()
+        limit = 2 * TIMER0_PERIOD_SPC_CLOCKS
+        self.assertEqual(set(fixture['models']), {'sgb1', 'sgb2'})
+        for model, reference in fixture['models'].items():
+            first = 1000
+            last = first + reference['next_note_spc_clocks']
+            row = {'model': model, 'cartridge_sha256': digest,
+                   'keyons': [(first, 0xff, {}), (last, 4, {})]}
+            with self.subTest(model=model):
+                for offset in (-limit, limit):
+                    row['keyons'][-1] = (last + offset, 4, {})
+                    verify_next_note(row, reference)
+                for offset in (-limit - 1, limit + 1):
+                    row['keyons'][-1] = (last + offset, 4, {})
+                    with self.assertRaisesRegex(ValueError, 'closing key-on'):
+                        verify_next_note(row, reference)
+                row['cartridge_sha256'] = '0' * 64
+                with self.assertRaisesRegex(ValueError, 'cartridge differs'):
+                    verify_next_note(row, reference)
 
     def test_duration_advances_on_fraction_wrap_after_the_opening_batch(self):
         report = {'tempo': 128, 'timer0_nonzero_reads_half_clocks': [
