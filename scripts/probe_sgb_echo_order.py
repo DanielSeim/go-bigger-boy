@@ -156,7 +156,8 @@ def run(args):
                                              setup_chain=setup_chain,
                                              setup_call=args.resize_chain in CALL_RESIZE_CHAINS,
                                              setup_peer=args.resize_chain in PEER_RESIZE_CHAINS,
-                                             first_chord=args.first_chord, solo=args.solo))
+                                             first_chord=args.first_chord, solo=args.solo,
+                                             tail_ticks=args.tail_ticks))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         steps = '5200000'
         if args.original:
@@ -214,6 +215,8 @@ def run(args):
             report['first_chord'] = args.first_chord
         if args.solo:
             report['solo'] = True
+        if args.tail_ticks is not None:
+            report['tail_ticks'] = args.tail_ticks
         return report
 
 
@@ -253,6 +256,9 @@ def verify_resize(report):
 
 def verify(report):
     case = report['case']
+    if report.get('tail_ticks'):
+        verify_resize_tail(report)
+        return
     if report.get('resize_chain'):
         verify_resize_chain(report)
         return
@@ -448,6 +454,24 @@ def verify_resize_chain(report):
             raise ValueError(f'solo echo mixer returned {wait} SPC clocks after write enable')
 
 
+def verify_resize_tail(report):
+    writes = report['echo_writes']
+    delay = report['new_delay']
+    ring = [(time, reg, value) for time, reg, value in writes
+            if time > -12000 and reg in (0x6C, 0x7D, 0x6D)]
+    if ([(reg, value) for _, reg, value in ring] != [(0x6C, 0x20), (0x7D, delay),
+                                                      (0x6D, 0xFF - (delay << 3)), (0x6C, 0)]
+            or not ring[-2][0] < 0 < ring[-1][0]):
+        raise ValueError(f'wrong ring writes in the score-tail witness: {ring}')
+    mixer = [(time, reg, value) for time, reg, value in writes if time > 0 and reg in MIXER_ORDER]
+    expected = ((0x4D, 4), (0x0D, 0x40))
+    if report['tail_ticks'] == [32, 32]:
+        expected += ((0x3C, 0x28), (0x2C, 0x30))
+    if (tuple((reg, value) for _, reg, value in mixer) != expected or not in_time_order(mixer)
+            or not 12288 * delay - 4096 <= mixer[0][0] - ring[-1][0] <= 12288 * delay + 4096):
+        raise ValueError(f'wrong delayed mixer writes in the score-tail witness: {mixer}')
+
+
 def verify_timer_controls(reports):
     ordered, permuted, zero, wide = (reports[name] for name in RESIZE_CHAIN_GROUPS['resize-timer-controls'])
 
@@ -515,10 +539,18 @@ def main():
     parser.add_argument('--timer-polls', action='store_true',
                         help='count nonzero reads of each SPC timer between echo writes')
     parser.add_argument('--solo', action='store_true', help='run a single-voice resize observation')
+    parser.add_argument('--tail-ticks', nargs=2, type=int, choices=range(1, 33),
+                        metavar=('SECOND', 'THIRD'), help='set the lengths of the two chords after a resize')
     parser.add_argument('--replay-after', type=int, choices=range(16, 97), metavar='FIELDS',
                         help='request the same score again without another upload')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
+    if args.tail_ticks and (args.case != 'resize-send' or (args.old_delay, args.new_delay) != (3, 4)
+                            or args.follow_resize or args.replay_after or args.solo or args.resize_chain
+                            or args.filter_id or args.first_chord != 16):
+        parser.error('tail timing requires the paired 3-to-4 resize without other score changes')
+    if args.tail_ticks and args.verify and args.tail_ticks not in ([1, 1], [3, 3], [7, 7], [32, 32]):
+        parser.error('verified tail controls use matching lengths of 1, 3, 7, or 32 ticks')
     if args.solo and (args.case not in ('resize-send', 'send-resize', 'feedback') or args.replay_after
                       or args.follow_resize or args.resize_chain in PEER_RESIZE_CHAINS):
         parser.error('solo observation requires one resize or feedback case without a peer or follow-up')

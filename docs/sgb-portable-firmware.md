@@ -15162,6 +15162,59 @@ python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-ima
   --model sgb1 --group resize-timer-controls --timer-polls --original --verify
 ```
 
+###### Separate the ring deadline from the end of the score
+
+Four controls keep the 3 → 4 resize and the pitches fixed while
+changing the length of the last two chords together. At 1, 3 or 7
+ticks each, the score ends before the mixer returns. Both originals
+and all four replacement profiles then publish the send mask and
+feedback while leaving the stereo returns at zero. At 32 ticks each,
+the mixer returns during playback and restores both stereo levels.
+All 24 timing and register-order checks pass with the same authored
+cartridge bytes per scenario. This rules out a separate termination
+requirement for the wide-guard control's missing return writes. The
+write-inhibit timing still differs. For the 1-tick case, write enable
+arrives at +41,479/+45,251 SPC clocks after KON on the original NTSC
+SGB1/SGB2 and +49,208/+48,973 on the corresponding replacement builds.
+
+A separate sweep fixes the new delay at 1 and changes the previous
+delay. The timer observer records the following elapsed nonzero Timer 0
+counts between the last write inhibit and its release.
+
+| Replaced delay | Original SGB1 | Original SGB2 |
+| ---: | ---: | ---: |
+| 0 | 5 | 6 |
+| 2 | 16 | 18 |
+| 7 | 45 | 47 |
+| 8 | 51 | 53 |
+| 11 | 69 | 70 |
+| 15 | 92 | 93 |
+
+Adding `6 × old delay + 5` for each changed EDL predicts those
+single-resize counts within two ticks. The same approximation comes
+within four ticks in the earlier same-chord chain and permutation
+traces, including the 266/268-tick case. Same-delay F7s leave that
+budget unchanged. An expired guard starts a new interval. The
+expression is an approximation to the observed timer budget and does
+not determine the write-enable phase. For high individual delays it
+can be shorter than a complete pass through the old DSP ring. A
+firmware implementation must track the cumulative deadline separately
+from the minimum safe time to change the live ring. A counter-packing
+trial exceeded the existing SPC upload window by 76 bytes before that
+separation was implemented. The production guard remains unchanged.
+
+```sh
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-short-tail.json \
+  --model sgb1 --case resize-send --old-delay 3 --new-delay 4 --tail-ticks 1 1 \
+  --ring-state --timer-polls --verify
+python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-images echo-delay-15.json \
+  --model sgb1 --case resize-send --old-delay 15 --new-delay 1 --ring-state --timer-polls --original
+```
+
+Reduced observations with input hashes are under
+`build-sgb-portable/echo-terminal-controls/`. The timing probe
+discards temporary cartridge copies, raw bus traces and DSP CSVs.
+
 Four separately authored track-end cartridges place two F7s on a
 lower ready voice, on the terminating voice, across both voices, or
 on a higher voice clipped by a lower terminator. Both original NTSC

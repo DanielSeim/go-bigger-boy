@@ -505,7 +505,7 @@ RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallba
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
                         replay_after=None, preload_size=0, reject_before_play=False,
                         preload_catalog=False, setup_chain=(), setup_call=False, setup_peer=False,
-                        first_chord=16, solo=False):
+                        first_chord=16, solo=False, tail_ticks=None):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -534,6 +534,9 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     length = hold if follow is not None else 32
     third = (*ECHO_RESIZE_FOLLOW[follow], 32, 0x9A) if follow is not None else (0x9A,)
     peer_third = (32, 0xA2) if follow is not None else (0xA2,)
+    if tail_ticks is not None:
+        length, last = tail_ticks
+        third, peer_third = (last, 0x9A), (last, 0xA2)
     owner = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
                    0xF7, old_delay, 32, 0, 0xF5, 0x0C, 0x20, 0xE8, *initial,
                    first_chord, 127, 0x98, *due, length, 127, 0x99, *third, 0))
