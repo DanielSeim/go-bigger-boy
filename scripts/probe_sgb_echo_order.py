@@ -19,7 +19,7 @@ from check_sgb_portable_duet import observe, verify_echo_chords
 CASES = ('send', 'fade', 'send-fade', 'fade-send', 'active-fade-send', 'off-fade', 'fade-off',
          'send-fade-off', 'send-off-fade', 'fade-send-off', 'fade-off-send',
          'off-send-fade', 'off-fade-send', 'send-off', 'off-send', 'send-resize', 'resize-send',
-         'assign-fade-send', 'send-fade-assign', 'feedback-send', 'send-feedback')
+         'assign-fade-send', 'send-fade-assign', 'feedback-send', 'send-feedback', 'feedback')
 ORDER_GROUPS = {
     'pairs': ('send-fade', 'fade-send', 'active-fade-send', 'off-fade', 'fade-off'),
     'send-first': ('send-fade-off', 'send-off-fade', 'send-off'),
@@ -268,6 +268,12 @@ def verify(report):
         return
     writes = report['echo_writes']
     if 'feedback' in case:
+        if case == 'feedback':
+            recent = [(time, register, value) for time, register, value in writes if time > -12000]
+            if (len(recent) != 1 or not 0 < recent[0][0] < 2048
+                    or tuple(recent[0][1:]) != (0x0D, 0x40)):
+                raise ValueError(f'feedback-only setup did not publish once after the note: {recent}')
+            return
         recent = [(time, register, value) for time, register, value in writes if time > -24000]
         if any(register in (0x6C, 0x7D, 0x6D) for _, register, _ in recent):
             raise ValueError(f'feedback changed the ring or write inhibit: {recent}')
@@ -513,9 +519,9 @@ def main():
                         help='request the same score again without another upload')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
-    if args.solo and (args.case not in ('resize-send', 'send-resize') or args.replay_after
+    if args.solo and (args.case not in ('resize-send', 'send-resize', 'feedback') or args.replay_after
                       or args.follow_resize or args.resize_chain in PEER_RESIZE_CHAINS):
-        parser.error('solo observation requires a single resize case without a peer or follow-up')
+        parser.error('solo observation requires one resize or feedback case without a peer or follow-up')
     if args.first_chord != 16 and (args.case not in ('resize-send', 'send-resize') or args.replay_after):
         parser.error('changing the first chord requires a single resize case')
     if any(not 0 <= delay <= 15 for delay in (args.old_delay, args.new_delay)):

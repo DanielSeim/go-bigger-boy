@@ -15210,9 +15210,22 @@ the system C++ runtime as described in the Mesen setup notes.
 Reduced observations and the failing predecessor are in
 `echo-due-resize-v1/replay-45ec93b9/solo-echo-mixer-fix/`.
 
+An isolated same-delay F7 without a following F5 exposed a second
+single-voice issue. Both originals issue one feedback write `$40` 142
+SPC clocks after the due note. The preceding replacement never
+publishes it because the pending feedback is drained by the paired
+mixer path or an explicit send. Solo note startup now drains that same
+queue after KON and the boundary handoff, subject to the existing ring
+and mixer guard. The dedicated control requires one feedback write
+after the note and no ring or routing changes. It exercises no F5
+after the opening chord. All four portable profiles issue `$40` at
++94 clocks. Both preceding NTSC profiles fail the same check.
+
 ```sh
 ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
   -R '^gameboy_sgb_portable_echo_order_.*resize-solo-chains$'
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" solo-feedback.json \
+  --model sgb1 --case feedback --solo --verify
 ```
 
 ###### Preserve the paired score clock after moving the DSP directory

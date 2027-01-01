@@ -276,6 +276,9 @@ jobs:
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                 "score-echo-$region-$model-$group.json" --model "$model" --group "$group" --verify || status=1
             done
+            python3 -B scripts/probe_sgb_echo_order.py \
+              build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+              "score-echo-$region-$model-solo-feedback.json" --model "$model" --case feedback --solo --verify || status=1
           done
           python3 -B scripts/check_sgb_portable_gbb.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
