@@ -222,12 +222,12 @@ local_skip_echo_budget:
 vendor_arm_echo_guard:
     ; A is the old EDL. Preserve the longest outstanding safety floor.
     and a, #$0F
-    ; Each old delay unit takes eight ticks to traverse. Three extra
-    ; ticks cover divider phase, the count already read by the timer
-    ; loop, and the sample that can still use the old address.
+    ; Each old delay unit takes eight ticks to traverse. Four extra
+    ; ticks cover divider phase and elapsed counts charged together
+    ; after arming. Three counts can be pending at the first poll.
     .byte $1c,$1c,$1c
     clrc
-    adc a, #$03
+    adc a, #$04
     .byte $65,$9f,$07         ; CMP A,!$079F.
     bcc local_echo_guard_ready
     .byte $c5,$9f,$07

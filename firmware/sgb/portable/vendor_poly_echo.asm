@@ -42,15 +42,15 @@ vendor_echo_mixer_pending:
     ret
 
 ; Both originals resume echo sends about 12,000 SPC clocks per unit of
-; the new delay after clearing write inhibit. Use six Timer 2 ticks per
-; unit. Delay zero can restore the mixer with the write-enable edge.
+; the new delay after clearing write inhibit. Include the write-enable
+; tick in that budget, so a nonzero delay has six ticks per unit less
+; the tick already spent enabling writes. Zero still publishes at once.
 vendor_delay_echo_mixer:
     mov a, $3A
-    asl a
-    mov $4B, a
-    asl a
-    clrc
-    adc a, $4B
+    beq local_store_echo_mix_wait
+    .byte $8D,$06,$CF        ; MOV Y,#6 / MUL YA.
+    .byte $9C                ; DEC A.
+local_store_echo_mix_wait:
     mov $E7, a
     ret
 

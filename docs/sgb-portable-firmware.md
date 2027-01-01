@@ -15437,6 +15437,51 @@ python3 -B scripts/probe_sgb_pan_clock.py "$trace" "$suite" solo-pan.json \
   --model sgb1 --tracks solo --verify-timer-updates
 ```
 
+###### Keep the old echo ring protected across a batched timer read
+
+The paired setup control on `8043b15b` resumed NTSC SGB1 writeback
+16,350 SPC clocks after inhibition. The old 2,048-byte ring takes
+16,384 clocks to traverse. Its first Timer 2 read came 90 clocks after
+KON with three elapsed counts, including time before the driver armed
+the resize. All three counted against the new guard. The trace already
+showed the new ring latched at writeback. The failure is the elapsed
+safety interval.
+
+The ring guard now reserves four margin ticks for the divider phase
+and batched counts. The cumulative live counter still models the
+observed sequence of F7 commands. For nonzero delays the mixer budget
+includes the tick that enables writeback. Delay zero still restores
+the mixer on the same tick. Increasing only the guard made the first
+stereo return skip a measured F8 step. Counting the enable tick by
+calling the regular mixer tick at that edge lost the opening mixer
+publication in eight of ten paired echo checks per region. The
+separate mixer countdown keeps that publication and its write order.
+
+| Profile | Before, SPC clocks | After, SPC clocks |
+| --- | ---: | ---: |
+| NTSC SGB1 | 16,350 | 18,598 |
+| NTSC SGB2 | 17,889 | 19,909 |
+| PAL SGB1 | 16,570 | 18,883 |
+| PAL SGB2 | 17,889 | 19,966 |
+
+Both regions pass all ten paired echo checks. All four profiles
+retain their paired startup timing, the two restored fade steps and
+the four cumulative resize deadlines. The tests keep their original
+cartridges and limits. These observations bound timing in the tested
+configurations. Exact echo phase and arbitrarily long effects batches
+remain outside this comparison.
+
+```sh
+python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" echo-setup --poly-echo
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-fade.json \
+  --model sgb1 --group resize-fade --ring-state --verify
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-deadlines.json \
+  --model sgb1 --group resize-deadlines --ring-state --verify
+```
+
+The before and after timing summaries and rejected trials are under
+`build-sgb-portable/echo-deadline-evidence/`.
+
 
 ##### Restarting a score while its previous echo ring is still latched
 
