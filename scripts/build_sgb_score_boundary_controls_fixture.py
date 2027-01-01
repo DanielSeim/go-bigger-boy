@@ -24,11 +24,18 @@ ECHO_ORDERS = {
     'echo-send-disable-split': ((0xF5, 0x04, 0x20, 0x30), (0xF6,)),
     'echo-disable-send-split': ((0xF6,), (0xF5, 0x04, 0x20, 0x30)),
 }
+ECHO_RESIZES = {
+    'echo-resizes-before': ((0xF7, 4, 32, 0, 0xF7, 2, 64, 0), ()),
+    'echo-resizes-ending': ((), (0xF7, 4, 32, 0, 0xF7, 2, 64, 0)),
+    'echo-resizes-split': ((0xF7, 4, 32, 0), (0xF7, 2, 64, 0)),
+    'echo-resizes-clipped': ((), (0xF7, 4, 32, 0, 0xF7, 2, 64, 0)),
+}
 ECHO_ORDER_SETTLED = 'echo-send-disable-split-settled'
 ECHO_DISABLE_SETTLED = 'echo-disable-before-settled'
 ECHO_DISABLE_CATALOG = 'echo-disable-before-catalog'
 CASES = (tuple(f'{control}-{position}' for control in CONTROLS for position in POSITIONS)
-         + tuple(ECHO_ORDERS) + (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED, ECHO_DISABLE_CATALOG))
+         + tuple(ECHO_ORDERS) + tuple(ECHO_RESIZES)
+         + (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED, ECHO_DISABLE_CATALOG))
 
 
 def build(case):
@@ -38,7 +45,7 @@ def build(case):
     settled = case in (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED)
     case = case.removesuffix('-settled') if settled else case
     control, _, position = case.rpartition('-')
-    echo_order = ECHO_ORDERS.get(case)
+    echo_order = ECHO_ORDERS.get(case) or ECHO_RESIZES.get(case)
     if echo_order is None and (control not in CONTROLS or position not in POSITIONS):
         raise ValueError(f'unknown boundary control case: {case}')
     data = bytearray(bank(127, 'end-2-note' if position == 'clipped' else 'end-3-note'))

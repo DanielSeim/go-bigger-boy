@@ -385,7 +385,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    beq vendor_track\n    call vendor_request_echo_enable\n'
                          '    call vendor_publish_echo_send\n')
         source = replace(source, '    mov $3c, a\n    call vendor_echo_apply\n',
-                         '    mov $3c, a\n    call vendor_configure_echo_ring\n')
+                         '    mov $3c, a\n    call vendor_apply_echo_setup\n')
         source = replace(source, '    mov a, $3d\n    beq vendor_track\n    call vendor_play\n    jmp vendor_track\n',
                          '    jmp vendor_duet_note\n')
         source = replace(source, '    cmp a, #$c8\n    beq vendor_bad\n', '')

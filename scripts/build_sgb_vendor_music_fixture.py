@@ -473,10 +473,15 @@ ECHO_RESIZE_CHAINS = {
     'three-longer-sum': ((4, 32), (3, 16), (1, 64)),
     'three-same-sum': ((1, 32), (3, 16), (1, 64)),
     'six-same-end': ((4, 32), (1, 16), (2, 20), (3, 24), (2, 28), (1, 64)),
+    'ordered-holdout': ((4, 32), (2, 16), (3, 24), (1, 64)),
+    'permuted-holdout': ((4, 32), (3, 16), (2, 24), (1, 64)),
+    'zero-holdout': ((4, 32), (0, 16), (3, 24), (1, 64)),
+    'wide-guard': ((7, 32), (8, 16), (7, 20), (8, 24), (7, 28), (1, 64)),
     'shared-voices': ((4, 32), (1, 64)),
     'shared-voices-return': ((4, 32), (1, 16), (3, 64)),
 }
-CALL_RESIZE_CHAINS = ('call-return', 'six-setups', 'six-same-end')
+CALL_RESIZE_CHAINS = ('call-return', 'six-setups', 'six-same-end',
+                      'ordered-holdout', 'permuted-holdout', 'zero-holdout', 'wide-guard')
 PEER_RESIZE_CHAINS = ('shared-voices', 'shared-voices-return')
 ECHO_CHAIN_PLAYBACK_CASES = ('echo-chain-six-setups', 'echo-chain-shared-voices-return', 'echo-delay-zero')
 ECHO_PRELOAD_SIZE = 0x4400
@@ -500,7 +505,7 @@ RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallba
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
                         replay_after=None, preload_size=0, reject_before_play=False,
                         preload_catalog=False, setup_chain=(), setup_call=False, setup_peer=False,
-                        first_chord=16):
+                        first_chord=16, solo=False):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -523,7 +528,8 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
                 'resize': resize, 'feedback': resize}
     due = tuple(byte for command in case.removeprefix('active-fade-').split('-')
                 for byte in commands[command])
-    struct.pack_into('<H', score, 0x26, 0x2B90)
+    if not solo:
+        struct.pack_into('<H', score, 0x26, 0x2B90)
     # Shorten the second chord to make the follow-up due during the resize.
     length = hold if follow is not None else 32
     third = (*ECHO_RESIZE_FOLLOW[follow], 32, 0x9A) if follow is not None else (0x9A,)
@@ -536,7 +542,8 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     if len(owner) > 48:
         raise ValueError('compound echo fixture overlaps the second track')
     score[0x60:0x90] = owner.ljust(48, b'\0')
-    score[0x90:0xC0] = peer.ljust(48, b'\0')
+    if not solo:
+        score[0x90:0xC0] = peer.ljust(48, b'\0')
     play = bytes((0x41, 0, 0, 0, 1))
     score_blocks = ((0x2B00, bytes(score)),)
     if preload_catalog:

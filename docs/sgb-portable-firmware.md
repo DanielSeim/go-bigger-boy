@@ -15125,6 +15125,96 @@ comparison also crosses a finite call. Keep the existing safety guard
 until a timing model is validated against independent holdouts.
 The reduced records are in `final-delay-control/` beside the phase sweep.
 
+###### Measure the timer budget through track termination
+
+The probe can now count the ticks returned by SPC timer reads between
+changed echo writes. It retains only timer configuration, nonzero timer
+reads in the echo window and their interval totals. The original programs
+set Timer 0 to `$10`, or one count per 2,048 SPC clocks, and report the
+ticks through `$FD`. The replacement's effect clock reads `$FF`, which
+has the same period with a different divider and service phase.
+
+| Original delay sequence | SGB1 ticks to write enable | SGB2 ticks to write enable |
+| --- | ---: | ---: |
+| 3 → 4 → 2 → 3 → 1 | 92 | 93 |
+| 3 → 4 → 3 → 2 → 1 | 92 | 93 |
+| 3 → 4 → 0 → 3 → 1 | 80 | 82 |
+| 3 → 7 → 8 → 7 → 8 → 7 → 1 | 266 | 268 |
+
+These are paired NTSC observations at the 16-tick opening chord.
+Permuting the two middle delays with the same operands yields identical
+release times at both tested start phases. Replacing the intermediate
+delay of 2 with zero removes 11–12 Timer 0 ticks across the two start
+phases. Moving the second resize from +17,099 to +33,059 SPC clocks
+within an active SGB1 guard changes write enable by one clock. When
+that resize arrives after write enable, it begins a separate guard.
+The two six-setup chains that swap their last two delays restore the
+mixer two or three clocks apart even though write enable differs by
+about six ticks. The guard can exceed 255 ticks and outlive every note
+in the score. That wide reference case restores the send and feedback
+with the stereo returns still zero. The measurements constrain the
+length, continuation and end-of-score behavior of a cumulative timing
+model. Timer reads do not expose an internal deadline or establish the
+exact ring phase at which to resume writeback safely.
+
+```sh
+python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-images echo-timer.json \
+  --model sgb1 --group resize-timer-controls --timer-polls --original --verify
+```
+
+Four separately authored track-end cartridges place two F7s on a
+lower ready voice, on the terminating voice, across both voices, or
+on a higher voice clipped by a lower terminator. Both original NTSC
+programs and all four replacement profiles preserve the ordered EDL
+and ESA changes before the first successor KON. The clipped controls
+produce no resize. Replacement write enable remains earlier than the
+original in the three active cases. The new timed qualification checks
+all four boundaries without changing release-time assertions in the
+existing witnesses. The 24 comparisons and the updated 16 portable
+checks are in `boundary-control/`; reduced timer reports are in
+`timer-guard-control/` beside it.
+
+```sh
+python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" boundary-resizes \
+  --boundary-echo-resizes
+```
+
+###### Keep the mixer wait on single-voice resizes
+
+Removing the peer voice from the authored resize score isolates the
+inline F7 path. Before this correction, that path restored the mixer
+50 SPC clocks after clearing write inhibit, regardless of the new delay.
+For 3 → 4, the original programs wait 49,200 and 46,691 clocks. The
+same problem occurs on 3 → 4 → 1, on returning to delay 3, and after
+returning from a finite call. The single-voice path already published
+the intervening EDL/ESA pairs in the correct order.
+
+A live inline resize now invokes the same ring and mixer scheduling as
+a queued paired F7. It starts the separate mixer wait only after the
+score clock has been armed. The delay-4 mixer returns after 49,172
+clocks in the checked NTSC SGB1 run. The old-ring safety deadline is
+independent and remains an approximation. The new solo contracts
+verify the paired setup order and the single final mixer update in both
+regions, including the wait after write enable. A separate solo
+same-delay control still publishes F5 at its inline parse position
+before KON. This is separate from the missing post-resize wait.
+
+All 12 new portable solo cases and all six original-program controls
+pass. The selected CTest run passes 18/18. The four solo resize
+ASan/UBSan runs pass with leak detection disabled. LeakSanitizer
+cannot inspect processes through this workspace's sandbox. Mesen 2.1.1
+replays the existing paired guard and mixer checkpoints with identical
+timed DSP writes on all eight board, region and checkpoint combinations.
+Those emulator runs use the open IPL, invariant .NET globalization and
+the system C++ runtime as described in the Mesen setup notes.
+Reduced observations and the failing predecessor are in
+`echo-due-resize-v1/replay-45ec93b9/solo-echo-mixer-fix/`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_echo_order_.*resize-solo-chains$'
+```
+
 ###### Preserve the paired score clock after moving the DSP directory
 
 Hosted qualification of `45ec93b9` found that the tremolo probe still

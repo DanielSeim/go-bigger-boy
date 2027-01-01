@@ -40,6 +40,8 @@ RESIZE_CHAIN_GROUPS = {
     'resize-chains': ('shrink', 'grow', 'return', 'same-delay', 'feedback-only', 'three-setups'),
     'resize-call-chains': ('call-return', 'six-setups'),
     'resize-peer-chains': PEER_RESIZE_CHAINS,
+    'resize-timer-controls': ('ordered-holdout', 'permuted-holdout', 'zero-holdout', 'wide-guard'),
+    'resize-solo-chains': ('shrink', 'return', 'call-return'),
 }
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
@@ -53,7 +55,11 @@ MIXER_ORDER = (0x4D, 0x0D, 0x3C, 0x2C)
 
 def ordered_mixer(writes):
     return (tuple(register for _, register, _ in writes) == MIXER_ORDER
-            and all(before[0] < after[0] for before, after in zip(writes, writes[1:])))
+            and in_time_order(writes))
+
+
+def in_time_order(writes):
+    return all(before[0] < after[0] for before, after in zip(writes, writes[1:]))
 
 
 def reduce_writes(trace, onset, *, observe_filter=False, end_cycle=155000):
@@ -99,6 +105,39 @@ def read_ring_state(trace, onset):
     return states
 
 
+def reduce_timer_polls(path, onset, writes):
+    """Count hardware timer ticks between the observed echo writes."""
+    data = json.loads(path.read_text())
+    if data['format'] != 'gbb-apu-bus-v2' or not 1 <= len(data['events']) <= 262144:
+        raise ValueError('incompatible APU timer trace')
+    edges = [(2 * tick, reg, value) for tick, reg, value in writes
+             if tick >= -12000 and reg in (0x6C, 0x7D, 0x4D)]
+    events = data['events']
+    if not edges or events[-1]['spc_half_clock'] - 2 * onset < edges[-1][0]:
+        raise ValueError('APU bus trace missed the last echo write')
+    polls = [(row['spc_half_clock'] - 2 * onset, row['address'], row['value'])
+             for row in events if row['kind'] == 'R' and row['value']
+             and 0xFD <= row['address'] <= 0xFF]
+    summary = []
+    for (start, _, _), (end, reg, value) in zip(edges, edges[1:]):
+        ticks = [0, 0, 0]
+        last = [None, None, None]
+        for time, address, count in polls:
+            if start < time <= end:
+                ticks[address - 0xFD] += count
+                last[address - 0xFD] = end - time
+        summary.append({'from_half_clock': start, 'to_half_clock': end, 'register': reg,
+                        'value': value, 'ticks': ticks, 'last_poll_age_half_clocks': last})
+    timer_registers = (0xF1, 0xFA, 0xFB, 0xFC)
+    config = [(row['spc_half_clock'] - 2 * onset, row['address'], row['value'])
+              for row in events if row['kind'] == 'W' and row['address'] in timer_registers
+              and row['spc_half_clock'] <= 2 * onset + edges[-1][0]]
+    # Keep only nonzero polls in the echo window. Adjacent reads can be
+    # farther apart than one tick and then report several ticks at once.
+    return {'intervals': summary, 'configuration': config,
+            'polls': [poll for poll in polls if edges[0][0] <= poll[0] <= edges[-1][0]]}
+
+
 def run(args):
     model = args.model
     images = args.images.resolve()
@@ -117,42 +156,64 @@ def run(args):
                                              setup_chain=setup_chain,
                                              setup_call=args.resize_chain in CALL_RESIZE_CHAINS,
                                              setup_peer=args.resize_chain in PEER_RESIZE_CHAINS,
-                                             first_chord=args.first_chord))
+                                             first_chord=args.first_chord, solo=args.solo))
         inputs.write_text('GBB SGB input v1\n0 none\n')
+        steps = '5200000'
+        if args.original:
+            steps = '14500000' if args.resize_chain == 'wide-guard' else '12500000'
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
                    '--fractional-apu-sync', '--host-bus-timing', '--instruction-limit',
-                   '12500000' if args.original else '5200000', '--sound-event-trace-output', trace]
+                   steps, '--sound-event-trace-output', trace]
         if args.original and model == 'sgb1':
             command.extend(('--apu-clock-hz', '1025280'))
         if args.ring_state:
             command.append('--echo-ring-trace')
+        if args.timer_polls:
+            bus = work / 'apu-bus.json'
+            command.extend(('--apu-bus-output', bus, '--timer-poll-trace'))
         result = subprocess.run(command, capture_output=True, timeout=420)
         if result.returncode != 4 or b'reached instruction bound' not in result.stderr:
             detail = result.stderr.decode(errors='replace').splitlines()
+            message = '\n'.join(detail[-16:])
             raise ValueError(f'GBB trace exited with {result.returncode} before the observation bound'
-                             + (f' ({detail[0]})' if detail else ''))
+                             + (f'\n{message}' if message else ''))
         keyons = observe(trace)
-        if args.replay_after is None:
+        if args.solo:
+            expected = [(4, {2: pitch}) for pitch in (1068, 1132, 1200)]
+            if [(mask, voices) for _, mask, voices in keyons] != expected:
+                raise ValueError(f'wrong solo pitches during the echo command: {keyons}')
+            onset = keyons[1][0]
+        elif args.replay_after is None:
             _, onset, _ = verify_echo_chords(keyons)
         else:
             verify_echo_chords(keyons[:3])
             onset, _, _ = verify_echo_chords(keyons[3:])
+        if args.resize_chain == 'wide-guard':
+            end_cycle = 700000
+        elif args.resize_chain or args.timer_polls:
+            end_cycle = 300000
+        else:
+            end_cycle = 155000
         report = {'model': model, 'original': args.original, 'case': args.case,
                   'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
                   'follow_resize': args.follow_resize, 'hold': args.hold, 'filter_id': args.filter_id,
                   'echo_writes': reduce_writes(trace, onset, observe_filter=args.filter_id != 0,
-                                               end_cycle=300000 if args.resize_chain else 155000),
+                                               end_cycle=end_cycle),
                   'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                              for image in (game, program, boot, ipl)}}
         if args.ring_state:
             report['echo_ring'] = read_ring_state(trace, onset)
+        if args.timer_polls:
+            report['echo_timer_polls'] = reduce_timer_polls(bus, onset, report['echo_writes'])
         if args.replay_after is not None:
             report['replay_after'] = args.replay_after
         if setup_chain:
             report.update(resize_chain=args.resize_chain, setup_chain=setup_chain)
         if args.first_chord != 16:
             report['first_chord'] = args.first_chord
+        if args.solo:
+            report['solo'] = True
         return report
 
 
@@ -368,9 +429,33 @@ def verify_resize_chain(report):
             raise ValueError(f'writeback resumed with an inconsistent echo ring: {enabled}')
     restored = [(tick, reg, value) for tick, reg, value in near_chord if tick > 0 and reg in MIXER_ORDER]
     expected_mixer = ((0x4D, 4), (0x0D, report['setup_chain'][-1][1]), (0x3C, 0x28), (0x2C, 0x30))
-    if (not ordered_mixer(restored) or tuple((reg, value) for _, reg, value in restored) != expected_mixer
+    # This original-program witness completes the score before the guard
+    # expires. Its stereo returns remain zero at the delayed mixer update.
+    if report['original'] and report.get('resize_chain') == 'wide-guard':
+        expected_mixer = expected_mixer[:2]
+    if (not in_time_order(restored) or tuple((reg, value) for _, reg, value in restored) != expected_mixer
             or (expected and restored[0][0] <= flags[-1][0])):
         raise ValueError(f'expected one final mixer update after the chain: {restored}')
+    if report.get('solo') and expected:
+        wait = restored[0][0] - flags[-1][0]
+        if abs(wait - 12288 * last_delay) > 4096:
+            raise ValueError(f'solo echo mixer returned {wait} SPC clocks after write enable')
+
+
+def verify_timer_controls(reports):
+    ordered, permuted, zero, wide = (reports[name] for name in RESIZE_CHAIN_GROUPS['resize-timer-controls'])
+
+    def timer_zero_ticks(report):
+        guard = [part for part in report['echo_timer_polls']['intervals'] if part['register'] == 0x6C]
+        enabled = guard[-1]['to_half_clock']
+        inhibited = guard[-2]['to_half_clock']
+        return sum(part['ticks'][0] for part in report['echo_timer_polls']['intervals']
+                   if inhibited < part['to_half_clock'] <= enabled)
+
+    same = timer_zero_ticks(ordered)
+    if (timer_zero_ticks(permuted) != same or abs(same - timer_zero_ticks(zero) - 12) > 1
+            or timer_zero_ticks(wide) <= 255):
+        raise ValueError('reference timer counts differ from the ordered, zero-delay, or wide guard controls')
 
 
 def verify_score_restart(report):
@@ -421,10 +506,16 @@ def main():
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--ring-state', action='store_true',
                         help='record the GBB echo latches at FLG, ESA and EDL writes')
+    parser.add_argument('--timer-polls', action='store_true',
+                        help='count nonzero reads of each SPC timer between echo writes')
+    parser.add_argument('--solo', action='store_true', help='run a single-voice resize observation')
     parser.add_argument('--replay-after', type=int, choices=range(16, 97), metavar='FIELDS',
                         help='request the same score again without another upload')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
+    if args.solo and (args.case not in ('resize-send', 'send-resize') or args.replay_after
+                      or args.follow_resize or args.resize_chain in PEER_RESIZE_CHAINS):
+        parser.error('solo observation requires a single resize case without a peer or follow-up')
     if args.first_chord != 16 and (args.case not in ('resize-send', 'send-resize') or args.replay_after):
         parser.error('changing the first chord requires a single resize case')
     if any(not 0 <= delay <= 15 for delay in (args.old_delay, args.new_delay)):
@@ -443,20 +534,27 @@ def main():
     if args.verify and not (('resize' in (args.case or args.group))
                             or (args.old_delay, args.new_delay) == (1, 2)):
         parser.error('reference assertions use the default echo delays')
+    if args.group == 'resize-timer-controls' and not (args.original and args.timer_polls):
+        parser.error('timer controls require --original and --timer-polls')
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError('report already exists')
         if args.group:
             reports = {}
+            failures = []
             if args.group == 'filter':
                 args.filter_id = 1
             if args.group in RESIZE_CHAIN_GROUPS:
                 args.case, args.old_delay = 'resize-send', 3
                 args.ring_state = True
+                args.solo = args.group == 'resize-solo-chains'
                 for args.resize_chain in RESIZE_CHAIN_GROUPS[args.group]:
                     reports[args.resize_chain] = run(args)
                     if args.verify:
-                        verify(reports[args.resize_chain])
+                        try:
+                            verify(reports[args.resize_chain])
+                        except ValueError as error:
+                            failures.append(f'{args.resize_chain}: {error}')
                     print(f'{args.model} {args.resize_chain}', flush=True)
             elif args.group in RESIZE_FOLLOW_GROUPS:
                 args.case, args.old_delay, args.new_delay = 'resize-send', 3, 4
@@ -482,6 +580,10 @@ def main():
         with args.output.open('x') as stream:
             json.dump(report, stream, indent=2)
             stream.write('\n')
+        if args.group and failures:
+            raise ValueError('\n'.join(failures))
+        if args.verify and args.group == 'resize-timer-controls':
+            verify_timer_controls(report)
         if args.verify and not args.group:
             if args.replay_after is None:
                 verify(report)

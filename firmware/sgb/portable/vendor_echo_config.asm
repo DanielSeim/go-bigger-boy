@@ -173,6 +173,10 @@ vendor_apply_echo_setup:
     ; update and must follow the due send after KON.
     jmp vendor_queue_echo_feedback
 local_echo_resize_ring:
+    ; The opening setup uses the ring safety guard. Live resizes also
+    ; hold the mixer while the newly selected buffer starts filling.
+    mov a, $4F
+    beq vendor_configure_echo_ring
     call vendor_delay_echo_mixer
     jmp vendor_configure_echo_ring
 

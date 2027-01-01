@@ -12,7 +12,9 @@ import subprocess
 from build_sgb_portable import PAIRED_ECHO_WITNESSES, SOLO_ECHO_WITNESSES
 from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_polyphonic_fixture import VOICES
-from build_sgb_score_boundary_controls_fixture import ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS
+from build_sgb_score_boundary_controls_fixture import (
+    ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS, ECHO_RESIZES,
+)
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
@@ -669,7 +671,7 @@ def verify_boundary_control(events, trace, case):
                 continue
             address, value = int(row['address']), int(row['value'])
             cycle = int(row['spc_cycle'])
-            if address in (0x4D, 0x6C, 0x7D, 0x2C, 0x3C) and registers.get(address) != value:
+            if address in (0x4D, 0x6C, 0x6D, 0x7D, 0x2C, 0x3C) and registers.get(address) != value:
                 echo_state.append((cycle - events[2][0], address, value))
             registers[address] = value
             if address == 0x4D and value and events[1][0] < cycle < events[3][0]:
@@ -677,6 +679,20 @@ def verify_boundary_control(events, trace, case):
             if address == 0x4C and value:
                 gains.append({voice: [registers[16 * voice], registers[16 * voice + 1]]
                               for voice in (2, 3) if value & (1 << voice)})
+    if case in ECHO_RESIZES:
+        transition = [(clock, address, value) for clock, address, value in echo_state
+                      if events[1][0] - events[2][0] < clock < events[4][0] - events[2][0]]
+        ring = [(clock, address, value) for clock, address, value in transition
+                if address in (0x6C, 0x6D, 0x7D)]
+        if case == 'echo-resizes-clipped':
+            expected_ring = []
+        else:
+            expected_ring = [(0x6C, 0x20), (0x7D, 4), (0x6D, 0xDF),
+                             (0x7D, 2), (0x6D, 0xEF), (0x6C, 0)]
+        if ([(address, value) for _, address, value in ring] != expected_ring
+                or (ring and not ring[-2][0] < 0 < ring[-1][0])):
+            raise ValueError(f'wrong echo resize order at the first track end: {transition}')
+        return {'echo_transition': transition}
     if case in ECHO_ORDERS:
         before = {address: value for clock, address, value in echo_state if clock <= 0}
         disable = case.startswith('echo-send-disable')
@@ -2286,6 +2302,8 @@ def main():
     selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
     selection.add_argument('--boundary-controls', action='store_true',
                            help='verify shared controls before and at the first track terminator')
+    selection.add_argument('--boundary-echo-resizes', action='store_true',
+                           help='verify ordered echo setups around the first track terminator')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
     selection.add_argument('--tempo-fade', action='store_true', help='check score tempo changes over time')
     selection.add_argument('--live-tempo', action='store_true', help='cancel a running tempo fade')
@@ -2381,6 +2399,8 @@ def main():
         witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid)
                      for case in BOUNDARY_CONTROL_CASES
                      if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring')]
+    elif args.boundary_echo_resizes:
+        witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid) for case in ECHO_RESIZES]
     elif args.score_range:
         witnesses = [(f'uploaded-music-{case}.gb',
                       verify_invalid if case.endswith('-invalid') else verify_three_note_score)
@@ -2602,7 +2622,7 @@ def main():
                     report[name].update(verify_pattern_handoff(events, output, case))
                 elif args.pattern_final:
                     report[name].update(verify_pattern_final(events, output, note=cartridge.endswith('-note.gb')))
-                elif args.boundary_controls:
+                elif args.boundary_controls or args.boundary_echo_resizes:
                     case = rom.stem.removeprefix('uploaded-music-boundary-')
                     report[name].update(verify_boundary_control(events, output, case))
                 elif (args.tie or args.poly_tie) and rom.stem.removeprefix('uploaded-music-') in LEADING_TIE_CASES:
