@@ -14991,6 +14991,18 @@ and `98eee3c202847d05fd6e86a807cfbfda223b8d2c98eb47817090aad3d12ace33`,
 respectively. The longer observer window retains the original
 write-enable and mixer transitions after the third chord.
 
+When each of two voices has one due F7, both original programs
+and all four replacement profiles preserve the EDL order
+`4, 1`. The timing still differs. With two setups on voice 2
+and one on voice 3, the originals publish `4, 1, 3` and the
+replacement publishes `1, 3`. These same-chord controls isolate
+the lost command to the single record within a voice. They also
+show that the existing voice-to-voice traversal order should be
+preserved. Their cartridge hashes are
+`d64addc1ebff31d326e2aff436ff7d5391bddf5f4b2aa9dede605c209c198ec6`
+and `e407b9bc844fe5c3b70d8a5b1c6ece5debdf4a63ae38e42a0803040b6f9d59de`
+for `shared-voices` and `shared-voices-return`.
+
 Across seven original-program cases per model, the time from write
 inhibit to write enable tracks the sum of the programmed delays
 replaced by the changed setups more closely than the maximum

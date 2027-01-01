@@ -43,8 +43,11 @@ RESIZE_CHAINS = {
     'three-setups': ((4, 32), (1, 16), (2, 64)),
     'call-return': ((4, 32), (1, 16), (2, 64)),
     'six-setups': ((4, 32), (1, 16), (2, 20), (3, 24), (1, 28), (2, 64)),
+    'shared-voices': ((4, 32), (1, 64)),
+    'shared-voices-return': ((4, 32), (1, 16), (3, 64)),
 }
 CALL_RESIZE_CHAINS = ('call-return', 'six-setups')
+PEER_RESIZE_CHAINS = ('shared-voices', 'shared-voices-return')
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
          'send-fade-off': (0, 0x04), 'send-off-fade': (0, 0x06), 'fade-send-off': (0, 0xFC),
@@ -119,7 +122,8 @@ def run(args):
                                              follow=args.follow_resize, hold=args.hold,
                                              filter_id=args.filter_id, replay_after=args.replay_after,
                                              setup_chain=setup_chain,
-                                             setup_call=args.resize_chain in CALL_RESIZE_CHAINS))
+                                             setup_call=args.resize_chain in CALL_RESIZE_CHAINS,
+                                             setup_peer=args.resize_chain in PEER_RESIZE_CHAINS))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -144,7 +148,7 @@ def run(args):
                   'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
                   'follow_resize': args.follow_resize, 'hold': args.hold, 'filter_id': args.filter_id,
                   'echo_writes': reduce_writes(trace, onset, observe_filter=args.filter_id != 0,
-                                               end_cycle=300000 if args.resize_chain == 'six-setups' else 155000),
+                                               end_cycle=300000 if args.resize_chain else 155000),
                   'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                              for image in (game, program, boot, ipl)}}
         if args.ring_state:
