@@ -206,7 +206,7 @@ jobs:
     name: Verify uploaded score timing, gain and repeats (${{ matrix.region }})
     needs: inputs
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -439,6 +439,7 @@ jobs:
               patterns-770-counted-cross-256 patterns-898-counted-cross-320 \
               patterns-898-counted-cross-320-upper-odd patterns-768-counted-cross-255-operand \
               patterns-1538-counted-cross-640 patterns-2050-counted-cross-896 score-word-wrap-invalid \
+              patterns-202-counted-cross-short patterns-202-counted-cross-short-operand \
               repeat-width-finite-127 repeat-width-finite-128 repeat-width-finite-58-late \
               repeat-width-loop-129 repeat-width-loop-130 repeat-width-loop-255 \
               notes-4095-tie notes-16656-read-limit notes-call-read-limit notes-call-loop; do

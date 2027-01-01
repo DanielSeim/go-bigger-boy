@@ -151,6 +151,8 @@ def build_payload(*, selection_wait=False, portable=False):
                          'vendor_bad:\n    call vendor_release\n    mov $d1, #$00\n')
         source = replace(source, 'vendor_prepare:\n    call vendor_mute\n',
                          'vendor_prepare:\n    call vendor_release\n    mov $5E, #$00\n    mov $15, #$00\n')
+        source = replace(source, '    mov $3d, #$00\n    call vendor_song\n',
+                         '    mov $B3, #$00\n    mov $3d, #$00\nvendor_validate_score:\n    call vendor_song\n')
         source = replace(source, '    call vendor_song\n    call vendor_release\n',
                          '    call vendor_song\n    call vendor_complete_pattern_score\n')
         source = replace(source, '    mov a, $0508\n    mov $df, a\n',
@@ -295,7 +297,10 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_reset_mix_slides\n')
         # A long phrase list can consume over 2 KiB in repeated table reads.
         # Keep a traversal bound separate from the checked upload extent.
-        source = replace(source, '    mov $29, #$08\n', '    mov $29, #$41\n    mov $AE, #$00\n')
+        source = replace(source, '    mov $28, #$00\n    mov $29, #$08\n    mov $45, #$00\n    mov $46, #$00\n',
+                         '    mov a, #$00\n    .byte $8D,$41,$DA,$28  ; Initial checked reads.\n'
+                         '    .byte $FD,$DA,$45     ; Clear the low phrase and event counts.\n'
+                         '    mov a, $B3\n    and a, #$01\n    mov $AE, a  ; Force wide traversal on retry.\n')
         source = replace(source, '    inc $45\n    mov a, $45\n    cmp a, #$09\n',
                          '    inc $45\n    mov a, $45\n    cmp a, #$41\n')
         # Narrow and wide validation reuse the same history bytes. Each
@@ -306,7 +311,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $EE, #$00                  ; No finite-call read allowance used.\n'
                          '    mov $B4, #$00\nvendor_phrase:\n')
         source = replace(source, '    mov $B4, #$00\nvendor_phrase:\n',
-                         '    mov $B4, #$00\n    mov $B3, #$00\n    mov a, $3D\n'
+                         '    mov $B4, #$00\n    .byte $38,$01,$B3  ; Retain only the wide retry flag.\n    mov a, $3D\n'
                          '    bne local_reset_phrase_voices\n    mov $B2, #$00\n'
                          'local_reset_phrase_voices:\n    call vendor_reset_voice_settings\nvendor_phrase:\n')
         source = replace(source, '    mov a, $43\n    or a, $44\n    beq vendor_song_done\n    inc $45\n',
@@ -550,6 +555,7 @@ vendor_scale_song_gain:
                                 '\n.org $0FE8\n' + echo_dispatch +
                                 '\n.org $1000\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
+        phrase_repeat, wide_retry = phrase_repeat.split('; WIDE_RETRY\n', 1)
         phrase_repeat, repeat_extension = phrase_repeat.split('; REPEAT_EXTENSION\n', 1)
         repeat_extension, repeat_gaps = repeat_extension.split('; REPEAT_GAPS\n', 1)
         repeat_extension, repeat_history_code = repeat_extension.split('; REPEAT_HISTORY_CODE\n', 1)
@@ -917,7 +923,8 @@ vendor_store_solo_track:
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
                                           + '\n' + onset_tremolo + queued_extension + projection_pitch
                                           + '\n' + '\n'.join(slide_extension)
-                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']),
+                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']
+                                          + '\n' + wide_retry),
                             'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

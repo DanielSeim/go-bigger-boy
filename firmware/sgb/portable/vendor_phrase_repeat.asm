@@ -122,7 +122,7 @@ vendor_counted_loop:
     inc $B3
     jmp vendor_branch_phrase
 local_validate_counted_loop:
-    .byte $02,$B3             ; SET1 $B3.0: the validation path branched.
+    .byte $82,$B3             ; SET1 $B3.4: narrow validation took a branch.
     call vendor_find_phrase_state
     bcc local_repeat_not_cyclic
     call vendor_require_loop_progress
@@ -247,8 +247,7 @@ local_loop_progressed:
 .org $226B
 vendor_check_wide_counted:
     call vendor_validate_wide_segment
-    mov a, $3D
-    bne local_replay_wide_counted
+    bbs0 $3D, local_replay_wide_counted
     call vendor_check_linear_target
 local_replay_wide_counted:
     jmp vendor_store_wide_repeat
@@ -256,16 +255,13 @@ local_replay_wide_counted:
 vendor_validate_wide_segment:
     ; A branch can re-enter the current repeat or an earlier disjoint
     ; interval in the bounded history. Budget renewal preserves it.
-    mov a, $B3
-    and a, #$05
-    beq local_wide_segment_ready
-    cmp a, #$04
-    bne local_wide_segment_bad
+    bbc4 $B3, local_wide_unbranched
+    jmp vendor_retry_wide_history
+local_wide_unbranched:
+    bbc2 $B3, local_wide_segment_ready
     jmp vendor_check_wide_segment
 local_wide_segment_ready:
     ret
-local_wide_segment_bad:
-    jmp vendor_bad
 
 .org $1473
 vendor_store_wide_repeat:
@@ -480,3 +476,13 @@ vendor_check_wide_segment:
 vendor_finish_wide_segment:
     bcc local_terminal_bad
     ret
+
+; WIDE_RETRY
+.org $5B56
+vendor_retry_wide_history:
+    ; A late command reached after narrow branches needs the interval map
+    ; from the start. Restart the silent pass once, with wide checks active
+    ; on the earliest command. The live pass then follows that same path.
+    .byte $02,$B3             ; SET1 $B3.0: retain wide mode through both passes.
+    .byte $CD,$EF,$BD         ; MOV X,#$EF / MOV SP,X. Discard the silent pass.
+    jmp vendor_validate_score

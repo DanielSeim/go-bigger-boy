@@ -20,11 +20,13 @@ from build_sgb_vendor_music_fixture import (
     WIDE_SEQUENTIAL_COUNTED_CASE,
     WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_COUNTED_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
     WIDE_CROSS_LARGE_COUNTS, WIDE_CROSS_LARGE_INVALID_CASE, WIDE_CROSS_OFFSET_CASE, WIDE_CROSS_VERBOSE_CASE,
+    WIDE_CROSS_LIMIT_CASE, WIDE_CROSS_SHORT_COUNTS, WIDE_CROSS_SHORT_INVALID_CASE, WIDE_CROSS_SHORT_PRELUDE,
+    cross_four_counted_score,
     WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE, WIDE_HISTORY_RESET_CASE,
     build as build_vendor_fixture, empty_channel_score, long_score, phrase_loop_intro,
 )
 from check_sgb_portable_duet import observe
-from probe_sgb_four_counted_repeats import HISTORY_CYCLES, INTRO, verify as verify_crossing_repeats
+from probe_sgb_four_counted_repeats import HISTORY_CYCLES, INTRO, crossing_cycle, verify as verify_crossing_repeats
 
 
 FINAL_TIE_CASES = ('notes-1921-edge-tie', 'notes-1922-late-tie', 'notes-4095-tie',
@@ -49,11 +51,17 @@ def run(args):
             game.write_bytes(build_vendor_fixture(args.case))
         elif args.case in EMPTY_CHANNEL_CASES:
             game.write_bytes(empty_channel_score(args.case))
+        elif args.case in WIDE_CROSS_SHORT_COUNTS:
+            game.write_bytes(cross_four_counted_score(args.case))
         else:
             game.write_bytes(long_score(args.case))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         instruction_limit = (12_500_000 if args.original else 7_100_000)
-        if args.case in WIDE_CROSS_LARGE_COUNTS:
+        if args.case == WIDE_CROSS_LIMIT_CASE:
+            instruction_limit = 94_000_000 if args.original else 125_000_000
+        elif args.case in WIDE_CROSS_SHORT_COUNTS:
+            instruction_limit = 16_000_000 if args.original else 12_500_000
+        elif args.case in WIDE_CROSS_LARGE_COUNTS:
             # At the highest count the observation must include the 256-note
             # prelude and two complete cycles of more than 1,000 key-ons.
             intervals = WIDE_CROSS_LARGE_COUNTS[args.case]
@@ -151,6 +159,13 @@ def verify(report, *, check_timing=True):
         if keyons or state['status'] != 0xE2 or state['read_cursor'] != 0xFFFF:
             raise ValueError(f'{case}: expected rejection before advancing the cursor, observed {state}')
         return
+    if case == WIDE_CROSS_SHORT_INVALID_CASE:
+        if report['original']:
+            raise ValueError(f'{case}: operand rejection checks require the replacement player')
+        state = report['player_state']
+        if keyons or state['status'] != 0xE2 or state['patterns'] != 532 or not state['read_budget']:
+            raise ValueError(f'{case}: expected silent rejection at the oldest operand, observed {state}')
+        return
     if case in REPEAT_WIDTH_CASES:
         count, prelude = REPEAT_WIDTH_CASES[case]
         if not report['original'] and report['player_state']['status'] != 0:
@@ -177,13 +192,18 @@ def verify(report, *, check_timing=True):
             if mask != 4 or pitch is None or abs(pitch - CALL_LOOP_PITCHES[index % len(CALL_LOOP_PITCHES)]) > 5:
                 raise ValueError(f'{case}: wrong voice or pitch at key-on {index + 1}: {pitches}')
         return
-    if case in HISTORY_CYCLES:
+    if case in HISTORY_CYCLES or case in WIDE_CROSS_SHORT_COUNTS:
         if not report['original'] and report['player_state']['status'] != 0:
             raise ValueError(f'{case}: parser rejected the crossing counted command')
         compact_cases = (WIDE_CROSS_COMPACT_CASE, WIDE_CROSS_EXTENDED_CASE, WIDE_CROSS_FULL_PLANE_CASE,
                          WIDE_CROSS_VERBOSE_CASE, *WIDE_CROSS_LARGE_COUNTS)
-        intro = (0,) * COMPACT_REPEAT_PRELUDE + (1, 2) if case in compact_cases else INTRO
-        verify_crossing_repeats(keyons, intro=intro, cycle=HISTORY_CYCLES[case])
+        if case in WIDE_CROSS_SHORT_COUNTS:
+            intro = (0,) * WIDE_CROSS_SHORT_PRELUDE + (1, 2)
+            cycle = crossing_cycle(WIDE_CROSS_SHORT_COUNTS[case])
+        else:
+            intro = (0,) * COMPACT_REPEAT_PRELUDE + (1, 2) if case in compact_cases else INTRO
+            cycle = HISTORY_CYCLES[case]
+        verify_crossing_repeats(keyons, intro=intro, cycle=cycle)
         return
     if case == WIDE_HISTORY_RESET_CASE:
         if report['original']:
@@ -344,14 +364,16 @@ def main():
     parser.add_argument('images', type=lambda path: Path(path).resolve())
     parser.add_argument('output', type=Path)
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
-    parser.add_argument('--case', choices=(*LONG_SCORE_CASES, *EMPTY_CHANNEL_CASES, WRAPPED_WORD_CASE), required=True)
+    parser.add_argument('--case', choices=(*LONG_SCORE_CASES, *EMPTY_CHANNEL_CASES, *WIDE_CROSS_SHORT_COUNTS,
+                                          WRAPPED_WORD_CASE), required=True)
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify', action='store_true', help='require all notes, in pitch order')
     parser.add_argument('--timeout', type=int, default=420, help='trace wall-clock limit (seconds)')
     args = parser.parse_args()
     if not 1 <= args.timeout <= 1800:
         parser.error('--timeout must be between 1 and 1800 seconds')
-    if args.original and args.verify and args.case in (WIDE_HISTORY_RESET_CASE, WRAPPED_WORD_CASE):
+    if args.original and args.verify and args.case in (WIDE_HISTORY_RESET_CASE, WRAPPED_WORD_CASE,
+                                                       WIDE_CROSS_SHORT_INVALID_CASE):
         parser.error('parser state verification requires the replacement player')
     try:
         if args.output.exists() or args.output.is_symlink():
