@@ -116,7 +116,8 @@ def run(args):
                                              filter_id=args.filter_id, replay_after=args.replay_after,
                                              setup_chain=setup_chain,
                                              setup_call=args.resize_chain in CALL_RESIZE_CHAINS,
-                                             setup_peer=args.resize_chain in PEER_RESIZE_CHAINS))
+                                             setup_peer=args.resize_chain in PEER_RESIZE_CHAINS,
+                                             first_chord=args.first_chord))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -150,6 +151,8 @@ def run(args):
             report['replay_after'] = args.replay_after
         if setup_chain:
             report.update(resize_chain=args.resize_chain, setup_chain=setup_chain)
+        if args.first_chord != 16:
+            report['first_chord'] = args.first_chord
         return report
 
 
@@ -413,6 +416,8 @@ def main():
                         help='issue several F7 setups on one due chord')
     parser.add_argument('--hold', type=int, choices=(4, 7, 13), default=7,
                         help='length of the short chord preceding the follow-up')
+    parser.add_argument('--first-chord', type=int, choices=range(5, 33), metavar='TICKS', default=16,
+                        help='vary the length before the first live resize')
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--ring-state', action='store_true',
                         help='record the GBB echo latches at FLG, ESA and EDL writes')
@@ -420,6 +425,8 @@ def main():
                         help='request the same score again without another upload')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
+    if args.first_chord != 16 and (args.case not in ('resize-send', 'send-resize') or args.replay_after):
+        parser.error('changing the first chord requires a single resize case')
     if any(not 0 <= delay <= 15 for delay in (args.old_delay, args.new_delay)):
         parser.error('echo delays must be within 0..15')
     if args.follow_resize and (args.case, args.old_delay, args.new_delay) != ('resize-send', 3, 4):

@@ -496,7 +496,8 @@ RAPID_FALLBACK_ECHO_CASES = ('echo-preload-fallback-rapid', 'echo-preload-fallba
 
 def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, filter_id=0,
                         replay_after=None, preload_size=0, reject_before_play=False,
-                        preload_catalog=False, setup_chain=(), setup_call=False, setup_peer=False):
+                        preload_catalog=False, setup_chain=(), setup_call=False, setup_peer=False,
+                        first_chord=16):
     send = (0xF5, 0x04, 0x30, 0x28)
     assign = (0xF5, 0x0C, 0x40, 0x68)
     fade = (0xF8, 24, 0x48, 0x90)
@@ -526,8 +527,8 @@ def compound_echo_score(case, *, old_delay=1, new_delay=2, follow=None, hold=7, 
     peer_third = (32, 0xA2) if follow is not None else (0xA2,)
     owner = bytes((0xE0, 2, 0xE1, 0, 0xE5, 160, 0xED, 127, 0xE7, 96,
                    0xF7, old_delay, 32, 0, 0xF5, 0x0C, 0x20, 0xE8, *initial,
-                   16, 127, 0x98, *due, length, 127, 0x99, *third, 0))
-    peer = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, 16, 127, 0xA0, *peer_setup,
+                   first_chord, 127, 0x98, *due, length, 127, 0x99, *third, 0))
+    peer = bytes((0xE0, 2, 0xE1, 20, 0xED, 127, first_chord, 127, 0xA0, *peer_setup,
                   length, 127, 0xA1, *peer_third, 0))
     if len(owner) > 48:
         raise ValueError('compound echo fixture overlaps the second track')

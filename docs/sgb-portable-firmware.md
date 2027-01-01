@@ -15065,6 +15065,45 @@ python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 echo-cha
   --uploaded-music echo-chain-six-setups
 ```
 
+###### Separate the ring phase from the guard duration
+
+The `--first-chord` control changes both voices' first event length
+without changing the subsequent F7 operands or voice order. Four
+lengths (8, 12, 16 and 24 ticks) move the resize across the same
+6,144-byte ring. The 32 traces include both original NTSC programs
+and both replacement NTSC programs. All pass the echo-order checks.
+
+| Program | 3 → 4 → 1 guard | Six-setup guard |
+| --- | ---: | ---: |
+| Original SGB1 | 99,555–105,704 | 230,397–236,546 |
+| Original SGB2 | 101,010–109,374 | 231,852–240,216 |
+| Replacement SGB1 | 66,470–66,516 | 65,736–65,806 |
+| Replacement SGB2 | 66,206–66,346 | 66,868–66,930 |
+
+The intervals are SPC clocks from write inhibit to write enable.
+Within each original program, subtracting the short chain from the
+six-setup chain at the same chord length leaves 130,834–130,842
+clocks. The opening ring offsets within each pair differ by 28 bytes
+in the GBB DSP renderer. Changing the first chord shifts those offsets
+by thousands of bytes without materially changing the paired timer
+difference. The result supports a command-dependent contribution to
+the mute interval. These two chains also end at different delays,
+so this experiment does not isolate a contribution from the final
+delay. A useful further control keeps the first and last delays equal
+between chains while varying the intermediate delays and the number
+of setup commands. The physical DSP phase and exact delay formula
+remain unverified.
+
+```sh
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$images" echo-phase.json \
+  --model sgb2 --case resize-send --old-delay 3 --resize-chain six-setups \
+  --first-chord 12 --ring-state --verify
+```
+
+Use `--original` with caller-provided original images. The trace
+reports and their reduction are in
+`echo-due-resize-v1/replay-45ec93b9/phase-control/`.
+
 
 ##### Restarting a score while its previous echo ring is still latched
 
