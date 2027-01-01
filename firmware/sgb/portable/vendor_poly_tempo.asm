@@ -7,8 +7,7 @@
 ; Per-voice masks at $CE/$CF mark present assignments before/after a fade.
 .org $1440
 vendor_prepare_poly_startup:
-    mov a, $4F
-    bne local_prepare_poly_configured
+    bbs0 $4F, local_prepare_poly_configured
     ; A supplied catalog arms the clock before voice setup, even when
     ; every voice selects a resident sample. Bit 3 marks the first batch
     ; as phase only. Resident-only scores instead set bit 2 for the

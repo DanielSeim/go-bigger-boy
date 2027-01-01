@@ -25,9 +25,7 @@ vendor_dispatch_echo_send:
     call vendor_read
     mov x, $9A
     .byte $d5,$16,$4e
-    mov a, $B1
-    or a, $9E
-    mov $B1, a
+    .byte $09,$9E,$B1        ; OR $B1,$9E.
     jmp vendor_queue_echo_send_order
 local_echo_send_initial:
     jmp vendor_echo_send_initial
@@ -56,8 +54,8 @@ local_echo_update_done:
     ret
 
 vendor_apply_due_echo_assignment:
-    mov a, $4F8B
-    and a, $9E
+    mov a, $9E
+    .byte $25,$8B,$4F        ; AND A,!$4F8B.
     beq local_echo_only_send
     .byte $4E,$8B,$4F         ; TCLR1 !$4F8B: consume this voice's inhibit.
     mov a, $B1
@@ -147,9 +145,9 @@ vendor_apply_due_echo_setup:
     beq local_echo_setup_done
     call vendor_rewind_voices
 local_echo_setup_voice:
-    mov a, $4F81
-    and a, $A9
+    mov a, $A9
     and a, $9E
+    .byte $25,$81,$4F        ; AND A,!$4F81.
     beq local_echo_setup_next
     .byte $4E,$81,$4F         ; TCLR1 !$4F81; intersection is the current voice bit.
     call vendor_replay_due_echo
@@ -287,10 +285,11 @@ vendor_echo_clock:
     jmp vendor_effect_tick
 
 vendor_refresh_fade_returns:
-    ; Only bypass an idle mixer. The echo paths publish transitions
-    ; to zero even when the master fade continues independently.
-    mov a, $37
-    or a, $38
+    ; A pending boundary publishes its returns after the next KON.
+    mov a, $C3
+    bne local_echo_enable_done
+    ; The echo paths publish zero levels themselves.
+    mov a, $38
     or a, $39
     beq local_echo_volume_held
 vendor_echo_volume_if_ready:

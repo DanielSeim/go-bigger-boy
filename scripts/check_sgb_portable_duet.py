@@ -13,7 +13,7 @@ from build_sgb_portable import PAIRED_ECHO_WITNESSES, SOLO_ECHO_WITNESSES
 from build_sgb_subroutine_fixture import ZERO_CALL_CASES
 from build_sgb_polyphonic_fixture import VOICES
 from build_sgb_score_boundary_controls_fixture import (
-    ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS, ECHO_RESIZES,
+    ECHO_DISABLE_CATALOG, ECHO_DISABLE_SETTLED, ECHO_ORDERS, ECHO_ORDERS_SETTLED, ECHO_RESIZES,
 )
 from build_sgb_vendor_music_fixture import (
     ASSET_RELOCATION_CASES, ASSET_STREAM_CASES, ASSET_TUNING_CASE, ASSET_TUNING_WORDS, FAST_SAMPLE_STREAM_CASES,
@@ -765,17 +765,19 @@ def verify_ordered_return_gain(return_gains, transition, disable):
     for address, initial, target in ((0x2C, 0x20, 0x20), (0x3C, -0x18, 0x30)):
         writes = return_gains[address]
         before = [(value, master) for tick, value, master in writes if tick <= 0 and value]
-        if not before or before[0][1] is None:
+        if not before:
             raise ValueError(f'missing initial return at {address:02X}')
-        scaled = abs(initial) * before[0][1] // 0x60
-        expected = (-scaled if initial < 0 else scaled) & 0xFF
-        if before[0][0] != expected:
-            raise ValueError(f'wrong initial return at {address:02X}: {before[0]}')
-        # A long prefetch may have seen the successor's F5 before KON.
-        # Require the committed return to agree with the measured master.
+        for value, master in before:
+            if master is None:
+                raise ValueError(f'missing master gain for return at {address:02X}')
+            scaled = abs(initial) * master // 0x60
+            expected = (-scaled if initial < 0 else scaled) & 0xFF
+            if value != expected:
+                raise ValueError(f'wrong return before KON at {address:02X}: {value:02X}, '
+                                 f'expected {expected:02X} at master gain {master}')
         restored = [(value, master) for tick, value, master in writes
                     if 0 < tick <= window and value]
-        if not restored and not disable:
+        if not restored and not disable and initial == target:
             restored = before[-1:]
         if not restored or any(master is None or value != target * master // 0x60
                                for value, master in restored):
@@ -2341,6 +2343,8 @@ def main():
     selection.add_argument('--pattern-final', action='store_true', help='verify pending notes at score completion')
     selection.add_argument('--boundary-controls', action='store_true',
                            help='verify shared controls before and at the first track terminator')
+    selection.add_argument('--boundary-echo-orders', action='store_true',
+                           help='verify signed echo returns and command order at the first track terminator')
     selection.add_argument('--boundary-echo-resizes', action='store_true',
                            help='verify ordered echo setups around the first track terminator')
     selection.add_argument('--pitch-controls', action='store_true', help='check transposition and fine tune')
@@ -2438,6 +2442,9 @@ def main():
         witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid)
                      for case in BOUNDARY_CONTROL_CASES
                      if case.rsplit('-', 1)[0] not in ('echo-off', 'echo-ring')]
+    elif args.boundary_echo_orders:
+        witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid)
+                     for case in (*ECHO_ORDERS, *ECHO_ORDERS_SETTLED)]
     elif args.boundary_echo_resizes:
         witnesses = [(f'uploaded-music-boundary-{case}.gb', verify_invalid) for case in ECHO_RESIZES]
     elif args.score_range:
@@ -2661,7 +2668,7 @@ def main():
                     report[name].update(verify_pattern_handoff(events, output, case))
                 elif args.pattern_final:
                     report[name].update(verify_pattern_final(events, output, note=cartridge.endswith('-note.gb')))
-                elif args.boundary_controls or args.boundary_echo_resizes:
+                elif args.boundary_controls or args.boundary_echo_orders or args.boundary_echo_resizes:
                     case = rom.stem.removeprefix('uploaded-music-boundary-')
                     report[name].update(verify_boundary_control(events, output, case))
                 elif (args.tie or args.poly_tie) and rom.stem.removeprefix('uploaded-music-') in LEADING_TIE_CASES:

@@ -23724,11 +23724,16 @@ The reduced traces preserve the missing enable writes in
 reports are `catalog-fixed-*-deadlines.json`. The reproducible local
 `ae4a7fe3` archives are in `build-sgb-portable/firmware-ae4a7fe3/`
 with their source archive, loading instructions and SHA-256 manifest.
-The [hosted run](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53213006984)
-checks that commit independently.
+The [hosted run for `04eedb76`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53213868018)
+checks the same firmware with the expanded boundary verifier.
+The exact local images also retain 179/178 distinct viewport updates
+in NTSC and 179/179 in PAL at both checked settle points. Both
+board profiles boot with all three open images in bsnes, ares and
+Mesen. The local report includes the extracted archive and the
+input, reset and save-state checks for each emulator.
 
-The early boundary controls also reproduce a pre-existing oracle
-failure on SGB1 during its startup fade. Just before the boundary
+The early boundary controls also exposed a publication issue on
+SGB1 during its startup fade. Just before the boundary
 KON, the updated right return `30` is already in the working
 record. A master gain update publishes `18` from that level and
 master gain 48. A direct-page trace confirms the source byte
@@ -23741,15 +23746,44 @@ while also checking the signed initial return, send-mask order,
 write inhibit and the zero-return pulse. See
 `echo-signed-fade-dp-ledger.json` for the order leading up to KON.
 The same-cartridge original traces show the settled right return
-at `E8` until the boundary and `30` afterward. The early portable
-refresh can expose the new level before KON, and it scales the
-returns while master gain is rising. That timing difference
-remains open. Reference and portable DSP writes are preserved in
+at `E8` until the boundary and `30` afterward. The portable
+player's master gain still rises through the early boundary and
+scales the returns. Reference and portable DSP writes are preserved in
 `catalog-fixed-boundary-echo-reference.json`.
 All 68 boundary controls pass in each region with the
 gain-aware checks. The unchanged failing runs and the new reports
 are `catalog-opening-fixed-length-v2-*-boundary-controls.json`
 and `catalog-fixed-*-final-echo-contract.json`.
+
+The master fade now holds the echo return writes while a boundary
+mixer publication is pending. Master gain still advances. The old
+signed return stays in place until the next key-on, when the pending
+boundary publishes the successor's return. The eight early SGB1
+controls fail with `ae4a7fe3`, which writes `18` in NTSC and `17` in
+PAL before KON. The updated player passes all 32 early and settled
+cases across both boards and regions. Eight ASan/UBSan runs with
+leak checking disabled reproduce the native results. The verifier
+checks every nonzero return write before the boundary against the
+signed initial level and the observed master gain. The qualification
+workflow runs the focused `--boundary-echo-orders` selection.
+
+Both regions also pass the broader 68-case boundary selection, all
+16 echo ring deadline checks and all 20 paired echo cases. Mesen 2.1.1
+retains all 136 pinned screen transfers and all eight echo replays.
+The first experimental memory-flag shortcut reversed two command
+orders. The correction retains the pending-inhibit mask check.
+The reduced observations and patches use the
+`echo-deferred-return-refresh-trial-` prefix. The stricter before/after
+results and firmware hashes are in `echo-return-order-independent.jsonl`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "suite-$region" \
+    "echo-order-$region" --boundary-echo-orders
+done
+```
 
 An independent trial compares the fraction before and after each
 whole timer batch, advancing the score at most once per batch.
