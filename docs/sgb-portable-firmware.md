@@ -14991,6 +14991,19 @@ and `98eee3c202847d05fd6e86a807cfbfda223b8d2c98eb47817090aad3d12ace33`,
 respectively. The longer observer window retains the original
 write-enable and mixer transitions after the third chord.
 
+Across seven original-program cases per model, the time from write
+inhibit to write enable tracks the sum of the programmed delays
+replaced by the changed setups more closely than the maximum
+latched length alone. A repeated same-delay F7 adds no interval.
+The totals for the single, shrink and six-setup witnesses are
+3, 7 and 14 delay units, with measured guards of 45,717, 105,104
+and 235,938 SPC clocks on SGB1 and 49,979, 109,374 and 240,216 on
+SGB2. The grow witness spans four units and guards for 70,889 and
+71,912 clocks. These measurements suggest cumulative protection,
+but the timing varies too much to infer a constant per-delay
+formula from these cases. The reduced comparison is
+`guard-prediction-observations.json` in the same evidence directory.
+
 
 ##### Restarting a score while its previous echo ring is still latched
 
