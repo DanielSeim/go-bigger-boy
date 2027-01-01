@@ -6799,6 +6799,21 @@ It retains its existing silence and complete-score rejection checks.
 The original loads that catalog from physical SPC RAM, whose
 unuploaded sample tail depends on prior contents.
 
+The complete cross-screen control sends the same blocks in separate
+uploads and binds the catalog in a final screen. Its SHA-256 is
+`74a05336cf5cb84f25a91c6395a3cdb8bd64fd36371263b9f4e433a56e5bbbe0`.
+Both original boards play the same uploaded pitches, source IDs and
+ADSR as the one-screen form. At `7542bc97` the replacement rejects the
+second block when the first is staged without a bound directory.
+The loader now uses its checked overlap walk for staged ranges as
+well. It retains the coverage of the original bytes and moves the
+packed tail only as required. The completed control produces the
+same 17-byte union and directory aliases as the one-screen upload.
+Moving the second block to `$4DB1` still leaves seven referenced
+bytes missing and keeps the separate incomplete control silent.
+The original and isolated before/after observations are in
+`many-moves/cache-resume-ipl-v1/cross-screen-sample-overlap-trial.json`.
+
 ```sh
 python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" overlap --sample-overlap
 python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 overlap-bsnes \
@@ -18417,6 +18432,23 @@ resolve the earlier PAL SGB1 result from ares v148. The new GBB, Mesen and
 ares v147 reports are `cold-fixed-*overlap*` in the
 startup-master evidence directory. No receiver rule was changed to force
 agreement between these emulators.
+
+The `7542bc97` readbacks preserve the same twelve GBB outcomes and
+the same twelve Mesen outcomes. A bounded diagnostic observed the
+DATA_TRN stop pulse and the next reset pulse without changing the
+cartridge. On SGB1, GBB holds a ready `81` until the next reset,
+640 SNES master clocks after the estimated stop pulse in both regions, with
+no intervening poll that returns ready. GBB SGB2 polls before that
+reset, about 441–450 master clocks after the stop pulse's estimated
+bus timestamp. Mesen delivers the original `81` on all profiles.
+Its NTSC SGB1 first ready read is 1,176 master clocks after the
+first packet's stop release. That read occurs later than GBB's
+measured stop-to-reset interval. PAL SGB1 sees ready after only
+74 clocks. These emulator clocks measure different event boundaries.
+The portable receiver keeps the existing schedule while the
+physical overlap outcome is unknown. The traces are
+`native-immediate-overlap-bus.json` and `mesen-overlap-*.json`
+under `many-moves/cache-resume-ipl-v1/`.
 
 The regular fixture build now outputs `transfer-readback-0.gb`,
 `transfer-readback-1.gb` and `transfer-readback-4.gb`. They reproduce the
