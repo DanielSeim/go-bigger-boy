@@ -100,8 +100,7 @@ vendor_publish_echo_send:
     call vendor_echo_mixer_pending
     bne local_echo_send_held
     mov $f2, #$4D
-    mov a, $37
-    mov $f3, a
+    .byte $FA,$37,$F3         ; MOV $F3,$37. Publish the current send mask.
     call vendor_publish_echo_parameters
     jmp vendor_echo_volume
 local_echo_send_held:
@@ -232,7 +231,8 @@ local_echo_guard_ready:
     ret
 
 vendor_request_echo_enable:
-    bbc0 $3D, local_echo_enable_done
+    mov a, $3D
+    beq local_echo_enable_done
     .byte $c5,$82,$4f
     call vendor_echo_ring_wait
     bne local_echo_enable_done
