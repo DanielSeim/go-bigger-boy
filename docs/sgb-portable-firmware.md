@@ -15219,11 +15219,47 @@ expression is an approximation to the observed timer budget and does
 not determine the write-enable phase. For high individual delays it
 can be shorter than a complete pass through the old DSP ring. A
 firmware implementation must track the cumulative deadline separately
-from the minimum safe time to change the live ring. A counter-packing
-trial exceeded the existing SPC upload window by 76 bytes before that
-separation was implemented. The production guard remains unchanged.
+from the minimum safe time to change the live ring.
+
+###### Track live resize time separately from the writeback safety floor
+
+The player now adds `6 × previous delay + 5` Timer 2 periods to a
+saturating 16-bit counter for each changed EDL during playback. Both
+the counter and the pre-existing old-ring safety floor must expire
+before writes resume. The separate mixer delay begins after writeback
+resumes. Score restart drops the old score's timing and mixer requests
+and retains the safety floor at `$079F`, including across IPL re-entry.
+Opening setups still use the safety floor.
+
+All four portable profiles pass the four deadline controls with the
+same authored cartridges. The ordered and permuted chains both spend
+182,651–183,217 SPC clocks inhibited. The zero holdout uses
+158,122–158,564. The wide holdout uses 547,876–548,440 and restores
+send and feedback after the score ends, with the returns at zero.
+The portable deadlines approximate the original timer intervals.
+The delay-15 safety control waits 247,042 SPC clocks and observes the
+new 2,048-byte ring latched at writeback. Its safety floor takes
+precedence over the shorter original-program estimate.
+
+The first layout that ran the two counters extended the SPC upload by
+33 bytes and reduced NTSC SGB1's measured viewport cadence from 179 to
+178 updates in 179 intervals at the 650-field settle point. The final
+layout fits the original upload length. It puts the ring check between
+the restart counters and the host descriptor, and preserves the
+state-backed old-ring floor. The original viewport cadence limits
+pass at 250 and 650 fields for both boards in both regions. All
+16 deadline cases and four restart cases also pass ASan and UBSan
+with leak detection disabled. Mesen 2.1.1 preserves the uploaded
+BRR marker and all four expected key-ons in the overlap control on
+each profile. Concurrent Mesen launches sometimes exit before the
+observer finishes, including on the preceding build. Serial PAL
+runs produce complete reports, and both NTSC runs also complete.
+The reduced comparison reports and the rejected layout are under
+`build-sgb-portable/echo-deadline-evidence/`.
 
 ```sh
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-deadlines.json \
+  --model sgb1 --group resize-deadlines --verify
 python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-short-tail.json \
   --model sgb1 --case resize-send --old-delay 3 --new-delay 4 --tail-ticks 1 1 \
   --ring-state --timer-polls --verify

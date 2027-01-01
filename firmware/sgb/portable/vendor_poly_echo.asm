@@ -26,12 +26,10 @@ local_echo_queue_done:
 ; Publish queued F7 feedback after the send mask when the ring is ready.
 ; Keep the queue across a track-table handoff.
 vendor_publish_echo_parameters:
-    mov a, $4F8C
-    beq local_echo_parameters_wait
+    bbc0 $EC, local_echo_parameters_wait
     call vendor_echo_mixer_pending
     bne local_echo_parameters_wait
-    mov a, #$00
-    .byte $c5,$8c,$4f
+    .byte $12,$ec            ; CLR1 $EC.0: consume the queued feedback.
     mov $f2, #$0D
     mov a, $3B
     mov $f3, a
@@ -39,8 +37,8 @@ local_echo_parameters_wait:
     ret
 
 vendor_echo_mixer_pending:
-    mov a, $079F
-    .byte $05,$8d,$4f         ; OR A,!$4F8D
+    call vendor_echo_ring_wait
+    or a, $E7
     ret
 
 ; Both originals resume echo sends about 12,000 SPC clocks per unit of
@@ -53,13 +51,13 @@ vendor_delay_echo_mixer:
     asl a
     clrc
     adc a, $4B
-    .byte $c5,$8d,$4f
+    mov $E7, a
     ret
 
 vendor_tick_echo_mix:
-    mov a, $4F8D
+    mov a, $E7
     beq local_restore_boundary_returns
-    .byte $9c,$c5,$8d,$4f     ; DEC A / MOV !$4F8D,A
+    dec $E7
     bne local_echo_parameters_wait
     jmp vendor_publish_echo_send
 local_restore_boundary_returns:

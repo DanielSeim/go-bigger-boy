@@ -70,11 +70,13 @@ vendor_apply_continuation_slide:
     call vendor_start_continuation_slide
     jmp vendor_save_active_slide
 
-; CONTINUATION_EXTENSION
+; CONTINUATION_SLOT_BEFORE_BOUNDARY_ECHO
+.org $1A21
 vendor_reset_voice_pitch:
     .byte $D5,$89,$04,$D5,$0D,$27 ; Clear envelope and pending duration.
     ret
 
+; CONTINUATION_EXTENSION
 vendor_route_solo_continuation:
     mov a, $15
     beq local_solo_restore_pitch

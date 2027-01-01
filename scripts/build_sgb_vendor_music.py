@@ -160,7 +160,7 @@ def build_payload(*, selection_wait=False, portable=False):
         echo_start = source.index('vendor_echo_apply:\n')
         echo_filter = source.index('    mov a, $3c\n', echo_start)
         source = (source[:echo_start] + 'vendor_queue_echo_feedback:\n'
-                  + '    mov a, #$01\n    .byte $c5,$8c,$4f\n'
+                  + '    .byte $02,$EC              ; SET1 $EC.0: pending feedback.\n'
                   + 'vendor_echo_write_filter:\n' + source[echo_filter:])
         source = replace(source, 'vendor_setup:\n',
                          'vendor_setup:\n    call vendor_reset_echo_runtime\n'
@@ -674,8 +674,8 @@ local_pitch_slide_tick_done:
         source += '\n' + pan_origin
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
         source += '\n.org $2AF1\n' + song_fade_update
-        echo_code, echo_boundary, echo_restart = re.split(
-            r'\n(?=\.org \$(?:0450|0793)\n)', (effects / 'vendor_echo_config.asm').read_text())
+        echo_code, echo_boundary, echo_state, echo_restart = re.split(
+            r'\n(?=\.org \$(?:0450|0507|0793)\n)', (effects / 'vendor_echo_config.asm').read_text())
         source = replace(source, '.org $0600\n',
                          echo_boundary + '\n.org $0600\n')
         scan, scan_controls = (effects / 'vendor_tie_lookahead.asm').read_text().split('; SOLO_LOOKAHEAD_CONTROLS\n', 1)
@@ -687,7 +687,7 @@ local_pitch_slide_tick_done:
         save_master, install_master = (effects / 'vendor_master_handoff.asm').read_text().split(
             'vendor_set_default_gain:\n', 1)
         default_master, install_master = install_master.split('vendor_install_master_gain:\n', 1)
-        source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
+        source = replace(source, '.org $05C0\n', echo_state + '\n.org $052A\n' + count_phrase +
                          '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
         # The old DIR page now holds echo lookahead and directory install.
         # The following gain helper follows that code inside its $06D4 bound.
@@ -739,8 +739,7 @@ local_pitch_slide_tick_done:
         source = replace(source, 'local_voice_volume:\n',
                          '    bra local_voice_volume\n' + resident_render + '\nlocal_voice_volume:\n')
         # Reuse the bytes freed by the two hard-coded percussion patches.
-        percussion_live = percussion_live.replace('vendor_reset_percussion_pending:\n',
-                                                  silent_resident + '\nvendor_reset_percussion_pending:\n')
+        percussion_live += '\n' + silent_resident
         source = replace(source, '.org $0600\n', '.org $05DB\n' + solo_dispatch + '\n.org $0600\n')
         source = replace(source, '.org $0720\n', '.org $0715\n' + first_counted + '\n.org $0720\n')
         # Bound each fixed-address helper by the following section.
@@ -852,6 +851,7 @@ local_pitch_slide_tick_done:
             'BEFORE_ECHO_TARGETS': '2979', 'BEFORE_TEMPO_KEY': '229B',
             'BEFORE_SONG_FADE': '2AF1', 'BEFORE_WIDE_COUNT': '226B',
             'BEFORE_PAIR_START': '1339', 'BEFORE_ECHO_ACTION': '28E8',
+            'BEFORE_BOUNDARY_ECHO': '1A28',
         }
         continuation = (effects / 'vendor_continuation_slide.asm').read_text()
         slide_extension = []

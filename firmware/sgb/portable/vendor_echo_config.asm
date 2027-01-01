@@ -173,56 +173,64 @@ vendor_apply_echo_setup:
     ; update and must follow the due send after KON.
     jmp vendor_queue_echo_feedback
 local_echo_resize_ring:
-    ; The opening setup uses the ring safety guard. Live resizes also
-    ; hold the mixer while the newly selected buffer starts filling.
-    mov a, $4F
-    beq vendor_configure_echo_ring
-    call vendor_delay_echo_mixer
-    jmp vendor_configure_echo_ring
-
-vendor_configure_echo_ring:
     mov a, $3d
     beq local_echo_ring_done
+    mov a, #$00
     mov $f2, #$4D
-    mov $f3, #$00
+    mov $f3, a
     mov $f2, #$0D
-    mov $f3, #$00
+    mov $f3, a
     mov $f2, #$3C
-    mov $f3, #$00
+    mov $f3, a
     mov $f2, #$2C
-    mov $f3, #$00
+    mov $f3, a
     mov $f2, #$6C
     mov a, #$20
     call vendor_write_flg
     mov $f2, #$7D
-    mov a, $f3
-    call vendor_arm_echo_guard
+    call vendor_arm_live_echo_guard
     mov a, $3A
     mov $f3, a
     ; End a nonzero ring below the DSP directory and IPL page.
     ; Delay zero uses $FF00–$FF03, outside every selectable sample entry.
     .byte $1c,$1c,$1c         ; ASL A three times.
-    mov $4B, a
-    mov a, #$FF
-    .byte $80,$a4,$4b         ; SEC / SBC A,$4B
+    .byte $48,$ff             ; EOR A,#$FF = $FF minus eight pages per unit.
     mov $f2, #$6D
     mov $f3, a
     jmp vendor_echo_write_filter
 local_echo_ring_done:
     ret
 
-; A is the previously programmed delay. Keep the existing guard across
-; same-chord setups as well as a resize in an already outstanding guard.
-vendor_arm_echo_guard:
+; Timer 2 supplies one tick per 2,048 SPC clocks. $EA/$EB counts the
+; cumulative live inhibition, $079F protects the old DSP ring across
+; IPL re-entry and $E7 delays the mixer after writeback resumes.
+vendor_arm_live_echo_guard:
+    mov a, $4F
+    beq local_skip_echo_budget
+    call vendor_delay_echo_mixer
+    mov a, $f3
     and a, #$0F
-    ; Timer 2 counts $80 periods of 16 SPC clocks. Each old delay
-    ; unit is eight timer ticks. Reserve two ticks for the counter
-    ; phase, the count already read by the effect-clock loop, and the
-    ; next DSP sample, which can still use the old address.
+    .byte $8d,$06,$cf        ; MOV Y,#6 / MUL YA.
+    clrc
+    adc a, #$05
+    .byte $7a,$ea            ; ADDW YA,$EA.
+    bcc local_store_echo_budget
+    mov a, #$FF
+    .byte $fd                ; Saturate rather than permit early writeback.
+local_store_echo_budget:
+    .byte $da,$ea            ; MOVW $EA,YA.
+local_skip_echo_budget:
+    mov a, $f3
+vendor_arm_echo_guard:
+    ; A is the old EDL. Preserve the longest outstanding safety floor.
+    and a, #$0F
+    ; Each old delay unit takes eight ticks to traverse. Three extra
+    ; ticks cover divider phase, the count already read by the timer
+    ; loop, and the sample that can still use the old address.
     .byte $1c,$1c,$1c
     clrc
     adc a, #$03
-    .byte $65,$9f,$07         ; CMP A,!$079F. Preserve a longer guard.
+    .byte $65,$9f,$07         ; CMP A,!$079F.
     bcc local_echo_guard_ready
     .byte $c5,$9f,$07
 local_echo_guard_ready:
@@ -233,27 +241,34 @@ vendor_request_echo_enable:
     beq local_echo_enable_done
     mov a, #$01
     .byte $c5,$82,$4f
-    mov a, $079F
+    call vendor_echo_ring_wait
     bne local_echo_enable_done
+vendor_writeback_enable:
     mov $f2, #$6C
     mov a, #$00
-    call vendor_write_flg
+    jmp vendor_write_flg
 local_echo_enable_done:
     ret
 
 vendor_tick_echo_ring:
-    mov a, $079F
+    call vendor_echo_ring_wait
     beq local_echo_tick_mixer
-    .byte $9c,$c5,$9f,$07     ; DEC A / MOV !$079F,A
+    mov a, $079F
+    beq local_tick_live_echo
+    .byte $8c,$9f,$07         ; DEC !$079F.
+local_tick_live_echo:
+    .byte $ba,$ea            ; MOVW YA,$EA.
+    beq local_check_echo_floor
+    .byte $1a,$ea            ; DECW $EA.
+    bne local_echo_enable_done
+local_check_echo_floor:
+    mov a, $079F
     bne local_echo_enable_done
     mov a, $4F82
     beq local_echo_return_levels
-    mov $f2, #$6C
-    mov a, #$00
-    call vendor_write_flg
+    call vendor_writeback_enable
 local_echo_return_levels:
-    mov a, #$01
-    .byte $c5,$8c,$4f         ; Restore feedback when the mixer becomes audible.
+    .byte $02,$ec            ; SET1 $EC.0. Restore feedback with the mixer.
     jmp vendor_publish_echo_send
 local_echo_tick_mixer:
     jmp vendor_tick_echo_mix
@@ -262,14 +277,17 @@ vendor_reset_echo_runtime:
     mov a, #$00
     ; A new score discards the old mixer requests. The DSP can still be
     ; using its old length, including after an earlier EDL write.
-    .byte $c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f,$c5,$8c,$4f
-    .byte $c5,$8d,$4f
+    .byte $c5,$81,$4f,$c5,$82,$4f,$c5,$84,$4f
+    mov $EC, a
+    mov $E7, a
+    .byte $fd,$da,$ea        ; MOV Y,A / MOVW $EA,YA.
     jmp vendor_protect_echo_on_restart
 
 vendor_reset_echo_queue:
     mov a, #$00
     .byte $c5,$81,$4f,$c5,$87,$4f
-    jmp vendor_reset_percussion_pending
+    .byte $c5,$83,$4f         ; Clear pending percussion along with echo.
+    ret
 
 vendor_echo_clock:
     call vendor_tick_echo_ring
@@ -321,6 +339,16 @@ vendor_mute_boundary_echo:
 local_echo_mute_done:
     ret
 .org $0480
+
+; $0502–$0506 hold restart counters, and the next descriptor begins
+; at $0510. Keep this helper between them in the resident image.
+.org $0507
+vendor_echo_ring_wait:
+    mov a, $079F
+    or a, $EA
+    or a, $EB
+    ret
+.org $0510
 
 .org $0793
 vendor_protect_echo_on_restart:

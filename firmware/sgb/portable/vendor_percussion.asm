@@ -68,8 +68,3 @@ vendor_resolve_percussion:
     ret
 local_bad_percussion:
     jmp vendor_bad
-
-vendor_reset_percussion_pending:
-    mov a, #$00
-    .byte $c5,$83,$4f
-    ret

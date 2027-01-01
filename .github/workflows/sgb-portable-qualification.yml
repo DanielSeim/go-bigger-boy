@@ -271,7 +271,7 @@ jobs:
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-boundary-echo-resizes-$region" --boundary-echo-resizes || status=1
           for model in sgb1 sgb2; do
-            for group in resize-chains resize-call-chains resize-peer-chains resize-solo-chains feedback-continuations; do
+            for group in resize-chains resize-call-chains resize-peer-chains resize-solo-chains feedback-continuations resize-deadlines; do
               python3 -B scripts/probe_sgb_echo_order.py \
                 build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
                 "score-echo-$region-$model-$group.json" --model "$model" --group "$group" --verify || status=1

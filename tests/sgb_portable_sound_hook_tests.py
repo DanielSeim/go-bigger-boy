@@ -230,7 +230,7 @@ def main():
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
                                   'resize', 'resize-delays', 'resize-follow', 'resize-inhibit', 'resize-fade',
                                   'resize-chains', 'resize-call-chains', 'resize-peer-chains', 'resize-solo-chains',
-                                  'feedback-continuations'),
+                                  'feedback-continuations', 'resize-deadlines'),
                          help='check observed order of echo commands')
     parser.add_argument('--region', choices=('ntsc', 'pal'))
     parser.add_argument('--model', choices=('sgb1', 'sgb2'))

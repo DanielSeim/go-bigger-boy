@@ -42,6 +42,7 @@ RESIZE_CHAIN_GROUPS = {
     'resize-peer-chains': PEER_RESIZE_CHAINS,
     'resize-timer-controls': ('ordered-holdout', 'permuted-holdout', 'zero-holdout', 'wide-guard'),
     'resize-solo-chains': ('shrink', 'return', 'call-return'),
+    'resize-deadlines': ('ordered-holdout', 'permuted-holdout', 'zero-holdout', 'wide-guard'),
 }
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
@@ -452,9 +453,9 @@ def verify_resize_chain(report):
             raise ValueError(f'writeback resumed with an inconsistent echo ring: {enabled}')
     restored = [(tick, reg, value) for tick, reg, value in near_chord if tick > 0 and reg in MIXER_ORDER]
     expected_mixer = ((0x4D, 4), (0x0D, report['setup_chain'][-1][1]), (0x3C, 0x28), (0x2C, 0x30))
-    # This original-program witness completes the score before the guard
-    # expires. Its stereo returns remain zero at the delayed mixer update.
-    if report['original'] and report.get('resize_chain') == 'wide-guard':
+    # The wide witness completes its score before the original's mixer
+    # update. Keep the same assertion when checking the portable deadline.
+    if report.get('resize_chain') == 'wide-guard':
         expected_mixer = expected_mixer[:2]
     if (not in_time_order(restored) or tuple((reg, value) for _, reg, value in restored) != expected_mixer
             or (expected and restored[0][0] <= flags[-1][0])):
@@ -497,6 +498,25 @@ def verify_timer_controls(reports):
     if (timer_zero_ticks(permuted) != same or abs(same - timer_zero_ticks(zero) - 12) > 1
             or timer_zero_ticks(wide) <= 255):
         raise ValueError('reference timer counts differ from the ordered, zero-delay, or wide guard controls')
+
+
+def verify_resize_deadlines(reports):
+    # These are observed budgets for the authored controls, in the
+    # shared 2,048-clock timer period. Include both original boards and
+    # the effect loop's service latency in the portable bounds.
+    bounds = {
+        'ordered-holdout': (88, 98),
+        'permuted-holdout': (88, 98),
+        'zero-holdout': (76, 86),
+        'wide-guard': (262, 274),
+    }
+    for name, report in reports.items():
+        inhibited, enabled = [time for time, register, _ in report['echo_writes']
+                              if time > -12000 and register == 0x6C]
+        low, high = bounds[name]
+        actual = enabled - inhibited
+        if not low * 2048 <= actual <= high * 2048:
+            raise ValueError(f'{name} write inhibit lasted {actual} SPC clocks, expected {low}–{high} timer periods')
 
 
 def verify_score_restart(report):
@@ -645,6 +665,8 @@ def main():
             raise ValueError('\n'.join(failures))
         if args.verify and args.group == 'resize-timer-controls':
             verify_timer_controls(report)
+        if args.verify and args.group == 'resize-deadlines':
+            verify_resize_deadlines(report)
         if args.verify and not args.group:
             if args.replay_after is None:
                 verify(report)
