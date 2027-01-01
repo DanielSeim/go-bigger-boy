@@ -23567,6 +23567,53 @@ The reduced observations and rejected trials are under
 `c84e9cb1-*-silent-ties.json`, `commit-tempo-trial-*.json`,
 `opening-batch-*.json`, and `final-committed-phase-*.json`.
 
+##### Catalog opening and sustained score timing
+
+The same fixed-pitch cartridge distinguishes the first timer batch
+from the continuing multivoice scheduler. At tempo 224 with eight
+tracks and an uploaded catalog, both originals first read nine
+counts at +558 SPC half clocks. The replacement first reads ten
+after +2,502 and +2,552 half clocks on the two NTSC profiles.
+The next original read has one count. The replacement spends its
+first batch advancing score time and preparing successors, then
+reads five more counts. This happens with no pitch slide.
+
+An isolated trial uses the first nonempty catalog batch only to
+initialize the score fraction. It takes the low byte of
+`tempo × count` and leaves durations unchanged. The next read in
+the same tempo-224 control returns one count on both profiles.
+The trial produces the following key-on intervals in SPC clocks.
+
+| Eight-track catalog, tempo | Original SGB1 / SGB2 | Portable SGB1 / SGB2 | First-batch trial SGB1 / SGB2 |
+| --- | ---: | ---: | ---: |
+| 96 | 263,645 / 263,519 | 246,537 / 246,468 | 262,876 / 262,927 |
+| 224 | 170,904 / 170,055 | 96,957 / 96,928 | 115,435 / 115,491 |
+
+All ten pinned NTSC catalog startup checks also pass on the trial.
+It expands the cold IPL upload and remains outside the archives.
+The corrected phase alone still leaves the fast interval about
+55,000 clocks short. In the unchanged images, six resting peers
+also leave a gap of about 65,000 clocks. When those peers enter after
+24 score ticks the gap grows to about 74,000 clocks. Eight populated
+tracks therefore expose the discrepancy even before all eight are
+sounding. The original measurements do not identify what work the
+driver performs between those reads.
+
+The retained inputs, firmware hashes and scalar traces are
+`phase-wide-control-{original,portable}.json`,
+`phase-catalog-silent-tracks.json`, and
+`catalog-opening-batch-trial-{wide,catalog}.json` in
+`build-sgb-portable/echo-deadline-evidence/`. The diagnostic patch is
+`catalog-opening-batch-trial.patch`, based on `baa9522d`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" suite-ntsc \
+  paired-fixed-portable.json --slide none --voices 2 --voices 8 \
+  --tempo 96 --tempo 224 --duration-analysis --service-trace --service-window 30000
+# Use the caller-owned firmware directory and --original for the reference run.
+```
+
 ### Uploaded-score gain and pan
 
 Eight authored score sweeps run the same cartridges with both original
