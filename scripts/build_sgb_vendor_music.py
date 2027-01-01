@@ -535,8 +535,12 @@ vendor_scale_song_gain:
         # inline for the nonadjacent writes that cannot use INC DSPADDR.
         body = re.sub(r'    mov a, #\$2([0-7])\n    call vendor_select_voice\n',
                       r'    mov a, $9A\n    or a, #$0\1\n    mov $f2, a\n', body)
-        body = replace(body, '    call vendor_gate_length\n    jmp vendor_duet_keyon\n',
-                       '    call vendor_gate_length\n    mov a, $96\n'
+        # Resolve the current gate before publishing gains for the new note.
+        # This keeps the old note's mix in place during the gate calculation.
+        body = replace(body, '    call vendor_publish_pitched_volume\n    call vendor_gate_length\n'
+                       '    jmp vendor_duet_keyon\n',
+                       '    call vendor_gate_length\n    call vendor_publish_pitched_volume\n'
+                       '    mov a, $96\n'
                        '    bne local_poly_pitch_slide\n'
                        '    call vendor_prepare_pitch_slide\n'
                        '    jmp vendor_duet_keyon\n'

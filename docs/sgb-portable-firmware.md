@@ -17024,6 +17024,62 @@ arrives at +177,224 SPC clocks, compared with +173,653 and +173,689
 in the two original Mesen runs. The trace and PCM reports are under
 `build-sgb-portable/slide-overlap-v1/cadence-followup/`.
 
+A later native check finds an earlier divergence at the second key-on.
+On the unchanged paired witness the original SGB1 and SGB2 reach it
+at +84,751 and +84,798 SPC clocks. The `c60527c6` NTSC images reach
+it at +90,477 and +90,465, respectively. Their first nonzero Timer 0
+read follows the initial key-on by 1,442 clocks and returns one count.
+The originals read two counts at +279. Both earlier firmware images
+and the current PAL images retain the same out-of-window interval.
+Exact note masks and pitches still agree. The previous report's
+closing key-on alone did not expose this first interval failure.
+
+New paired scores place an opening rest or tie on either track and
+give both tracks the same tempo. The originals produce identical
+timing for the two commands and the two slot positions in these
+controls, reading two counts at +279. With 16-tick events, the SGB2
+tempo-96 observation is +85,383 clocks. The replacement reaches it
+at +91,395–91,469. The same replacement's tempo-64 and tempo-128
+controls are within 612 clocks, and its tempo-192 controls are
+1,493 clocks late. The bounded trace uses four tempos and includes
+image and cartridge hashes in `leading-tie-opening-grid.jsonl`.
+`leading-tie-timer-comparison.json` retains the exact original
+cartridge comparison with both initially pitched controls.
+
+The timer configuration ledger shows that the original Timer 0 is
+already running before score selection. The last nonzero read before
+the opening tie or rest ends at −5,424/−5,377 clocks, and an opening
+note delays that same read relative to KON to −6,257/−6,210. The two
+eight-track fixed-pitch scores return ten counts 279 clocks after KON.
+The late-arm portable path starts Timer 0 roughly 600 clocks before
+the opening tie's KON and has no preceding nonzero read. These
+observations distinguish the start and service of the counter from
+the later fractional calculation. The preceding configuration, timer
+reads and host-port observations are in `score-timer-origin-ledger.jsonl`.
+
+Reducing the resident opening fractional credit from three counts to
+two when one of the two populated slots keys on does not fix that
+interval. At tempo 96 this raises the fractional byte from `$20`
+to `$C0`, and the ordinary loop still starts near the same point.
+The diagnostic also increases the cold upload length to fit the code
+and one eight-voice control falls outside its timing window. The
+production player retains the qualified layout and the pinned
+assertions retain their original bounds. The isolated patch and results
+use the `quiet-opening-two-count-trial` prefix in the local evidence directory.
+
+A fixed-size pre-arm trial puts resident Timer 0 ahead of voice setup
+and lets its real counts drive the opening fraction. This brings the
+two leading-tie readings within the existing window at +87,717 and
++87,692. It also shifts the pitched tie and rest controls' key-offs
+outside their established bounds on both boards. The trace separates
+the benefit of running the timer during setup from the effect of
+consuming those counts on the first pitched gate. The experiment is
+kept in `score-clock-prearm-trial-*` and excluded from the firmware.
+The eight-track resident tempo-224 control reads eight counts but
+advances even sooner, around 99,800 SPC clocks. A full scheduler
+correction therefore also needs to account for how the opening and
+following batches are consumed.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 for mode in tie poly-tie; do
@@ -23725,7 +23781,7 @@ reports are `catalog-fixed-*-deadlines.json`. The reproducible local
 `ae4a7fe3` archives are in `build-sgb-portable/firmware-ae4a7fe3/`
 with their source archive, loading instructions and SHA-256 manifest.
 The [hosted run for `04eedb76`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53213868018)
-checks the same firmware with the expanded boundary verifier.
+passed all 20 jobs on the same firmware with the expanded boundary verifier.
 The exact local images also retain 179/178 distinct viewport updates
 in NTSC and 179/179 in PAL at both checked settle points. Both
 board profiles boot with all three open images in bsnes, ares and
@@ -23775,6 +23831,13 @@ orders. The correction retains the pending-inhibit mask check.
 The reduced observations and patches use the
 `echo-deferred-return-refresh-trial-` prefix. The stricter before/after
 results and firmware hashes are in `echo-return-order-independent.jsonl`.
+The local `c60527c6` archives in `build-sgb-portable/firmware-c60527c6/`
+match the tested program hashes and reproduce from the source archive.
+All four extracted profiles pass startup and input in bsnes, ares and
+Mesen. The bsnes cadence checks retain 179/178 distinct viewport updates
+in NTSC and 179/179 in PAL at both settle points. GBB reproduces SGB2
+serial readback and replay with either clock owner in both regions.
+[Hosted qualification for `c60527c6`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53218072846).
 
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
@@ -24165,6 +24228,35 @@ The full grid, baseline failures and authored reassignment reports
 are in `build-sgb-portable/pan-gain-shape-v1/`. The sustained
 fade schedule and sub-tick stereo trajectory still differ from the
 reference, even when the gain calculation at key-on agrees.
+
+A later native sweep finds that the first channel's gain for a due
+paired note can reach the DSP about 2,512 clocks before the shared
+key-on. The original boards publish that gain about 866 clocks before
+the corresponding key-on in the independent fade witness. Finishing the
+portable gate calculation before the gain write moves it 68 clocks
+closer to KON and keeps the previous note's mix for that work. The
+number and order of all other required steps remain intact. The same
+24 voice-fade cases pass the existing onset, endpoint and timing
+assertions. The previous checkpoint passes four of those cases, with
+the remaining cases crossing the original 2,500-clock startup bound.
+The host qualification now runs these existing fade controls in both
+regions.
+
+In the original cancel-during-fade control the last held gain is 12.
+The portable mixer holds 11. The complete fade trajectory still needs
+independent validation. The `voice-gate-before-gain-` reports retain
+the program and cartridge hashes alongside the observations.
+
+Both final images pass their eight voice-gain-order and 64
+envelope-slide cases, 64 short gates, 32 silent tie controls and
+32 strict echo-order checks. The 24
+ASan/UBSan voice fades produce byte-identical reports with leak
+checking disabled. Mesen retains all 136 pinned transfers and all eight
+echo guard and mixer save-state replays. The eight-voice
+NTSC SGB1 polyphony case still misses its last interval bound at
+102,006 clocks. Its full key-on trace is identical to `c60527c6`.
+NTSC passes seven of eight polyphony cases, and PAL passes eight of
+eight. The original timing bounds and both runs remain available.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
