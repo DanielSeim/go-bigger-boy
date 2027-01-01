@@ -23606,6 +23606,30 @@ The retained inputs, firmware hashes and scalar traces are
 `build-sgb-portable/echo-deadline-evidence/`. The diagnostic patch is
 `catalog-opening-batch-trial.patch`, based on `baa9522d`.
 
+A second trial preserves the timer read before the new branch and
+uses the same opening rule. It passes 32 rest and tie observations,
+four resident startup checks, 20 pinned catalog checks and eight
+bsnes cadence checks. Mesen still finds an upload-layout regression.
+On the identical NTSC SGB2 `stamp-delay-1650` cartridge, the packaged
+image copies stamp 1 and the larger upload copies stamp 2. Both
+accept one DATA_TRN. The other 135 pinned transfer captures match.
+This rejects the larger layout even though it passes the cadence
+thresholds and the previously sensitive `stamp-delay-1550` case.
+See `catalog-opening-batch-shared-arm-fast.patch`,
+`catalog-opening-batch-data-*.json` and
+`phase-exact-ntsc-sgb2-stamp-1650.json` in the same evidence directory.
+
+An independent trial compares the fraction before and after each
+whole timer batch, advancing the score at most once per batch.
+It brings the resident eight-track tempo-224 interval from
+111,996/111,967 clocks to 118,162/118,192 clocks on NTSC SGB1/SGB2.
+The originals take 170,890/170,360 clocks. The same trial exceeds
+the qualified closing key-on bound in the resident tempo-96
+pitch-ramp controls. Adding a simple slot walk does not close the
+tempo-224 gap and further delays those tempo-96 controls. Neither
+trial qualifies as production behavior. Their patches and
+observations use the `catalog-steady-batch-` prefix.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" suite-ntsc \
