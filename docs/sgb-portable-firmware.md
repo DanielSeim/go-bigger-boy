@@ -114,6 +114,15 @@ compares all seven images against the exact suites used by the tests.
 Choose one regional archive and load its board image using the emulator
 instructions below. [Portable firmware qualification runs](https://github.com/DanielSeim/go-bigger-boy/actions/workflows/sgb-portable-qualification.yml).
 
+The `cda0bf55` archives passed all 20 jobs, with 1,282 bsnes
+cases per region. The fourteen files extracted from the two hosted
+archives match the locally tested program, combined, bootstrap and
+IPL images byte for byte. The independent Mesen DATA_TRN sweep passes
+all 136 pinned captures. The same images pass the ares v147 cold
+boot, button and viewport replay checks and the four fresh-process
+bsnes battery stages on each profile.
+[Qualified archives and reports](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53152234162).
+
 The [drawing qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52740534536)
 passed all 20 jobs at `9b37d2d2`, including 1,090 Libretro cases per
 region. The verified source and both regional archives match the local
@@ -18495,6 +18504,72 @@ python3 -B scripts/check_sgb_cartridge_abi.py /path/to/portable-ntsc sgb1 \
 python3 -B scripts/check_sgb_cartridge_abi.py /path/to/portable-ntsc sgb1 \
   icd-control.gb --build-icd-probe control
 ```
+
+#### Measuring readiness during a packet
+
+The `stages` witness runs two identical receive sequences from a
+cartridge-owned WRAM observer. The first reads only bit 0 of `$6002`
+until the explicit `$7000` acknowledgment. The second also reads
+`$7001` and `$7005` after each flag sample. The observer temporarily
+controls the virtual pad via `$6004` so cartridge execution starts on
+the next guest VBlank independently of the firmware's JUMP dispatch
+time. It samples at guest tile row 8 with each of the reset pulse,
+seven bits of RF1, eight bits of RF1 and the unsignaled stop state
+separated by one guest field. Display setup runs after the final
+sample and unblanks at SNES VBlank.
+
+On the `cda0bf55` firmware, native GBB and Mesen 2.1.1 reach the
+same packet bytes in NTSC and PAL on both boards. Mesen's result
+screen matches WRAM at two checks 60 host fields apart on each
+profile. The flag-only pass distinguishes the emulators at the
+reset pulse. Reading RF1 or RF5 also clears ready in the measured
+Mesen configuration, so the second pass alone would miss the
+difference. The pinned bsnes core reaches the observer but its
+guest does not see the synthetic pad press in this test. The
+separate completed-packet and transfer readbacks remain available
+for bsnes and ares. Physical reception timing is still unmeasured.
+
+| Screen row | GBB R / M | Mesen R / M | RF1 / RF5 in both |
+| --- | --- | --- | --- |
+| BEFORE | 1 / 1 | 1 / 1 | A1 / 57 |
+| RESET PULSE | 0 / 0 | 1 / 0 | A1 / 57 |
+| RF1 BIT 7 | 0 / 0 | 1 / 0 | A1 / 57 |
+| RF1 BIT 8 | 0 / 0 | 1 / 0 | C3 / 57 |
+| NO STOP | 0 / 0 | 1 / 0 | C3 / B2 |
+| AFTER STOP | 1 / 1 | 1 / 1 | C3 / B2 |
+| AFTER RF0 READ | 0 / 0 | 0 / 0 | C3 / B2 |
+
+Both read `79` from RF0. R denotes the flag-only pass. M denotes
+the pass that also reads RF1 and RF5. The generated 32 KiB ROM's
+SHA-256 is `9ec2c21295acee14932108b50fb0f4e63aea1e49158a39838299246465b849c4`.
+The builder validates the SGB marker, cartridge logo, executable
+entry and both checksums. The same cartridge is used for all four
+profiles. With cc65 2.19-2build1 and RGBDS 1.0.1, run:
+
+```sh
+python3 -B scripts/check_sgb_cartridge_abi.py "$suite" sgb1 \
+  sgb-icd2-receive-stages.gb --build-icd-probe stages
+python3 -B scripts/check_sgb_cartridge_abi.py "$suite" sgb1 \
+  stages-gbb.json --icd-stages --gbb "$trace"
+python3 -B scripts/check_sgb_cartridge_abi.py "$suite" sgb1 \
+  stages-mesen.json --icd-stages --mesen "$mesen"
+```
+
+Use the corresponding model and region's firmware directory for the
+other profiles. On this Linux host the Mesen command used
+`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` and
+`LD_PRELOAD=/lib/x86_64-linux-gnu/libstdc++.so.6`.
+Raw emulator reports and the reproducible cartridge are in
+`many-moves/icd-receive-stages-v1/synced-display/`.
+
+For a physical measurement, copy the cartridge to a Game Boy flash
+cartridge and launch it in an SGB with a matching SNES. Wait until
+`MEASUREMENT DONE` appears, allowing at least one minute for the
+upload. Photograph the whole screen and record board, region and
+whether it was a cold launch. Repeat after a power cycle. Record
+both ready columns and the three RF registers. To test the
+separate firmware-service question, run `transfer-readback-0.gb`
+with the board's original firmware and record its final color.
 
 ## Cartridge-callable SNES routines
 
