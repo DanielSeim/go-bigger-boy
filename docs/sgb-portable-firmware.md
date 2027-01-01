@@ -15176,6 +15176,13 @@ requirement for the wide-guard control's missing return writes. The
 write-inhibit timing still differs. For the 1-tick case, write enable
 arrives at +41,479/+45,251 SPC clocks after KON on the original NTSC
 SGB1/SGB2 and +49,208/+48,973 on the corresponding replacement builds.
+Mesen 2.1.1 independently records the expected mixer writes for the
+1- and 32-tick cases on those four NTSC program images. Its test runner
+returns 1 on this observer, so the results use the explicit final
+field marker, all three authored key-ons and the complete mixer
+sequence. The open runs also confirm execution at the open IPL vector.
+Those observations establish write order and values. The Mesen report
+records SNES fields and gives no independent SPC-cycle comparison.
 
 A separate sweep fixes the new delay at 1 and changes the previous
 delay. The timer observer records the following elapsed nonzero Timer 0
