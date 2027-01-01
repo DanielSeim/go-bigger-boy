@@ -457,17 +457,18 @@ if witness == "echo-replay" then
             if phase == "guard" then saveEchoState() end
         end
     end, emu.callbackType.write, 0xF2, 0xF3, emu.cpuType.spc, emu.memType.spcMemory)
-    -- $4F8D starts at 24 for delay 4 and decrements only after the
-    -- old-buffer guard expires. Record or snapshot its first tick.
+    -- $E7 starts at 23 for delay 4, with one tick already charged for
+    -- enabling writes. It first decrements to 22 after the guard expires.
+    local mixerTimer, firstMixerTick = 0xE7, 22
     emu.addMemoryCallback(function(_, value)
-        if not resizeSeen or value ~= 23 then return end
+        if not resizeSeen or value ~= firstMixerTick then return end
         if phase == "guard" and events then
             local now = assert(emu.getState()["memoryManager.masterClock"])
-            events:write(string.format("%d,%d,%d\n", now - soundClock, 0x4F8D, value))
+            events:write(string.format("%d,%d,%d\n", now - soundClock, mixerTimer, value))
         elseif not armed then
             saveEchoState()
         end
-    end, emu.callbackType.write, 0x4F8D, 0x4F8D, emu.cpuType.spc, emu.memType.spcMemory)
+    end, emu.callbackType.write, mixerTimer, mixerTimer, emu.cpuType.spc, emu.memType.spcMemory)
     emu.addEventCallback(function(cpu)
         if cpu ~= emu.cpuType.snes then return end
         frame = frame + 1

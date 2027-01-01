@@ -15482,6 +15482,23 @@ python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-deadlines.json
 The before and after timing summaries and rejected trials are under
 `build-sgb-portable/echo-deadline-evidence/`.
 
+The Mesen replay observer now watches the live mixer counter at
+`$E7`. The resize code moved it from `$4F8D`. For the delay-4
+cartridge the counter starts at 23 and the first tick after write
+enable changes it to 22. The guard snapshot must replay that
+transition and the full mixer sequence. The mixer snapshot must
+replay the subsequent mixer sequence. If the run also reaches the
+score's final return clear, both timelines must retain its two writes
+in order with identical timestamps. On both SGB2 builds the mixer
+snapshot reached this clear. The older observer's stored address and
+its expected trace length were separate causes of false failures.
+
+```sh
+DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 xvfb-run -a \
+  python3 -B scripts/check_sgb_portable_mesen.py "$mesen" "$suite" \
+    sgb2 echo-mixer-replay --open-ipl --echo-replay mixer
+```
+
 
 ##### Restarting a score while its previous echo ring is still latched
 

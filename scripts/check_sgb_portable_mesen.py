@@ -34,7 +34,8 @@ from probe_sgb_four_counted_repeats import HISTORY_CYCLES, PITCHES as FOUR_COMMA
 from probe_sgb_pan_clock import build as pan_cartridge
 
 BOOT_LABELS = ((88, 'GO BIGGER BOY'), (104, 'READING GAME'))
-ECHO_MIX_TIMER = 0x4F8D
+ECHO_MIX_TIMER = 0xE7
+ECHO_DELAY_FOUR_AFTER_FIRST_TICK = 22
 CHECKPOINTS = ('startup', 'cold', 'pressed', 'released')
 EIGHT_FIELD_CLOCKS = {'ntsc': 4 * (357364 + 357368), 'pal': 8 * 425568}
 REPEAT_REPLAY_CASES = {'shared-countdown-four': WIDE_CROSS_FOUR_CASE,
@@ -305,8 +306,12 @@ def verify_echo_replay(output, phase):
     mixer = ((0x4D, 4), (0x0D, 0x40), (0x3C, 0x28), (0x2C, 0x30))
     # Mesen's SNES master clock can group multiple SPC writes at one
     # timestamp. Use trace order within the group.
-    expected = ((ECHO_MIX_TIMER, 23), *mixer) if phase == 'guard' else mixer
-    passed = tuple((reg, val) for _, reg, val in writes) == expected and traces[0] == traces[1]
+    expected = ((ECHO_MIX_TIMER, ECHO_DELAY_FOUR_AFTER_FIRST_TICK), *mixer) if phase == 'guard' else mixer
+    observed = tuple((reg, val) for _, reg, val in writes)
+    # This capture can also include the score's terminal return clear.
+    # When present, it must follow the restored mixer in register order.
+    terminal_clear = ((0x2C, 0), (0x3C, 0))
+    passed = observed in (expected, expected + terminal_clear) and traces[0] == traces[1]
     return {'echo_replay': {'checkpoint': phase, 'clock_domain': 'SNES master clocks',
                             'writes': writes, 'identical_timed_writes': traces[0] == traces[1],
                             'order_verified': passed}}, passed

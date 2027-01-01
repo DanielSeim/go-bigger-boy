@@ -394,7 +394,7 @@ class ViewportRowRecoveryTests(unittest.TestCase):
 
 class EchoReplayTests(unittest.TestCase):
     def test_requires_mixer_order_and_identical_restore(self):
-        first_tick = '100,20365,23\n'
+        first_tick = '100,231,22\n'
         mixer = '200,77,4\n200,13,64\n200,60,40\n200,44,48\n'
         with tempfile.TemporaryDirectory() as name:
             output = Path(name)
@@ -405,10 +405,20 @@ class EchoReplayTests(unittest.TestCase):
                 self.assertTrue(verify_echo_replay(output, phase)[1])
                 after.write_text(trace.replace('200,44,48', '201,44,48'))
                 self.assertFalse(verify_echo_replay(output, phase)[1])
+                terminal_clear = '300,44,0\n300,60,0\n'
+                before.write_text(trace + terminal_clear)
+                after.write_text(trace + terminal_clear)
+                self.assertTrue(verify_echo_replay(output, phase)[1])
+                after.write_text(trace + '301,44,0\n301,60,0\n')
+                self.assertFalse(verify_echo_replay(output, phase)[1])
+                wrong_clear = trace + '300,60,0\n300,44,0\n'
+                before.write_text(wrong_clear)
+                after.write_text(wrong_clear)
+                self.assertFalse(verify_echo_replay(output, phase)[1])
             before.write_text(first_tick + mixer)
             after.write_text(first_tick + mixer)
             self.assertFalse(verify_echo_replay(output, 'mixer')[1])
-            before.write_text('100,20365,22\n' + mixer)
+            before.write_text('100,231,23\n' + mixer)
             after.write_text(before.read_text())
             self.assertFalse(verify_echo_replay(output, 'guard')[1])
             before.write_text(first_tick + '\n'.join(reversed(mixer.splitlines())) + '\n')
