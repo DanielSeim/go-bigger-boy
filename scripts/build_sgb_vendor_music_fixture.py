@@ -470,10 +470,13 @@ ECHO_RESIZE_CHAINS = {
     'three-setups': ((4, 32), (1, 16), (2, 64)),
     'call-return': ((4, 32), (1, 16), (2, 64)),
     'six-setups': ((4, 32), (1, 16), (2, 20), (3, 24), (1, 28), (2, 64)),
+    'three-longer-sum': ((4, 32), (3, 16), (1, 64)),
+    'three-same-sum': ((1, 32), (3, 16), (1, 64)),
+    'six-same-end': ((4, 32), (1, 16), (2, 20), (3, 24), (2, 28), (1, 64)),
     'shared-voices': ((4, 32), (1, 64)),
     'shared-voices-return': ((4, 32), (1, 16), (3, 64)),
 }
-CALL_RESIZE_CHAINS = ('call-return', 'six-setups')
+CALL_RESIZE_CHAINS = ('call-return', 'six-setups', 'six-same-end')
 PEER_RESIZE_CHAINS = ('shared-voices', 'shared-voices-return')
 ECHO_CHAIN_PLAYBACK_CASES = ('echo-chain-six-setups', 'echo-chain-shared-voices-return', 'echo-delay-zero')
 ECHO_PRELOAD_SIZE = 0x4400

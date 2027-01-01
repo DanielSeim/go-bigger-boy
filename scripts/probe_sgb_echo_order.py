@@ -38,7 +38,7 @@ RESIZE_FOLLOW_GROUPS = {
 }
 RESIZE_CHAIN_GROUPS = {
     'resize-chains': ('shrink', 'grow', 'return', 'same-delay', 'feedback-only', 'three-setups'),
-    'resize-call-chains': CALL_RESIZE_CHAINS,
+    'resize-call-chains': ('call-return', 'six-setups'),
     'resize-peer-chains': PEER_RESIZE_CHAINS,
 }
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),

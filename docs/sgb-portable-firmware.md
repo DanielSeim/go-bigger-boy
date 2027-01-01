@@ -15104,6 +15104,27 @@ Use `--original` with caller-provided original images. The trace
 reports and their reduction are in
 `echo-due-resize-v1/replay-45ec93b9/phase-control/`.
 
+The follow-up fixes the final delay at 1 and compares opening chords
+of 8 and 16 ticks. All three added sequences preserve the EDL/ESA
+order. These are the write-inhibit durations across both original
+programs, in SPC clocks.
+
+| Delay sequence | Sum of replaced delays | Guard range |
+| --- | ---: | ---: |
+| 3 → 4 → 1 | 7 | 103,057–109,374 |
+| 3 → 1 → 3 → 1 | 7 | 115,939–119,618 |
+| 3 → 4 → 3 → 1 | 10 | 150,154–155,880 |
+| 3 → 4 → 1 → 2 → 3 → 2 → 1 | 15 | 246,781–250,459 |
+
+Equal sums still differ by 10,244–12,882 clocks when the intermediate
+delays and number of setups change. Keeping the number of setups and
+the initial and final delays fixed, changing the intermediate delay
+from 1 to 4 adds 34,215–37,462 clocks. An exact model therefore needs
+more than either the final delay or the sum alone. The six-setup
+comparison also crosses a finite call. Keep the existing safety guard
+until a timing model is validated against independent holdouts.
+The reduced records are in `final-delay-control/` beside the phase sweep.
+
 
 ##### Restarting a score while its previous echo ring is still latched
 
