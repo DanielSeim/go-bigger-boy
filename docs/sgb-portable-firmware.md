@@ -14916,6 +14916,69 @@ are about +105,534 and +105,543 relative to the first resize's chord.
 The replacement uses the later of the outstanding guard and the new
 protection interval. Its exact timing still differs from the original.
 
+##### Several setup commands on one due chord
+
+The authored `--resize-chain` probe puts two or three F7 setup
+commands on the same due voice. Both original NTSC programs write
+every changed EDL/ESA pair before the second key-on. They inhibit
+writeback across the whole chain and restore the mixer once with
+the final feedback and levels. An unchanged delay produces no
+extra ring change. This holds with the F5 send before or after the
+two setup commands.
+
+The replacement stores one pending setup per voice. A later F7
+overwrites that record even when it must first apply an intermediate
+delay. This loses the buffer change entirely if the last command
+returns to the original delay. The exact same cartridges fail all
+12 checks for the shrink, return and three-setup cases on the four
+replacement profiles. Both originals pass all six. Two extra NTSC
+growth checks fail only on the replacement. The identical-delay
+and feedback-only controls pass on both.
+
+| Authored chain at the second chord | Original EDL writes | Replacement EDL writes |
+| --- | --- | --- |
+| 3 → 4 → 1 | 4, 1 | 1 |
+| 3 → 1 → 4 | 1, 4 | 4 |
+| 3 → 4 → 3 | 4, 3 | — |
+| 3 → 4 → 1 → 2 | 4, 1, 2 | 2 |
+| 3 → 4 → 4 | 4 | 4 |
+| 3 → 3 → 3 | — | — |
+
+For 3 → 4 → 1, the original programs clear inhibit at
++100,504 and +104,774 SPC clocks after the due key-on. NTSC
+replacement SGB1 and SGB2 clear it at +49,093 and +49,403.
+These are emulated register observations from the same cartridges.
+The portable one-record overwrite is confirmed. The exact
+write-enable calculation for several changes remains open.
+
+```sh
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-chain.json \
+  --model sgb1 --case resize-send --old-delay 3 --resize-chain shrink --ring-state --verify
+python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-images echo-chain-reference.json \
+  --model sgb1 --case resize-send --old-delay 3 --resize-chain shrink --ring-state --original --verify
+```
+
+The probe writes the complete reduced report before checking
+ordering, so the failing replacement result remains available.
+The NTSC and PAL runs, original controls, and GBB internal ring
+probes are in `many-moves/echo-due-resize-v1/`. The case with two
+changes from 3 to 4 to 1 hashes to
+`26937baa41d319c8f9e58d62cce18f6789345c360cb55b1ef3bdb67d7e78d217`.
+A production correction must preserve the order of validated
+commands even if lookahead spans a finite call or a pattern end.
+A small fixed queue would either lose commands again or reject a
+previously accepted score. Any delay model must also protect the
+longest ring that may still be latched while it applies each setup.
+The grow and shrink controls start at the same old delay and see
+the same old 6,144-byte length across both setup writes in GBB.
+Nevertheless the measured original guard for the shrink is about
+34,000–37,500 clocks longer. For 3 → 4 → 1 the emulated DSP still
+has length 6,144 at the second EDL write, so this difference cannot
+be inferred from that instantaneous length alone. A follow-up can
+compare a guarded command replay from the original voice cursor
+and finite-call state with an extended sequence crossing a call
+return. This avoids assigning a new per-voice queue capacity.
+
 
 ##### Restarting a score while its previous echo ring is still latched
 

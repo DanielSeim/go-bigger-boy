@@ -34,6 +34,14 @@ RESIZE_FOLLOW_GROUPS = {
     'resize-inhibit': (('inhibit', 7), ('inhibit', 13)),
     'resize-fade': (('fade', 7), ('fade', 13)),
 }
+RESIZE_CHAINS = {
+    'shrink': ((4, 32), (1, 64)),
+    'grow': ((1, 32), (4, 64)),
+    'return': ((4, 32), (3, 64)),
+    'same-delay': ((4, 32), (4, 64)),
+    'feedback-only': ((3, 16), (3, 64)),
+    'three-setups': ((4, 32), (1, 16), (2, 64)),
+}
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
          'send-fade-off': (0, 0x04), 'send-off-fade': (0, 0x06), 'fade-send-off': (0, 0xFC),
@@ -102,9 +110,12 @@ def run(args):
         work = Path(name)
         game, inputs, trace = work / 'echo.gb', work / 'input.txt', work / 'events.csv'
         old_delay, new_delay = ((3, 3) if 'feedback' in args.case else (args.old_delay, args.new_delay))
+        setup_chain = RESIZE_CHAINS[args.resize_chain] if args.resize_chain else ()
+        new_delay = setup_chain[-1][0] if setup_chain else new_delay
         game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay,
                                              follow=args.follow_resize, hold=args.hold,
-                                             filter_id=args.filter_id, replay_after=args.replay_after))
+                                             filter_id=args.filter_id, replay_after=args.replay_after,
+                                             setup_chain=setup_chain))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -135,6 +146,8 @@ def run(args):
             report['echo_ring'] = read_ring_state(trace, onset)
         if args.replay_after is not None:
             report['replay_after'] = args.replay_after
+        if setup_chain:
+            report.update(resize_chain=args.resize_chain, setup_chain=setup_chain)
         return report
 
 
@@ -174,6 +187,9 @@ def verify_resize(report):
 
 def verify(report):
     case = report['case']
+    if report.get('resize_chain'):
+        verify_resize_chain(report)
+        return
     if report.get('filter_id'):
         verify_filter(report)
         report = {**report, 'echo_writes': [write for write in report['echo_writes']
@@ -319,6 +335,33 @@ def verify_resize_fade(writes, chord, hold):
             raise ValueError(f'fade did not continue from the restored level for {register:02X}: {values}')
 
 
+def verify_resize_chain(report):
+    writes = report['echo_writes']
+    near_chord = [(tick, reg, value) for tick, reg, value in writes if tick > -12000]
+    key_changes = [(reg, value) for tick, reg, value in near_chord if tick < 0 and reg in (0x6D, 0x7D)]
+    last_delay = report['old_delay']
+    expected = []
+    for delay, _ in report['setup_chain']:
+        if delay != last_delay:
+            expected.extend(((0x7D, delay), (0x6D, 0xFF - (delay << 3))))
+            last_delay = delay
+    flags = [(tick, value & 0x20) for tick, reg, value in near_chord if reg == 0x6C]
+    if key_changes != expected:
+        raise ValueError(f'echo setup order {key_changes}, expected {expected}')
+    if expected and (len(flags) != 2 or not flags[0][0] < 0 < flags[1][0]
+                     or flags[0][1] != 0x20 or flags[1][1] != 0):
+        raise ValueError(f'expected one continuous write inhibit during the chain: {flags}')
+    if not expected and flags:
+        raise ValueError(f'same-delay feedback updates changed write inhibit: {flags}')
+    if any(tick >= 0 and reg in (0x6D, 0x7D) for tick, reg, _ in near_chord):
+        raise ValueError(f'echo setup changed the ring after key-on: {near_chord}')
+    restored = [(tick, reg, value) for tick, reg, value in near_chord if tick > 0 and reg in MIXER_ORDER]
+    expected_mixer = ((0x4D, 4), (0x0D, report['setup_chain'][-1][1]), (0x3C, 0x28), (0x2C, 0x30))
+    if (not ordered_mixer(restored) or tuple((reg, value) for _, reg, value in restored) != expected_mixer
+            or (expected and restored[0][0] <= flags[-1][0])):
+        raise ValueError(f'expected one final mixer update after the chain: {restored}')
+
+
 def verify_score_restart(report):
     states = report['echo_ring']
     last_note_before_restart = report['keyons'][2][0] - report['keyons'][3][0]
@@ -357,6 +400,8 @@ def main():
     parser.add_argument('--filter-id', type=int, choices=range(4), default=0)
     parser.add_argument('--follow-resize', choices=ECHO_RESIZE_FOLLOW,
                         help='issue a second command during the measured 3 to 4 resize')
+    parser.add_argument('--resize-chain', choices=RESIZE_CHAINS,
+                        help='issue several F7 setups on one due chord')
     parser.add_argument('--hold', type=int, choices=(4, 7, 13), default=7,
                         help='length of the short chord preceding the follow-up')
     parser.add_argument('--original', action='store_true')
@@ -370,6 +415,9 @@ def main():
         parser.error('echo delays must be within 0..15')
     if args.follow_resize and (args.case, args.old_delay, args.new_delay) != ('resize-send', 3, 4):
         parser.error('follow-up requires --case resize-send --old-delay 3 --new-delay 4')
+    if args.resize_chain and (args.case not in ('resize-send', 'send-resize') or args.old_delay != 3
+                              or args.follow_resize or args.replay_after or args.filter_id):
+        parser.error('resize chain requires a single resize-send or send-resize case starting at delay 3')
     if args.follow_resize == 'fade' and args.verify and args.hold not in (7, 13):
         parser.error('verified resize fades use hold 7 or 13')
     if args.filter_id and ('resize' not in (args.case or '') and 'feedback' not in (args.case or '')):
