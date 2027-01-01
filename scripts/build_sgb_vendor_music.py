@@ -613,6 +613,7 @@ local_pitch_slide_tick_done:
     jmp vendor_mix_slide_pulse
 '''
         duet, count_note = (effects / 'vendor_duet.asm').read_text().split('.org $2998\n', 1)
+        count_note, timer_batch = count_note.split('; TIMER_BATCH_PHASE\n', 1)
         count_note, voice_settings = count_note.split('.org $23E4\n', 1)
         source += '\n.org $1AE8\n' + defer_echo + '\n.org $1b00\n' + duet
         source += '\n' + (effects / 'vendor_poly_pan.asm').read_text()
@@ -680,7 +681,7 @@ local_pitch_slide_tick_done:
         source += '\n' + (effects / 'vendor_vibrato.asm').read_text()
         source += '\n.org $2AF1\n' + song_fade_update
         echo_code, echo_boundary, echo_state, echo_restart = re.split(
-            r'\n(?=\.org \$(?:0450|0507|0793)\n)', (effects / 'vendor_echo_config.asm').read_text())
+            r'\n(?=\.org \$(?:0450|0507|078E)\n)', (effects / 'vendor_echo_config.asm').read_text())
         source = replace(source, '.org $0600\n',
                          echo_boundary + '\n.org $0600\n')
         scan, scan_controls = (effects / 'vendor_tie_lookahead.asm').read_text().split('; SOLO_LOOKAHEAD_CONTROLS\n', 1)
@@ -925,7 +926,8 @@ vendor_store_solo_track:
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
                                           + '\n' + onset_tremolo + queued_extension + projection_pitch
                                           + '\n' + '\n'.join(slide_extension)
-                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']),
+                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']
+                                          + '\n' + timer_batch),
                         'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')

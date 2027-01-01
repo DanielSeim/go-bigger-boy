@@ -27,6 +27,8 @@ SERVICE_WINDOW = 16_000
 SLIDES = ('up', 'down', 'delayed', 'none')
 LATENCY_REFERENCE = (Path(__file__).resolve().parents[1] /
                      'tests/fixtures/sgb/portable/paired-pitch-successor-latency.json')
+CATALOG_REFERENCE = (Path(__file__).resolve().parents[1] /
+                     'tests/fixtures/sgb/portable/paired-catalog-sustain.json')
 
 
 def build(voices, tempo, catalog, *, slide='up', peer='held', echo=False):
@@ -203,9 +205,16 @@ def measure_duration(row):
     return {'timer_ticks': timer_ticks, 'wrapped_batches': batch_ticks}
 
 
-def verify_resident_latency(row, reference):
+def verify_next_note(row, reference):
     if row['cartridge_sha256'] != reference['cartridge_sha256']:
-        raise ValueError('cartridge differs from the original witness')
+        raise ValueError('cartridge differs from the original timing witness')
+    first, last = (event[0] for event in row['keyons'])
+    if abs(last - first - reference['next_note_spc_clocks']) > 2 * TIMER0_PERIOD_SPC_CLOCKS:
+        raise ValueError(f'{row["model"]}: closing key-on outside two pulses: {last - first}')
+
+
+def verify_resident_latency(row, reference):
+    verify_next_note(row, reference)
     reads = [tick for tick, _ in row['timer0_nonzero_reads_half_clocks'] if tick >= 0]
     opening = reference['first_three_timer_reads_half_clocks'][0][0]
     if not reads or abs(reads[0] - opening) > 2 * OPENING_READ_TOLERANCE_SPC_CLOCKS:
@@ -215,9 +224,6 @@ def verify_resident_latency(row, reference):
     # and projection still differ and are recorded separately.
     if len(reads) < 3 or abs(reads[2] - expected) > 2 * TIMER0_PERIOD_SPC_CLOCKS:
         raise ValueError(f'{row["model"]}: third timer read outside one pulse of {expected}: {reads[:3]}')
-    first, last = (event[0] for event in row['keyons'])
-    if abs(last - first - reference['next_note_spc_clocks']) > 2 * TIMER0_PERIOD_SPC_CLOCKS:
-        raise ValueError(f'{row["model"]}: closing key-on outside two pulses: {last - first}')
 
 
 def main():
@@ -241,8 +247,11 @@ def main():
     parser.add_argument('--master-refresh', action='store_true',
                         help='compare master-volume steps against observed timer counts')
     parser.add_argument('--jobs', type=int, default=2)
-    parser.add_argument('--verify-resident-latency', action='store_true',
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument('--verify-resident-latency', action='store_true',
                         help='check the first and third timer reads and closing eight-voice key-on')
+    checks.add_argument('--verify-catalog-sustain', action='store_true',
+                        help='check the closing key-on of the eight-voice catalog score at tempo 96')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('specify at least one job')
@@ -253,20 +262,30 @@ def main():
     if args.output.exists():
         parser.error('output must be a new file')
     models = args.model or ('sgb1', 'sgb2')
-    if args.verify_resident_latency:
-        if args.original or args.voices or args.tempo or args.slide != 'up' or args.peer != 'held' or args.echo:
-            parser.error('resident latency verification selects its own replacement cartridge')
-        cases = [(model, 8, 96, False) for model in models]
-        reference = json.loads(LATENCY_REFERENCE.read_text())
-        if reference['format'] != 'gbb-sgb-paired-pitch-successor-latency-v1':
-            parser.error('incompatible resident latency reference')
+    verifying = args.verify_resident_latency or args.verify_catalog_sustain
+    slide = args.slide
+    if verifying:
+        if args.original or args.voices or args.tempo or slide != 'up' or args.peer != 'held' or args.echo:
+            parser.error('verification selects its own replacement cartridge')
+        cases = [(model, 8, 96, args.verify_catalog_sustain) for model in models]
+        if args.verify_catalog_sustain:
+            slide = 'none'
+            reference = json.loads(CATALOG_REFERENCE.read_text())
+            expected_format = 'gbb-sgb-paired-catalog-sustain-v1'
+            verify = verify_next_note
+        else:
+            reference = json.loads(LATENCY_REFERENCE.read_text())
+            expected_format = 'gbb-sgb-paired-pitch-successor-latency-v1'
+            verify = verify_resident_latency
+        if reference['format'] != expected_format:
+            parser.error('incompatible paired timer reference')
     else:
         cases = [(model, voices, tempo, catalog) for model in models
                  for voices in args.voices or DEFAULT_VOICES for tempo in args.tempo or TEMPOS
                  for catalog in (False, True)]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda case: measure(args.trace, args.images, *case,
-                                                 original=args.original, slide=args.slide,
+                                                 original=args.original, slide=slide,
                                                  peer=args.peer, echo=args.echo,
                                                  service_trace=args.service_trace,
                                                  service_window=args.service_window), cases))
@@ -277,15 +296,15 @@ def main():
         for row in rows:
             row['master_refresh'] = measure_master_refresh(row)
     failures = []
-    if args.verify_resident_latency:
+    if verifying:
         for row in rows:
             try:
-                verify_resident_latency(row, reference['models'][row['model']])
+                verify(row, reference['models'][row['model']])
             except ValueError as error:
                 failures.append(str(error))
     report = {'format': 'gbb-sgb-paired-timer-start-v1', 'original': args.original, 'cases': rows}
-    if args.slide != 'up':
-        report['slide'] = args.slide
+    if slide != 'up':
+        report['slide'] = slide
     if args.peer != 'held':
         report['peer'] = args.peer
     if args.echo:

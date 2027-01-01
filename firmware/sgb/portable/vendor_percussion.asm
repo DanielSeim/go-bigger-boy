@@ -19,11 +19,7 @@ vendor_queue_percussion_base:
     cmp a, #$40
     bcs local_bad_percussion
     mov a, $96
-    bne local_drum_base_pending
-    mov a, $49
-    mov $1F, a
-    jmp vendor_track
-local_drum_base_pending:
+    beq local_drum_base_initial
     mov x, $9A
     mov a, $49
     .byte $d5,$1a,$4e         ; Unscaled shared base for the due event.
@@ -32,8 +28,8 @@ local_drum_base_pending:
     mov a, $A5
     and a, $9E
     bne local_drum_command_read
-    mov a, $49
-    mov $1F, a
+local_drum_base_initial:
+    .byte $FA,$49,$1F        ; MOV $1F,$49.
 local_drum_command_read:
     jmp vendor_track
 

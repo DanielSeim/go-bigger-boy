@@ -23658,6 +23658,57 @@ See `catalog-opening-batch-shared-arm-fast.patch`,
 `catalog-opening-batch-data-*.json` and
 `phase-exact-ntsc-sgb2-stamp-1650.json` in the same evidence directory.
 
+##### Preserve the catalog clock fraction at the first key-on
+
+The fixed-length implementation seeds the catalog clock with the
+low byte of the first nonempty Timer 0 batch times the committed
+tempo. It leaves the opening event's duration intact. The original
+read counts vary with voice setup and the board. The replacement
+uses the batch it actually reads, so its first read is still later
+than the observed +279 SPC clocks. Subsequent reads use the existing
+score and effect clocks.
+
+The eight-voice authored catalog score at tempo 96 provides a
+separate duration regression. It checks every opening voice's pitch
+and the closing lead key-on using the same cartridge hash as the
+original measurements. Values are elapsed SPC clocks between KON
+writes. The existing two-period timing tolerance is 4,096 clocks.
+
+| Reference or build | SGB1 | SGB2 |
+| --- | ---: | ---: |
+| Original NTSC | 263,645 | 263,519 |
+| `bacc4305` NTSC | 246,537 | 246,468 |
+| `bacc4305` PAL | 246,480 | 246,468 |
+| Fixed-length NTSC | 262,969 | 262,850 |
+| Fixed-length PAL | 262,895 | 262,850 |
+
+The extension still occupies 2,911 bytes. A shared direct-page
+assignment removes a duplicate percussion path. The four echo
+register indices move into unused bytes before the restart guard,
+and boolean playback tests use a single bit branch. The candidate
+passes the 32 rest and tie controls, the 28 paired pan timer and
+successor cases, 24 percussion cases, and eight bsnes cadence
+checks. All 136 pinned DATA_TRN cases retain their original frame
+selection, including the earlier NTSC SGB2 `stamp-delay-1650`
+failure. The four duration regressions also reproduce their native
+reports byte for byte with ASan and UBSan, with leak checking
+disabled. The trial reports use the `catalog-opening-fixed-length-v2-`
+prefix and the previous images use `catalog-sustain-bacc4305-`.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
+    "suite-$region" "catalog-sustain-$region.json" --verify-catalog-sustain
+done
+```
+
+The reference and qualification use the fixed-pitch tempo-96
+control. The same eight tracks at tempo 224 still reach the next
+KON about 55,000 SPC clocks early in the catalog case. Its
+sustained service remains distinct from this opening-phase fix.
+
 An independent trial compares the fraction before and after each
 whole timer batch, advancing the score at most once per batch.
 It brings the resident eight-track tempo-224 interval from

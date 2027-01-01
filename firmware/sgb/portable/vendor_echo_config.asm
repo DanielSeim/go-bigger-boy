@@ -171,8 +171,7 @@ vendor_apply_echo_setup:
     ; update and must follow the due send after KON.
     jmp vendor_queue_echo_feedback
 local_echo_resize_ring:
-    mov a, $3d
-    beq local_echo_ring_done
+    bbc0 $3D, local_echo_ring_done
     ; Clear the four registers in order before changing the ring.
     .byte $CD,$03
 local_echo_resize_clear:
@@ -197,15 +196,12 @@ local_echo_resize_clear:
     jmp vendor_echo_write_filter
 local_echo_ring_done:
     ret
-vendor_echo_resize_registers:
-    .byte $2C,$3C,$0D,$4D
 
 ; Timer 2 supplies one tick per 2,048 SPC clocks. $EA/$EB counts the
 ; cumulative live inhibition, $079F protects the old DSP ring across
 ; IPL re-entry and $E7 delays the mixer after writeback resumes.
 vendor_arm_live_echo_guard:
-    mov a, $4F
-    beq local_skip_echo_budget
+    bbc0 $4F, local_skip_echo_budget
     call vendor_delay_echo_mixer
     mov a, $f3
     and a, #$0F
@@ -236,8 +232,7 @@ local_echo_guard_ready:
     ret
 
 vendor_request_echo_enable:
-    mov a, $3d
-    beq local_echo_enable_done
+    bbc0 $3D, local_echo_enable_done
     .byte $c5,$82,$4f
     call vendor_echo_ring_wait
     bne local_echo_enable_done
@@ -323,8 +318,7 @@ local_disable_echo_returns:
 ; The logical return levels survive for the next mixer refresh.
 .org $0450
 vendor_mute_boundary_echo:
-    mov a, $3d
-    beq local_echo_mute_done
+    bbc0 $3D, local_echo_mute_done
     mov a, #$00
     .byte $c5,$82,$4f
     mov $f2, #$6C
@@ -355,6 +349,9 @@ vendor_echo_ring_wait:
     ret
 .org $0510
 
+.org $078E
+vendor_echo_resize_registers:
+    .byte $2C,$3C,$0D,$4D
 .org $0793
 vendor_protect_echo_on_restart:
     mov $f2, #$7D

@@ -9,21 +9,23 @@
 vendor_prepare_poly_startup:
     mov a, $4F
     bne local_prepare_poly_configured
-    ; A supplied instrument catalog lets the score clock run through the
-    ; first paired voice setup, even when both voices use resident samples.
-    ; A resident-only score seeds the phase after its first voice setup.
+    ; A supplied catalog arms the clock before voice setup, even when
+    ; every voice selects a resident sample. Bit 3 marks the first batch
+    ; as phase only. Resident-only scores instead set bit 2 for the
+    ; late-arm phase credit after the opening tempo is committed.
     mov a, $0512
     bne local_arm_uploaded_timer
     jmp vendor_arm_resident_pair
 local_prepare_poly_configured:
     jmp vendor_duet_prepare_due
 local_arm_uploaded_timer:
-    call local_arm_poly_timer
+    call local_arm_catalog_timer
     jmp vendor_duet_prepare_due
-local_arm_poly_timer:
-    mov $f1, #$85
-    mov a, $fd
-    mov $4F, #$01
+local_arm_catalog_timer:
+    mov $4F, #$09
+local_enable_poly_timer:
+    mov $F1, #$85
+    mov a, $FD
     ret
 
 .org $1494
@@ -193,9 +195,8 @@ vendor_fold_tempo_assignment:
 ; RESIDENT_PAIR_START
 vendor_arm_resident_pair:
     call vendor_duet_prepare_due
-    call local_arm_poly_timer
-    .byte $42,$4F            ; SET1 $4F.2: defer the phase credit until tempo is committed.
-    ret
+    mov $4F, #$05
+    jmp local_enable_poly_timer
 
 ; RESIDENT_PAIR_PHASE
 vendor_commit_opening_phase:
@@ -203,10 +204,8 @@ vendor_commit_opening_phase:
     .byte $52,$4F            ; CLR1 $4F.2: credit the first resident pair only.
     ; Reproduce the fraction left by the observed three-count resident
     ; opening batch. The late arm leaves whole duration ticks pending.
-    mov a, $32
-    asl a
-    clrc
-    adc a, $32
+    mov a, #$03
+    .byte $EB,$32,$CF         ; MOV Y,$32 / MUL YA.
     mov $41, a
 local_opening_phase_ready:
 

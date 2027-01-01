@@ -60,8 +60,8 @@ poly_clock_wait:
     ; Finish elapsed mixer work before reading the score clock, and
     ; accept host commands before committing any of the sampled ticks.
     call vendor_effect_clock
-    mov a, $fd
-    mov $3e, a
+    mov a, $FD
+    call vendor_sample_poly_clock
     call vendor_service_ports
 poly_clock_pulse:
     mov a, $3e
@@ -535,3 +535,14 @@ vendor_load_voice_settings:
     ret
 poly_load_vibrato:
     jmp vendor_load_pending_vibrato
+
+; TIMER_BATCH_PHASE
+vendor_sample_poly_clock:
+    beq local_catalog_timer_ready
+    bbc3 $4F, local_catalog_timer_ready
+    .byte $72,$4F,$EB,$32,$CF ; CLR1 $4F.3 / MOV Y,$32 / MUL YA.
+    mov $41, a
+    mov a, #$00             ; First batch supplies only the opening fraction.
+local_catalog_timer_ready:
+    mov $3E, a
+    ret

@@ -1,0 +1,14 @@
+{
+  "format": "gbb-sgb-paired-catalog-sustain-v1",
+  "source": "Caller-owned NTSC programs in the GBB timed host with the same authored eight-voice fixed-pitch score and uploaded catalog at tempo 96",
+  "models": {
+    "sgb1": {
+      "cartridge_sha256": "a4e59f55e0097a6dcc8923304c904f867a05b5b3d1f9c28190b0bc72fa0934d2",
+      "next_note_spc_clocks": 263645
+    },
+    "sgb2": {
+      "cartridge_sha256": "a4e59f55e0097a6dcc8923304c904f867a05b5b3d1f9c28190b0bc72fa0934d2",
+      "next_note_spc_clocks": 263519
+    }
+  }
+}

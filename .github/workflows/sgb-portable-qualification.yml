@@ -344,6 +344,9 @@ jobs:
           python3 -B scripts/probe_sgb_paired_timer_start.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-pitch-successor-$region.json" --verify-resident-latency || status=1
+          python3 -B scripts/probe_sgb_paired_timer_start.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-catalog-sustain-$region.json" --verify-catalog-sustain || status=1
           python3 -B scripts/probe_sgb_pitch_slide_clock.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-slide-solo-phase-$region.json" --model sgb1 --verify-solo-phase || status=1
@@ -466,6 +469,7 @@ jobs:
             score-slide-overlap-*.json
             score-slide-shape-*.json
             score-pitch-successor-*.json
+            score-catalog-sustain-*.json
             score-pan-*.json
             score-pitch-*.json
             score-repeat-*.json
