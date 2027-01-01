@@ -132,7 +132,7 @@ vendor_fade_apply:
     mov $f3, a
     mov $f2, #$1c
     mov $f3, a
-    call vendor_echo_volume_if_ready
+    jmp vendor_refresh_fade_returns
 local_fx_fade_done:
     ret
 

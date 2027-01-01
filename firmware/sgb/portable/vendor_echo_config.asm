@@ -59,18 +59,17 @@ vendor_apply_due_echo_assignment:
     mov a, $4F8B
     and a, $9E
     beq local_echo_only_send
-    mov a, $9E
     .byte $4E,$8B,$4F         ; TCLR1 !$4F8B: consume this voice's inhibit.
     mov a, $B1
     and a, $9E
     bne local_echo_send_and_off
-    jmp vendor_disable_or_defer_echo
+    bra local_echo_defer_off
 local_echo_only_send:
     mov a, $B1
     and a, $9E
     beq local_echo_update_done
     call vendor_apply_echo_send
-    jmp vendor_publish_or_defer_echo
+    bra local_echo_publish_send
 local_echo_send_and_off:
     call vendor_apply_echo_send
     mov a, $4E1B+x
@@ -153,8 +152,7 @@ local_echo_setup_voice:
     and a, $A9
     and a, $9E
     beq local_echo_setup_next
-    mov a, $9E
-    .byte $4E,$81,$4F         ; TCLR1 !$4F81.
+    .byte $4E,$81,$4F         ; TCLR1 !$4F81; intersection is the current voice bit.
     call vendor_replay_due_echo
 local_echo_setup_next:
     call vendor_next_pattern_voice
@@ -239,7 +237,6 @@ local_echo_guard_ready:
 vendor_request_echo_enable:
     mov a, $3d
     beq local_echo_enable_done
-    mov a, #$01
     .byte $c5,$82,$4f
     call vendor_echo_ring_wait
     bne local_echo_enable_done
@@ -293,6 +290,13 @@ vendor_echo_clock:
     call vendor_tick_echo_ring
     jmp vendor_effect_tick
 
+vendor_refresh_fade_returns:
+    ; Only bypass an idle mixer. The echo paths publish transitions
+    ; to zero even when the master fade continues independently.
+    mov a, $37
+    or a, $38
+    or a, $39
+    beq local_echo_volume_held
 vendor_echo_volume_if_ready:
     call vendor_echo_mixer_pending
     bne local_echo_volume_held

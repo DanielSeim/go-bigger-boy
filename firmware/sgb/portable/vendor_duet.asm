@@ -54,13 +54,15 @@ poly_valid_voice:
 local_duet_play:
     mov a, $96
     mov $A9, a
-    call vendor_start_paired_chord
+    call vendor_prepare_poly_startup
+    call vendor_key_with_tempo
 poly_clock_wait:
-    call vendor_service
-    mov a, $3e
-    bne poly_clock_pulse
+    ; Finish elapsed mixer work before reading the score clock, and
+    ; accept host commands before committing any of the sampled ticks.
+    call vendor_effect_clock
     mov a, $fd
     mov $3e, a
+    call vendor_service_ports
 poly_clock_pulse:
     mov a, $3e
     beq poly_clock_wait
@@ -218,7 +220,7 @@ vendor_prepare_due_gate:
     mov x, $9A
     .byte $d5,$8e,$26         ; MOV !$268E+X,A
 poly_prepare_due_next:
-    call vendor_next_pan_voice
+    call vendor_service_due_voice
     bcs poly_prepare_due_continue
     ret
 poly_prepare_due_continue:

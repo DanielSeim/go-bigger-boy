@@ -15388,6 +15388,55 @@ python3 -B scripts/probe_sgb_tremolo.py "$trace" \
   --model sgb1 --tempo 96 --paired --verify --key-gain --running-onset
 ```
 
+The [next hosted qualification](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53178402265)
+passed the three-field sample-capacity checks and exposed a separate
+eight-voice startup regression. A single early effects service left eight
+or nine Timer 2 ticks pending at the first key-on. The effect loop drained
+that backlog before the first score-timer read. The unchanged regression
+expects +558 half clocks from the original observations, with a window
+of 128 half clocks. The hosted NTSC result was +2,862/+2,052 and PAL was
++2,548/+2,052 in SGB1/SGB2 order. The same cartridge hashes reproduce
+those results locally.
+
+The paired renderer services the effects clock between voices while
+preparing a resident opening. It keeps the late score-clock arm for
+resident scores and the early arm for an uploaded catalog. Once the
+score clock is armed, the normal mixer service points remain in use.
+The score loop services elapsed mixer ticks, reads the score timer
+and checks host ports before committing the sampled ticks. The master
+fade bypasses echo recalculation when the send and both logical returns
+are zero. Explicit echo updates still publish send changes and
+transitions to zero.
+
+Servicing effects between voices on every chord also cleared the opening
+backlog, but shifted the live 3-to-4 echo resize by one visible return
+fade step. In the 7-tick control the original boards resume at stereo
+levels `57/3B` (right/left). That trial restored `5B/3C` in all four
+profiles. With servicing restricted to the resident opening, both hold
+lengths pass on all four profiles with the original gain and write order
+assertions. The normal verification window ends at +155,000 SPC clocks.
+With the optional timer-bus trace it extends to +300,000 and includes
+the end-of-score zeroing, so the unchanged monotonic-fade assertion
+also rejects both originals in the longer diagnostic window.
+
+The first nonzero score-timer read arrives at +664/+664 half clocks in
+NTSC and +658/+664 in PAL. All four checks meet the existing opening,
+third-read and successor key-on assertions. The separately reported PAL SGB1 solo
+`fast-inset` mismatch reproduces on the hosted predecessor at mean
+gain error 1.388. The echo deadline build passes all six cases in that
+group with the original fixture and comparison window. Before/after
+traces, program hashes and rejected startup trials are under
+`build-sgb-portable/echo-deadline-evidence/`.
+
+```sh
+python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" "$suite" paired-opening.json \
+  --verify-resident-latency --service-trace
+python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" echo-fade.json \
+  --model sgb1 --group resize-fade --ring-state --verify
+python3 -B scripts/probe_sgb_pan_clock.py "$trace" "$suite" solo-pan.json \
+  --model sgb1 --tracks solo --verify-timer-updates
+```
+
 
 ##### Restarting a score while its previous echo ring is still latched
 

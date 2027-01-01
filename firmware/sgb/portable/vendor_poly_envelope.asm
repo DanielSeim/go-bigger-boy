@@ -142,11 +142,19 @@ local_prefetch_no_time:
     .byte $80                ; SETC: $A9 identifies ready events.
     ret
 
-vendor_start_paired_chord:
-    ; Service elapsed effects before preparing the chord and arming Timer 0.
+; SERVICE_OPENING_VOICE
+vendor_service_due_voice:
+    ; Advance the iterator first. The last voice goes straight to key-on.
+    ; A resident opening has no running score clock yet and can accrue
+    ; multiple Timer 2 periods during voice setup. Once armed, keep the
+    ; normal mixer service points so live echo fades keep their phase.
+    call vendor_next_pan_voice
+    bcc local_due_voice_return
+    bbs0 $4F, local_due_voice_return
     call vendor_effect_clock
-    call vendor_prepare_poly_startup
-    jmp vendor_key_with_tempo
+    .byte $80                ; SETC: advancing the iterator found a voice.
+local_due_voice_return:
+    ret
 
 ; SAVE_POLY_ENVELOPE
 vendor_save_poly_envelope:

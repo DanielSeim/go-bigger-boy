@@ -127,7 +127,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    call vendor_read\n    mov $44, a\n    ret\n',
                          'vendor_word:\n    jmp vendor_read_word\n')
         source = replace(source, 'vendor_service:\n    mov a, $f4\n',
-            'vendor_service:\n    call vendor_effect_clock\n    mov a, $f4\n')
+            'vendor_service:\n    call vendor_effect_clock\nvendor_service_ports:\n    mov a, $f4\n')
         source = replace(source, '    mov $d0, a\n    mov a, $f7\n',
             '    mov $d0, a\n    cmp a, #$fe\n    beq vendor_loader\n    mov a, $f7\n'
             '    cmp a, #$04\n    bne local_vendor_command\n    jmp vendor_amplifier_mute\n'
@@ -699,6 +699,9 @@ local_pitch_slide_tick_done:
         echo_address = 0x5000
         poly_envelope = (effects / 'vendor_poly_envelope.asm').read_text()
         poly_envelope, save_envelope = poly_envelope.split('; SAVE_POLY_ENVELOPE\n', 1)
+        poly_envelope, service_voice = poly_envelope.split('; SERVICE_OPENING_VOICE\n', 1)
+        source = replace(source, '.org $0400\n', '.org $03F2\n' +
+                         service_voice.rstrip() + '\n.org $0400\n')
         source = replace(source, 'vendor_phrase:\n    call vendor_word\n    mov a, $20\n'
                          '    mov $22, a\n    mov a, $21\n    mov $23, a\n',
                          'vendor_phrase:\n    .byte $BA,$20,$DA,$E8\n    call vendor_word\n'
