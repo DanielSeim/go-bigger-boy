@@ -21,6 +21,7 @@ from build_sgb_vendor_music_fixture import bank, payload
 MODULATIONS = ((0, 48, 176), (1, 48, 176), (2, 48, 176), (4, 48, 176),
                (8, 48, 176), (4, 24, 176), (4, 80, 112), None)
 TIMER_PULSE = 2048
+RESIDENT_SQUARE_SOURCES = (0, 2, 0x26)
 SEED_REFERENCE = (Path(__file__).resolve().parents[1] /
                   'tests/fixtures/sgb/portable/tremolo-running-onset.json')
 
@@ -64,7 +65,7 @@ def gain_events(path):
             registers[address] = value
             if address == 0x20:
                 writes.append((clock, value))
-            if address == 0x4C and value & 4 and registers.get(0x24) in (0, 2):
+            if address == 0x4C and value & 4 and registers.get(0x24) in RESIDENT_SQUARE_SOURCES:
                 if not {0x20, 0x22, 0x23} <= registers.keys():
                     raise ValueError('key-on lacks a complete pitch or gain')
                 notes.append((clock, registers[0x22] | registers[0x23] << 8, registers[0x20]))

@@ -112,9 +112,14 @@ class GateTimingFixtures(unittest.TestCase):
         def write(clock, address, value):
             lines.append(f'D,0,{clock},0,{address},{value}')
 
+        # A concurrent sample at another slot must not be mistaken for
+        # the instrument under observation.
+        write(0, 0x24, 0x27)
+        write(0, 0x4C, 4)
         for index, effect in enumerate(MODULATIONS):
             start = 100000 * index
-            for address, value in ((0x22, 32 + index), (0x23, 4), (0x20, 20), (0x24, 2), (0x4C, 4)):
+            source = (0, 2, 0x26)[index % 3]
+            for address, value in ((0x22, 32 + index), (0x23, 4), (0x20, 20), (0x24, source), (0x4C, 4)):
                 write(start, address, value)
             if effect:
                 write(start + 3000, 0x20, 20)

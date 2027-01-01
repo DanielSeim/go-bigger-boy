@@ -15125,6 +15125,34 @@ comparison also crosses a finite call. Keep the existing safety guard
 until a timing model is validated against independent holdouts.
 The reduced records are in `final-delay-control/` beside the phase sweep.
 
+###### Preserve the paired score clock after moving the DSP directory
+
+Hosted qualification of `45ec93b9` found that the tremolo probe still
+filtered for the old resident sample slot. The updated probe recognizes
+the square wave at `$26` and retains the original sample IDs for saved
+and live reference comparisons. No gain, note or timing assertion changed.
+
+With the same eight-note score and the corrected probe, the prior NTSC
+SGB1 build scores 2.354 mean absolute gain error against the pinned
+40,000-clock reference. The directory move raises that error to 2.861
+on the paired run, above its existing 2.5 limit. At first KON, the
+reduced timer traces show three Timer 2 ticks serviced after Timer 0 was
+armed on `45ec93b9`, versus two on its predecessor. Two trials changing
+where or how the directory was populated left the gain failure in place.
+
+The paired startup path now services outstanding effects before preparing
+the chord and before any initial Timer 0 arm. This keeps that variable
+work outside the freshly armed score clock. It applies to the shared
+startup path without testing the score or emulator. The fixed NTSC SGB1
+paired run scores 2.304. The original, failing and fixed reports are under
+`echo-due-resize-v1/replay-45ec93b9/tremolo-directory-fix/`.
+
+```sh
+python3 -B scripts/probe_sgb_tremolo.py "$trace" \
+  tests/fixtures/sgb/portable/tremolo-delay.json "$suite" paired-tremolo.json \
+  --model sgb1 --tempo 96 --paired --verify --key-gain --running-onset
+```
+
 
 ##### Restarting a score while its previous echo ring is still latched
 
