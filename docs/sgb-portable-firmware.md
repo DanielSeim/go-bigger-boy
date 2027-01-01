@@ -14974,10 +14974,22 @@ the same old 6,144-byte length across both setup writes in GBB.
 Nevertheless the measured original guard for the shrink is about
 34,000–37,500 clocks longer. For 3 → 4 → 1 the emulated DSP still
 has length 6,144 at the second EDL write, so this difference cannot
-be inferred from that instantaneous length alone. A follow-up can
-compare a guarded command replay from the original voice cursor
-and finite-call state with an extended sequence crossing a call
-return. This avoids assigning a new per-voice queue capacity.
+be inferred from that instantaneous length alone.
+
+The `call-return` and `six-setups` variants place the intermediate
+setups in a finite EF call. The last setup follows its return in
+the caller, before the next note. Both originals issue all three
+or all six writes in the same order as the cartridge. The
+replacement issues only the final delay. In the six-setup case,
+writeback stays inhibited through the third chord and is enabled
+at +228,196 and +232,474 SPC clocks after the second chord.
+These cases distinguish replay of the bounded command sequence
+from a fixed queue that can only retain two or three setups.
+The SHA-256 values are
+`7b9687ea1d25f143b79d6fb2d839dcf6f6f04c693e47680d92005df614c9c406`
+and `98eee3c202847d05fd6e86a807cfbfda223b8d2c98eb47817090aad3d12ace33`,
+respectively. The longer observer window retains the original
+write-enable and mixer transitions after the third chord.
 
 
 ##### Restarting a score while its previous echo ring is still latched

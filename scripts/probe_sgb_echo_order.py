@@ -41,7 +41,10 @@ RESIZE_CHAINS = {
     'same-delay': ((4, 32), (4, 64)),
     'feedback-only': ((3, 16), (3, 64)),
     'three-setups': ((4, 32), (1, 16), (2, 64)),
+    'call-return': ((4, 32), (1, 16), (2, 64)),
+    'six-setups': ((4, 32), (1, 16), (2, 20), (3, 24), (1, 28), (2, 64)),
 }
+CALL_RESIZE_CHAINS = ('call-return', 'six-setups')
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
          'send-fade-off': (0, 0x04), 'send-off-fade': (0, 0x06), 'fade-send-off': (0, 0xFC),
@@ -57,7 +60,7 @@ def ordered_mixer(writes):
             and all(before[0] < after[0] for before, after in zip(writes, writes[1:])))
 
 
-def reduce_writes(trace, onset, *, observe_filter=False):
+def reduce_writes(trace, onset, *, observe_filter=False, end_cycle=155000):
     watched = ECHO_REGISTERS | FILTER_REGISTERS if observe_filter else ECHO_REGISTERS
     last = {}
     changes = []
@@ -68,7 +71,7 @@ def reduce_writes(trace, onset, *, observe_filter=False):
             cycle, address, value = (int(row[key]) for key in ('spc_cycle', 'address', 'value'))
             if address in watched and last.get(address) != value:
                 last[address] = value
-                if -180000 < cycle - onset < 155000:
+                if -180000 < cycle - onset < end_cycle:
                     changes.append((cycle - onset, address, value))
     return changes
 
@@ -115,7 +118,8 @@ def run(args):
         game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay,
                                              follow=args.follow_resize, hold=args.hold,
                                              filter_id=args.filter_id, replay_after=args.replay_after,
-                                             setup_chain=setup_chain))
+                                             setup_chain=setup_chain,
+                                             setup_call=args.resize_chain in CALL_RESIZE_CHAINS))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         command = [args.trace.resolve(), program, ipl, f'--sync-gb-{model}', game, boot,
                    '--native-gb-input', '--input-script', inputs, '--ppu-dma-timing',
@@ -139,7 +143,8 @@ def run(args):
         report = {'model': model, 'original': args.original, 'case': args.case,
                   'old_delay': old_delay, 'new_delay': new_delay, 'keyons': keyons,
                   'follow_resize': args.follow_resize, 'hold': args.hold, 'filter_id': args.filter_id,
-                  'echo_writes': reduce_writes(trace, onset, observe_filter=args.filter_id != 0),
+                  'echo_writes': reduce_writes(trace, onset, observe_filter=args.filter_id != 0,
+                                               end_cycle=300000 if args.resize_chain == 'six-setups' else 155000),
                   'sha256': {image.name: hashlib.sha256(image.read_bytes()).hexdigest()
                              for image in (game, program, boot, ipl)}}
         if args.ring_state:
