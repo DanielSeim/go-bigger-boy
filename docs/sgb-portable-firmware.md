@@ -18529,6 +18529,15 @@ guest does not see the synthetic pad press in this test. The
 separate completed-packet and transfer readbacks remain available
 for bsnes and ares. Physical reception timing is still unmeasured.
 
+With the same cartridge and caller-owned original program and bootstrap
+images, both NTSC Mesen profiles also reach the observer's terminal
+loop. Their WRAM result matches the Mesen column below byte for byte.
+A first run stopped at the 3,300-field observation limit before the
+delayed screen samples. The 3,350-field follow-up checks observer entry,
+all four marker and replacement packets, and the final RAM result.
+These original-program runs establish that the cartridge can take over
+from both programs in Mesen. They still measure Mesen's packet hardware.
+
 | Screen row | GBB R / M | Mesen R / M | RF1 / RF5 in both |
 | --- | --- | --- | --- |
 | BEFORE | 1 / 1 | 1 / 1 | A1 / 57 |
