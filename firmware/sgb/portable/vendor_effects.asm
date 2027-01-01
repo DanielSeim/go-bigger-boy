@@ -209,7 +209,7 @@ vendor_init_effect_dsp:
     mov $f2, #$1c
     mov $f3, a
     mov $f2, #$5d
-    mov $f3, #$06
+    mov $f3, #$FF
     mov $f2, #$6c
     ; A descriptor may install samples in the previous score's ring.
     ; Keep echo writes inhibited until the score has configured a safe ring.

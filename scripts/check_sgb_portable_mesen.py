@@ -22,6 +22,7 @@ from build_sgb_vendor_music_fixture import (
     WIDE_CROSS_READ_BUDGET_CASE, WIDE_CROSS_THREE_CASE, WIDE_CROSS_TWO_CASE,
     build, compound_echo_score,
 )
+from check_sgb_portable_duet import VENDOR_DSP_SQUARE
 from check_sgb_portable_libretro import (
     HEIGHT, RGB, WIDTH, verify_cartridge_labels, verify_masked_palette, verify_picture,
 )
@@ -329,7 +330,7 @@ def verify_promotion_replay(output, *, cache_suffix=False, expected_statuses=(1,
     identical = original == restored
     if cache_suffix:
         passed = identical and original[0][2] == 2 and ports == [0] and notes == [
-            (1068, 0), (1132, 0), (1200, 0)] * 2
+            (pitch, VENDOR_DSP_SQUARE) for pitch in (1068, 1132, 1200)] * 2
     else:
         passed = identical and ports == list(expected_statuses) and notes == [(1602, 4), (1698, 5), (1800, 5)]
     return {'promotion_replay': {'page_cursor': original[0][2], 'writes': len(original) - 1,

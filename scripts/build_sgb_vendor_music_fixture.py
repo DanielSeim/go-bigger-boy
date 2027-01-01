@@ -461,6 +461,21 @@ ECHO_RESIZE_FOLLOW = {
     'resize': (0xF7, 1, 16, 0),
     'fade': (0xF8, 24, 0x48, 0x90),
 }
+ECHO_RESIZE_CHAINS = {
+    'shrink': ((4, 32), (1, 64)),
+    'grow': ((1, 32), (4, 64)),
+    'return': ((4, 32), (3, 64)),
+    'same-delay': ((4, 32), (4, 64)),
+    'feedback-only': ((3, 16), (3, 64)),
+    'three-setups': ((4, 32), (1, 16), (2, 64)),
+    'call-return': ((4, 32), (1, 16), (2, 64)),
+    'six-setups': ((4, 32), (1, 16), (2, 20), (3, 24), (1, 28), (2, 64)),
+    'shared-voices': ((4, 32), (1, 64)),
+    'shared-voices-return': ((4, 32), (1, 16), (3, 64)),
+}
+CALL_RESIZE_CHAINS = ('call-return', 'six-setups')
+PEER_RESIZE_CHAINS = ('shared-voices', 'shared-voices-return')
+ECHO_CHAIN_PLAYBACK_CASES = ('echo-chain-six-setups', 'echo-chain-shared-voices-return', 'echo-delay-zero')
 ECHO_PRELOAD_SIZE = 0x4400
 ECHO_HIGH_PRELOAD_SIZE = 0x6E00
 ECHO_FALLBACK_PRELOAD_SIZE = 0x7900
@@ -2123,6 +2138,12 @@ def build(case='complete', fault=None):
                                ((4, bytes((0x49,)), 1), (35, bytes((0x41, 0, 0, 0, 1)), None)))
     if case == 'echo-restart':
         return compound_echo_score('resize-send', old_delay=1, new_delay=8, replay_after=64)
+    if case == 'echo-delay-zero':
+        return compound_echo_score('resize-send', old_delay=3, new_delay=0)
+    if case in ECHO_CHAIN_PLAYBACK_CASES:
+        chain = case.removeprefix('echo-chain-')
+        return compound_echo_score('resize-send', old_delay=3, setup_chain=ECHO_RESIZE_CHAINS[chain],
+                                   setup_call=chain in CALL_RESIZE_CHAINS, setup_peer=chain in PEER_RESIZE_CHAINS)
     if case in ECHO_PRELOAD_CASES:
         preload_size, delay, replay = ECHO_PRELOAD_CASES[case]
         return compound_echo_score('resize-send', new_delay=delay, replay_after=replay, preload_size=preload_size)

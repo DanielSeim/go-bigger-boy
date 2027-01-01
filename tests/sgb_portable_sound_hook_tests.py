@@ -25,7 +25,7 @@ from build_sgb_vendor_music_fixture import (
     WIDE_HISTORY_RESET_CASE, WIDE_PHRASE_LOOP_CASES, WIDE_SCORE_CASES,
     build, compound_echo_score, modulation_peer_score,
 )
-from check_sgb_portable_duet import observe, verify_asset_redirect
+from check_sgb_portable_duet import VENDOR_DSP_DIRECTORY, VENDOR_DSP_SQUARE, observe, verify_asset_redirect
 from probe_sgb_asset_order import observations
 from probe_sgb_boot_gain import build_resident_fade, measure as measure_boot_gain, verify_resident_fade
 
@@ -140,7 +140,7 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
         re.MULTILINE)]
     notes = [note for note in observations(events, clock_field='pcm_sample') if note['voice'] == 2]
     pitches = [1602, 1698, 1800] if preload_catalog else [1068, 1132, 1200]
-    expected_source = 4 if preload_catalog else 0
+    expected_source = 4 if preload_catalog else VENDOR_DSP_SQUARE
     expected_notes = [(pitch, expected_source) for pitch in pitches]
     passages = [[(note['pitch'], note['sample']) for note in notes if start <= note['time'] < end]
                 for start, end in zip(plays, (*plays[1:], float('inf')))]
@@ -154,7 +154,7 @@ def verify_preloaded_echo(trace, suite, work, model, *, preload_size, delay, rep
         # Source 4 relocates to the accepted sample marker. The rejected
         # source 5 must stay outside the active DSP directory.
         source = 0x5DB0 + preload_size - len(ECHO_PRELOAD_MARKER)
-        if aram[0x0610:0x0618] != struct.pack('<4H', source, source, 0, 0):
+        if aram[VENDOR_DSP_DIRECTORY + 0x10:VENDOR_DSP_DIRECTORY + 0x18] != struct.pack('<4H', source, source, 0, 0):
             raise ValueError(f'{suite.name} {model}: rejected catalog changed the DSP directory')
         print(f'{suite.name} {model}: accepted catalog and {preload_size:#x} sample bytes intact')
         return
@@ -228,7 +228,8 @@ def main():
     witness.add_argument('--echo-restart', action='store_true', help='restart a score after a long echo resize')
     witness.add_argument('--echo-order',
                          choices=('pairs', 'send-first', 'fade-first', 'inhibit-first', 'reassign', 'feedback', 'filter',
-                                  'resize', 'resize-delays', 'resize-follow', 'resize-inhibit', 'resize-fade'),
+                                  'resize', 'resize-delays', 'resize-follow', 'resize-inhibit', 'resize-fade',
+                                  'resize-chains', 'resize-call-chains', 'resize-peer-chains'),
                          help='check observed order of echo commands')
     parser.add_argument('--region', choices=('ntsc', 'pal'))
     parser.add_argument('--model', choices=('sgb1', 'sgb2'))

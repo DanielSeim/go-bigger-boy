@@ -1,9 +1,9 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Authored substitutes for the eight groups of resident instrument IDs.
-; Sources 0 and 1 are the score's square and triangle. Sources $22 and
+; Sources $26 and $27 are the square and triangle. Sources $22 and
 ; $23 reuse our short pulse and saw from the effects directory.
 vendor_resident_waves:
-    .byte $00,$01,$22,$01,$00,$23,$22,$23
+    .byte $26,$27,$22,$27,$26,$23,$22,$23
 
 ; RESIDENT_INSTRUMENT_RENDER
 ; Enter with DSPADDR at the voice's source register. The pitched and

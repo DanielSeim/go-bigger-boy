@@ -81,13 +81,13 @@ vendor_copy_asset_directory:
 local_write_asset_directory:
     ; $6C retains the relocated start while the header walk advances $60.
     mov a, $6C
-    .byte $d5,$00,$06         ; MOV !$0600+X,A
+    .byte $d5,$00,$FF         ; MOV !$FF00+X,A
     mov a, $6D
-    .byte $d5,$01,$06
+    .byte $d5,$01,$FF
     mov a, $62
-    .byte $d5,$02,$06
+    .byte $d5,$02,$FF
     mov a, $63
-    .byte $d5,$03,$06
+    .byte $d5,$03,$FF
     .byte $80                ; SETC
     ret
 

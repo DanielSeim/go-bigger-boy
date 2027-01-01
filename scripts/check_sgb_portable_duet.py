@@ -31,6 +31,9 @@ from build_sgb_vendor_music_fixture import (
 
 NOTE_MASKS = (12, 4, 8, 0)
 PITCHES = {2: 1068, 3: 1132}
+VENDOR_DSP_DIRECTORY = 0xFF00
+VENDOR_DSP_SQUARE = 0x26
+VENDOR_DSP_TRIANGLE = 0x27
 TIE_SLIDE_REFERENCE = (Path(__file__).resolve().parents[1] /
                        'tests/fixtures/sgb/portable/pitch-slide-tie-boundary.json')
 LEADING_TIE_REFERENCE = (Path(__file__).resolve().parents[1] /
@@ -233,7 +236,7 @@ def verify_sample_overlap(events, trace, path):
             or ram[offset:offset + 6] != region
             or ram[packed:packed + len(expected)] != expected):
         raise ValueError('the sample overlap did not produce one range in upload order')
-    if struct.unpack_from('<4H', ram, 0x0610) != (packed, packed, packed + 8, packed + 8):
+    if struct.unpack_from('<4H', ram, VENDOR_DSP_DIRECTORY + 0x10) != (packed, packed, packed + 8, packed + 8):
         raise ValueError('the overlapping sample pointers do not share the packed range')
     return {**result, 'packed_sample_bytes': len(expected)}
 
@@ -249,7 +252,7 @@ def verify_sparse_catalog_storage(path, *, count, staged, first_source):
         packed = 0x5DB0 + 9 * slot
         source = first_source + sample
         dsp_slot = 0x24 + source if source < 2 else source
-        directory = struct.unpack_from('<2H', ram, 0x0600 + 4 * dsp_slot)
+        directory = struct.unpack_from('<2H', ram, VENDOR_DSP_DIRECTORY + 4 * dsp_slot)
         start = 0x4DB0 + 0x100 * sample
         offset, wanted = sample_region_record(start, packed, 9, slot)
         if directory != (packed, packed) or ram[offset:offset + 6] != wanted:
@@ -298,7 +301,7 @@ def verify_split_catalog_storage(path, case):
         packed += len(data)
     for source, (start, loop) in enumerate(directory):
         slot = 0x24 + source if source < 2 else source
-        entry = struct.unpack_from('<2H', ram, 0x0600 + 4 * slot)
+        entry = struct.unpack_from('<2H', ram, VENDOR_DSP_DIRECTORY + 4 * slot)
         if entry != (relocated[start], relocated[loop]):
             raise ValueError(f'{case}: incorrect start or loop for source {source}')
     if ram[0x5DB0:packed] != expected_samples:
@@ -384,7 +387,7 @@ def verify_retained_sample(events, trace, path, case):
         raise ValueError('incorrect retained-sample map size')
     for source in range(len(pointers)):
         slot = 0x24 + source if source < 2 else source
-        if struct.unpack_from('<2H', ram, 0x0600 + 4 * slot) != directory[2 * source:2 * source + 2]:
+        if struct.unpack_from('<2H', ram, VENDOR_DSP_DIRECTORY + 4 * slot) != directory[2 * source:2 * source + 2]:
             raise ValueError(f'incorrect retained sample directory for source {source}')
     return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
 
@@ -428,7 +431,7 @@ def verify_wide_sample_overlay(path, pointers, uploads, case, setups):
         raise ValueError(f'{case}: missing retained or detached ranges')
     for source, (start, loop) in enumerate(pointers):
         slot = 0x24 + source if source < 2 else source
-        if struct.unpack_from('<2H', ram, 0x0600 + 4 * slot) != (offsets[start], offsets[loop]):
+        if struct.unpack_from('<2H', ram, VENDOR_DSP_DIRECTORY + 4 * slot) != (offsets[start], offsets[loop]):
             raise ValueError(f'{case}: incorrect retained start or loop for source {source}')
     return {'voice_setups': setups, 'packed_sample_bytes': packed - 0x5DB0}
 
@@ -453,7 +456,7 @@ def verify_retained_overlap(events, trace, path, case):
         offset = address - 0x9000
         sample[offset:offset + len(data)] = data
     ram = path.read_bytes()
-    start, loop = struct.unpack_from('<HH', ram, 0x0610)
+    start, loop = struct.unpack_from('<HH', ram, VENDOR_DSP_DIRECTORY + 0x10)
     if (loop != start + 18 or ram[start:start + len(sample)] != sample or
             ram[0x5DB0:0x5DB9] != bytes.fromhex('a3 11 22 33 44 55 66 77 88')):
         raise ValueError(f'{case}: wrong BRR data, directory pointers or retained control sample')
@@ -476,16 +479,18 @@ def verify_low_sample_source(events, trace, ram, *, source):
                 registers[address] = value
             if address == 0x4C and value & 4:
                 onsets.append(tuple(registers[field] for field in fields))
-    expected = [(slot, 0x8E, 0x77, 0x55), (0, 0x8F, 0x6F, 0x55), (1, 0x8E, 0xAF, 0x55)]
+    expected = [(slot, 0x8E, 0x77, 0x55), (VENDOR_DSP_SQUARE, 0x8F, 0x6F, 0x55),
+                (VENDOR_DSP_TRIANGLE, 0x8E, 0xAF, 0x55)]
     if onsets != expected:
         raise ValueError(f'wrong uploaded or built-in sample selection: {onsets}')
     memory = ram.read_bytes()
     if len(memory) != 0x10000:
         raise ValueError('incomplete SPC RAM snapshot')
-    directory = struct.unpack_from('<2H', memory, 0x0600 + 4 * slot)
+    directory = struct.unpack_from('<2H', memory, VENDOR_DSP_DIRECTORY + 4 * slot)
     if directory != (0x5DB0, 0x5DB0) or memory[0x5DB0:0x5DB9] != LOW_SOURCE_SAMPLE:
         raise ValueError('the uploaded waveform was not installed at its relocated DSP address')
-    square, square_loop, triangle, triangle_loop = struct.unpack_from('<4H', memory, 0x0600)
+    resident_entries = VENDOR_DSP_DIRECTORY + 4 * VENDOR_DSP_SQUARE
+    square, square_loop, triangle, triangle_loop = struct.unpack_from('<4H', memory, resident_entries)
     if (square != square_loop or triangle != triangle_loop
             or memory[square:square + 9] != bytes.fromhex('a3 33 33 33 33 dd dd dd dd')
             or memory[triangle:triangle + 9] != bytes.fromhex('a3 01 23 43 21 0f ed cd ef')):
@@ -504,7 +509,7 @@ def verify_contiguous_sample_storage(path, *, full=True):
     last_sample = end - 9
     region = struct.unpack_from('<3H', ram, 0x5B80)
     if (ram[0x0524] != 1 or region != (0x4D10, 0x4DB0 + length, 0x1000) or
-            struct.unpack_from('<4H', ram, 0x0610) != (0x5DB0, 0x5DB0, last_sample, last_sample)):
+            struct.unpack_from('<4H', ram, VENDOR_DSP_DIRECTORY + 0x10) != (0x5DB0, 0x5DB0, last_sample, last_sample)):
         raise ValueError('sample upload did not preserve the complete contiguous region')
     first = bytes.fromhex('a3 33 33 33 33 dd dd dd dd')
     last = bytes.fromhex('a3 55 ff 55 ff 55 ff 55 ff')
@@ -1596,7 +1601,7 @@ def verify_percussion(events, trace, *, case):
         sources = [(4, 5), (middle[0],), (5, 5), (5, 5)]
         voice_list = [(2, 3), (3,), (2, 3), (2, 3)]
     else:
-        tail_pitch, tail_source = (2140, 1) if case == 'percussion-resident-tail' else (1132, 4)
+        tail_pitch, tail_source = (2140, VENDOR_DSP_TRIANGLE) if case == 'percussion-resident-tail' else (1132, 4)
         pitches = [(2140,), (3210,), (1602,), (2140,), (tail_pitch,)]
         sources = [(4,), (5,), (5,), (4,), (tail_source,)]
         voice_list = [(2,)] * len(pitches)
@@ -1618,7 +1623,8 @@ def verify_percussion(events, trace, *, case):
                                          for voice in voice_list[len(instruments)]))
     # ADSR mode ignores GAIN. The resident patch leaves that register
     # with the previous uploaded setting on this voice.
-    patches = {1: (1, 0x8E, 0xAF, 0x40), 4: (4, 0x8F, 0x6F, 0x40), 5: (5, 0x8E, 0xAF, 0x60)}
+    patches = {VENDOR_DSP_TRIANGLE: (VENDOR_DSP_TRIANGLE, 0x8E, 0xAF, 0x40),
+               4: (4, 0x8F, 0x6F, 0x40), 5: (5, 0x8E, 0xAF, 0x60)}
     if instruments != [tuple(patches[source] for source in notes) for notes in sources]:
         raise ValueError(f'wrong percussion samples or envelopes: {instruments}')
     return {'instruments': instruments}
@@ -1630,7 +1636,8 @@ def verify_resident_catalog(events, trace, *, case):
     expected_notes = [(4, {2: 0 if selector == 0x3F else pitch}) for selector in instruments]
     if [(mask, voices) for _, mask, voices in events] != expected_notes:
         raise ValueError(f'wrong resident instrument notes: {events}')
-    waveforms = (0, 1, 0x22, 1, 0, 0x23, 0x22, 0x23)
+    waveforms = (VENDOR_DSP_SQUARE, VENDOR_DSP_TRIANGLE, 0x22, VENDOR_DSP_TRIANGLE,
+                 VENDOR_DSP_SQUARE, 0x23, 0x22, 0x23)
     expected_envelopes = []
     for selector in instruments:
         source = waveforms[selector // 8]

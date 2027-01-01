@@ -15016,6 +15016,55 @@ but the timing varies too much to infer a constant per-delay
 formula from these cases. The reduced comparison is
 `guard-prediction-observations.json` in the same evidence directory.
 
+###### Preserve every pending setup
+
+The player now records the bytecode cursor and active EF call frame when
+it encounters the first live F7 for a voice. At the event boundary it
+walks the checked score from that cursor, replays each F7 in order, and
+stops at the next timed event or track terminator. The replay shares the
+solo tie scanner's operand lengths and finite-call traversal. The live
+parser validates the commands before playback and handles all the other
+control effects. This keeps command storage bounded without limiting the
+number of setups on a chord.
+
+The replay uses the former DSP directory area at `$0600`. The promoted
+player uses `$FF00` as its DIR page both at activation and on score
+setup. The lowest selectable entry is slot 2. Caller slots 0 and 1 map
+to `$24/$25`, and the player's square and triangle use `$26/$27`.
+This leaves `$FF00–$FF03` available when a delay-zero echo writes one
+stereo sample. Nonzero echo buffers and the packed BRR range still end
+before the directory page. The uppermost entry finishes at `$FF9F`.
+The resident effects player keeps its separate directory, and the two
+boot upload lengths remain fixed. A rejected catalog leaves the
+previously accepted directory entries available.
+
+The ten authored chain cases exercise shrink, growth, return to the
+original delay, unchanged delay, feedback-only changes, finite calls
+and multiple voices. The GBB contract checks the full EDL/ESA order,
+one continuous write inhibit, and a single final mixer update. At write
+enable it checks the latched length and base. The firmware retains its
+longest outstanding safety interval. Exact write-enable time in the
+original programs remains an open difference, especially for the six
+setups. The Libretro inventory includes the six-setup and shared-voice
+cartridges and a delay-zero playback control.
+
+All 16 all-open bsnes v115 playback checks pass across SGB1 and SGB2 in
+NTSC and PAL. Each profile completes the two new chain controls, the
+delay-zero control and the full-capacity BRR preload control. Both chain
+scores span 20,480 active PCM frames on each profile. The delay-zero
+control spans 19,456–20,480. Its peak differs from the chain controls,
+so successful playback does not establish exact echo loudness.
+The full-suite manifest SHA-256 values are
+`614dd30badca96b2441d9e729dc5d97be1d8134d4b0c676207b2d8139b878434` (NTSC)
+and `570424c96c7ea4420a1bfca83075d66d27f29012c2eef689b34030b2fdd28fc1` (PAL).
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_echo_order_.*chains$'
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 echo-chain-playback \
+  --uploaded-music echo-chain-six-setups
+```
+
 
 ##### Restarting a score while its previous echo ring is still latched
 

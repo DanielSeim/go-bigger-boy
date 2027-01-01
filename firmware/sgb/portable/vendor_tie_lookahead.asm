@@ -1,8 +1,10 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Resolve the solo gate from the next validated timed event. Use private
 ; direct-page copies of the parser cursor, read budget and call record.
-; Controls are skipped here and run only when the live parser reaches them.
+; Skip controls in the solo gate scan. Echo replay shares the same cursor
+; and call traversal but applies only F7.
 vendor_peek_solo_tie:
+    mov $78, #$00
     .byte $ba,$20,$da,$74     ; Next score pointer after the current event.
     mov x, $90                ; Remaining passes through the active call.
     .byte $ba,$91,$da,$76     ; Call target.
@@ -39,9 +41,15 @@ local_solo_tie_return:
     .byte $ba,$2e,$da,$74
     bra local_solo_tie_next
 local_solo_tie_control:
+    cmp a, #$F7
+    bne local_skip_tie_control
+    bbc0 $78, local_skip_tie_control
+    jmp vendor_replay_echo_command
+local_skip_tie_control:
     jmp vendor_peek_solo_control
 
 local_solo_tie_track_end:
+    bbs0 $78, local_solo_tie_no
     ; A one-tick final event holds until the score terminator releases
     ; it. Keep the articulated gate for longer events and later phrases.
     mov a, $30

@@ -15,6 +15,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from build_sgb_score_atomic_fixture import build_cartridge
+from check_sgb_portable_duet import VENDOR_DSP_DIRECTORY, VENDOR_DSP_SQUARE
 from build_sgb_vendor_music_fixture import (
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     BRR_ALTERNATE_LOOP_CASES, BRR_FLAG_CASES, BRR_SPLIT_CASES, ECHO_PRELOAD_CASES,
@@ -39,7 +40,7 @@ ECHO_ASSET_ORDER = 'echo-overlap'
 ECHO_ASSET_SCHEDULE = ('echo-score', 'score', 'sample-1', 'sample-2', 'sample-3-with-catalog')
 ECHO_SAMPLE_ADDRESS = 0x88A0
 ECHO_SAMPLE = bytes.fromhex('a3445566778899aabb')
-ECHO_SCORE_NOTES = [(1068, 0), (1602, 4), (1698, 4), (1800, 4)]
+ECHO_SCORE_NOTES = [(1068, VENDOR_DSP_SQUARE), (1602, 4), (1698, 4), (1800, 4)]
 FALLBACK_ECHO_SCHEDULE = ('sample-preload', 'score', 'play', 'replay')
 REJECTED_PRELOAD_SCHEDULES = {
     'rejected-preload': ('sample-preload', 'score', 'rejected-score', 'play'),
@@ -235,7 +236,7 @@ def run(args, order, work):
     elif order in REJECTED_PRELOAD_SCHEDULES:
         ram_start, ram_size = 0x5DB0, 0x9FB0
     elif order in ('catalog-update-directory', 'catalog-update-directory-invalid'):
-        ram_start, ram_size = (0x4B10 if args.original else 0x0610), 4
+        ram_start, ram_size = (0x4B10 if args.original else VENDOR_DSP_DIRECTORY + 0x10), 4
     elif order in BOUND_SAMPLE_UPDATES:
         ram_start, ram_size = (0x7200 if args.original else 0x5DB0), len(REPLACEMENT_BRR)
     elif order in SCORE_ASSET_ORDERS:
@@ -248,12 +249,12 @@ def run(args, order, work):
     elif order in BRR_SPLIT_CASES:
         loop, intro = brr_split_samples(order)
         ram_start, ram_size = (0x6300, 0xF00 + len(intro)) if args.original else (0x5DB0, len(loop + intro))
-        directory_start = 0x4B10 if args.original else 0x0610
+        directory_start = 0x4B10 if args.original else VENDOR_DSP_DIRECTORY + 0x10
     elif order in BRR_ALTERNATE_LOOP_CASES:
         original_base, original_start, original_loop, sample = brr_alternate_loop_sample(order)
         ram_start = original_base if args.original or original_base == 0x3B00 else 0x5DB0
         ram_size = len(sample)
-        directory_start = 0x4B10 if args.original else 0x0610
+        directory_start = 0x4B10 if args.original else VENDOR_DSP_DIRECTORY + 0x10
         expected_directory = (ram_start + original_start - original_base,
                               ram_start + original_loop - original_base)
     elif order in APPENDED_SAMPLE_CASES:
@@ -345,7 +346,7 @@ def run(args, order, work):
         if order in SCORE_INSTRUMENT_UPDATES:
             replacement = [(1068, 4), (1132, 4), (1200, 4)]
         if order == 'score-only-legacy-overlap':
-            replacement = [(1068, 0), (1132, 0), (1200, 0)]
+            replacement = [(pitch, 0 if args.original else VENDOR_DSP_SQUARE) for pitch in (1068, 1132, 1200)]
         expected = [replacement]
         if order in LIVE_SCORE_UPDATES:
             expected.insert(0, [(1602, 4), (1698, 4), (3210, 4)])
@@ -466,7 +467,7 @@ def run(args, order, work):
         differences = sum(a != b for a, b in zip(sample_bytes, expected))
         catalog = order == 'rejected-preload-catalog'
         pitches = (1602, 1698, 1800) if catalog else (1068, 1132, 1200)
-        expected_notes = [(pitch, 4 if catalog else 0) for pitch in pitches]
+        expected_notes = [(pitch, 4 if catalog else VENDOR_DSP_SQUARE) for pitch in pitches]
         if args.mesen:
             score_requested = None
         matched = (score_requested is not False and differences == 0 and

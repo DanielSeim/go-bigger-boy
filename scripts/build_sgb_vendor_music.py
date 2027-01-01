@@ -144,7 +144,7 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $d1, a\n    bra vendor_ack\nvendor_stage_stop:\n'
                          '    mov a, $d0\n    mov $f4, a\n    jmp vendor_stop_music\nvendor_ack:\n')
         source = replace(source, 'vendor_restart:\n',
-                         'vendor_restart:\n    call vendor_effect_clear\n')
+                         'vendor_restart:\n    call vendor_install_owned_samples\n')
         source = replace(source, 'vendor_bad_poll:\n    bra vendor_bad_poll\n',
             'vendor_bad_poll:\n    jmp vendor_poll\n')
         source = replace(source, 'vendor_bad:\n    call vendor_mute\n',
@@ -182,14 +182,12 @@ def build_payload(*, selection_wait=False, portable=False):
                          '    mov $fa, #$10\n    mov $f1, #$84\n')
         source = replace(source, '    mov $f4, #$00\nvendor_poll:\n',
                          '    mov $f4, #$00\n    call vendor_init_effect_dsp\nvendor_poll:\n')
-        source = replace(source, '.org $0700\n',
-                         '.org $0680\n.byte $20,$07,$20,$07,$29,$07,$29,$07,'
-                         '$32,$07,$32,$07,$3b,$07,$3b,$07\n.org $0700\n')
-        # Share the square and triangle BRR with the effect directory.
-        # Their old bytes can hold the leading-tie handler. Leave the two
-        # new caller directory entries empty until a matching upload.
+        # The promoted player copies its built-in sources to the DSP
+        # directory above the echo and samples, below the IPL mapping.
+        source = replace(source, '    mov $f2, #$5d\n    mov $f3, #$06\n',
+                         '    mov $f2, #$5d\n    mov $f3, #$FF\n')
         source = replace(source, '.byte $00,$07,$00,$07,$09,$07,$09,$07\n',
-                         '.byte $20,$07,$20,$07,$29,$07,$29,$07\n')
+                         (effects / 'vendor_echo_lookahead.asm').read_text() + '\n')
         source = replace(source, '.org $0700\n.byte $a3,$33,$33,$33,$33,$dd,$dd,$dd,$dd\n'
                          '.byte $a3,$01,$23,$43,$21,$0f,$ed,$cd,$ef\n', '.org $0700\n')
         authored_samples = (ROOT / 'firmware/sgb/samples.asm').read_text().split('.org $0600\n', 1)[1]
@@ -681,8 +679,9 @@ local_pitch_slide_tick_done:
         default_master, install_master = install_master.split('vendor_install_master_gain:\n', 1)
         source = replace(source, '.org $05C0\n', '.org $052A\n' + count_phrase +
                          '\n.org $0533\n' + check_repeat_active + '\n.org $05C0\n')
-        source = replace(source, '.org $06A0\n', '.org $0698\nvendor_set_default_gain:\n' +
-                         default_master + '\n.org $06A0\n')
+        # The old DIR page now holds echo lookahead and directory install.
+        # The following gain helper follows that code inside its $06D4 bound.
+        source = replace(source, '.org $06A0\n', '\nvendor_set_default_gain:\n' + default_master)
         source = replace(source, '.org $1200', '.org $11EE\n' + wide_tie + '\n.org $1200')
         source = replace(source, '.org $07A0\n', echo_restart + '\n.org $07A0\n')
         # A separate IPL block keeps caller score, samples, directory and
@@ -913,10 +912,6 @@ vendor_store_solo_track:
             raise ValueError('portable vendor code overlaps the per-voice modulation records')
         if any(combined[0x05F8 - 0x0200:0x0600 - 0x0200]):
             raise ValueError('portable vendor code overlaps the solo vibrato and tremolo state')
-        if any(combined[0x0608 - 0x0200:0x0680 - 0x0200]):
-            raise ValueError('portable vendor code overlaps the uploaded sample directory')
-        if any(combined[0x0690 - 0x0200:0x0698 - 0x0200]):
-            raise ValueError('portable vendor code overlaps the relocated sample directory')
         if any(combined[0x2680 - 0x0200:0x2780 - 0x0200]):
             raise ValueError('portable vendor code overlaps the score voice records')
         if any(combined[0x2900:echo_address - 0x0200]):

@@ -10,7 +10,9 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build_sgb_vendor_music_fixture import ECHO_RESIZE_FOLLOW, compound_echo_score
+from build_sgb_vendor_music_fixture import (
+    CALL_RESIZE_CHAINS, ECHO_RESIZE_CHAINS, ECHO_RESIZE_FOLLOW, PEER_RESIZE_CHAINS, compound_echo_score,
+)
 from check_sgb_portable_duet import observe, verify_echo_chords
 
 
@@ -34,20 +36,11 @@ RESIZE_FOLLOW_GROUPS = {
     'resize-inhibit': (('inhibit', 7), ('inhibit', 13)),
     'resize-fade': (('fade', 7), ('fade', 13)),
 }
-RESIZE_CHAINS = {
-    'shrink': ((4, 32), (1, 64)),
-    'grow': ((1, 32), (4, 64)),
-    'return': ((4, 32), (3, 64)),
-    'same-delay': ((4, 32), (4, 64)),
-    'feedback-only': ((3, 16), (3, 64)),
-    'three-setups': ((4, 32), (1, 16), (2, 64)),
-    'call-return': ((4, 32), (1, 16), (2, 64)),
-    'six-setups': ((4, 32), (1, 16), (2, 20), (3, 24), (1, 28), (2, 64)),
-    'shared-voices': ((4, 32), (1, 64)),
-    'shared-voices-return': ((4, 32), (1, 16), (3, 64)),
+RESIZE_CHAIN_GROUPS = {
+    'resize-chains': ('shrink', 'grow', 'return', 'same-delay', 'feedback-only', 'three-setups'),
+    'resize-call-chains': CALL_RESIZE_CHAINS,
+    'resize-peer-chains': PEER_RESIZE_CHAINS,
 }
-CALL_RESIZE_CHAINS = ('call-return', 'six-setups')
-PEER_RESIZE_CHAINS = ('shared-voices', 'shared-voices-return')
 STEPS = {'send-fade': (0x28, 0x2C), 'fade-send': (0x28, 0x24),
          'active-fade-send': (0x28, 0x24), 'off-fade': (0, 0x06), 'fade-off': (0, 0xFC),
          'send-fade-off': (0, 0x04), 'send-off-fade': (0, 0x06), 'fade-send-off': (0, 0xFC),
@@ -116,7 +109,7 @@ def run(args):
         work = Path(name)
         game, inputs, trace = work / 'echo.gb', work / 'input.txt', work / 'events.csv'
         old_delay, new_delay = ((3, 3) if 'feedback' in args.case else (args.old_delay, args.new_delay))
-        setup_chain = RESIZE_CHAINS[args.resize_chain] if args.resize_chain else ()
+        setup_chain = ECHO_RESIZE_CHAINS[args.resize_chain] if args.resize_chain else ()
         new_delay = setup_chain[-1][0] if setup_chain else new_delay
         game.write_bytes(compound_echo_score(args.case, old_delay=old_delay, new_delay=new_delay,
                                              follow=args.follow_resize, hold=args.hold,
@@ -364,6 +357,12 @@ def verify_resize_chain(report):
         raise ValueError(f'same-delay feedback updates changed write inhibit: {flags}')
     if any(tick >= 0 and reg in (0x6D, 0x7D) for tick, reg, _ in near_chord):
         raise ValueError(f'echo setup changed the ring after key-on: {near_chord}')
+    if expected and report.get('echo_ring') and not report['original']:
+        enabled = [state for state in report['echo_ring'] if state['register'] == 0x6C
+                   and not state['value'] & 0x20 and state['cycle'] == flags[-1][0]]
+        if (len(enabled) != 1 or enabled[0]['length'] != last_delay * 0x800
+                or enabled[0]['base_page'] != expected[-1][1]):
+            raise ValueError(f'writeback resumed with an inconsistent echo ring: {enabled}')
     restored = [(tick, reg, value) for tick, reg, value in near_chord if tick > 0 and reg in MIXER_ORDER]
     expected_mixer = ((0x4D, 4), (0x0D, report['setup_chain'][-1][1]), (0x3C, 0x28), (0x2C, 0x30))
     if (not ordered_mixer(restored) or tuple((reg, value) for _, reg, value in restored) != expected_mixer
@@ -403,13 +402,14 @@ def main():
     parser.add_argument('--model', choices=('sgb1', 'sgb2'), required=True)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--case', choices=CASES)
-    selection.add_argument('--group', choices=(*ORDER_GROUPS, 'resize-delays', *RESIZE_FOLLOW_GROUPS))
+    selection.add_argument('--group', choices=(*ORDER_GROUPS, 'resize-delays', *RESIZE_FOLLOW_GROUPS,
+                                               *RESIZE_CHAIN_GROUPS))
     parser.add_argument('--old-delay', type=int, default=1)
     parser.add_argument('--new-delay', type=int, default=2)
     parser.add_argument('--filter-id', type=int, choices=range(4), default=0)
     parser.add_argument('--follow-resize', choices=ECHO_RESIZE_FOLLOW,
                         help='issue a second command during the measured 3 to 4 resize')
-    parser.add_argument('--resize-chain', choices=RESIZE_CHAINS,
+    parser.add_argument('--resize-chain', choices=ECHO_RESIZE_CHAINS,
                         help='issue several F7 setups on one due chord')
     parser.add_argument('--hold', type=int, choices=(4, 7, 13), default=7,
                         help='length of the short chord preceding the follow-up')
@@ -443,7 +443,15 @@ def main():
             reports = {}
             if args.group == 'filter':
                 args.filter_id = 1
-            if args.group in RESIZE_FOLLOW_GROUPS:
+            if args.group in RESIZE_CHAIN_GROUPS:
+                args.case, args.old_delay = 'resize-send', 3
+                args.ring_state = True
+                for args.resize_chain in RESIZE_CHAIN_GROUPS[args.group]:
+                    reports[args.resize_chain] = run(args)
+                    if args.verify:
+                        verify(reports[args.resize_chain])
+                    print(f'{args.model} {args.resize_chain}', flush=True)
+            elif args.group in RESIZE_FOLLOW_GROUPS:
                 args.case, args.old_delay, args.new_delay = 'resize-send', 3, 4
                 for args.follow_resize, args.hold in RESIZE_FOLLOW_GROUPS[args.group]:
                     key = f'{args.follow_resize}-{args.hold}'

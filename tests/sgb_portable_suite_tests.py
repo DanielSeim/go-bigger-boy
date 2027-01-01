@@ -128,7 +128,7 @@ class VendorPlayerMemoryTests(unittest.TestCase):
     def test_uploaded_code_leaves_voice_records_clear(self):
         resident, _ = build_payload(portable=True)
         for start, end in ((0x0480, 0x0500), (0x0540, 0x05C0), (0x05F8, 0x0600),
-                           (0x0608, 0x0680), (0x0690, 0x0698), (0x2680, 0x2780)):
+                           (0x2680, 0x2780)):
             with self.subTest(address=hex(start)):
                 # The player overwrites these live records during playback.
                 self.assertEqual(resident[start - 0x0200:end - 0x0200], bytes(end - start))

@@ -108,8 +108,8 @@ vendor_publish_echo_send:
 local_echo_send_held:
     ret
 
-; Live F7 is queued per voice. A changed delay inhibits the old ring
-; before key-on and keeps the mixer muted after writes are enabled.
+; Replay live F7 commands from the first setup in this pending event.
+; Keep one parser checkpoint per voice, including the active EF frame.
 vendor_dispatch_echo_setup:
     mov a, $96
     beq local_echo_setup_initial
@@ -119,19 +119,15 @@ vendor_dispatch_echo_setup:
     mov a, $49
     cmp a, #$10
     bcs local_bad_echo_setup
-    call vendor_limit_echo_delay
-    mov x, $9A
-    .byte $d5,$17,$4e         ; Delay, feedback and filter ID.
-    call vendor_read
-    mov x, $9A
-    .byte $d5,$18,$4e
+    mov a, $4F81
+    and a, $9E
+    bne local_echo_check_operands
+    call vendor_checkpoint_echo
+local_echo_check_operands:
+    call vendor_read         ; Feedback is unrestricted.
     call vendor_read
     cmp a, #$04
     bcs local_bad_echo_setup
-    mov x, $9A
-    .byte $d5,$19,$4e
-    mov a, $9E
-    .byte $0E,$81,$4F         ; TSET1 !$4F81.
     jmp vendor_track
 local_echo_setup_initial:
     jmp vendor_echo_setup_initial
@@ -159,12 +155,14 @@ local_echo_setup_voice:
     beq local_echo_setup_next
     mov a, $9E
     .byte $4E,$81,$4F         ; TCLR1 !$4F81.
-    mov a, $4E17+x
-    mov $3A, a
-    mov a, $4E18+x
-    mov $3B, a
-    mov a, $4E19+x
-    mov $3C, a
+    call vendor_replay_due_echo
+local_echo_setup_next:
+    call vendor_next_pattern_voice
+    bcs local_echo_setup_voice
+local_echo_setup_done:
+    ret
+
+vendor_apply_echo_setup:
     ; A feedback or filter change can reuse the existing buffer.
     mov $f2, #$7D
     mov a, $f3
@@ -173,16 +171,10 @@ local_echo_setup_voice:
     bne local_echo_resize_ring
     ; The filter is set before KON. Feedback remains part of the mixer
     ; update and must follow the due send after KON.
-    call vendor_queue_echo_feedback
-    bra local_echo_setup_next
+    jmp vendor_queue_echo_feedback
 local_echo_resize_ring:
     call vendor_delay_echo_mixer
-    call vendor_configure_echo_ring
-local_echo_setup_next:
-    call vendor_next_pattern_voice
-    bcs local_echo_setup_voice
-local_echo_setup_done:
-    ret
+    jmp vendor_configure_echo_ring
 
 vendor_configure_echo_ring:
     mov a, $3d
@@ -203,18 +195,20 @@ vendor_configure_echo_ring:
     call vendor_arm_echo_guard
     mov a, $3A
     mov $f3, a
-    ; One guard page below the reserved IPL page after the ring.
+    ; End a nonzero ring below the DSP directory and IPL page.
+    ; Delay zero uses $FF00–$FF03, outside every selectable sample entry.
     .byte $1c,$1c,$1c         ; ASL A three times.
     mov $4B, a
     mov a, #$FF
     .byte $80,$a4,$4b         ; SEC / SBC A,$4B
     mov $f2, #$6D
     mov $f3, a
-    call vendor_echo_write_filter
+    jmp vendor_echo_write_filter
 local_echo_ring_done:
     ret
 
-; A is the previously programmed delay.
+; A is the previously programmed delay. Keep the existing guard across
+; same-chord setups as well as a resize in an already outstanding guard.
 vendor_arm_echo_guard:
     and a, #$0F
     ; Timer 2 counts $80 periods of 16 SPC clocks. Each old delay

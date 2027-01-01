@@ -23,7 +23,8 @@ from build_sgb_vendor_music_fixture import (
     SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES, PATTERN_LEADING_CASES, PATTERN_CARRY_CASES, VOICE_FADE_CASES,
     PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
     PAIRED_ENVELOPE_CASES,
-    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_PRELOAD_CASES, RAPID_FALLBACK_ECHO_CASES, ENVELOPE_SLIDE_CASES,
+    PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ECHO_CHAIN_PLAYBACK_CASES, ECHO_PRELOAD_CASES,
+    RAPID_FALLBACK_ECHO_CASES, ENVELOPE_SLIDE_CASES,
     ACTIVE_CATALOG_ORDERS, APPENDED_SAMPLE_CASES, BOUND_CATALOG_UPDATES, BOUND_SAMPLE_UPDATES,
     BRR_ALTERNATE_LOOP_CASES, BRR_SPLIT_CASES, LEGACY_SCORE_SAMPLE_CASES, RESIDENT_CATALOG_CASES,
     LOW_SAMPLE_SOURCE_CASES,
@@ -635,6 +636,7 @@ def add_witness_options(parser, *, libretro=False):
                                                           'echo-slide', 'echo-slide-zero', 'echo-slide-off',
                                                           'echo-paired', 'echo-paired-zero', 'echo-paired-off',
                                                           'echo-paired-send', 'echo-paired-setup', 'echo-restart',
+                                                          *ECHO_CHAIN_PLAYBACK_CASES,
                                                           *ECHO_PRELOAD_CASES,
                                                           'percussion', 'percussion-paired', 'percussion-invalid',
                                                           'percussion-resident-tail', *RESIDENT_CATALOG_CASES,
@@ -3642,6 +3644,8 @@ def exercise_uploaded_music(harness, output, boot_model, variant, boot_pcm):
         report['one_shot_bursts'] = bursts
     if variant in RAPID_FALLBACK_ECHO_CASES:
         report['rapid_fallback_pcm'] = verify_rapid_fallback_pcm(intervals, variant)
+    elif variant == 'echo-delay-zero' and active[-1] - active[0] < 16_384:
+        raise ValueError(f'{variant}: the score ended before the complete third chord')
     elif variant == 'echo-restart' or variant in ECHO_PRELOAD_CASES:
         report['passages'] = verify_echo_restart_pcm(intervals)
         if variant in ECHO_PRELOAD_CASES and any(not 128 <= passage['peak'] < 512

@@ -61,9 +61,9 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
         elif mnemonic in branches:
             code.append(branches[mnemonic])
             operand(args, 1, True)
-        elif cpu == 'spc' and re.fullmatch(r'bbc[0-7]', mnemonic):
+        elif cpu == 'spc' and re.fullmatch(r'bb[cs][0-7]', mnemonic):
             address, target = (part.strip() for part in args.split(','))
-            code.append(0x13 + (int(mnemonic[-1]) << 5))
+            code.append((0x13 if mnemonic[2] == 'c' else 0x03) + (int(mnemonic[-1]) << 5))
             operand(address, 1)
             operand(target, 1, True)
         elif mnemonic == '.org':
