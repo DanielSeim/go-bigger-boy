@@ -23523,6 +23523,50 @@ python3 scripts/probe_sgb_score_gates.py "$trace" /path/to/local/reference-image
   --spare-asset --aligned --timers
 ```
 
+##### Use the committed tempo for the resident opening phase
+
+The resident startup credit used the default tempo of 96 before the
+opening tracks committed their tempo of 128. For a score tick at tempo
+128, a starting fraction of 96 needs two Timer 0 counts to wrap. A
+fraction of 128 needs one. The original programs read three counts in
+the first batch for the authored note, rest and continuation strokes.
+Their opening fraction follows the low byte of three counts at the
+committed tempo, which is 128 in this case.
+
+The portable player now arms Timer 0 after preparing the opening
+voices, then applies the one-count phase credit after the due tempo
+commands and before publishing the chord. The pending credit is
+consumed once. Catalog startup and later pattern timing continue to
+use their existing paths. The change retains both IPL block sizes.
+The counted-history restart routine moves into the adjacent parser
+space made available by using a direct short branch.
+
+The preceding firmware passed 14 of 16 authored silent tie and rest
+checks in NTSC and 15 of 16 in PAL. The corrected images pass all
+32 with the same one-period tolerance. The eight-voice resident
+controls also meet their existing first and third timer-read bounds
+in both regions. Moving tempo application before timer enable passed
+the rest and tie checks but moved the first eight-voice read outside
+its expected window. An earlier timer arm that collected an opening
+batch also failed this group. Both trials remain outside the
+replacement.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  python3 -B scripts/build_sgb_portable.py "suite-$region" --region "$region"
+  python3 -B scripts/check_sgb_portable_silent_ties.py "$trace" \
+    "suite-$region" "silent-ties-$region.json"
+  python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" \
+    "suite-$region" "paired-start-$region.json" --verify-resident-latency
+done
+```
+
+The reduced observations and rejected trials are under
+`build-sgb-portable/echo-deadline-evidence/`, in
+`c84e9cb1-*-silent-ties.json`, `commit-tempo-trial-*.json`,
+`opening-batch-*.json`, and `final-committed-phase-*.json`.
+
 ### Uploaded-score gain and pan
 
 Eight authored score sweeps run the same cartridges with both original

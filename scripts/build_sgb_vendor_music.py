@@ -555,7 +555,6 @@ vendor_scale_song_gain:
                                 '\n.org $0FE8\n' + echo_dispatch +
                                 '\n.org $1000\n')
         phrase_repeat = (effects / 'vendor_phrase_repeat.asm').read_text()
-        phrase_repeat, wide_retry = phrase_repeat.split('; WIDE_RETRY\n', 1)
         phrase_repeat, repeat_extension = phrase_repeat.split('; REPEAT_EXTENSION\n', 1)
         repeat_extension, repeat_gaps = repeat_extension.split('; REPEAT_GAPS\n', 1)
         repeat_extension, repeat_history_code = repeat_extension.split('; REPEAT_HISTORY_CODE\n', 1)
@@ -725,6 +724,7 @@ local_pitch_slide_tick_done:
         tempo_gaps = {'0434': '0440', '2374': '2380', '24B5': '24C0', '15F6': '1600',
                       '20F6': '2100', '1615': '1620', '07F2': '0800'}
         tempo_helpers, resident_pair_start = tempo_helpers.split('; RESIDENT_PAIR_START\n', 1)
+        resident_pair_start, resident_pair_phase = resident_pair_start.split('; RESIDENT_PAIR_PHASE\n', 1)
         for part in tempo_helpers.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${tempo_gaps[position]}\n'
@@ -910,6 +910,8 @@ vendor_store_solo_track:
         source = replace(source, '.org $11EE\n', 'vendor_copy_asset_directory:\n' +
                          asset_copy + '\nvendor_asset_unvisited_loop:\n' +
                          asset_directories + '\n.org $11FB\n')
+        echo_code = replace(echo_code, 'vendor_apply_due_echo_setup:\n',
+                            resident_pair_phase + '\nvendor_apply_due_echo_setup:\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
                                           + poly_mix + '\n'
@@ -923,9 +925,8 @@ vendor_store_solo_track:
                                           + '\n' + score_state + scan + scan_call + '\n' + repeat_extension
                                           + '\n' + onset_tremolo + queued_extension + projection_pitch
                                           + '\n' + '\n'.join(slide_extension)
-                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']
-                                          + '\n' + wide_retry),
-                            'spc', 0x0200)
+                                          + '\n' + note_code['QUEUED_PITCH'] + note_code['START']),
+                        'spc', 0x0200)
         if any(combined[0x0480 - 0x0200:0x0500 - 0x0200]):
             raise ValueError('portable vendor code overlaps the pan and pitch settings')
         if any(combined[0x0540 - 0x0200:0x05C0 - 0x0200]):

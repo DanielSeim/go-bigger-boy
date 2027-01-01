@@ -255,13 +255,19 @@ local_replay_wide_counted:
 vendor_validate_wide_segment:
     ; A branch can re-enter the current repeat or an earlier disjoint
     ; interval in the bounded history. Budget renewal preserves it.
-    bbc4 $B3, local_wide_unbranched
-    jmp vendor_retry_wide_history
-local_wide_unbranched:
+    bbs4 $B3, vendor_retry_wide_history
     bbc2 $B3, local_wide_segment_ready
     jmp vendor_check_wide_segment
 local_wide_segment_ready:
     ret
+
+vendor_retry_wide_history:
+    ; A late command reached after narrow branches needs the interval map
+    ; from the start. Restart the silent pass once, with wide checks active
+    ; on the earliest command. The live pass then follows that same path.
+    .byte $02,$B3             ; SET1 $B3.0: retain wide mode through both passes.
+    .byte $CD,$EF,$BD         ; MOV X,#$EF / MOV SP,X. Discard the silent pass.
+    jmp vendor_validate_score
 
 .org $1473
 vendor_store_wide_repeat:
@@ -476,13 +482,3 @@ vendor_check_wide_segment:
 vendor_finish_wide_segment:
     bcc local_terminal_bad
     ret
-
-; WIDE_RETRY
-.org $5B56
-vendor_retry_wide_history:
-    ; A late command reached after narrow branches needs the interval map
-    ; from the start. Restart the silent pass once, with wide checks active
-    ; on the earliest command. The live pass then follows that same path.
-    .byte $02,$B3             ; SET1 $B3.0: retain wide mode through both passes.
-    .byte $CD,$EF,$BD         ; MOV X,#$EF / MOV SP,X. Discard the silent pass.
-    jmp vendor_validate_score

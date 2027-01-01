@@ -116,7 +116,7 @@ vendor_key_with_tempo:
     beq local_tempo_ready_to_key
     call vendor_apply_due_tempos
 local_tempo_ready_to_key:
-    call vendor_apply_due_echo_setup
+    call vendor_commit_opening_phase
     jmp vendor_key_with_boundary_echo
 
 .org $23C5
@@ -193,8 +193,18 @@ vendor_fold_tempo_assignment:
 ; RESIDENT_PAIR_START
 vendor_arm_resident_pair:
     call vendor_duet_prepare_due
+    call local_arm_poly_timer
+    .byte $42,$4F            ; SET1 $4F.2: defer the phase credit until tempo is committed.
+    ret
+
+; RESIDENT_PAIR_PHASE
+vendor_commit_opening_phase:
+    bbc2 $4F, local_opening_phase_ready
+    .byte $52,$4F            ; CLR1 $4F.2: credit the first resident pair only.
     ; The original starts with one more Timer 0 count available than this
     ; late arm. Credit its fractional phase once, before the first KON.
     mov a, $32
     mov $41, a
-    jmp local_arm_poly_timer
+local_opening_phase_ready:
+
+; Due echo setup follows this routine in the extension.
