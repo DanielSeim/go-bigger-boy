@@ -12,6 +12,7 @@ HEADER = FIRMWARE / 'prototype_image.hpp'
 DRIVER_ADDRESS = 0x1000
 PAYLOAD_ADDRESS = 0x0200
 DRIVER_OFFSET = DRIVER_ADDRESS - PAYLOAD_ADDRESS
+PROMOTION_CLOCK_SOURCE = 0x26A0
 
 
 def assemble(source, cpu, origin, constants=None, *, features=()):
@@ -188,19 +189,24 @@ def assemble(source, cpu, origin, constants=None, *, features=()):
     return bytes(code)
 
 
-def build_spc_payload(*, portable_effects=False):
+def build_spc_payload(*, portable_effects=False, promotion_clock=b''):
     entries_source = (FIRMWARE / 'entries.asm').read_text()
     features = ('portable_effects',) if portable_effects else ()
     driver_source = (FIRMWARE / 'driver.asm').read_text()
     # Assemble the jump targets and the fixed resident entry as one image.
     if portable_effects:
+        if not 0 < len(promotion_clock) <= 0x3D:
+            raise ValueError('invalid SPC promotion clock size')
         portable = FIRMWARE / 'portable'
         tables = (portable / 'effect_presets.asm').read_text()
         extension = ((portable / 'resident_effects.asm').read_text() + '\n' +
                      (portable / 'vendor_effect_voices.asm').read_text() + '\n' + tables)
         resident = assemble(entries_source + '\n.org $0800\n' + extension +
                             '\n.org $1000\n' + driver_source,
-                            'spc', PAYLOAD_ADDRESS, features=features)
+                            'spc', PAYLOAD_ADDRESS,
+                            {'promotion_clock_source': PROMOTION_CLOCK_SOURCE,
+                             'promotion_clock_last': len(promotion_clock) - 1},
+                            features=features)
         if any(resident[0x300:0x600]):
             raise ValueError('portable entries overlap the resident samples and legacy routines')
         entries = resident[:0x300]
@@ -232,6 +238,12 @@ def build_spc_payload(*, portable_effects=False):
     if DRIVER_ADDRESS + len(driver) > 0x1400 or len(score) > 0x1700:
         raise ValueError('resident driver/score sections overlap')
     payload += bytes(0x1200-len(payload)) + score
+    if portable_effects:
+        start = PROMOTION_CLOCK_SOURCE - PAYLOAD_ADDRESS
+        end = start + len(promotion_clock)
+        if end > len(payload) or any(payload[start:end]):
+            raise ValueError('SPC promotion clock overlaps resident score data')
+        payload = payload[:start] + promotion_clock + payload[end:]
     return payload
 
 

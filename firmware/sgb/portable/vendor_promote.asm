@@ -39,8 +39,8 @@ promote_report:
 promotion_cursor:
     .byte $00
 
-; IPL leaves the enabled resident timer running. The host installs
-; this continuation above the cursor before the first eligible page.
+; IPL leaves the enabled resident timer running. The cold resident
+; installs this continuation above the cursor before it enables timers.
 .org $4F40
 promote_master_clock:
     mov a, $ff

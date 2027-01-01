@@ -11,6 +11,7 @@
     mov $f3, #$60
 .if portable_effects
     mov $86, #$00
+    call resident_install_promotion_clock
 .endif
 resident_init_dsp:
     mov $f2, #$5d

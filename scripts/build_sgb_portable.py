@@ -338,7 +338,6 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
     files = {}
     with tempfile.TemporaryDirectory(prefix='gbb-sgb-portable-') as scratch:
         directory = Path(scratch)
-        (directory / 'resident-spc.bin').write_bytes(build_spc_payload(portable_effects=True))
         vendor, extension = build_vendor_payload(portable=True)
         (directory / 'vendor-spc.bin').write_bytes(vendor)
         (directory / 'vendor-extension.bin').write_bytes(extension)
@@ -360,7 +359,9 @@ def build(tools, *, firmware_only=False, custom_palette=None, palette_passwords=
         # sends exactly 64 bytes of copier code in its final IPL block.
         if not 0x40 < len(promote) <= 0x7D or len(extension) + 0x40 != 0xB9F:
             raise ValueError('SPC cache copier overlaps state or changes the cold upload layout')
-        (directory / 'vendor-promote.bin').write_bytes(promote)
+        (directory / 'vendor-promote.bin').write_bytes(promote[:0x40])
+        (directory / 'resident-spc.bin').write_bytes(build_spc_payload(
+            portable_effects=True, promotion_clock=promote[0x40:]))
         cleanup = assemble((FIRMWARE / 'vendor_cache_cleanup.asm').read_text(), 'spc', 0x4F00)
         if len(cleanup) > 0x7D:
             raise ValueError('SPC cache cleanup overlaps the saved fade at $4F7D–$4F7F')

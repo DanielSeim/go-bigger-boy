@@ -53,6 +53,16 @@ resident_start_gain:
     mov $F3, #$00
     jmp resident_chime_ack
 
+; Install the copier's timer routine before enabling the resident timers.
+; Its source is in the resident image and its destination survives IPL.
+resident_install_promotion_clock:
+    .byte $CD,promotion_clock_last ; MOV X,#last byte.
+resident_copy_promotion_clock:
+    mov a, promotion_clock_source+x
+    .byte $D5,$40,$4F,$1D         ; MOV !$4F40+X,A / DEC X.
+    bpl resident_copy_promotion_clock
+    ret
+
 ; The master level and target are shared with the resident SOUND decoder.
 ; Keep the fractional phase running between requests so a new target can
 ; reverse a live ramp without discontinuity.
