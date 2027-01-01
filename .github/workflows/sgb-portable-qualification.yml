@@ -244,6 +244,9 @@ jobs:
             "score-fast-sample-stream-$region" --fast-sample-stream || status=1
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-sample-overlap-$region" --sample-overlap || status=1
+          python3 -B scripts/check_sgb_portable_duet.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-resident-instruments-$region" --resident-catalog || status=1
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -451,6 +454,7 @@ jobs:
             score-tremolo-*.json
             score-tuning-*/report.json
             score-fast-sample-stream-*/report.json
+            score-sample-overlap-*/report.json
             score-resident-instruments-*/report.json
             score-sample-catalog-*/report.json
             score-paired-*/report.json

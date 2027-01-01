@@ -1009,7 +1009,7 @@ admit_extended_sample:
     sta vendor_block_end
     lda vendor_retain_samples
     and #$00FF
-    beq admit_direct_sample
+    beq check_new_vendor_overlap
     phx
     lda vendor_sample_regions
     jsr vendor_region_index
@@ -1028,9 +1028,17 @@ retained_sample_patch_continue:
     cpx #0
     bne retained_sample_patch_next
     plx
+    bra check_vendor_overlap
 
-    ; Charge only new bytes. Keep the existing gap mover so a BRR chain
-    ; that crosses the old boundary has contiguous data in SPC RAM.
+check_new_vendor_overlap:
+    ; A new list may overwrite its own bytes before addresses are
+    ; assigned. Previously staged samples keep their admission rules.
+    lda vendor_unpacked_offset
+    bne admit_direct_sample
+check_vendor_overlap:
+    lda vendor_new_regions
+    beq admit_direct_sample
+    ; Charge only new bytes and preserve contiguous BRR chains.
     lda vendor_block_end
     sta vendor_overlap_end
     lda sound_block_target

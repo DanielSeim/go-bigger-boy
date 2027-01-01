@@ -6767,6 +6767,76 @@ python3 scripts/check_sgb_portable_libretro.py /path/to/bsnes_libretro.so \
   "$suite" sgb2 "$suite-bsnes" --uploaded-music asset-stream-sparse-separate-reverse
 ```
 
+#### Overlapping samples in one sound screen
+
+[Qualification run 52912408485](https://github.com/DanielSeim/go-bigger-boy/actions/runs/52912408485)
+reported an audible passage from a cartridge previously classified as invalid.
+The exact cartridge, SHA-256
+`683078e7761c85f671d045458db3168a64de24caa2edbaf0b92c3f061f0543e0`,
+plays pitches 1602, 1698 and 1800 on both caller-supplied original programs.
+The DSP uses uploaded sources 4, 5 and 5 with the corresponding uploaded
+envelopes. Its two sample blocks start at `$4DB0` and `$4DB8` and each
+contains nine bytes. The second block overwrites the last byte of the
+first. The unchanged cartridge is now named
+`uploaded-music-asset-stream-sparse-overlap.gb`.
+
+The replacement at `b7a56a76` rejects the overlapping catalog and
+plays the earlier score with resident sources 0, 1 and 1 at pitches
+1068, 1132 and 1200. Earlier replacements pass the silence check as
+the resumed copier finishes but the player stays in IPL waiting for a
+block header. A PAL SGB2 checkpoint confirms the same score extent
+and empty sample map before and after the cache yield in both builds.
+The latter build reaches the player and exposes the missing catalog.
+
+Preflight now uses the existing overlap walker for newly uploaded
+ranges in a single list. It counts only new bytes. The IPL receives
+both original blocks in their given order, using a single translation
+for their 17-byte union. The native regression checks the packed
+bytes, directory aliases, pitches, and envelopes. A separate cartridge
+places the second block at `$4DB1` while still pointing at `$4DB8`.
+That leaves seven bytes of the referenced sample outside admitted data.
+It retains its existing silence and complete-score rejection checks.
+The original loads that catalog from physical SPC RAM, whose
+unuploaded sample tail depends on prior contents.
+
+```sh
+python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" overlap --sample-overlap
+python3 -B scripts/check_sgb_portable_libretro.py "$core" "$suite" sgb2 overlap-bsnes \
+  --uploaded-music asset-stream-sparse-overlap
+```
+
+#### Install the cache clock without another IPL block
+
+The same hosted run found a PAL SGB1 solo-pan failure at tempo 192.
+The first gain pair matched the preceding build at +1,068 SPC clocks
+after key-on. The second and third pairs appeared at +2,230 and +3,329
+instead of +2,329 and +3,498. Mean error per channel increased from
+1.124 to 1.344 against a 1.25 limit. The earlier helper placement
+required a separate IPL block at each cache start and resume.
+Uploading its bytes at cold boot instead had previously shifted the
+guest release phase and caused a scanout regression.
+
+The resident SPC now copies the helper once, before enabling its
+timers, from an otherwise unused part of the existing resident
+upload into `$4F40–$4F7C`. The copier, cursor and three saved fade
+bytes keep their addresses. The copy survives IPL and page yields.
+The host's cold upload ranges and byte counts stay fixed. The
+standalone SPC score player uses the same pan, tempo and fade
+calculations. On the combined build the PAL SGB1 fast-inset error
+is 1.048. The existing original gain envelope and tolerance are
+unchanged.
+
+```sh
+python3 -B scripts/probe_sgb_pan_clock.py "$trace" "$suite_pal" pal-sgb1-pan.json \
+  --model sgb1 --tracks solo --verify-timer-updates
+```
+
+The bounded historical traces are in `historical-overlap-uploads.json`,
+`overlap-checkpoints-pal-sgb2.json` and `historical-pal-pan-inset.json`
+under `rapid-checks/startup-master/hosted-serial-52912408485/` in
+the `many-moves` evidence directory. The combined build manifests
+and qualification reports are in `many-moves/resident-clock-overlap-v1/`.
+
 #### Larger sample sets and echo space
 
 The 11 KiB capacity witness splits sample data across three `SOU_TRN`

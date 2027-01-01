@@ -1001,12 +1001,13 @@ BRIDGED_SAMPLE_CASES = {
     'asset-stream-sparse-retained-scratch-moves-between': 'scratch-moves-between',
     'asset-stream-sparse-retained-scratch-joins-first': 'scratch-joins-first',
 }
+SAME_SCREEN_SAMPLE_OVERLAP = 'asset-stream-sparse-overlap'
 ASSET_STREAM_CASES = ('asset-streamed', 'asset-streamed-invalid', 'asset-stream-gap-invalid',
                       'asset-stream-rapid', 'asset-stream-rapid-invalid',
                       'asset-stream-directory-first', 'asset-stream-instrument-first',
                       'asset-stream-directory-only', 'asset-stream-instrument-only',
                       'asset-stream-sparse-close', 'asset-stream-sparse-wide',
-                      'asset-stream-sparse-missing-invalid', 'asset-stream-sparse-overlap-invalid',
+                      'asset-stream-sparse-missing-invalid', SAME_SCREEN_SAMPLE_OVERLAP,
                       'asset-stream-sparse-reverse', 'asset-stream-sparse-separate',
                       'asset-stream-sparse-separate-reverse', 'asset-stream-sparse-separate-overlap-invalid',
                       'asset-stream-sparse-catalog', 'asset-stream-sparse-staged-catalog',
@@ -1637,7 +1638,7 @@ def build(case='complete', fault=None):
                                             (wait, bytes((0x41, 0, 0, 0, 1)), None)),
                                            io_writes=io_writes)
                 second = 0x4DD0 if case.endswith('-close') else 0xEE00
-                if case.endswith('-overlap-invalid'):
+                if case == SAME_SCREEN_SAMPLE_OVERLAP or case.endswith('-overlap-invalid'):
                     second = start + 8
                 events = bytes((0xE0, 7, 0xE1, 10, 0xE5, 160, 0xED, 127,
                                 0xE7, 96, 16, 127, 0x98, 0xE0, 8, 0x99, 0x9A, 0))

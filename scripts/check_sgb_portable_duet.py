@@ -18,7 +18,8 @@ from build_sgb_vendor_music_fixture import (
     PHRASE_BRANCH_CASES, SCORE_RANGE_CASES, RESIDENT_CATALOG_CASES, resident_catalog_case,
     LOW_SAMPLE_SOURCE_CASES, LOW_SOURCE_SAMPLE, WIDE_SAMPLE_CATALOGS, SPLIT_SAMPLE_CATALOGS,
     FRAGMENTED_SAMPLE_CATALOGS, split_catalog_layout, RETAINED_SAMPLE_CASES, BRIDGED_SAMPLE_CASES, retained_sample_layout,
-    SAMPLE_PREFLIGHT_OVERFLOW, retained_queue_blocks, RETAINED_OVERLAP_CASES, retained_overlap_layout,
+    SAMPLE_PREFLIGHT_OVERFLOW, SAME_SCREEN_SAMPLE_OVERLAP, retained_queue_blocks,
+    RETAINED_OVERLAP_CASES, retained_overlap_layout,
     BOUNDARY_CASES, BOUNDARY_CONTROL_CASES, LIVE_TEMPO_CASES, TEMPO_ORDER_CASES,
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
@@ -220,6 +221,21 @@ def sample_region_record(start, packed, size, index):
         if offset <= address < offset + len(expected):
             expected[address - offset] = value
     return offset, expected
+
+
+def verify_same_screen_sample_overlap(events, trace, path):
+    result = verify_asset_redirect(events, trace, sparse=True)
+    ram = path.read_bytes()
+    packed = 0x5DB0
+    expected = bytes.fromhex('a333333333dddddda355ff55ff55ff55ff')
+    offset, region = sample_region_record(0x4DB0, packed, len(expected), 0)
+    if (len(ram) != 0x10000 or ram[0x0524] != 1
+            or ram[offset:offset + 6] != region
+            or ram[packed:packed + len(expected)] != expected):
+        raise ValueError('the sample overlap did not produce one range in upload order')
+    if struct.unpack_from('<4H', ram, 0x0610) != (packed, packed, packed + 8, packed + 8):
+        raise ValueError('the overlapping sample pointers do not share the packed range')
+    return {**result, 'packed_sample_bytes': len(expected)}
 
 
 def verify_sparse_catalog_storage(path, *, count, staged, first_source):
@@ -2297,6 +2313,8 @@ def main():
     selection.add_argument('--resident-catalog', action='store_true', help='check built-in pitched and percussion instruments')
     selection.add_argument('--asset-relocation', action='store_true', help='check uploaded sample addresses')
     selection.add_argument('--asset-stream', action='store_true', help='check sample data split across screen uploads')
+    selection.add_argument('--sample-overlap', action='store_true',
+                           help='check a valid sample overwrite and a missing sample tail')
     selection.add_argument('--sample-catalog', nargs='?', const='all', choices=('all', 'split'),
                            help='check all sample catalogs or only the split start and loop catalogs')
     selection.add_argument('--fast-sample-stream', action='store_true', help='check complete three-field sample uploads')
@@ -2326,8 +2344,13 @@ def main():
         cases = tuple(case for case in ASSET_STREAM_CASES if '-sparse-' in case and '-catalog' in case)
         cases = tuple(SPLIT_SAMPLE_CATALOGS) if args.sample_catalog == 'split' else cases + LOW_SAMPLE_SOURCE_CASES
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases]
-    elif args.asset_stream or args.fast_sample_stream:
-        cases = FAST_SAMPLE_STREAM_CASES if args.fast_sample_stream else ASSET_STREAM_CASES + LOW_SAMPLE_SOURCE_CASES
+    elif args.asset_stream or args.fast_sample_stream or args.sample_overlap:
+        if args.sample_overlap:
+            cases = (SAME_SCREEN_SAMPLE_OVERLAP, 'asset-stream-sparse-separate-overlap-invalid')
+        elif args.fast_sample_stream:
+            cases = FAST_SAMPLE_STREAM_CASES
+        else:
+            cases = ASSET_STREAM_CASES + LOW_SAMPLE_SOURCE_CASES
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in cases]
     elif args.pattern_boundary:
         witnesses = [(f'uploaded-music-pattern-{case}.gb', verify_invalid) for case in BOUNDARY_CASES]
@@ -2474,7 +2497,8 @@ def main():
         steps = '6200000'
     elif args.resident_catalog:
         steps = '3400000'  # 16 complete 12-tick notes after the upload and startup wait.
-    elif args.directory or args.score_range or args.asset_stream or args.sample_catalog or args.fast_sample_stream:
+    elif (args.directory or args.score_range or args.asset_stream or args.sample_catalog
+          or args.fast_sample_stream or args.sample_overlap):
         steps = '3300000'
     else:
         steps = '2300000'
@@ -2525,7 +2549,8 @@ def main():
                        '--sound-event-trace-output', str(output)]
             retained = case in RETAINED_SAMPLE_CASES or case in BRIDGED_SAMPLE_CASES
             if (full or catalog or retained or case in RETAINED_OVERLAP_CASES or case == SAMPLE_PREFLIGHT_OVERFLOW or
-                    case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES):
+                    case in FAST_SAMPLE_STREAM_CASES or case in LOW_SAMPLE_SOURCE_CASES or
+                    case == SAME_SCREEN_SAMPLE_OVERLAP):
                 command.extend(('--apu-ram-output', str(ram)))
             if data_capture:
                 wram = args.output / f'{name}.wram'
@@ -2654,6 +2679,8 @@ def main():
                         raise ValueError('published a sample map beyond the SPC capacity')
                 elif case in RETAINED_OVERLAP_CASES:
                     report[name].update(verify_retained_overlap(events, output, ram, case))
+                elif case == SAME_SCREEN_SAMPLE_OVERLAP:
+                    report[name].update(verify_same_screen_sample_overlap(events, output, ram))
                 elif retained:
                     report[name].update(verify_retained_sample(events, output, ram, case))
                     if data_capture:
