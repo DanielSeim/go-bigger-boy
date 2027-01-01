@@ -15038,6 +15038,19 @@ The resident effects player keeps its separate directory, and the two
 boot upload lengths remain fixed. A rejected catalog leaves the
 previously accepted directory entries available.
 
+The promoted score initializer also sets ESA to `$FF`, including when
+EDL is already zero and the first F7 reuses the ring. After the directory
+move, hosted NTSC qualification and a local reproduction both found
+that all four three-field capacity cases retained the old ESA `$80`.
+The four NTSC and four PAL cases now pass with ESA `$FF`, EDL zero and
+intact BRR sample data. The existing capacity assertions and the boot
+upload lengths are unchanged. The before/after reports are in
+`build-sgb-portable/echo-initial-page/`.
+
+```sh
+python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" capacity --fast-sample-stream
+```
+
 The ten authored chain cases exercise shrink, growth, return to the
 original delay, unchanged delay, feedback-only changes, finite calls
 and multiple voices. The GBB contract checks the full EDL/ESA order,

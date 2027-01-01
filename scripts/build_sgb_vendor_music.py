@@ -186,6 +186,10 @@ def build_payload(*, selection_wait=False, portable=False):
         # directory above the echo and samples, below the IPL mapping.
         source = replace(source, '    mov $f2, #$5d\n    mov $f3, #$06\n',
                          '    mov $f2, #$5d\n    mov $f3, #$FF\n')
+        # A first F7 with delay zero can keep the initialized ring. Put
+        # that ring in the unused first entry of the relocated directory.
+        source = replace(source, '    mov $f2, #$6d\n    mov $f3, #$80\n',
+                         '    mov $f2, #$6d\n    mov $f3, #$FF\n')
         source = replace(source, '.byte $00,$07,$00,$07,$09,$07,$09,$07\n',
                          (effects / 'vendor_echo_lookahead.asm').read_text() + '\n')
         source = replace(source, '.org $0700\n.byte $a3,$33,$33,$33,$33,$dd,$dd,$dd,$dd\n'
