@@ -23605,6 +23605,8 @@ identical timed writes in eight runs across both boards and regions.
 Reduced reports are under `build-sgb-portable/echo-deadline-evidence/` with
 the `phase-compact-three-` prefix. Reports for the failing hosted
 images have the `baa9522d-hosted-` prefix.
+The [hosted qualification for `bacc4305`](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53208251214)
+passed all 20 jobs, including both regional score jobs.
 
 ##### Catalog opening and sustained score timing
 
@@ -23709,6 +23711,46 @@ control. The same eight tracks at tempo 224 still reach the next
 KON about 55,000 SPC clocks early in the catalog case. Its
 sustained service remains distinct from this opening-phase fix.
 
+The first compact candidate exposed an echo resize regression in
+the four deadline holdouts on every profile. An echo enable request
+stores its playback-state byte for the end of the guard. Shortening
+its load and branch into a bit branch left A unchanged at that
+store. The requests could set the byte to zero and keep DSP echo
+writes inhibited after the ring was safe. The helper now loads the
+playback-state byte again. A direct-page move in the send-mask
+publisher recovers the byte without changing the boot layout.
+The reduced traces preserve the missing enable writes in
+`catalog-opening-fixed-length-v2-*-deadlines.json`. The repaired
+reports are `catalog-fixed-*-deadlines.json`. The reproducible local
+`ae4a7fe3` archives are in `build-sgb-portable/firmware-ae4a7fe3/`
+with their source archive, loading instructions and SHA-256 manifest.
+The [hosted run](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53213006984)
+checks that commit independently.
+
+The early boundary controls also reproduce a pre-existing oracle
+failure on SGB1 during its startup fade. Just before the boundary
+KON, the updated right return `30` is already in the working
+record. A master gain update publishes `18` from that level and
+master gain 48. A direct-page trace confirms the source byte
+`30` in both the working record and the scaler. Changing the
+sign branch leaves the same observed value and was discarded.
+The early cartridges remain in the boundary selection. The
+secondary settled versions retain the exact full-gain checks.
+The early checks use the measured master gain at each DSP write
+while also checking the signed initial return, send-mask order,
+write inhibit and the zero-return pulse. See
+`echo-signed-fade-dp-ledger.json` for the order leading up to KON.
+The same-cartridge original traces show the settled right return
+at `E8` until the boundary and `30` afterward. The early portable
+refresh can expose the new level before KON, and it scales the
+returns while master gain is rising. That timing difference
+remains open. Reference and portable DSP writes are preserved in
+`catalog-fixed-boundary-echo-reference.json`.
+All 68 boundary controls pass in each region with the
+gain-aware checks. The unchanged failing runs and the new reports
+are `catalog-opening-fixed-length-v2-*-boundary-controls.json`
+and `catalog-fixed-*-final-echo-contract.json`.
+
 An independent trial compares the fraction before and after each
 whole timer batch, advancing the score at most once per batch.
 It brings the resident eight-track tempo-224 interval from
@@ -23774,6 +23816,19 @@ opening fractions leaves the five-voice resident tempo-127 case
 inconclusive. These holdouts limit the phase model independently
 of its elapsed-time error. The reduced comparison is
 `phase-service-class-model-results.json`.
+
+The divider period fits every recorded read in a 96-trace
+selection, including the additional resting-peer and late-peer
+controls. Sweeping the opening fraction reconciles the measured
+service class and 48 wraps in 95 of those traces. A forward model
+with the constrained divider and a 44-per-count master refresh
+predicts the 48th observed advance in a 48-trace selection with
+median maximum error of 280 clocks on SGB1 and 255.5 on SGB2.
+Several later-entry controls miss by about 10,000 clocks, because
+the steady model omits the work to start those peers. The model
+uses the measured opening state of each case and does not
+provide a general startup algorithm. See
+`phase-service-clock-decode.json` and `phase-service-forward-deadline.json`.
 
 An isolated occupancy diagnostic added a short per-track loop on
 each carry. It kept the batch calculation, and the eight-voice

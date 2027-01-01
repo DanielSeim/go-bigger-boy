@@ -31,18 +31,19 @@ ECHO_RESIZES = {
     'echo-resizes-clipped': ((), (0xF7, 4, 32, 0, 0xF7, 2, 64, 0)),
 }
 ECHO_ORDER_SETTLED = 'echo-send-disable-split-settled'
+ECHO_ORDERS_SETTLED = tuple(f'{case}-settled' for case in ECHO_ORDERS)
 ECHO_DISABLE_SETTLED = 'echo-disable-before-settled'
 ECHO_DISABLE_CATALOG = 'echo-disable-before-catalog'
 CASES = (tuple(f'{control}-{position}' for control in CONTROLS for position in POSITIONS)
          + tuple(ECHO_ORDERS) + tuple(ECHO_RESIZES)
-         + (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED, ECHO_DISABLE_CATALOG))
+         + ECHO_ORDERS_SETTLED + (ECHO_DISABLE_SETTLED, ECHO_DISABLE_CATALOG))
 
 
 def build(case):
     catalog = case == ECHO_DISABLE_CATALOG
     if catalog:
         case = ECHO_DISABLE_SETTLED
-    settled = case in (ECHO_ORDER_SETTLED, ECHO_DISABLE_SETTLED)
+    settled = case in ECHO_ORDERS_SETTLED or case == ECHO_DISABLE_SETTLED
     case = case.removesuffix('-settled') if settled else case
     control, _, position = case.rpartition('-')
     echo_order = ECHO_ORDERS.get(case) or ECHO_RESIZES.get(case)

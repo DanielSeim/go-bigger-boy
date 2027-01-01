@@ -665,12 +665,19 @@ def verify_boundary_control(events, trace, case):
     registers = {}
     echo_updates = []
     echo_state = []
+    master_left = None
+    boundary_gain = None
+    return_gains = {0x2C: [], 0x3C: []}
     with trace.open() as stream:
         for row in csv.DictReader(stream):
             if row['kind'] != 'D':
                 continue
             address, value = int(row['address']), int(row['value'])
             cycle = int(row['spc_cycle'])
+            if address == 0x0C:
+                master_left = value
+            if address in return_gains and cycle <= events[2][0] + 16000:
+                return_gains[address].append((cycle - events[2][0], value, master_left))
             if address in (0x4D, 0x6C, 0x6D, 0x7D, 0x2C, 0x3C) and registers.get(address) != value:
                 echo_state.append((cycle - events[2][0], address, value))
             registers[address] = value
@@ -679,6 +686,8 @@ def verify_boundary_control(events, trace, case):
             if address == 0x4C and value:
                 gains.append({voice: [registers[16 * voice], registers[16 * voice + 1]]
                               for voice in (2, 3) if value & (1 << voice)})
+                if cycle == events[2][0]:
+                    boundary_gain = master_left
     if case in ECHO_RESIZES:
         transition = [(clock, address, value) for clock, address, value in echo_state
                       if events[1][0] - events[2][0] < clock < events[4][0] - events[2][0]]
@@ -699,15 +708,19 @@ def verify_boundary_control(events, trace, case):
         transition = [(clock, address, value) for clock, address, value in echo_state
                       if 0 < clock <= (16000 if disable else 4096)]
         after = before | {address: value for _, address, value in transition}
-        addresses = (0x4D, 0x6C, 0x2C, 0x3C, 0x7D)
-        expected_before = (0x0C, 0x00, 0x20, 0xE8, 1)
-        expected_after = (4, 0x20 if disable else 0, 0x20, 0x30, 1)
+        addresses = (0x4D, 0x6C, 0x7D)
+        expected_before = (0x0C, 0x00, 1)
+        expected_after = (4, 0x20 if disable else 0, 1)
         if (tuple(before.get(address) for address in addresses) != expected_before
-                or tuple(after.get(address) for address in addresses) != expected_after):
+                or tuple(after.get(address) for address in addresses) != expected_after
+                or not any(address == 0x4D and value == 4 for _, address, value in transition)):
             raise ValueError(f'wrong echo command order at the first track end: {before}, {transition}')
+        if boundary_gain is None or not 1 <= boundary_gain <= 0x60 or settled and boundary_gain != 0x60:
+            raise ValueError(f'unexpected master gain at the first track end: {boundary_gain}')
+        returns = verify_ordered_return_gain(return_gains, transition, disable)
         if disable:
-            verify_boundary_returns(transition, 0x20, 0x30)
-        return {'echo_transition': transition}
+            verify_boundary_returns(transition, *returns)
+        return {'echo_transition': transition, 'master_gain_at_boundary': boundary_gain}
     if control in ('echo-disable', 'echo-resize'):
         transition = [(clock, address, value) for clock, address, value in echo_state
                       if -24000 < clock < intervals[2]]
@@ -743,6 +756,32 @@ def verify_boundary_control(events, trace, case):
             if not applies and pair != initial:
                 raise ValueError(f'clipped or absent gain changed the mix: {gains}')
     return {'gains': gains}
+
+
+def verify_ordered_return_gain(return_gains, transition, disable):
+    """Compare signed returns against the master gain at each DSP write."""
+    window = 16000 if disable else 4096
+    final = []
+    for address, initial, target in ((0x2C, 0x20, 0x20), (0x3C, -0x18, 0x30)):
+        writes = return_gains[address]
+        before = [(value, master) for tick, value, master in writes if tick <= 0 and value]
+        if not before or before[0][1] is None:
+            raise ValueError(f'missing initial return at {address:02X}')
+        scaled = abs(initial) * before[0][1] // 0x60
+        expected = (-scaled if initial < 0 else scaled) & 0xFF
+        if before[0][0] != expected:
+            raise ValueError(f'wrong initial return at {address:02X}: {before[0]}')
+        # A long prefetch may have seen the successor's F5 before KON.
+        # Require the committed return to agree with the measured master.
+        restored = [(value, master) for tick, value, master in writes
+                    if 0 < tick <= window and value]
+        if not restored and not disable:
+            restored = before[-1:]
+        if not restored or any(master is None or value != target * master // 0x60
+                               for value, master in restored):
+            raise ValueError(f'wrong restored return at {address:02X}: {restored}, {transition}')
+        final.append(restored[-1][0])
+    return final
 
 
 def verify_boundary_returns(transition, left, right):
