@@ -2979,7 +2979,8 @@ if(GAMEBOY_BUILD_TESTS)
                     set_tests_properties(${wide_score_test} PROPERTIES TIMEOUT 1200 LABELS "sgb")
                     foreach(echo_group IN ITEMS pairs send-first fade-first inhibit-first reassign feedback filter
                                                 resize resize-delays resize-follow resize-inhibit resize-fade
-                                                resize-chains resize-call-chains resize-peer-chains resize-solo-chains)
+                                                resize-chains resize-call-chains resize-peer-chains resize-solo-chains
+                                                feedback-continuations)
                         set(echo_test gameboy_sgb_portable_echo_order_${region}_${model}_${echo_group})
                         add_test(NAME ${echo_test}
                             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sgb_portable_sound_hook_tests.py

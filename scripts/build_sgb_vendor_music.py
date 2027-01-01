@@ -537,7 +537,7 @@ vendor_scale_song_gain:
                        'vendor_rest:\n    mov x, $9A\n    call vendor_start_queued_slide\n'
                        '    call vendor_continue_solo_slide\n'
                        '    call vendor_score_gate_off\n'
-                       '    mov $40, #$00\n')
+                       '    jmp vendor_wait_after_rest_echo\n')
         body = replace(body, '    call vendor_gate_lookup\n', '')
         body = replace(body, '    mov $74, #$00\n    mov $75, #$00\n    mov $76, #$00\n', '')
         source = source[:score_body_start] + body + source[score_body_end:]
@@ -573,7 +573,13 @@ vendor_scale_song_gain:
         tremolo_control, tremolo_live = tremolo.split('.org $1A90\n', 1)
         tremolo_live, tremolo_rest = tremolo_live.split('vendor_tremolo_solo_note:\n', 1)
         tremolo_control, tremolo_seed = tremolo_control.split('.org $06D4\n', 1)
-        source = replace(source, '.org $06D4\n', tremolo_seed + '.org $06D4\n')
+        source = replace(source, '.org $06D4\n', tremolo_seed + '''
+.org $06CD
+vendor_wait_after_rest_echo:
+    mov $40, #$00
+    jmp vendor_wait_after_echo_parameters
+.org $06D4
+''')
         pan_phase = (effects / 'vendor_pan_phase.asm').read_text()
         inheritance = (effects / 'vendor_inherit.asm').read_text()
         pan_queue, pan_cancel = (effects / 'vendor_queue_pan.asm').read_text().split('\n.org $16EC', 1)

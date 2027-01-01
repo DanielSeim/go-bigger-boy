@@ -15288,6 +15288,29 @@ python3 -B scripts/probe_sgb_echo_order.py "$trace" "$suite" solo-feedback.json 
   --model sgb1 --case feedback --solo --verify
 ```
 
+The same feedback change can fall on a tie (`C8`) or rest (`C9`).
+Neither event issues KON. Both original programs publish the new feedback
+at the continuation, 84,627–85,042 SPC clocks after the opening KON.
+The preceding replacement waited until the next keyed note, 258,816–258,956
+clocks after opening KON. The solo tie and rest now drain the same queue
+as solo note startup, once the ring and mixer are ready. Neither path
+flushes a pending pattern handoff.
+
+The eight portable checks (both events on SGB1 and SGB2 in NTSC and PAL)
+publish feedback at +85,182–85,322 SPC clocks and retain exactly the two
+expected pitched key-ons. Both original NTSC images pass the same
+register-order and timing check. The preceding four portable profiles
+fail both controls. The same eight portable checks pass ASan and UBSan
+with leak detection disabled. The reduced reports and input hashes are under
+`build-sgb-portable/echo-continuation-feedback/`.
+
+```sh
+ctest --test-dir build-sgb-portable/gbb-current-native --output-on-failure \
+  -R '^gameboy_sgb_portable_echo_order_.*feedback-continuations$'
+python3 -B scripts/probe_sgb_echo_order.py "$trace" /path/to/local/reference-images \
+  solo-feedback-continuations.json --model sgb1 --group feedback-continuations --original --verify
+```
+
 ###### Preserve the paired score clock after moving the DSP directory
 
 Hosted qualification of `45ec93b9` found that the tremolo probe still

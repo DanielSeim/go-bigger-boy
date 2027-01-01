@@ -12,7 +12,7 @@ vendor_play_tie:
     call vendor_start_queued_slide
     call vendor_continue_solo_slide
     call vendor_gate_length
-    jmp vendor_wait
+    jmp vendor_wait_after_echo_parameters
 vendor_prepare_poly_tie:
     jmp vendor_poly_tie_slide
 

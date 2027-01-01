@@ -157,7 +157,7 @@ def run(args):
                                              setup_call=args.resize_chain in CALL_RESIZE_CHAINS,
                                              setup_peer=args.resize_chain in PEER_RESIZE_CHAINS,
                                              first_chord=args.first_chord, solo=args.solo,
-                                             tail_ticks=args.tail_ticks))
+                                             tail_ticks=args.tail_ticks, continuation=args.continuation))
         inputs.write_text('GBB SGB input v1\n0 none\n')
         steps = '5200000'
         if args.original:
@@ -181,10 +181,11 @@ def run(args):
                              + (f'\n{message}' if message else ''))
         keyons = observe(trace)
         if args.solo:
-            expected = [(4, {2: pitch}) for pitch in (1068, 1132, 1200)]
+            pitches = (1068, 1200) if args.continuation else (1068, 1132, 1200)
+            expected = [(4, {2: pitch}) for pitch in pitches]
             if [(mask, voices) for _, mask, voices in keyons] != expected:
                 raise ValueError(f'wrong solo pitches during the echo command: {keyons}')
-            onset = keyons[1][0]
+            onset = keyons[0 if args.continuation else 1][0]
         elif args.replay_after is None:
             _, onset, _ = verify_echo_chords(keyons)
         else:
@@ -192,7 +193,7 @@ def run(args):
             onset, _, _ = verify_echo_chords(keyons[3:])
         if args.resize_chain == 'wide-guard':
             end_cycle = 700000
-        elif args.resize_chain or args.timer_polls:
+        elif args.resize_chain or args.timer_polls or args.continuation:
             end_cycle = 300000
         else:
             end_cycle = 155000
@@ -217,6 +218,8 @@ def run(args):
             report['solo'] = True
         if args.tail_ticks is not None:
             report['tail_ticks'] = args.tail_ticks
+        if args.continuation:
+            report['continuation'] = args.continuation
         return report
 
 
@@ -256,6 +259,14 @@ def verify_resize(report):
 
 def verify(report):
     case = report['case']
+    if report.get('continuation'):
+        # A tie or rest does not issue KON. Anchor its feedback write to
+        # the previous note and observe through the following keyed note.
+        writes = [write for write in report['echo_writes'] if write[0] > 75000]
+        if (len(writes) != 1 or writes[0][0] >= 95000
+                or tuple(writes[0][1:]) != (0x0D, 0x40)):
+            raise ValueError(f'feedback changed outside the solo {report["continuation"]}: {writes}')
+        return
     if report.get('tail_ticks'):
         verify_resize_tail(report)
         return
@@ -521,7 +532,7 @@ def main():
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--case', choices=CASES)
     selection.add_argument('--group', choices=(*ORDER_GROUPS, 'resize-delays', *RESIZE_FOLLOW_GROUPS,
-                                               *RESIZE_CHAIN_GROUPS))
+                                               *RESIZE_CHAIN_GROUPS, 'feedback-continuations'))
     parser.add_argument('--old-delay', type=int, default=1)
     parser.add_argument('--new-delay', type=int, default=2)
     parser.add_argument('--filter-id', type=int, choices=range(4), default=0)
@@ -539,12 +550,15 @@ def main():
     parser.add_argument('--timer-polls', action='store_true',
                         help='count nonzero reads of each SPC timer between echo writes')
     parser.add_argument('--solo', action='store_true', help='run a single-voice resize observation')
+    parser.add_argument('--continuation', choices=('tie', 'rest'), help='apply a solo feedback change during a tie or rest')
     parser.add_argument('--tail-ticks', nargs=2, type=int, choices=range(1, 33),
                         metavar=('SECOND', 'THIRD'), help='set the lengths of the two chords after a resize')
     parser.add_argument('--replay-after', type=int, choices=range(16, 97), metavar='FIELDS',
                         help='request the same score again without another upload')
     parser.add_argument('--verify', action='store_true')
     args = parser.parse_args()
+    if args.continuation and (args.case != 'feedback' or not args.solo or args.filter_id):
+        parser.error('continuation requires --case feedback --solo without a filter change')
     if args.tail_ticks and (args.case != 'resize-send' or (args.old_delay, args.new_delay) != (3, 4)
                             or args.follow_resize or args.replay_after or args.solo or args.resize_chain
                             or args.filter_id or args.first_chord != 16):
@@ -582,7 +596,16 @@ def main():
             failures = []
             if args.group == 'filter':
                 args.filter_id = 1
-            if args.group in RESIZE_CHAIN_GROUPS:
+            if args.group == 'feedback-continuations':
+                args.case, args.solo = 'feedback', True
+                for args.continuation in ('tie', 'rest'):
+                    reports[args.continuation] = run(args)
+                    if args.verify:
+                        try:
+                            verify(reports[args.continuation])
+                        except ValueError as error:
+                            failures.append(f'{args.continuation}: {error}')
+            elif args.group in RESIZE_CHAIN_GROUPS:
                 args.case, args.old_delay = 'resize-send', 3
                 args.ring_state = True
                 args.solo = args.group == 'resize-solo-chains'

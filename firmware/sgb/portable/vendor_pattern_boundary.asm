@@ -149,6 +149,7 @@ local_publish_boundary_echo:
 
 vendor_wait_after_boundary_echo:
     call vendor_flush_boundary_echo
+vendor_wait_after_echo_parameters:
     call vendor_publish_echo_parameters
     jmp vendor_wait
 
