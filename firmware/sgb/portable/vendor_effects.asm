@@ -179,8 +179,10 @@ vendor_effect_clock:
     mov $84, a
 local_fx_effect_clock_tick:
     call vendor_echo_clock
-    dec $84
-    bne local_fx_effect_clock_tick
+    ; DBNZ consumes the sampled count and branches back over the CALL.
+    .byte $6e,$84,$fa
+    ; Keep the following resident entry points at their existing offsets.
+    .byte $00
 local_fx_effect_clock_done:
     ret
 
