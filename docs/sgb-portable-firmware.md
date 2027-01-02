@@ -17144,6 +17144,17 @@ timer cases. Both resident-latency and catalog-sustain checks pass
 on all four profiles. The separate eight-voice NTSC SGB1 polyphony
 case still exceeds its closing interval bound by 16 clocks.
 
+The exact `4416a212` archives, source and checksums are in
+`build-sgb-portable/firmware-4416a212/`. The images retain all 136
+pinned Mesen transfers and all eight echo guard and mixer replays.
+All four extracted profiles pass cold boot and input in bsnes, ares
+and Mesen with the open firmware. Ares also restores the viewport
+and accepts all eight button press and release pairs. The bsnes
+viewport cadence is 179/178 updates for NTSC and 179/179 for PAL
+after both 250 and 650 fields. The GBB SGB2 cable exchange and
+byte-exact mid-transfer restore pass with either clock owner on
+both regions. SGB1 retains its disconnected result.
+
 The local evidence directory `build-sgb-portable/echo-deadline-evidence/`
 contains the exact cartridge and image hashes, bounded timer and DSP
 ledger and before/after reports. The prefixes are
