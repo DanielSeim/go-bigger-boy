@@ -24353,6 +24353,38 @@ NTSC SGB1 polyphony case still misses its last interval bound at
 102,006 clocks. Its full key-on trace is identical to `c60527c6`.
 NTSC passes seven of eight polyphony cases, and PAL passes eight of
 eight. The original timing bounds and both runs remain available.
+
+The follow-up uses the identical `poly-all`, `poly-outer` and
+`poly-middle` cartridges on both originals and the replacement. The
+eight-voice score's last interval is 82,215/81,269 SPC clocks on the
+originals and 92,006/91,920 on the preceding NTSC replacement. Its
+last Timer 0 read occurs 15,992 clocks before the final key-on on
+both originals and 34,348/34,260 before it on the replacement.
+The replacement has reached that last read earlier in the phrase.
+Its longer pattern handoff then reverses the lead. The sparse
+controls show a smaller handoff gap, about 11,850 clocks versus
+5,150 in the corresponding original runs.
+
+The replacement's bounded state trace divides its 34,348-clock
+interval into the departing boundary, the scan of the new table,
+the first-event parse and the eight voice setups. In NTSC SGB1 the
+first new event finishes parsing at −28,125 SPC clocks and the
+eighth at −13,751. The first pending key is recorded at −11,746
+and the last at −336. The trace observes those phases without
+changing the score, firmware timing or guest input. The original
+comparison records only Timer 0 and DSP bus events. It does not
+locate the original parser's internal work.
+
+Removing the nested Timer 2 service from every byte read shortens
+the replacement's handoff by about 2,500 clocks for eight voices.
+The twelve legacy paired controls then drop to eight passing.
+Applying the change only after the first pattern passes those
+controls but is an experimental restriction. The parser needs to
+preserve the timing of independent mixer work throughout playback.
+The patches, exact image and input hashes, and reduced traces are
+in `eight-voice-pattern-clock-*.json` and
+`eight-voice-pattern-byte-service-*` in the local evidence directory.
+
 The reproducible `c2d0507f` archives and validation report are in
 `build-sgb-portable/firmware-c2d0507f/`. Both extracted board profiles
 boot and accept input in bsnes, ares and Mesen in NTSC and PAL. The
