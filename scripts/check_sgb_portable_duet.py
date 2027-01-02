@@ -26,7 +26,7 @@ from build_sgb_vendor_music_fixture import (
     SONG_GAIN_ORDER_CASES, VOICE_GAIN_ORDER_CASES, SOLO_GAIN_CASES, PAN_CANCEL_CASES, PAN_ASSIGN_CASES,
     PATTERN_LEADING_CASES,
     PATTERN_CARRY_CASES, PATTERN_TAIL_PAN_CASES, PATTERN_TAIL_GAIN_CASES, SOLO_TAIL_GAIN_CASES,
-    VOICE_FADE_CASES, PAIRED_ENVELOPE_CASES,
+    VOICE_FADE_CASES, VOICE_BOUNDARY_CASES, PAIRED_ENVELOPE_CASES,
     PAIRED_SLIDE_CASES, PAIRED_TREMOLO_CASES, ENVELOPE_SLIDE_CASES,
     PATTERN_FINAL_CASES, PATTERN_HANDOFF_CASES, TRANSPOSE_OWNER_CASES, TRANSPOSE_TAIL_CASES)
 
@@ -40,6 +40,7 @@ TIE_SLIDE_REFERENCE = (Path(__file__).resolve().parents[1] /
                        'tests/fixtures/sgb/portable/pitch-slide-tie-boundary.json')
 LEADING_TIE_REFERENCE = (Path(__file__).resolve().parents[1] /
                          'tests/fixtures/sgb/portable/leading-score-ties.json')
+VOICE_BOUNDARY_REFERENCE = LEADING_TIE_REFERENCE.with_name('paired-voice-gain-boundary.json')
 LEADING_TIE_CASES = ('tie-invalid', 'poly-tie-invalid')
 
 
@@ -1042,6 +1043,37 @@ def verify_voice_fades(events, trace, case):
             if not (right[3] == left[0] and 198000 <= right_ramp[-1][0] <= 231000):
                 raise ValueError(f'peer voice did not finish its independent ramp: {right_ramp}')
     return {'gain_registers_at_key_on': snapshots, 'voice_gain_changes': changes}
+
+
+def load_voice_boundaries():
+    reference = json.loads(VOICE_BOUNDARY_REFERENCE.read_text())
+    if reference['format'] != 'gbb-sgb-paired-voice-gain-boundary-v1':
+        raise ValueError('unsupported paired voice boundary fixture')
+    if (set(reference['images_sha256']) != {'sgb1', 'sgb2'} or
+            set(reference['cases']) != set(VOICE_BOUNDARY_CASES)):
+        raise ValueError('incomplete paired voice boundary fixture')
+    return reference['cases']
+
+
+def verify_voice_boundary(trace, cartridge_hash, reference):
+    if cartridge_hash != reference['cartridge_sha256']:
+        raise ValueError('paired voice boundary cartridge differs from the original witness')
+    registers, onsets = {0x20: 0, 0x21: 0, 0x30: 0, 0x31: 0}, []
+    with trace.open() as stream:
+        for row in csv.DictReader(stream):
+            if row['kind'] != 'D':
+                continue
+            address, value = (int(row[key]) for key in ('address', 'value'))
+            if address in registers:
+                registers[address] = value
+            elif address == 0x4C and value:
+                if registers[0x20] or registers[0x31]:
+                    raise ValueError('paired voice boundary changed the stereo routing')
+                onsets.append([value, registers[0x21], registers[0x30]])
+    expected = reference['key_on_gains']
+    if onsets != expected:
+        raise ValueError(f'wrong gains and key-on masks at voice boundary: {onsets}, expected {expected}')
+    return {'key_on_gains': onsets}
 
 
 def verify_voice_gain_order(events, trace, case):
@@ -2354,6 +2386,8 @@ def main():
     selection.add_argument('--poly-tempo', action='store_true', help='check shared tempo on the due voice event')
     selection.add_argument('--poly-gain', action='store_true', help='check shared song gain with opposing pan')
     selection.add_argument('--voice-fades', action='store_true', help='check independent voice-volume fades')
+    selection.add_argument('--voice-boundaries', action='store_true',
+                           help='compare voice gain at canceled events and pattern ends with both original boards')
     selection.add_argument('--song-gain-order', action='store_true', help='check ordered song-volume changes')
     selection.add_argument('--voice-gain-order', action='store_true', help='check ordered voice-volume changes')
     selection.add_argument('--solo-gain', action='store_true', help='check solo volume assignments and cancellation')
@@ -2397,6 +2431,7 @@ def main():
     inputs.write_text('GBB SGB input v1\n0 none\n')
     report, failures = {}, []
     firmware = args.firmware or args.suite
+    voice_boundaries = load_voice_boundaries() if args.voice_boundaries else None
     if args.effect_allocation:
         witnesses = [('uploaded-music-effects-allocation.gb', verify_effect_allocation)]
     elif args.asset_redirect:
@@ -2520,6 +2555,8 @@ def main():
                      for case in ('volume-paired', 'volume-paired-fade', 'volume-paired-steady')]
     elif args.voice_fades:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_FADE_CASES]
+    elif args.voice_boundaries:
+        witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in VOICE_BOUNDARY_CASES]
     elif args.song_gain_order:
         witnesses = [(f'uploaded-music-{case}.gb', verify_invalid) for case in SONG_GAIN_ORDER_CASES]
     elif args.voice_gain_order:
@@ -2691,6 +2728,9 @@ def main():
                     report[name].update(verify_poly_gain(events, output, case=rom.stem.removeprefix('uploaded-music-')))
                 elif args.voice_fades:
                     report[name].update(verify_voice_fades(events, output, rom.stem.removeprefix('uploaded-music-')))
+                elif args.voice_boundaries:
+                    report[name].update(verify_voice_boundary(output, report[name]['sha256'][rom.name],
+                                                              voice_boundaries[case]))
                 elif args.song_gain_order:
                     report[name].update(verify_song_gain_order(events, output, rom.stem.removeprefix('uploaded-music-')))
                 elif args.voice_gain_order:

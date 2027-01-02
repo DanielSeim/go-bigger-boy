@@ -35,9 +35,7 @@ vendor_queue_voice_fade:
 local_mark_voice_fade:
     mov a, $9E
     .byte $0e,$89,$4f         ; TSET1 !$4F89.
-    mov a, $AF
-    or a, $9E
-    mov $AF, a
+    .byte $0E,$AF,$00         ; TSET1 !$00AF.
     jmp vendor_track
 
 vendor_set_pending_voice_gain:
@@ -67,11 +65,11 @@ vendor_commit_boundary_voice_gain:
     bne local_boundary_voice_gain_ready
     mov a, $2708+x
     mov $34, a
-    bra local_boundary_voice_gain_ready
-local_boundary_apply_gain:
-    call vendor_apply_voice_gain
 local_boundary_voice_gain_ready:
     jmp vendor_remember_voice_settings
+local_boundary_apply_gain:
+    call vendor_apply_voice_gain
+    bra local_boundary_voice_gain_ready
 
 vendor_apply_voice_gain:
     mov a, $34                ; Retain the parser's latest ED value.
@@ -120,29 +118,17 @@ local_check_voice_ramp:
     ret
 local_start_voice_ramp:
     .byte $d5,$94,$4e
+    mov $BF, a
     mov a, $4E93+x
     .byte $d5,$95,$4e
-    mov $BD, a
-    mov a, $34
-    mov $BE, a
-    mov a, $4E92+x
-    mov $BF, a
-    call vendor_compute_voice_gain_step
-    mov x, $9A
-    mov a, $9E
-    .byte $0e,$86,$4f         ; TSET1 !$4F86.
-local_voice_gain_ready:
-    ret
-vendor_compute_voice_gain_step:
-    mov a, $BD
     mov $BD, #$00
-    .byte $80,$a4,$BE         ; SETC / SBC A,$BE
+    .byte $80,$a4,$34         ; SETC / SBC A,$34.
     bcs local_voice_ramp_distance
     inc $BD
-    .byte $48,$ff,$bc         ; EOR A,#$FF / INC A
+    .byte $48,$ff,$bc         ; EOR A,#$FF / INC A.
 local_voice_ramp_distance:
     mov x, $BF
-    .byte $8d,$00,$9e        ; MOV Y,#0 / DIV YA,X
+    .byte $8d,$00,$9e        ; MOV Y,#0 / DIV YA,X.
     mov $BF, a
     mov a, #$00
     .byte $9e
@@ -154,6 +140,8 @@ local_voice_ramp_distance:
     .byte $d5,$99,$4e
     mov a, #$00
     .byte $d5,$96,$4e
+    mov a, $9E
+    .byte $0e,$86,$4f         ; TSET1 !$4F86.
     ret
 
 vendor_tick_voice_fades:
@@ -162,6 +150,15 @@ local_voice_ramp_tick:
     mov a, $4F86
     and a, $9E
     beq local_voice_ramp_next
+    ; A due EE 00 holds the current gain. The event handler retires
+    ; the ramp after applying any queued assignment around the command.
+    mov a, $9E
+    and a, $A9
+    .byte $25,$89,$4F         ; AND A,!$4F89.
+    beq local_voice_ramp_step_due
+    mov a, $4E92+x
+    beq local_voice_ramp_next
+local_voice_ramp_step_due:
     mov a, $2708+x
     mov $34, a
     call vendor_step_voice_fade

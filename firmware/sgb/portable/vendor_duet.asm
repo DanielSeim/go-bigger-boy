@@ -28,8 +28,7 @@ local_load_first_events:
     call vendor_next_pattern_voice
     bcs local_load_first_events
     .byte $fa,$A7,$95
-    mov a, $3d
-    bne local_duet_play
+    bbs0 $3d, local_duet_play
 
     ; Parse each complete track before playback, even tails which will be
     ; clipped when another track ends the pattern.
@@ -89,14 +88,6 @@ poly_steady_tempo:
     beq poly_steady_echo
     call vendor_echo_slide_tick
 poly_steady_echo:
-    mov a, $4F86
-    beq local_no_voice_fades
-    call vendor_tick_voice_fades
-local_no_voice_fades:
-    mov a, $A3
-    beq poly_steady_gain
-    call vendor_tick_song_fade
-poly_steady_gain:
     ; Only inspect the due mask when it identifies ready events.
     call vendor_prefetch_on_due_edge
     bcc poly_clock_pulse
@@ -125,6 +116,23 @@ vendor_finish_poly_pattern:
     mov $5C, #$00             ; Keep the committed pan and end the fade.
     mov $96, #$00
     jmp vendor_pattern_done
+
+vendor_tick_ready_mix:
+    ; A ready terminator retires the pattern before its old voice ramps
+    ; take this step. The song fade can continue into the following pattern.
+    mov a, $A0
+    and a, $A9
+    bne local_tick_song_fade
+vendor_tick_live_mix:
+    mov a, $4F86
+    beq local_tick_song_fade
+    call vendor_tick_voice_fades
+local_tick_song_fade:
+    mov a, $A3
+    beq local_mix_tick_done
+    jmp vendor_tick_song_fade
+local_mix_tick_done:
+    ret
 
 vendor_duet_note:
     mov a, $96
@@ -231,9 +239,7 @@ poly_prepare_due_pan:
 
 vendor_duet_prefetch:
     ; Between key-on and the next score carry, $A9 still holds the
-    ; voices that need a successor. Release it before counting durations.
-    mov a, $A9
-    beq local_prefetch_idle
+    ; voices that need a successor. The caller has checked it is nonempty.
     call vendor_rewind_voices
 local_prefetch_due_voice:
     mov a, $9E
@@ -257,7 +263,6 @@ poly_prefetch_next_voice:
     call vendor_next_pattern_voice
     bcs local_prefetch_due_voice
     mov $A9, #$00
-local_prefetch_idle:
     ret
 
 vendor_duet_keyon:
@@ -392,8 +397,7 @@ vendor_find_pattern_voice:
     bcs poly_no_pattern_voice
     mov a, $268F+x
     bne poly_pattern_voice_found
-    .byte $7d                 ; MOV A,X
-    clrc
+    .byte $7d                 ; MOV A,X. The in-range CMP above cleared C.
     adc a, #$10
     .byte $5d                 ; MOV X,A
     bra vendor_find_pattern_voice

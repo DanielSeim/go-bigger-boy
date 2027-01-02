@@ -1,0 +1,190 @@
+{
+  "format": "gbb-sgb-paired-voice-gain-boundary-v1",
+  "source": "Authored fixed-pitch scores run with caller-owned original SGB1 and SGB2 images in GBB. Records retain only DSP gains and key-on masks.",
+  "images_sha256": {
+    "sgb1": {
+      "sgb.boot.rom": "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360",
+      "sgb1.program.rom": "a75160f7b89b1f0e20fd2f6441bb86285c7378db5035ef6885485eaff6059376",
+      "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+    },
+    "sgb2": {
+      "sgb2.boot.rom": "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988",
+      "sgb2.program.rom": "c172498a23d1176672931bab33b629c7d28f914a43dca9e540b8af1b37ccf2c6",
+      "spc700.rom": "c95f88b299030d5afa55b1031e2b5ef2dff650c4b4e6bb6f8b1359436521278f"
+    }
+  },
+  "cases": {
+    "voice-boundary-note-0-keep": {
+      "cartridge_sha256": "045311721dccc09c3a2f5556640523650d279920699e09bccfad38f73bcc1971",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 11, 7],
+        [12, 0, 22],
+        [12, 0, 22],
+        [12, 0, 22],
+        [12, 0, 22]
+      ]
+    },
+    "voice-boundary-note-0-cancel": {
+      "cartridge_sha256": "0efe983319b884011de7b35793ddc4ca9a07b7fa05d36405a404669add55c03f",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 7],
+        [12, 12, 22],
+        [12, 12, 22],
+        [12, 12, 22],
+        [12, 12, 22]
+      ]
+    },
+    "voice-boundary-tie-0-keep": {
+      "cartridge_sha256": "33fb625015455ae6c1e1ed72e47a055ae03104afaf4029d4560635f29abd639e",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [8, 11, 7],
+        [12, 0, 22],
+        [12, 0, 22],
+        [12, 0, 22],
+        [12, 0, 22]
+      ]
+    },
+    "voice-boundary-tie-0-cancel": {
+      "cartridge_sha256": "a7dee13c1e69dc23e1ab40373adfe6a8548be2d36016d5f7b1070b864b9259b4",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [8, 12, 7],
+        [12, 12, 22],
+        [12, 12, 22],
+        [12, 12, 22],
+        [12, 12, 22]
+      ]
+    },
+    "voice-boundary-rest-0-keep": {
+      "cartridge_sha256": "45519e8d08fcd6b1ffc8bb1c965c839bada5499016204d2da58e5fefce4612c1",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [8, 11, 7],
+        [12, 0, 22],
+        [12, 0, 22],
+        [12, 0, 22],
+        [12, 0, 22]
+      ]
+    },
+    "voice-boundary-rest-0-cancel": {
+      "cartridge_sha256": "e0457ce2dc68e93d0ec916a52a95035025db6e42d297eb8a8920d185e23ad1d0",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [8, 12, 7],
+        [12, 12, 22],
+        [12, 12, 22],
+        [12, 12, 22],
+        [12, 12, 22]
+      ]
+    },
+    "voice-boundary-ending-0-keep": {
+      "cartridge_sha256": "23b36d1b68c7eef571bfdbb3ca348d72a42a04bdc4d478522a3c606f01edc60e",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 6],
+        [12, 12, 6],
+        [12, 12, 6]
+      ]
+    },
+    "voice-boundary-ending-0-cancel": {
+      "cartridge_sha256": "2fbf56c0c395f92cac54c54e373f2d6b73bc90549000d4b18908ef5a0a19e759",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 6],
+        [12, 12, 6],
+        [12, 12, 6]
+      ]
+    },
+    "voice-boundary-ending-1-keep": {
+      "cartridge_sha256": "83a3aa4081a6cd80ebd857a8f7c7ab79f6b2fba5201ccde2637c459e9b3d7013",
+      "key_on_gains": [
+        [12, 2, 22],
+        [12, 2, 21],
+        [12, 6, 12],
+        [12, 6, 12],
+        [12, 6, 12]
+      ]
+    },
+    "voice-boundary-ending-1-cancel": {
+      "cartridge_sha256": "48ed37fc0d33fea02ed45033fa6cb1492c92cd6a820cb708cbe5a10c60d86dac",
+      "key_on_gains": [
+        [12, 2, 22],
+        [12, 2, 21],
+        [12, 6, 12],
+        [12, 6, 12],
+        [12, 6, 12]
+      ]
+    },
+    "voice-boundary-clipped-1-keep": {
+      "cartridge_sha256": "37b4d9c9ff062bdfd4111e85cc23c1bff9cafa36284b07904c84b76d4ec75f8d",
+      "key_on_gains": [
+        [12, 2, 22],
+        [12, 2, 21],
+        [12, 6, 12],
+        [12, 6, 12],
+        [12, 6, 12]
+      ]
+    },
+    "voice-boundary-clipped-1-cancel": {
+      "cartridge_sha256": "72898f754277af6fe4bc86df09b803a8a6b0154c4ace96b1d16322db73ce3e96",
+      "key_on_gains": [
+        [12, 2, 22],
+        [12, 2, 21],
+        [12, 6, 12],
+        [12, 6, 12],
+        [12, 6, 12]
+      ]
+    },
+    "voice-boundary-prefix-0-keep": {
+      "cartridge_sha256": "eb3466b3cb0fc7f7c4e76fd367d56c044f6ec6a1386ed8d561808921c45147bd",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 6],
+        [12, 12, 6],
+        [12, 12, 6]
+      ]
+    },
+    "voice-boundary-prefix-0-cancel": {
+      "cartridge_sha256": "26d82747f621649993b7151a59856d75ab05c684567bed9f3bd24069e2f48ca3",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 6],
+        [12, 12, 6],
+        [12, 12, 6]
+      ]
+    },
+    "voice-boundary-not-due-0-keep": {
+      "cartridge_sha256": "a3eeb3eb3b3f2c6abd3d782649722d98728844b862e832892b267bfce822fa12",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 6],
+        [12, 12, 6],
+        [12, 12, 6]
+      ]
+    },
+    "voice-boundary-not-due-0-cancel": {
+      "cartridge_sha256": "5dd4534f0178a0297f0ce50c7b1e0778665eb4b43d13bca3506f96c94e080ec0",
+      "key_on_gains": [
+        [12, 22, 2],
+        [12, 21, 2],
+        [12, 12, 6],
+        [12, 12, 6],
+        [12, 12, 6]
+      ]
+    }
+  }
+}

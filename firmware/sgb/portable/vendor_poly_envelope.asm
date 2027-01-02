@@ -132,6 +132,9 @@ local_seek_carry_deadline:
     beq local_prefetch_carry_batch
     call vendor_next_pattern_voice
     bcs local_seek_carry_deadline
+    ; No gate or duration expires during this carry. Advance the live
+    ; mixer without waiting for the deferred parser work.
+    call vendor_tick_live_mix
     call vendor_tick_poly_pattern
     clrc                     ; $A9 still identifies unparsed successors.
     ret
@@ -139,6 +142,9 @@ local_prefetch_carry_batch:
     call vendor_duet_prefetch
 local_prefetch_no_time:
     call vendor_tick_poly_pattern
+    ; The due mask now distinguishes cancellations eligible on this carry
+    ; from prefetched effects for later events.
+    call vendor_tick_ready_mix
     .byte $80                ; SETC: $A9 identifies ready events.
     ret
 

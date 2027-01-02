@@ -24383,7 +24383,7 @@ ASan/UBSan voice fades produce byte-identical reports with leak
 checking disabled. Mesen retains all 136 pinned transfers and all eight
 echo guard and mixer save-state replays. The eight-voice
 NTSC SGB1 polyphony case still misses its last interval bound at
-102,006 clocks. Its full key-on trace is identical to `c60527c6`.
+92,006 clocks. Its full key-on trace is identical to `c60527c6`.
 NTSC passes seven of eight polyphony cases, and PAL passes eight of
 eight. The original timing bounds and both runs remain available.
 
@@ -24461,6 +24461,31 @@ Mesen replays the saved viewport and input with the open IPL.
 GBB reproduces the SGB1 disconnected read and both SGB2 clock
 owners' bytes and mid-byte restores in both regions.
 
+A later native check finds an SGB2 opening-timer regression on the
+word-read images. The first resident tempo-96 key-on arrives 126 SPC
+clocks earlier in the NTSC trace. At +86 SPC clocks the effects timer
+has one count where the earlier image had two. The next score timer
+poll returns zero at +215. Its first nonzero read then arrives at +406,
+outside the existing 64-clock bound around the original +279. The
+earlier image sees its first count at +332. The PAL SGB2 opening also
+reaches +406. The word admission and memory read ordering remain valid.
+
+The effects service now drains its sampled count with the SPC700
+`DBNZ` instruction. It still runs the same echo and effects work for
+each count. A single resident filler byte preserves the following
+entry offsets. Both NTSC resident checks and PAL SGB2 read their first
+count at +332. PAL SGB1 reads at +216, inside the existing bound.
+The catalog sustain and polyphony checks keep their previous limits.
+The original opening read can still return a different count.
+The ledger and comparative trials are under `fade-opening-first-effect-`
+and `fade-open-` in the local evidence directory.
+The [hosted PAL score report](https://github.com/DanielSeim/go-bigger-boy/actions/runs/53232857041/job/164850846825)
+also records the +406-clock read on the preceding build. The extracted
+`c44ebfdc` archives pass the resident and catalog timing guards in both
+regions and boot with input checks in bsnes and Mesen on all four
+profiles. Those archives and checksums are in
+`build-sgb-portable/firmware-c44ebfdc/`.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 for region in ntsc pal; do
@@ -24489,6 +24514,75 @@ python3 -B scripts/probe_sgb_score_gain_curve.py "$trace" \
 python3 -B scripts/check_sgb_portable_duet.py "$trace" \
   /path/to/portable-pal voice-fade-pal --voice-fades
 ```
+
+#### Hold a paired voice fade at cancellation and pattern end
+
+Eight paired score controls reuse the same opposing fades with and
+without `EE 00`. They cover a note, tie, rest, each terminating voice,
+the ready prefix before a peer terminates, and events the peer clips
+both on the same carry and one carry early. Both caller-owned original
+programs agree on the key-on masks and the two stereo gains in all
+sixteen cartridges. The checked-in
+[reference](../tests/fixtures/sgb/portable/paired-voice-gain-boundary.json)
+records both original image identities and the authored cartridge hashes.
+
+| Event at the third key-on | Original gain on the affected channel | `bbddc591` | Fixed-size trial |
+| --- | ---: | ---: | ---: |
+| Note, tie or rest with the live fade | 11 | 11 | 11 |
+| Note, tie or rest canceling the live fade | 12 | 11 | 12 |
+| First ending track, with or without a cancel | 12 | 11 | 12 |
+| A peer ends, with the cancel in the prefix or clipped | 12 | 11 | 12 |
+
+The table refers to the affected voice's gains. When it occupies the
+other slot the fixture observes the corresponding left-channel value.
+The exact checker also compares the peer gain at every key-on. For
+example, both originals hold the affected voice and peer at `12 / 6`
+in the next pattern when the second event lasts one tick longer than
+the peer's. The preceding replacement plays that handoff at `11 / 7`.
+The ordinary canceling-note control holds `12 / 7` at the cancellation
+and reaches `12 / 22` while the peer finishes rising. The preceding
+replacement writes `11 / 7` and `11 / 22` instead.
+
+The scheduler resolves the due voices before advancing their ramps.
+An `EE 00` belonging to a ready event holds its voice at the current
+level. The event then retires the ramp and applies any ordered gain
+assignment. A ready terminator drops the last step of the old pattern's
+voice ramps while the song ramp remains eligible to advance. Carries
+with deferred pitch lookahead and no due event retain the live mixer
+step. The original programs' DSP writes establish these gain outcomes.
+They do not expose the original parser's internal operations.
+
+The first trial checks the pending `EE 00` and current duration before
+each ramp tick. It fixes a canceling note, tie or rest while leaving the
+two ending controls with no explicit cancellation at the old gain.
+The ready-event trial also handles the pattern boundary. The installed
+layout uses space recovered from the voice-step calculation and keeps
+the same resident image, boot upload and extension lengths. The original
+gain curve through the entire fade and the exact clocks between key-ons
+remain separate timing work.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="build-sgb-portable/voice-boundary-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" \
+    "${suite}-native" --voice-boundaries
+done
+```
+
+The original-board, preceding-image and trial reports are in
+`build-sgb-portable/echo-deadline-evidence/` under the
+`paired-voice-cancel-grid-` prefix. The hosted score jobs use the same
+reference for both regions.
+
+The paired-voice check passes 32 of 32 observations per region with
+the effects-clock correction and the fixed-size mixer together.
+`bbddc591` passes six per region. The final images retain the
+eight-voice polyphony limits and original resident and catalog score
+timing bounds. Fast sustained scores remain a holdout. This fixes when
+the live gain stops at a boundary and leaves the broader fast-score
+scheduler discrepancy open.
 
 #### Pan duration at three tempos
 

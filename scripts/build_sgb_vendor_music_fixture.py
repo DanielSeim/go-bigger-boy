@@ -913,6 +913,11 @@ TEMPO_ORDER_CASES = ('tempo-order-set-fade', 'tempo-order-fade-set',
                      'tempo-order-set-cancel', 'tempo-order-peer')
 VOICE_FADE_CASES = tuple(f'voice-fade-{case}' for case in (
     'independent', 'song-fade', 'set-during', 'zero-during', 'set-before', 'steady'))
+VOICE_BOUNDARY_CASES = tuple(f'voice-boundary-{event}-{owner}-{action}'
+                             for event, owner in (('note', 0), ('tie', 0), ('rest', 0),
+                                                  ('ending', 0), ('ending', 1), ('clipped', 1),
+                                                  ('prefix', 0), ('not-due', 0))
+                             for action in ('keep', 'cancel'))
 SONG_GAIN_ORDER_CASES = tuple(f'song-{case}' for case in (
     'running', 'set', 'zero', 'set-fade', 'fade-set'))
 VOICE_GAIN_ORDER_CASES = ('voice-set-fade', 'voice-fade-set')
@@ -1471,7 +1476,41 @@ def cache_resume_fixture(case):
     return build_cartridge((seed, malformed), ((delay, b'\x49', 1), play))
 
 
+def voice_boundary_fixture(case):
+    event, owner, action = case.removeprefix('voice-boundary-').rsplit('-', 2)
+    data = bytearray(bank(echo=False))
+    data[0x60:0x100] = bytes(0xA0)
+    struct.pack_into('<3H', data, 0x10, 0x2B20, 0x2B30, 0)
+    for slot in (0, 1):
+        chosen = int(owner) == slot
+        start, follow = 0x60 + slot * 48, 0xC0 + slot * 32
+        struct.pack_into('<H', data, 0x24 + slot * 2, 0x2B00 + start)
+        struct.pack_into('<H', data, 0x34 + slot * 2, 0x2B00 + follow)
+        pitch = 0x98 + 8 * slot
+        settings = (0xE0, 2, 0xE1, 20 * slot, 0xED, 127 if chosen else 45)
+        if slot == 0:
+            settings += (0xE5, 224, 0xE7, 96)
+        # Both voices fade from their second note, in opposite directions.
+        # In the staggered control the peer ends one tick before this event.
+        length = 9 if chosen and event == 'not-due' else 8
+        track = (*settings, 16, 127, pitch, 0xEE, 24, 32 if chosen else 127,
+                 length, 127, pitch + 1)
+        if chosen and action == 'cancel':
+            track += (0xEE, 0, 50)
+        ends = (chosen and event == 'ending') or (
+            not chosen and event in ('clipped', 'prefix', 'not-due'))
+        if not ends:
+            successor = {'tie': 0xC8, 'rest': 0xC9}.get(event, pitch + 2) if chosen else pitch + 2
+            track += (24, 127, successor, 16, 127, pitch + 3)
+        data[start:start + len(track) + 1] = bytes((*track, 0))
+        next_track = bytes((8, 127, pitch + 4, pitch + 5, 24, 127, pitch + 6, 0))
+        data[follow:follow + len(next_track)] = next_track
+    return build_cartridge((payload(((0x2B00, data),)),), ((35, b'\x41\x00\x00\x00\x01', None),))
+
+
 def build(case='complete', fault=None):
+    if case in VOICE_BOUNDARY_CASES:
+        return voice_boundary_fixture(case)
     if case in CACHE_RESUME_CASES:
         return cache_resume_fixture(case)
     if case in RESIDENT_CATALOG_CASES:
