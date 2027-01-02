@@ -24031,6 +24031,39 @@ patch and results are `phase-service-window-diagnostic-v2.patch`
 and `phase-service-window-diagnostic-v2-playback.json`. The
 base for that patch is the fixed-length catalog opening trial.
 
+The same fixed-pitch scores were measured again on `bbddc591`
+against both caller-owned NTSC programs. At eight voices and
+tempo 224, the SGB1 original lasts 170,890 clocks with resident
+samples and 170,904 with a catalog. The replacement lasts 114,022
+and 113,408. Both original controls reach their first Timer 0
+read at +279 SPC clocks. The resident read returns ten counts
+and the catalog returns nine. The replacement returns one at
++384 and nine at +1,255, respectively. Matching the first count
+in the catalog witness still leaves the sustain gap. The next
+reads and control-port writes are in
+`phase-fast-score-transport-ledger.json`.
+
+| Authored SGB1 diagnostic, eight tracks and tempo 224 | Resident elapsed SPC clocks | Catalog elapsed SPC clocks |
+| --- | ---: | ---: |
+| Caller-owned reference | 170,890 | 170,904 |
+| `bbddc591` | 114,022 | 113,408 |
+| One fraction fold per Timer 0 read | 116,167 | 119,604 |
+| Fold with the actual earlier opening batch | 117,507 | 120,714 |
+| Fold and read committed mix records | 189,161 | 120,562 |
+| Mix read on non-wrap, full context read on wrap | 139,514 | 142,455 |
+
+These are diagnostic builds. In the committed-mix trial,
+the resident case acquires 30 multi-count reads and the catalog
+case acquires two. The same loop can therefore produce
+different sustain lengths when the opening and subsequent
+workloads leave different divider phases. In the split-context
+trial, eight-voice tempo-96 controls also run about 8,000 clocks
+late. Code size, overlapping scratch history in enlarged trials,
+and timing failures keep these experiments outside the exported
+driver. Their local patches and reduced data use the
+`phase-batch-only-*`, `phase-batch-mix-context-*` and
+`phase-batch-split-voice-context-*` prefixes.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 python3 -B scripts/probe_sgb_paired_timer_start.py "$trace" suite-ntsc \
