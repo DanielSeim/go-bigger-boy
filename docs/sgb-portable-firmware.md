@@ -17080,6 +17080,15 @@ advances even sooner, around 99,800 SPC clocks. A full scheduler
 correction therefore also needs to account for how the opening and
 following batches are consumed.
 
+A second pre-arm trial selects two populated slots with one opening
+rest or tie. It restores all six legacy paired tie controls and leaves
+the initially pitched gates within bounds. The distinct eight-tick
+rest-and-tie witnesses still fail on SGB2. Their final notes arrive at
++64,421 and +64,458 clocks versus +66,507 on the local original. This
+keeps the existing one-pulse tolerance useful as an independent
+holdout. The trial is in `quiet-start-separated-trial-*` and is also
+excluded from the firmware.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 for mode in tie poly-tie; do
@@ -24257,6 +24266,11 @@ NTSC SGB1 polyphony case still misses its last interval bound at
 102,006 clocks. Its full key-on trace is identical to `c60527c6`.
 NTSC passes seven of eight polyphony cases, and PAL passes eight of
 eight. The original timing bounds and both runs remain available.
+The reproducible `c2d0507f` archives and validation report are in
+`build-sgb-portable/firmware-c2d0507f/`. Both extracted board profiles
+boot and accept input in bsnes, ares and Mesen in NTSC and PAL. The
+bsnes cadence counts are 179/178 in NTSC and 179/179 in PAL at both
+settle points. GBB reproduces the SGB2 link readback in both directions.
 
 ```sh
 trace=build-sgb-portable/gbb-current-native/gameboy_snes_65c816_apu_trace
