@@ -24418,6 +24418,16 @@ all 136 pinned transfers and all eight echo guard and mixer replays.
 The local reports and exact hashes use the
 `eight-voice-pattern-word-admission-trial-*` prefix.
 
+The exact `bbddc591` images are in
+`build-sgb-portable/firmware-bbddc591/` with the source archive,
+instructions and checksums. Extracted images boot on all four
+profiles in bsnes, ares and Mesen. Bsnes checks reset and the same
+179/178 NTSC and 179/179 PAL viewport update counts at both settle
+points. Ares checks all eight buttons and restores the viewport.
+Mesen replays the saved viewport and input with the open IPL.
+GBB reproduces the SGB1 disconnected read and both SGB2 clock
+owners' bytes and mid-byte restores in both regions.
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 for region in ntsc pal; do
