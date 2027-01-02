@@ -34,10 +34,9 @@ local_drum_command_read:
     jmp vendor_track
 
 vendor_prepare_due_percussion:
-    mov a, $4F83
-    and a, $9E
-    beq local_drum_event_ready
     mov a, $9E
+    .byte $25,$83,$4F         ; AND A,!$4F83.
+    beq local_drum_event_ready
     .byte $4E,$83,$4F         ; TCLR1 !$4F83.
     mov a, $4E1A+x
     mov $1F, a

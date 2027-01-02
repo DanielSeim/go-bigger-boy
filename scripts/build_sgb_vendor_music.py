@@ -730,6 +730,7 @@ local_pitch_slide_tick_done:
                       '20F6': '2100', '1615': '1620', '07F2': '0800'}
         tempo_helpers, resident_pair_start = tempo_helpers.split('; RESIDENT_PAIR_START\n', 1)
         resident_pair_start, resident_pair_phase = resident_pair_start.split('; RESIDENT_PAIR_PHASE\n', 1)
+        resident_pair_start, poly_timer_enable = resident_pair_start.split('local_enable_poly_timer:\n', 1)
         for part in tempo_helpers.split('.org $')[1:]:
             position, body = part.split('\n', 1)
             marker = f'.org ${tempo_gaps[position]}\n'
@@ -915,7 +916,9 @@ vendor_store_solo_track:
         source = replace(source, '.org $11EE\n', 'vendor_copy_asset_directory:\n' +
                          asset_copy + '\nvendor_asset_unvisited_loop:\n' +
                          asset_directories + '\n.org $11FB\n')
+        timer_batch += (effects / 'vendor_poly_clock.asm').read_text()
         echo_code = replace(echo_code, 'vendor_apply_due_echo_setup:\n',
+                            'local_enable_poly_timer:\n' + poly_timer_enable +
                             resident_pair_phase + '\nvendor_apply_due_echo_setup:\n')
         combined = assemble(long_branches(source + '\n' + echo_code + '\nvendor_queue_percussion_base:\n'
                                           + percussion_live + '\n' + poly_envelope + '\n'
@@ -944,7 +947,7 @@ vendor_store_solo_track:
         if any(combined[0x2900:echo_address - 0x0200]):
             raise ValueError('portable vendor code overlaps caller score or sample space')
         if len(combined) > extension_end - 0x0200:
-            raise ValueError('portable vendor extension overlaps phrase validation state')
+            raise ValueError(f'portable vendor extension exceeds its fixed transfer by {len(combined) - (extension_end - 0x0200)} bytes')
         # The host installs this block before releasing the cartridge.
         # A fixed transfer length keeps guest/host startup phase independent
         # of small changes to the SPC program's executable byte count.

@@ -60,15 +60,7 @@ vendor_apply_due_echo_assignment:
     .byte $4E,$8B,$4F         ; TCLR1 !$4F8B: consume this voice's inhibit.
     mov a, $B1
     and a, $9E
-    bne local_echo_send_and_off
-    bra local_echo_defer_off
-local_echo_only_send:
-    mov a, $B1
-    and a, $9E
-    beq local_echo_update_done
-    call vendor_apply_echo_send
-    bra local_echo_publish_send
-local_echo_send_and_off:
+    beq local_echo_defer_off
     call vendor_apply_echo_send
     mov a, $4E1B+x
     beq local_echo_publish_send
@@ -76,14 +68,18 @@ local_echo_send_and_off:
     ; zero-return pulse is temporary and the send levels stay available.
     mov a, $10
     bne local_echo_clear_fading_returns
-    mov a, $C1
-    bne local_echo_defer_off
+    bbs0 $C1, local_echo_defer_off
     jmp vendor_mute_boundary_echo
 local_echo_clear_fading_returns:
-    mov $38, #$00
-    mov $39, #$00
+    mov a, #$00
+    .byte $fd,$da,$38        ; Clear the two return levels together.
 local_echo_defer_off:
     jmp vendor_disable_or_defer_echo
+local_echo_only_send:
+    mov a, $B1
+    and a, $9E
+    beq local_echo_update_done
+    call vendor_apply_echo_send
 local_echo_publish_send:
     jmp vendor_publish_or_defer_echo
 
@@ -115,8 +111,8 @@ vendor_dispatch_echo_setup:
     mov a, $49
     cmp a, #$10
     bcs local_bad_echo_setup
-    mov a, $4F81
-    and a, $9E
+    mov a, $9E
+    .byte $25,$81,$4f         ; AND A,!$4F81.
     bne local_echo_check_operands
     call vendor_checkpoint_echo
 local_echo_check_operands:

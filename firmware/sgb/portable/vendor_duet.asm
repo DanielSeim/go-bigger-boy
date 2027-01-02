@@ -13,7 +13,7 @@ vendor_duet_begin:
     mov $A8, #$00             ; Latched key-off mask for the current pattern
     mov $A9, #$00             ; Due voices
     mov $AB, #$00             ; Tracks with a note available to tie
-    call vendor_rewind_voices
+    call vendor_prime_poly_clock
     .byte $d8,$C2             ; First active slot offset for timed ticks.
 local_load_first_events:
     call vendor_prepare_voice
@@ -538,11 +538,16 @@ poly_load_vibrato:
 
 ; TIMER_BATCH_PHASE
 vendor_sample_poly_clock:
-    beq local_catalog_timer_ready
-    bbc3 $4F, local_catalog_timer_ready
+    beq local_poly_timer_ready
+    bbc3 $4F, local_poly_timer_ready
     .byte $72,$4F,$EB,$32,$CF ; CLR1 $4F.3 / MOV Y,$32 / MUL YA.
     mov $41, a
     mov a, #$00             ; First batch supplies only the opening fraction.
-local_catalog_timer_ready:
+local_poly_timer_ready:
     mov $3E, a
     ret
+
+vendor_arm_catalog_timer:
+    mov $4F, #$09
+    call vendor_rearm_poly_clock
+    jmp vendor_duet_prepare_due

@@ -17089,6 +17089,82 @@ keeps the existing one-pulse tolerance useful as an independent
 holdout. The trial is in `quiet-start-separated-trial-*` and is also
 excluded from the firmware.
 
+Using the first nonzero batch as a fractional credit in the quiet
+two-slot path restores all six legacy cases and all sixteen silent
+tie and rest cases in the expanded NTSC trial. Repacking the helper
+into the original upload length retains 12/12 legacy cases, 24/24
+voice fades, 32/32 strict echo orders, 24/24 percussion cases and
+64/64 short gates. It still misses the PAL SGB2 opening-rest holdout
+by 41 SPC clocks beyond the existing one-pulse tolerance. The same
+case passes on `c2d0507f`. The original assertion and both results
+remain available under `quiet-start-batch-credit-trial-*` and
+`quiet-start-compact-v2-trial-*`. This candidate remains experimental.
+
+#### Prime the clock while parsing the first timed events
+
+The fixed-size player starts Timer 0 when it begins parsing the first
+polyphonic pattern in playback. Silent validation leaves the timer alone.
+A resident pair that opens with a rest or silent tie keeps that timer
+running through voice setup. Its first nonzero read seeds only the tempo
+fraction. The catalog re-arms before voice setup and other resident
+chords re-arm after setup, preserving their established clock paths.
+Later patterns carry on with the running clock. Timer 2 continues to
+serve effects and echo throughout.
+
+The identical eight-tick cartridges give two counts in the original
+first read at +279 SPC clocks. Arming immediately before voice setup
+returned one count, followed by another in the next read. Arming at the
+first timed event's preparation returned three and left all four legacy
+leading-tie failures. Arming before parsing either event returns four.
+Only the low byte of the product with the just-committed tempo is used
+for this opening. The difference in timer reads is still measurable.
+The early arm closes both independently authored tie and rest controls
+within their established bounds using the original 10,496- and
+2,911-byte cold upload lengths.
+
+| Witness | Original SGB1 / SGB2 | Previous NTSC | New NTSC | New PAL |
+| --- | --- | --- | --- | --- |
+| 16-tick leading tie, second KON | 84,751 / 84,798 | 90,477 / 90,465 | 88,713 / 88,657 | 88,713 / 88,731 |
+| Eight-tick rests, final KON | 66,039 / 66,507 | 65,259 / 65,230 | 66,597 / 66,547 | 66,523 / 66,621 |
+
+Intervals are SPC clocks from the opening key-on. The references come
+from caller-owned NTSC programs with the same authored cartridge bytes.
+The twelve legacy paired controls pass in both regions combined,
+compared with eight previously. All 32 independent silent tie and rest
+controls continue to pass. The original duration, pitch, key-on and
+key-off assertions remain in effect. The hosted score jobs now include
+the legacy paired selection.
+
+ASan and UBSan reproduce the 44 tie and rest cases byte for byte
+with leak detection disabled. The same images pass 32 later-pattern
+leading-event cases, 24 voice fades, eight gain-order cases, 64
+envelope slides, 64 short gates, 24 percussion cases, 32 strict echo
+orders, 20 paired echo cases, 16 echo ring deadlines and 20 paired pan
+timer cases. Both resident-latency and catalog-sustain checks pass
+on all four profiles. The separate eight-voice NTSC SGB1 polyphony
+case still exceeds its closing interval bound by 16 clocks.
+
+The local evidence directory `build-sgb-portable/echo-deadline-evidence/`
+contains the exact cartridge and image hashes, bounded timer and DSP
+ledger and before/after reports. The prefixes are
+`quiet-start-compact-v2-*`, `quiet-start-lookahead-v5-*`,
+`quiet-start-first-event-v2-*`, `quiet-start-opening-batch-v3-*` and
+`quiet-start-before-parser-v4-*`. The last prefix records the packaged
+clock path. The earlier attempts used different arm points or combined
+isolated reads and remain research controls.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="build-sgb-portable/paired-opening-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" \
+    "paired-opening-$region-ties" --poly-tie
+  python3 -B scripts/check_sgb_portable_silent_ties.py "$trace" "$suite" \
+    "paired-opening-$region-silent.json"
+done
+```
+
 ```sh
 trace=build/gameboy_snes_65c816_apu_trace
 for mode in tie poly-tie; do

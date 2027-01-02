@@ -8,24 +8,25 @@
 .org $1440
 vendor_prepare_poly_startup:
     bbs0 $4F, local_prepare_poly_configured
-    ; A supplied catalog arms the clock before voice setup, even when
-    ; every voice selects a resident sample. Bit 3 marks the first batch
-    ; as phase only. Resident-only scores instead set bit 2 for the
-    ; late-arm phase credit after the opening tempo is committed.
+    ; A supplied catalog rearms the clock before preparing the voices.
+    ; Keep the already running timer for a resident pair with a rest
+    ; or silent tie. For either path, bit 3 marks a phase-only batch.
+    ; Other resident chords keep the late arm and bit 2 phase credit.
     mov a, $0512
-    bne local_arm_uploaded_timer
-    jmp vendor_arm_resident_pair
+    bne local_arm_phase_timer
+    mov a, $AA
+    cmp a, #$02
+    bne local_prepare_resident_timer
+    mov a, $AB
+    cmp a, $96
+    beq local_prepare_resident_timer
+    mov $4F, #$09
 local_prepare_poly_configured:
     jmp vendor_duet_prepare_due
-local_arm_uploaded_timer:
-    call local_arm_catalog_timer
-    jmp vendor_duet_prepare_due
-local_arm_catalog_timer:
-    mov $4F, #$09
-local_enable_poly_timer:
-    mov $F1, #$85
-    mov a, $FD
-    ret
+local_prepare_resident_timer:
+    jmp vendor_arm_resident_pair
+local_arm_phase_timer:
+    jmp vendor_arm_catalog_timer
 
 .org $1494
 vendor_tempo_fade_dispatch:
@@ -195,7 +196,11 @@ vendor_fold_tempo_assignment:
 vendor_arm_resident_pair:
     call vendor_duet_prepare_due
     mov $4F, #$05
-    jmp local_enable_poly_timer
+    jmp vendor_rearm_poly_clock
+local_enable_poly_timer:
+    mov $F1, #$85
+    mov a, $FD
+    ret
 
 ; RESIDENT_PAIR_PHASE
 vendor_commit_opening_phase:

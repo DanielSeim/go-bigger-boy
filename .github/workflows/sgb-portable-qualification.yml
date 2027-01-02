@@ -260,6 +260,9 @@ jobs:
             "score-paired-$region" --multi || status=1
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-paired-ties-$region" --poly-tie || status=1
+          python3 -B scripts/check_sgb_portable_duet.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-voice-fades-$region" --voice-fades || status=1
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \

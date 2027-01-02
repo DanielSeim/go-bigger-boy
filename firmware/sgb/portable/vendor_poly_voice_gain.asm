@@ -24,10 +24,9 @@ vendor_queue_voice_fade:
     .byte $d5,$93,$4e
     mov a, $49
     .byte $d5,$92,$4e
-    mov a, $4F85
-    and a, $9E
-    beq local_mark_voice_fade
     mov a, $9E
+    .byte $25,$85,$4f
+    beq local_mark_voice_fade
     .byte $4E,$85,$4F         ; TCLR1 !$4F85. ED moved to the earlier side of EE.
     mov a, $34
     .byte $d5,$91,$4e
@@ -79,35 +78,31 @@ vendor_apply_voice_gain:
     .byte $2d
     mov a, $2708+x
     mov $34, a
-    mov a, $4F89
-    and a, $9E
+    mov a, $9E
+    .byte $25,$89,$4f
     beq local_check_voice_gain_after
-    mov a, $4F8A
-    and a, $9E
+    .byte $25,$8a,$4f
     beq local_apply_voice_fade
-    mov a, $4F8A
-    .byte $44,$9e,$c5,$8a,$4f
+    .byte $4e,$8a,$4f
     mov a, $4E91+x
     mov $34, a
 local_apply_voice_fade:
     call local_check_voice_ramp
 local_check_voice_gain_after:
-    mov a, $4F85
-    and a, $9E
+    mov a, $9E
+    .byte $25,$85,$4f        ; AND A,!$4F85.
     beq local_skip_voice_gain_after
-    mov a, $4F85
-    .byte $44,$9e,$c5,$85,$4f ; EOR A,$9E / MOV !$4F85,A
+    .byte $4e,$85,$4f        ; Clear only this voice's pending assignment.
     .byte $ae
     mov $34, a
     jmp vendor_reassign_voice_fade
 local_skip_voice_gain_after:
     .byte $ae
 local_voice_gain_onset:
-    mov a, $4F89
-    and a, $9E
+    mov a, $9E
+    .byte $25,$89,$4f
     beq local_voice_gain_done
-    mov a, $4F89
-    .byte $44,$9e,$c5,$89,$4f
+    .byte $4e,$89,$4f
     mov a, $4E92+x
     beq local_voice_gain_done
 local_voice_gain_continue:
@@ -140,12 +135,10 @@ local_voice_gain_ready:
     ret
 vendor_compute_voice_gain_step:
     mov a, $BD
-    .byte $80,$a4,$BE         ; SETC / SBC A,$BE
-    bcc local_voice_fade_down
     mov $BD, #$00
-    bra local_voice_ramp_distance
-local_voice_fade_down:
-    mov $BD, #$01
+    .byte $80,$a4,$BE         ; SETC / SBC A,$BE
+    bcs local_voice_ramp_distance
+    inc $BD
     .byte $48,$ff,$bc         ; EOR A,#$FF / INC A
 local_voice_ramp_distance:
     mov x, $BF
@@ -202,8 +195,8 @@ vendor_step_voice_fade:
     mov a, $4E94+x
     .byte $9c,$d5,$94,$4e
     bne local_voice_ramp_step
-    mov a, $4F86
-    .byte $44,$9e,$c5,$86,$4f
+    mov a, $9E
+    .byte $4e,$86,$4f
     mov a, $4E95+x
     ret
 local_voice_ramp_step:
