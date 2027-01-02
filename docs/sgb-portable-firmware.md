@@ -24385,6 +24385,53 @@ The patches, exact image and input hashes, and reduced traces are
 in `eight-voice-pattern-clock-*.json` and
 `eight-voice-pattern-byte-service-*` in the local evidence directory.
 
+#### Check the second byte without moving the score cursor
+
+The table reader now computes the second byte's address in the SPC700
+register pair before comparing it with the score's exclusive end.
+It still rejects an incomplete word before either read. The live
+cursor stays at the first byte until the two admitted bytes have
+been read in order. The existing byte budget for ordinary traversal,
+single charge for the extended repeat path and mailbox service are
+preserved. The change replaces nine executable bytes in the original
+resident payload layout. It leaves the score extension and both
+cold upload lengths intact.
+
+The final interval in the NTSC SGB1 eight-voice witness goes from
+92,016 to 91,962 SPC clocks on the same cartridge and existing
+92,000-clock bound. All sixteen region and board polyphony controls
+pass with their original notes, masks and timing bounds. Another
+trial read the second byte first and also passed the timing bound.
+The installed version keeps the existing read order and preserves
+the cursor until the word is admitted. The measured original closes
+earlier still. This correction removes unnecessary work in the
+replacement and leaves the broader handoff timing difference open.
+
+The hosted score jobs now include the existing polyphony controls
+using `--polyphony`. The native and ASan/UBSan polyphony reports
+match byte for byte with leak detection disabled. All 44 opening
+tie and rest controls, 32 pattern-leading controls, 24 voice
+fades, 32 strict echo orders, 20 call replacement and 80 sample
+catalog checks pass. All four malformed word-wrap cases reject
+without key-on in both native and sanitizer runs. Mesen retains
+all 136 pinned transfers and all eight echo guard and mixer replays.
+The local reports and exact hashes use the
+`eight-voice-pattern-word-admission-trial-*` prefix.
+
+```sh
+trace=build/gameboy_snes_65c816_apu_trace
+for region in ntsc pal; do
+  suite="build-sgb-portable/score-word-$region"
+  python3 -B scripts/build_sgb_portable.py "$suite" --region "$region"
+  python3 -B scripts/check_sgb_portable_duet.py "$trace" "$suite" \
+    "score-word-$region-polyphony" --polyphony
+  for model in sgb1 sgb2; do
+    python3 -B scripts/probe_sgb_score_limits.py "$trace" "$suite" \
+      "score-word-$region-$model-invalid.json" --model "$model" --case score-word-wrap-invalid --verify
+  done
+done
+```
+
 The reproducible `c2d0507f` archives and validation report are in
 `build-sgb-portable/firmware-c2d0507f/`. Both extracted board profiles
 boot and accept input in bsnes, ares and Mesen in NTSC and PAL. The

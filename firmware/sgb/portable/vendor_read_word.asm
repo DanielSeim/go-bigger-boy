@@ -24,15 +24,20 @@ local_word_charge:
     bcc local_word_invalid
     cmp a, #$4b               ; No word begins above the admitted score range.
     bcs local_word_invalid
-    .byte $3a,$20            ; INCW $20, point to the second byte.
-    .byte $BA,$20,$5A,$26     ; MOVW YA,$20 / CMPW YA,$26.
+    ; Compute the address of the second byte in YA, including a page
+    ; crossing. Keep $20:$21 at the first byte through the check.
+    .byte $BA,$20             ; MOVW YA,$20.
+    .byte $BC                ; INC A.
+    bne local_word_second
+    .byte $FC                ; INC Y.
+local_word_second:
+    .byte $5A,$26            ; CMPW YA,$26.
     bcs local_word_invalid
-    .byte $1a,$20            ; Restore the pointer to the first byte.
-    .byte $8d,$00,$f7,$20   ; MOV Y,#0 / MOV A,[$20]+Y
+    .byte $8D,$00,$F7,$20    ; MOV Y,#0 / MOV A,[$20]+Y.
     mov $43, a
-    .byte $fc,$f7,$20       ; INC Y / MOV A,[$20]+Y
+    .byte $FC,$F7,$20        ; INC Y / MOV A,[$20]+Y.
     mov $44, a
-    .byte $3a,$20,$3a,$20    ; Advance by one word.
+    .byte $3A,$20,$3A,$20    ; Advance by one word.
     ret
 local_word_invalid:
     jmp vendor_bad

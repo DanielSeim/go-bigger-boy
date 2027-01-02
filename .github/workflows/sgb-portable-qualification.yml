@@ -263,6 +263,9 @@ jobs:
             "score-paired-ties-$region" --poly-tie || status=1
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
+            "score-polyphony-$region" --polyphony || status=1
+          python3 -B scripts/check_sgb_portable_duet.py \
+            build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
             "score-voice-fades-$region" --voice-fades || status=1
           python3 -B scripts/check_sgb_portable_duet.py \
             build-score-clock/gameboy_snes_65c816_apu_trace "qualification-inputs/$region" \
@@ -490,6 +493,7 @@ jobs:
             score-resident-instruments-*/report.json
             score-sample-catalog-*/report.json
             score-paired-*/report.json
+            score-polyphony-*/report.json
             score-voice-fades-*/report.json
             score-paired-echo-*/report.json
             score-boundary-echo-orders-*/report.json
